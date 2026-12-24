@@ -1,9 +1,11 @@
 // Tailwind-shaped utility classes for Qt Quick items.
 //
-// Parses a space-separated class string into QML property assignments and
-// flexbox layout styles, tracks previous values so removed classes cleanly
-// reset, and lazily attaches a HoverHandler when `hover:` variants are present.
-import { scheduleLayout } from './layout.js';
+// Parses a space-separated class string into QML property assignments,
+// flexbox/grid layout styles, MultiEffect shadows/blur/filters, and property
+// transitions. Tracks previous values so removed classes cleanly reset, and
+// lazily attaches HoverHandler / TapHandler / viewport resize listeners when
+// variant prefixes (hover:, active:, sm:, md:, lg:) are present.
+import { getViewportWidth, onViewportResize, scheduleLayout } from './layout.js';
 
 const PALETTE = {
 	white: '#ffffff',
@@ -177,15 +179,48 @@ const ALIGN_CONTENT = {
 	stretch: 'stretch'
 };
 
-function parseToken(token, elementName, out, layout) {
+const SHADOWS = {
+	none: { shadowEnabled: false },
+	sm: { shadowEnabled: true, shadowBlur: 0.25, shadowVerticalOffset: 1, shadowOpacity: 0.25, shadowColor: '#000000' },
+	'': { shadowEnabled: true, shadowBlur: 0.4, shadowVerticalOffset: 2, shadowOpacity: 0.35, shadowColor: '#000000' },
+	md: { shadowEnabled: true, shadowBlur: 0.55, shadowVerticalOffset: 4, shadowOpacity: 0.4, shadowColor: '#000000' },
+	lg: { shadowEnabled: true, shadowBlur: 0.75, shadowVerticalOffset: 8, shadowOpacity: 0.45, shadowColor: '#000000' },
+	xl: { shadowEnabled: true, shadowBlur: 1.0, shadowVerticalOffset: 12, shadowOpacity: 0.5, shadowColor: '#000000' }
+};
+
+const BLURS = {
+	none: 0,
+	sm: 0.25,
+	'': 0.4,
+	md: 0.6,
+	lg: 0.85
+};
+
+const BREAKPOINTS = {
+	sm: 640,
+	md: 768,
+	lg: 1024
+};
+
+const COLOR_TRANS_PROPS = new Set(['color', 'border.color']);
+const TRANS_PROP_SETS = {
+	transition: ['color', 'border.color', 'opacity', 'scale', 'rotation'],
+	'transition-colors': ['color', 'border.color'],
+	'transition-transform': ['scale', 'rotation'],
+	'transition-opacity': ['opacity'],
+	'transition-all': ['color', 'border.color', 'opacity', 'scale', 'rotation', 'radius']
+};
+
+function parseToken(token, elementName, out, layout, fx, trans) {
 	let neg = false;
 	if (token.startsWith('-')) {
 		neg = true;
 		token = token.slice(1);
 	}
 
-	// Flexbox & positioning bare tokens
+	// Flexbox, Grid & positioning bare tokens
 	if (token === 'flex') { layout.display = 'flex'; return; }
+	if (token === 'grid') { layout.display = 'grid'; return; }
 	if (token === 'flex-row') { layout.flexDirection = 'row'; return; }
 	if (token === 'flex-col') { layout.flexDirection = 'column'; return; }
 	if (token === 'flex-row-reverse') { layout.flexDirection = 'row-reverse'; return; }
@@ -201,6 +236,96 @@ function parseToken(token, elementName, out, layout) {
 	if (token === 'shrink-0') { layout.flexShrink = 0; return; }
 	if (token === 'absolute') { layout.position = 'absolute'; return; }
 	if (token === 'relative') { layout.position = 'relative'; return; }
+
+	// Aspect ratio
+	if (token === 'aspect-square') { layout.aspectRatio = 1; return; }
+	if (token === 'aspect-video') { layout.aspectRatio = 16 / 9; return; }
+	if (token.startsWith('aspect-[')) {
+		const m = /^aspect-\[(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)\]$/.exec(token);
+		if (m && Number(m[2]) > 0) layout.aspectRatio = Number(m[1]) / Number(m[2]);
+		return;
+	}
+
+	// Grid columns & span
+	if (token.startsWith('grid-cols-')) {
+		const n = Number(token.slice(10));
+		if (Number.isInteger(n) && n >= 1 && n <= 12) layout.gridCols = n;
+		return;
+	}
+	if (token === 'col-span-full') { layout.colSpan = 'full'; return; }
+	if (token.startsWith('col-span-')) {
+		const n = Number(token.slice(9));
+		if (Number.isInteger(n) && n >= 1 && n <= 12) layout.colSpan = n;
+		return;
+	}
+
+	// Transitions
+	if (token in TRANS_PROP_SETS) {
+		for (const p of TRANS_PROP_SETS[token]) trans.props.add(p);
+		return;
+	}
+	if (token.startsWith('duration-')) {
+		const n = Number(token.slice(9));
+		if (Number.isFinite(n) && n >= 0) trans.duration = n;
+		return;
+	}
+
+	// Shadows & blur (QtQuick.Effects.MultiEffect)
+	if (token === 'shadow') {
+		Object.assign(fx, SHADOWS['']);
+		return;
+	}
+	if (token.startsWith('shadow-')) {
+		const key = token.slice(7);
+		if (key in SHADOWS) {
+			if (key === 'none') {
+				delete fx.shadowEnabled;
+				delete fx.shadowBlur;
+				delete fx.shadowVerticalOffset;
+				delete fx.shadowOpacity;
+				delete fx.shadowColor;
+			} else {
+				Object.assign(fx, SHADOWS[key]);
+			}
+		}
+		return;
+	}
+	if (token === 'blur') {
+		fx.blurEnabled = true;
+		fx.blur = BLURS[''];
+		fx.blurMax = 32;
+		return;
+	}
+	if (token.startsWith('blur-')) {
+		const key = token.slice(5);
+		if (key in BLURS) {
+			if (key === 'none') {
+				delete fx.blurEnabled;
+				delete fx.blur;
+				delete fx.blurMax;
+			} else {
+				fx.blurEnabled = true;
+				fx.blur = BLURS[key];
+				fx.blurMax = 32;
+			}
+		}
+		return;
+	}
+	if (token.startsWith('brightness-')) {
+		const n = Number(token.slice(11));
+		if (Number.isFinite(n)) fx.brightness = Math.max(-1, Math.min(1, (n - 100) / 100));
+		return;
+	}
+	if (token.startsWith('contrast-')) {
+		const n = Number(token.slice(9));
+		if (Number.isFinite(n)) fx.contrast = Math.max(-1, Math.min(1, (n - 100) / 100));
+		return;
+	}
+	if (token.startsWith('saturate-')) {
+		const n = Number(token.slice(9));
+		if (Number.isFinite(n)) fx.saturation = Math.max(-1, Math.min(1, (n - 100) / 100));
+		return;
+	}
 
 	// Layout / anchor shorthands
 	if (token === 'inset-0') {
@@ -530,24 +655,130 @@ function ensureHoverHandler(element, onChange) {
 	handler.hoveredChanged.connect(onChange);
 }
 
+function ensurePressHandler(element, onChange) {
+	element.twOnPressChange = onChange;
+	// If the element already owns a MouseArea (from onclick etc.), reuse its pressedChanged.
+	if (element.mouseArea || element.twTap) return;
+	const handler = Qt.createQmlObject('import QtQuick\nTapHandler {}', element.item, 'svelte-qml:tap');
+	element.twTap = handler;
+	handler.pressedChanged.connect(onChange);
+}
+
+let fxWarned = false;
+function applyEffects(element, fx) {
+	const item = element.item;
+	if (!item.layer) return;
+
+	const keys = Object.keys(fx).sort();
+	const spec = keys.map((k) => `${k}:${JSON.stringify(fx[k])}`).join(';');
+	if (spec === (element.twFxSpec ?? '')) return;
+
+	if (!spec) {
+		const prev = element.twFx;
+		item.layer.effect = null;
+		item.layer.enabled = false;
+		element.twFx = null;
+		element.twFxSpec = '';
+		if (prev) prev.destroy();
+		return;
+	}
+
+	const qmlProps = keys
+		.map((k) => {
+			const v = fx[k];
+			return `${k}: ${typeof v === 'string' ? JSON.stringify(v) : v}`;
+		})
+		.join('; ');
+	try {
+		const prev = element.twFx;
+		const comp = Qt.createQmlObject(
+			`import QtQuick\nimport QtQuick.Effects\nComponent { MultiEffect { autoPaddingEnabled: true; ${qmlProps} } }`,
+			item,
+			'svelte-qml:fx'
+		);
+		item.layer.enabled = true;
+		item.layer.effect = comp;
+		element.twFx = comp;
+		element.twFxSpec = spec;
+		if (prev) prev.destroy();
+	} catch (err) {
+		if (!fxWarned) {
+			fxWarned = true;
+			console.warn('svelte-qml: MultiEffect unavailable:', err?.message ?? err);
+		}
+	}
+}
+
+function animateProp(element, key, value, duration) {
+	const path = key.split('.');
+	let target = element.item;
+	for (const part of path.slice(0, -1)) target = target[part];
+	const prop = path[path.length - 1];
+
+	if (!element.twAnims) element.twAnims = new Map();
+	let anim = element.twAnims.get(key);
+	if (!anim) {
+		const type = COLOR_TRANS_PROPS.has(key) ? 'ColorAnimation' : 'NumberAnimation';
+		anim = Qt.createQmlObject(
+			`import QtQuick\n${type} { easing.type: Easing.OutCubic }`,
+			element.item,
+			'svelte-qml:anim'
+		);
+		anim.target = target;
+		anim.property = prop;
+		element.twAnims.set(key, anim);
+	}
+	anim.duration = duration;
+	anim.to = value;
+	anim.restart();
+}
+
+function matchesVariant(variant, state) {
+	if (variant === 'hover') return state.hovered;
+	if (variant === 'active') return state.pressed;
+	if (variant in BREAKPOINTS) return state.vpWidth >= BREAKPOINTS[variant];
+	return false;
+}
+
+function splitVariants(rawToken) {
+	const parts = rawToken.split(':');
+	if (parts.length === 1) return { variants: [], base: rawToken };
+	return { variants: parts.slice(0, -1), base: parts[parts.length - 1] };
+}
+
 export function applyClasses(element, assign) {
 	const raw = flattenClass(element.attributes.class);
 	const tokens = raw ? raw.trim().split(/\s+/) : [];
 
-	const hasHover = tokens.some((t) => t.startsWith('hover:'));
+	const parsed = tokens.map(splitVariants);
+	const hasHover = parsed.some((p) => p.variants.includes('hover'));
+	const hasActive = parsed.some((p) => p.variants.includes('active'));
+	const hasResponsive = parsed.some((p) => p.variants.some((v) => v in BREAKPOINTS));
+
 	if (hasHover) {
 		ensureHoverHandler(element, () => applyClasses(element, assign));
 	}
-	const hovered = Boolean(element.twHover?.hovered);
+	if (hasActive) {
+		ensurePressHandler(element, () => applyClasses(element, assign));
+	}
+	if (hasResponsive && !element.twCleanupResize) {
+		element.twCleanupResize = onViewportResize(() => applyClasses(element, assign));
+	}
+
+	const state = {
+		hovered: Boolean(element.twHover?.hovered),
+		pressed: Boolean(element.mouseArea?.pressed || element.twTap?.pressed),
+		vpWidth: getViewportWidth()
+	};
 
 	const next = {};
 	const layout = {};
-	for (const token of tokens) {
-		if (token.startsWith('hover:')) {
-			if (hovered) parseToken(token.slice(6), element.name, next, layout);
-		} else {
-			parseToken(token, element.name, next, layout);
-		}
+	const fx = {};
+	const trans = { props: new Set(), duration: 150 };
+
+	for (const { variants, base } of parsed) {
+		if (variants.length > 0 && !variants.every((v) => matchesVariant(v, state))) continue;
+		parseToken(base, element.name, next, layout, fx, trans);
 	}
 	element.layout = layout;
 
@@ -555,11 +786,17 @@ export function applyClasses(element, assign) {
 	if (!element.twDeferred) element.twDeferred = new Map();
 	element.twDeferred.clear();
 
+	const canAnimate = Boolean(element.twMounted) && trans.props.size > 0 && trans.duration > 0;
+
 	// Reset properties previously set by `class` that are no longer present.
 	for (const [key, defaultValue] of element.twDefaults) {
 		if (!(key in next)) {
 			if (!(key in element.attributes)) {
-				assign(element, key, defaultValue);
+				if (canAnimate && trans.props.has(key) && defaultValue !== 'parent') {
+					animateProp(element, key, defaultValue, trans.duration);
+				} else {
+					assign(element, key, defaultValue);
+				}
 			}
 			element.twDefaults.delete(key);
 		}
@@ -577,9 +814,15 @@ export function applyClasses(element, assign) {
 			element.twDeferred.set(key, value);
 			if (!element.item.parent) continue;
 		}
-		assign(element, key, value);
+		if (canAnimate && trans.props.has(key) && value !== 'parent' && current.value !== value) {
+			animateProp(element, key, value, trans.duration);
+		} else {
+			assign(element, key, value);
+		}
 	}
 
+	applyEffects(element, fx);
+	element.twMounted = true;
 	scheduleLayout();
 }
 

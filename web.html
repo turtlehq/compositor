@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>svelte-qml (Web target)</title>
+	<script src="https://cdn.tailwindcss.com"></script>
+	<style>
+		html, body {
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			height: 100%;
+			background: #09090b;
+			color: #e6e6e6;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+		#app {
+			width: 560px;
+			height: 460px;
+			background: #18181b;
+			border-radius: 14px;
+			border: 1px solid #27272a;
+			box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+			overflow: hidden;
+		}
+		button {
+			border: none;
+			background: transparent;
+			padding: 0;
+			font: inherit;
+			color: inherit;
+		}
+	</style>
+</head>
+<body>
+	<div id="app"></div>
+	<script type="module" src="./dist/web.mjs"></script>
+</body>
+</html>

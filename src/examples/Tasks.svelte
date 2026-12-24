@@ -38,31 +38,34 @@
 	}
 </script>
 
-<view class="flex flex-col flex-1 gap-3">
-	<view class="flex items-center justify-between">
-		<view class="flex items-center gap-1.5">
+<box class="flex flex-col flex-1 gap-3">
+	<box class="flex items-center justify-between">
+		<box class="flex items-center gap-1.5">
 			{#each ['all', 'active', 'done'] as f (f)}
-				<rectangle
+				<button
 					class={[
-						'flex items-center justify-center px-3 py-1 rounded-full border',
+						'flex items-center justify-center px-3 py-1 rounded-full border transition-colors duration-150',
 						filter === f
 							? 'bg-blue-500 border-blue-400'
 							: 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800'
 					]}
+					onclick={() => (filter = f)}
 				>
 					<text class={['text-xs font-medium', filter === f ? 'text-white' : 'text-zinc-400']}>{f}</text>
-					<mouse-area class="inset-0" onclick={() => (filter = f)} />
-				</rectangle>
+				</button>
 			{/each}
-		</view>
+		</box>
 
 		<text class="text-zinc-400 text-xs font-medium">{doneCount} / {items.length} done</text>
-	</view>
+	</box>
 
-	<view class="flex flex-col flex-1 gap-1.5 overflow-hidden">
+	<box class="flex flex-col flex-1 gap-1.5 overflow-hidden">
 		{#each visible as item (item.id)}
-			<rectangle class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800">
-				<rectangle
+			<button
+				class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 transition-colors duration-150"
+				onclick={() => toggle(item.id)}
+			>
+				<box
 					class={[
 						'flex items-center justify-center size-4 rounded border',
 						item.done ? 'bg-emerald-500 border-emerald-400' : 'bg-zinc-950 border-zinc-600'
@@ -71,23 +74,26 @@
 					{#if item.done}
 						<text class="text-zinc-950 text-xs font-bold">✓</text>
 					{/if}
-				</rectangle>
+				</box>
 				<text class={['text-sm', item.done ? 'text-zinc-500 line-through' : 'text-zinc-200']}>
 					{item.title}
 				</text>
-				<mouse-area class="inset-0" onclick={() => toggle(item.id)} />
-			</rectangle>
+			</button>
 		{/each}
-	</view>
+	</box>
 
-	<view class="flex items-center gap-2">
-		<rectangle class="flex flex-1 items-center justify-center h-9 rounded-lg bg-blue-500 hover:bg-blue-400">
+	<box class="flex items-center gap-2">
+		<button
+			class="flex flex-1 items-center justify-center h-9 rounded-lg bg-blue-500 hover:bg-blue-400 transition-all duration-150 active:scale-95"
+			onclick={addSample}
+		>
 			<text class="text-white text-xs font-semibold">+ Add task</text>
-			<mouse-area class="inset-0" onclick={addSample} />
-		</rectangle>
-		<rectangle class="flex items-center justify-center px-4 h-9 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700">
+		</button>
+		<button
+			class="flex items-center justify-center px-4 h-9 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 transition-colors duration-150"
+			onclick={clearDone}
+		>
 			<text class="text-zinc-300 text-xs font-medium">Clear done</text>
-			<mouse-area class="inset-0" onclick={clearDone} />
-		</rectangle>
-	</view>
-</view>
+		</button>
+	</box>
+</box>

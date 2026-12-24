@@ -1,19 +1,44 @@
-// Pure-JS CSS Flexbox layout engine for Qt Quick items.
+// Pure-JS CSS Flexbox & Grid layout engine for Qt Quick items.
 //
-// Any element with `layout.display === 'flex'` lays out its flow children by
-// computing x, y, width, and height in JS and writing them to the QML items.
-// Non-flex subtrees keep native QML positioning untouched.
+// Any element with `layout.display === 'flex'` or `'grid'` lays out its flow
+// children by computing x, y, width, and height in JS and writing them to the
+// QML items. Non-flex/non-grid subtrees keep native QML positioning untouched.
 
 const roots = new Map();
+const resizeListeners = new Set();
+let lastViewportWidth = 560;
 let scheduled = false;
+
+export function getViewportWidth() {
+	for (const root of roots.keys()) {
+		if (root.item && root.item.width > 0) return root.item.width;
+	}
+	return lastViewportWidth;
+}
+
+export function onViewportResize(fn) {
+	resizeListeners.add(fn);
+	return () => resizeListeners.delete(fn);
+}
+
+export function offViewportResize(fn) {
+	resizeListeners.delete(fn);
+}
 
 export function registerRoot(root) {
 	const stage = root.item;
-	const onResize = () => scheduleLayout();
+	const onResize = () => {
+		if (stage && stage.width > 0 && stage.width !== lastViewportWidth) {
+			lastViewportWidth = stage.width;
+			for (const fn of resizeListeners) fn(lastViewportWidth);
+		}
+		scheduleLayout();
+	};
 	if (stage && typeof stage.widthChanged?.connect === 'function') {
 		stage.widthChanged.connect(onResize);
 		stage.heightChanged.connect(onResize);
 	}
+	if (stage && stage.width > 0) lastViewportWidth = stage.width;
 	roots.set(root, { stage, onResize });
 	scheduleLayout();
 }
@@ -107,6 +132,16 @@ function paddings(node) {
 	};
 }
 
+function applyAspectRatio(w, h, s) {
+	if (!s.aspectRatio || s.aspectRatio <= 0) return [w, h];
+	if (w !== null && h === null) {
+		h = clamp(w / s.aspectRatio, s.minHeight, s.maxHeight);
+	} else if (h !== null && w === null) {
+		w = clamp(h * s.aspectRatio, s.minWidth, s.maxWidth);
+	}
+	return [w, h];
+}
+
 function measure(node, availW, availH) {
 	const s = node.layout ?? {};
 	const wSpec = explicitDim(node, 'width');
@@ -117,8 +152,66 @@ function measure(node, availW, availH) {
 
 	if (w !== null) w = clamp(w, s.minWidth, s.maxWidth);
 	if (h !== null) h = clamp(h, s.minHeight, s.maxHeight);
+	[w, h] = applyAspectRatio(w, h, s);
 
 	if (w !== null && h !== null) return { width: w, height: h };
+
+	if (s.display === 'grid') {
+		const pad = paddings(node);
+		const cols = Math.max(1, s.gridCols ?? 1);
+		const colGap = s.columnGap ?? s.gap ?? 0;
+		const rowGap = s.rowGap ?? s.gap ?? 0;
+		const children = node.children.filter(isFlowChild);
+		const innerW = w !== null
+			? Math.max(0, w - pad.left - pad.right)
+			: (availW != null ? Math.max(0, availW - pad.left - pad.right) : null);
+
+		let colW;
+		if (innerW !== null) {
+			colW = Math.max(0, (innerW - (cols - 1) * colGap) / cols);
+		} else {
+			let maxChildW = 0;
+			for (const child of children) {
+				const cm = measure(child, null, null);
+				if (cm.width > maxChildW) maxChildW = cm.width;
+			}
+			colW = maxChildW;
+		}
+
+		let col = 0;
+		let rowH = 0;
+		let totalH = 0;
+		let rowCount = 0;
+		for (const child of children) {
+			const cs = child.layout ?? {};
+			const m = margins(child);
+			const span = cs.colSpan === 'full' ? cols : Math.min(cols, Math.max(1, cs.colSpan ?? 1));
+			if (col > 0 && col + span > cols) {
+				totalH += (rowCount > 0 ? rowGap : 0) + rowH;
+				rowCount++;
+				col = 0;
+				rowH = 0;
+			}
+			const cellW = Math.max(0, span * colW + (span - 1) * colGap - m.left - m.right);
+			const cm = measure(child, cellW, null);
+			let ch = cm.height;
+			if (cs.aspectRatio && explicitDim(child, 'height') == null) {
+				ch = clamp(cellW / cs.aspectRatio, cs.minHeight, cs.maxHeight);
+			}
+			const outerH = ch + m.top + m.bottom;
+			if (outerH > rowH) rowH = outerH;
+			col += span;
+		}
+		if (col > 0) {
+			totalH += (rowCount > 0 ? rowGap : 0) + rowH;
+		}
+
+		const contentW = cols * colW + (cols - 1) * colGap;
+		if (w === null) w = clamp(contentW + pad.left + pad.right, s.minWidth, s.maxWidth);
+		if (h === null) h = clamp(totalH + pad.top + pad.bottom, s.minHeight, s.maxHeight);
+		[w, h] = applyAspectRatio(w, h, s);
+		return { width: w, height: h };
+	}
 
 	if (s.display === 'flex') {
 		const pad = paddings(node);
@@ -170,6 +263,7 @@ function measure(node, availW, availH) {
 		const contentH = isRow ? totalCross : totalMain;
 		if (w === null) w = clamp(contentW + pad.left + pad.right, s.minWidth, s.maxWidth);
 		if (h === null) h = clamp(contentH + pad.top + pad.bottom, s.minHeight, s.maxHeight);
+		[w, h] = applyAspectRatio(w, h, s);
 		return { width: w, height: h };
 	}
 
@@ -180,7 +274,93 @@ function measure(node, availW, availH) {
 
 	if (w === null) w = clamp(intrinsicW, s.minWidth, s.maxWidth);
 	if (h === null) h = clamp(intrinsicH, s.minHeight, s.maxHeight);
+	[w, h] = applyAspectRatio(w, h, s);
 	return { width: w, height: h };
+}
+
+function layoutGrid(node, boxW, boxH) {
+	const s = node.layout ?? {};
+	node.item.width = boxW;
+	node.item.height = boxH;
+
+	const pad = paddings(node);
+	const innerW = Math.max(0, boxW - pad.left - pad.right);
+	const cols = Math.max(1, s.gridCols ?? 1);
+	const colGap = s.columnGap ?? s.gap ?? 0;
+	const rowGap = s.rowGap ?? s.gap ?? 0;
+	const alignItems = s.alignItems ?? 'stretch';
+	const colW = Math.max(0, (innerW - (cols - 1) * colGap) / cols);
+
+	const flowChildren = node.children.filter(isFlowChild);
+	if (flowChildren.length === 0) return;
+
+	// Group items into grid rows respecting col-span.
+	const rows = [];
+	let currentRow = [];
+	let col = 0;
+
+	for (const child of flowChildren) {
+		const cs = child.layout ?? {};
+		const m = margins(child);
+		const span = cs.colSpan === 'full' ? cols : Math.min(cols, Math.max(1, cs.colSpan ?? 1));
+		if (col > 0 && col + span > cols) {
+			rows.push(currentRow);
+			currentRow = [];
+			col = 0;
+		}
+		const cellW = Math.max(0, span * colW + (span - 1) * colGap - m.left - m.right);
+		const cm = measure(child, cellW, null);
+		if (cs.aspectRatio && explicitDim(child, 'height') == null) {
+			cm.height = clamp(cellW / cs.aspectRatio, cs.minHeight, cs.maxHeight);
+		}
+		currentRow.push({ child, cs, m, col, span, cellW, measured: cm });
+		col += span;
+	}
+	if (currentRow.length > 0) rows.push(currentRow);
+
+	let yCursor = pad.top;
+	for (const row of rows) {
+		let rowH = 0;
+		for (const item of row) {
+			const h = item.measured.height + item.m.top + item.m.bottom;
+			if (h > rowH) rowH = h;
+		}
+
+		for (const item of row) {
+			const align = item.cs.alignSelf && item.cs.alignSelf !== 'auto' ? item.cs.alignSelf : alignItems;
+			const hSpec = explicitDim(item.child, 'height');
+			let childH = item.measured.height;
+			if (align === 'stretch' && hSpec == null && !item.cs.aspectRatio) {
+				childH = Math.max(0, rowH - item.m.top - item.m.bottom);
+			}
+			const freeY = rowH - (childH + item.m.top + item.m.bottom);
+			let yOff = 0;
+			if (align === 'center') yOff = freeY / 2;
+			else if (align === 'flex-end') yOff = freeY;
+
+			const x = pad.left + item.col * (colW + colGap) + item.m.left;
+			const y = yCursor + yOff + item.m.top;
+			const cw = Math.round(item.cellW);
+			const ch = Math.round(childH);
+
+			item.child.item.x = Math.round(x);
+			item.child.item.y = Math.round(y);
+
+			if (item.child.layout?.display === 'grid') {
+				layoutGrid(item.child, cw, ch);
+			} else if (item.child.layout?.display === 'flex') {
+				layoutFlex(item.child, cw, ch);
+			} else {
+				item.child.item.width = cw;
+				item.child.item.height = ch;
+				for (const grand of item.child.children) {
+					layoutSubtree(grand, cw, ch, false);
+				}
+			}
+		}
+
+		yCursor += rowH + rowGap;
+	}
 }
 
 function layoutFlex(node, boxW, boxH) {
@@ -387,7 +567,9 @@ function layoutFlex(node, boxW, boxH) {
 			e.child.item.x = Math.round(x);
 			e.child.item.y = Math.round(y);
 
-			if (e.child.layout?.display === 'flex') {
+			if (e.child.layout?.display === 'grid') {
+				layoutGrid(e.child, Math.round(childW), Math.round(childH));
+			} else if (e.child.layout?.display === 'flex') {
 				layoutFlex(e.child, Math.round(childW), Math.round(childH));
 			} else {
 				const w = Math.ceil(childW);
@@ -411,6 +593,17 @@ function layoutSubtree(node, availW, availH, isRootChild) {
 	if (node.type !== 'element') return;
 	const s = node.layout;
 
+	if (s?.display === 'grid') {
+		const size = measure(node, availW, availH);
+		const m = margins(node);
+		if (isRootChild && (m.left || m.top)) {
+			node.item.x = m.left;
+			node.item.y = m.top;
+		}
+		layoutGrid(node, Math.round(size.width), Math.round(size.height));
+		return;
+	}
+
 	if (s?.display === 'flex') {
 		const size = measure(node, availW, availH);
 		const m = margins(node);
@@ -422,7 +615,7 @@ function layoutSubtree(node, availW, availH, isRootChild) {
 		return;
 	}
 
-	// Non-flex element: keep native QML layout, but still lay out any flex descendants.
+	// Non-flex element: keep native QML layout, but still lay out any flex/grid descendants.
 	const w = node.item.width || availW;
 	const h = node.item.height || availH;
 	for (const child of node.children) {

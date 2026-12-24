@@ -1,0 +1,122 @@
+// Web DOM custom renderer for the same semantic primitives (<box>, <text>,
+// <button>, <divider>, <image>) so one Svelte codebase targets both QML and Web.
+import { createRenderer } from 'svelte/renderer';
+
+const TAG_MAP = {
+	box: 'div',
+	view: 'div',
+	rectangle: 'div',
+	column: 'div',
+	row: 'div',
+	text: 'span',
+	button: 'button',
+	divider: 'hr',
+	image: 'img'
+};
+
+function flattenClass(value) {
+	if (!value) return '';
+	if (typeof value === 'string') return value;
+	if (Array.isArray(value)) return value.map(flattenClass).filter(Boolean).join(' ');
+	if (typeof value === 'object') {
+		return Object.entries(value)
+			.filter(([, v]) => Boolean(v))
+			.map(([k]) => k)
+			.join(' ');
+	}
+	return String(value);
+}
+
+export default createRenderer({
+	createFragment() {
+		return document.createDocumentFragment();
+	},
+	createElement(name) {
+		const tag = TAG_MAP[name] ?? name;
+		const el = document.createElement(tag);
+		if (name === 'button') {
+			el.setAttribute('type', 'button');
+			el.style.cursor = 'pointer';
+		} else if (name === 'divider') {
+			el.className = 'w-full border-0 h-px bg-zinc-800';
+		} else if (name === 'text') {
+			el.style.display = 'inline-block';
+		}
+		return el;
+	},
+	createText(data) {
+		return document.createTextNode(data);
+	},
+	createComment(data) {
+		return document.createComment(data);
+	},
+	getNodeType(node) {
+		if (node.nodeType === 1) return 'element';
+		if (node.nodeType === 3) return 'text';
+		if (node.nodeType === 8) return 'comment';
+		return 'fragment';
+	},
+	getText(node) {
+		return node.nodeValue ?? '';
+	},
+	setText(node, text) {
+		node.nodeValue = text;
+	},
+	getAttribute(element, name) {
+		return element.getAttribute(name);
+	},
+	setAttribute(element, name, value) {
+		if (name === 'class') {
+			element.className = flattenClass(value);
+			return;
+		}
+		if (name === 'width' && typeof value === 'number') {
+			element.style.width = `${value}px`;
+			return;
+		}
+		if (name === 'height' && typeof value === 'number') {
+			element.style.height = `${value}px`;
+			return;
+		}
+		if (name === 'objectName') {
+			element.setAttribute('data-name', String(value));
+			return;
+		}
+		if (value == null || value === false) {
+			element.removeAttribute(name);
+		} else {
+			element.setAttribute(name, value === true ? '' : String(value));
+		}
+	},
+	removeAttribute(element, name) {
+		if (name === 'class') element.className = '';
+		else element.removeAttribute(name);
+	},
+	hasAttribute(element, name) {
+		return element.hasAttribute(name);
+	},
+	getFirstChild(node) {
+		return node.firstChild;
+	},
+	getLastChild(node) {
+		return node.lastChild;
+	},
+	getNextSibling(node) {
+		return node.nextSibling;
+	},
+	getParent(node) {
+		return node.parentNode;
+	},
+	insert(parent, node, anchor) {
+		parent.insertBefore(node, anchor ?? null);
+	},
+	remove(node) {
+		node.parentNode?.removeChild(node);
+	},
+	addEventListener(element, type, handler) {
+		element.addEventListener(type, handler);
+	},
+	removeEventListener(element, type, handler) {
+		element.removeEventListener(type, handler);
+	}
+});

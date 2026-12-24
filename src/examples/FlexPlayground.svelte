@@ -17,74 +17,74 @@
 	];
 </script>
 
-<view class="flex flex-col flex-1 gap-3">
-	<view class="flex flex-wrap gap-1.5">
+<box class="flex flex-col flex-1 gap-3">
+	<box class="flex flex-wrap gap-1.5">
 		{#each directions as opt (opt)}
-			<rectangle
+			<button
 				class={[
-					'flex items-center justify-center px-2.5 py-1 rounded-md border',
+					'flex items-center justify-center px-2.5 py-1 rounded-md border transition-colors duration-150',
 					dir === opt
 						? 'bg-blue-500/20 border-blue-400'
 						: 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800'
 				]}
+				onclick={() => (dir = opt)}
 			>
 				<text class={['text-xs font-medium', dir === opt ? 'text-blue-300' : 'text-zinc-400']}>{opt}</text>
-				<mouse-area class="inset-0" onclick={() => (dir = opt)} />
-			</rectangle>
+			</button>
 		{/each}
 
 		{#each gaps as opt (opt)}
-			<rectangle
+			<button
 				class={[
-					'flex items-center justify-center px-2.5 py-1 rounded-md border',
+					'flex items-center justify-center px-2.5 py-1 rounded-md border transition-colors duration-150',
 					gap === opt
 						? 'bg-emerald-500/20 border-emerald-400'
 						: 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800'
 				]}
+				onclick={() => (gap = opt)}
 			>
 				<text class={['text-xs font-medium', gap === opt ? 'text-emerald-300' : 'text-zinc-400']}>{opt}</text>
-				<mouse-area class="inset-0" onclick={() => (gap = opt)} />
-			</rectangle>
+			</button>
 		{/each}
-	</view>
+	</box>
 
-	<view class="flex flex-wrap gap-1.5">
+	<box class="flex flex-wrap gap-1.5">
 		{#each justifies as opt (opt)}
-			<rectangle
+			<button
 				class={[
-					'flex items-center justify-center px-2.5 py-1 rounded-md border',
+					'flex items-center justify-center px-2.5 py-1 rounded-md border transition-colors duration-150',
 					justify === opt
 						? 'bg-violet-500/20 border-violet-400'
 						: 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800'
 				]}
+				onclick={() => (justify = opt)}
 			>
 				<text class={['text-xs font-medium', justify === opt ? 'text-violet-300' : 'text-zinc-400']}>{opt}</text>
-				<mouse-area class="inset-0" onclick={() => (justify = opt)} />
-			</rectangle>
+			</button>
 		{/each}
-	</view>
+	</box>
 
-	<view class="flex flex-wrap gap-1.5">
+	<box class="flex flex-wrap gap-1.5">
 		{#each aligns as opt (opt)}
-			<rectangle
+			<button
 				class={[
-					'flex items-center justify-center px-2.5 py-1 rounded-md border',
+					'flex items-center justify-center px-2.5 py-1 rounded-md border transition-colors duration-150',
 					align === opt
 						? 'bg-amber-500/20 border-amber-400'
 						: 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800'
 				]}
+				onclick={() => (align = opt)}
 			>
 				<text class={['text-xs font-medium', align === opt ? 'text-amber-300' : 'text-zinc-400']}>{opt}</text>
-				<mouse-area class="inset-0" onclick={() => (align = opt)} />
-			</rectangle>
+			</button>
 		{/each}
-	</view>
+	</box>
 
-	<rectangle class={['flex flex-1 p-4 rounded-xl bg-zinc-900 border border-zinc-800 overflow-hidden', dir, justify, align, gap]}>
+	<box class={['flex flex-1 p-4 rounded-xl bg-zinc-900 border border-zinc-800 overflow-hidden', dir, justify, align, gap]}>
 		{#each boxes as box (box.id)}
-			<rectangle class={['flex items-center justify-center rounded-lg', align === 'items-stretch' ? 'min-w-10 min-h-8 ' + box.cls.replace(/[wh]-\d+/g, '') : box.cls]}>
+			<box class={['flex items-center justify-center rounded-lg', align === 'items-stretch' ? 'min-w-10 min-h-8 ' + box.cls.replace(/[wh]-\d+/g, '') : box.cls]}>
 				<text class="text-white text-sm font-bold">{box.label}</text>
-			</rectangle>
+			</box>
 		{/each}
-	</rectangle>
-</view>
+	</box>
+</box>

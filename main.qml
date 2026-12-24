@@ -6,8 +6,8 @@ import QtQuick.Window
 
 Window {
     id: win
-    width: 520
-    height: 420
+    width: 560
+    height: 460
     visible: true
     color: "#18181b"
     title: "svelte-qml"
@@ -80,6 +80,17 @@ Window {
         }
     }
 
+    function clickTarget(item) {
+        if (!item) return
+        if (typeof item.clicked === "function") { item.clicked(null); return }
+        for (let i = 0; i < item.children.length; i++) {
+            if (typeof item.children[i].clicked === "function") {
+                item.children[i].clicked(null)
+                return
+            }
+        }
+    }
+
     Timer {
         id: step
         interval: 100
@@ -88,7 +99,7 @@ Window {
             console.log("SELFTEST after " + win.clicks + " clicks:")
             win.dump(stage, 1)
             if (win.clicks === 4) { Qt.quit(); return }
-            win.find(stage, "increment").clicked(null)
+            win.clickTarget(win.find(stage, "increment"))
             win.clicks++
         }
     }

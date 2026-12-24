@@ -14,10 +14,17 @@ const components = new Map();
 
 // Svelte reads a capitalized tag as a Svelte component, so QML types are
 // written in kebab case (`<mouse-area>`) and named back here.
+// Semantic primitives (`<box>`, `<button>`, `<divider>`, `<image>`, `<text>`)
+// map to Qt Quick items so the same Svelte source targets both QML and Web.
 function qmlType(name) {
-	if (name === 'view') return 'Item';
+	if (name === 'box' || name === 'button' || name === 'divider' || name === 'view') return 'Rectangle';
+	if (name === 'image') return 'Image';
+	if (name === 'text') return 'Text';
 	return name.replace(/(^|-)([a-z])/g, (_, __, c) => c.toUpperCase());
 }
+
+const TRANSPARENT_RECT_TAGS = new Set(['box', 'button', 'view']);
+const POINTER_SIGNALS = new Set(['click', 'press', 'release', 'doubleclick']);
 
 function component(name) {
 	let c = components.get(name);
@@ -100,6 +107,12 @@ export default createRenderer({
 	createElement(name) {
 		const item = component(name).createObject(holder());
 		if (!item) throw new Error(`svelte-qml: could not create ${name}`);
+		if (TRANSPARENT_RECT_TAGS.has(name)) {
+			item.color = 'transparent';
+		} else if (name === 'divider') {
+			item.color = '#27272a';
+			item.height = 1;
+		}
 		return { type: 'element', name, item, attributes: {}, listeners: new Map(), children: [], parent: null };
 	},
 	createText(data) {
@@ -129,8 +142,9 @@ export default createRenderer({
 			return;
 		}
 		if (name === 'style') return;
+		const prop = element.name === 'image' && name === 'src' ? 'source' : name;
 		if (value === 'parent' && !element.item.parent) return;
-		assign(element, name, value);
+		assign(element, prop, value);
 		scheduleLayout();
 	},
 	removeAttribute(element, name) {
@@ -172,12 +186,45 @@ export default createRenderer({
 		if (!parent) return;
 		parent.children.splice(parent.children.indexOf(node), 1);
 		node.parent = null;
-		if (node.type === 'element') node.item.parent = holder();
+		if (node.type === 'element') {
+			if (node.twFx && node.item.layer) {
+				node.item.layer.effect = null;
+				node.item.layer.enabled = false;
+				node.twFx = null;
+				node.twFxSpec = '';
+			}
+			if (node.twAnims) {
+				for (const anim of node.twAnims.values()) {
+					anim.stop();
+				}
+			}
+			if (node.twCleanupResize) {
+				node.twCleanupResize();
+				node.twCleanupResize = null;
+			}
+			node.item.parent = holder();
+		}
 		syncText(parent);
 		scheduleLayout();
 	},
 	addEventListener(element, type, handler) {
-		const signal = element.item[signals[type] ?? type];
+		const signalName = signals[type] ?? type;
+		let target = element.item;
+		let signal = target[signalName];
+		if (typeof signal?.connect !== 'function' && POINTER_SIGNALS.has(type)) {
+			if (!element.mouseArea) {
+				element.mouseArea = Qt.createQmlObject(
+					'import QtQuick\nMouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor }',
+					element.item,
+					'svelte-qml:mouse'
+				);
+				element.mouseArea.pressedChanged.connect(() => {
+					if (element.twOnPressChange) element.twOnPressChange();
+				});
+			}
+			target = element.mouseArea;
+			signal = target[signalName];
+		}
 		if (typeof signal?.connect !== 'function') {
 			throw new Error(`svelte-qml: ${element.name} has no signal for '${type}'`);
 		}

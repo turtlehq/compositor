@@ -31,3 +31,12 @@ run: sync
 # Hot reload: launch the window once on the VM, then watch & live-swap on save.
 dev: run
     node build.mjs --watch --sync
+
+# Build the same Svelte components for the browser using renderer-web.js.
+build-web:
+    node build.mjs --web
+
+# Serve the web target preview on localhost.
+web: build-web
+    @echo "Serving http://127.0.0.1:4173/web.html"
+    python3 -m http.server 4173

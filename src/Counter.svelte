@@ -3,38 +3,39 @@
 	let bars = $derived(Array.from({ length: count % 5 }, (_, i) => i));
 </script>
 
-<view class="flex flex-col flex-1 gap-4">
-	<view class="flex items-center justify-between">
+<box class="flex flex-col flex-1 gap-4">
+	<box class="flex items-center justify-between">
 		<text class="text-[#e6e6e6] text-[28px] font-medium">Count: {count}</text>
-		<rectangle class="flex items-center justify-center px-3 py-1 rounded-full bg-zinc-800 border border-zinc-700">
+		<box class="flex items-center justify-center px-3 py-1 rounded-full bg-zinc-800 border border-zinc-700">
 			<text class="text-zinc-300 text-xs font-medium">{count % 2 ? 'odd' : 'even'}</text>
-		</rectangle>
-	</view>
+		</box>
+	</box>
 
-	<view class="flex items-center gap-3">
-		<rectangle
+	<box class="flex items-center gap-3">
+		<button
+			objectName="increment"
 			class={[
-				'flex items-center justify-center w-40 h-11 rounded-lg',
+				'flex items-center justify-center w-40 h-11 rounded-lg transition-all duration-150 active:scale-95',
 				count % 2 ? 'bg-blue-500 hover:bg-blue-400' : 'bg-green-500 hover:bg-green-400',
 				count >= 3 && 'border-2 border-amber-400'
 			]}
+			onclick={() => count++}
 		>
 			<text class="text-white text-base font-semibold">Increment</text>
-			<mouse-area objectName="increment" class="inset-0" onclick={() => count++} />
-		</rectangle>
+		</button>
 
-		<rectangle class="flex flex-1 items-center justify-center h-11 rounded-lg bg-zinc-800 border border-zinc-700">
+		<box class="flex flex-1 items-center justify-center h-11 rounded-lg bg-zinc-800 border border-zinc-700">
 			<text class="text-zinc-400 text-sm">{bars.length} / 4 bars</text>
-		</rectangle>
-	</view>
+		</box>
+	</box>
 
-	<view class="flex flex-wrap gap-2">
+	<box class="flex flex-wrap gap-2">
 		{#each bars as i (i)}
-			<rectangle width={40 + i * 30} class="h-3 rounded-full bg-violet-400" />
+			<box width={40 + i * 30} class="h-3 rounded-full bg-violet-400" />
 		{/each}
-	</view>
+	</box>
 
 	{#if count >= 3}
 		<text class="text-amber-400 text-sm">three or more</text>
 	{/if}
-</view>
+</box>

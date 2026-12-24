@@ -12,8 +12,10 @@ import { fileURLToPath } from 'node:url';
 
 const execFileAsync = promisify(execFile);
 const renderer = fileURLToPath(new URL('./src/renderer.js', import.meta.url));
+const rendererWeb = fileURLToPath(new URL('./src/renderer-web.js', import.meta.url));
 const watchMode = process.argv.includes('--watch');
 const syncMode = process.argv.includes('--sync');
+const webMode = process.argv.includes('--web');
 
 const sshConfig = join(homedir(), '.local/state/vm/ssh_config');
 const vmDir = 'vm-svelte-qml:svelte-qml/';
@@ -87,25 +89,29 @@ async function emitHost(isWatch) {
 	}
 }
 
-const svelte = {
-	name: 'svelte',
-	setup(b) {
-		b.onLoad({ filter: /\.svelte$/ }, async ({ path }) => {
-			const source = await readFile(path, 'utf8');
-			const { js, warnings } = compile(source, {
-				filename: path,
-				generate: 'client',
-				dev: false,
-				css: 'external',
-				experimental: { customRenderer: renderer }
+function makeSveltePlugin(rendererPath) {
+	return {
+		name: 'svelte',
+		setup(b) {
+			b.onLoad({ filter: /\.svelte$/ }, async ({ path }) => {
+				const source = await readFile(path, 'utf8');
+				const { js, warnings } = compile(source, {
+					filename: path,
+					generate: 'client',
+					dev: false,
+					css: 'external',
+					experimental: { customRenderer: rendererPath }
+				});
+				return {
+					contents: js.code,
+					warnings: warnings.map((w) => ({ text: w.message }))
+				};
 			});
-			return {
-				contents: js.code,
-				warnings: warnings.map((w) => ({ text: w.message }))
-			};
-		});
-	}
-};
+		}
+	};
+}
+
+const svelte = makeSveltePlugin(renderer);
 
 let syncing = Promise.resolve();
 const hotReload = {
@@ -184,7 +190,19 @@ const options = {
 	logLevel: 'info'
 };
 
-if (watchMode) {
+if (webMode) {
+	await build({
+		entryPoints: ['src/main-web.js'],
+		outfile: 'dist/web.mjs',
+		bundle: true,
+		format: 'esm',
+		platform: 'browser',
+		target: 'es2022',
+		conditions: ['svelte-custom-renderer', 'browser', 'production'],
+		plugins: [makeSveltePlugin(rendererWeb)],
+		logLevel: 'info'
+	});
+} else if (watchMode) {
 	const ctx = await context(options);
 	await ctx.watch();
 	console.log('watching src/ for changes… (Ctrl+C to stop)');
