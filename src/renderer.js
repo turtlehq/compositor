@@ -214,7 +214,7 @@ export default createRenderer({
 		// ── <scroll> — first-class Flickable ──────────────────────────
 		if (name === 'scroll') {
 			const fl = Qt.createQmlObject(
-				'import QtQuick\nFlickable { clip: true; boundsBehavior: Flickable.StopAtBounds }',
+				'import QtQuick\nFlickable { clip: true; boundsBehavior: Flickable.StopAtBounds; property bool _sqWheelBound: false }',
 				holder(),
 				'svelte-qml:scroll'
 			);

@@ -1426,7 +1426,7 @@ function ensureFocusHandler(element, onChange) {
 function ensureScrollView(element) {
 	if (element.scrollView) return;
 	const fl = Qt.createQmlObject(
-		'import QtQuick\nFlickable { anchors.fill: parent; clip: true; boundsBehavior: Flickable.StopAtBounds }',
+		'import QtQuick\nFlickable { anchors.fill: parent; clip: true; boundsBehavior: Flickable.StopAtBounds; property bool _sqWheelBound: false }',
 		element.item,
 		'svelte-qml:scroll'
 	);
