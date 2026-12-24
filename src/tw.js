@@ -1,8 +1,9 @@
 // Tailwind-shaped utility classes for Qt Quick items.
 //
-// Parses a space-separated class string into QML property assignments, tracks
-// previous values so removed classes cleanly reset, and lazily attaches a
-// HoverHandler when `hover:` variants are present.
+// Parses a space-separated class string into QML property assignments and
+// flexbox layout styles, tracks previous values so removed classes cleanly
+// reset, and lazily attaches a HoverHandler when `hover:` variants are present.
+import { scheduleLayout } from './layout.js';
 
 const PALETTE = {
 	white: '#ffffff',
@@ -151,12 +152,55 @@ function parseColor(raw) {
 	return hex;
 }
 
-function parseToken(token, elementName, out) {
+const JUSTIFY = {
+	start: 'flex-start',
+	center: 'center',
+	end: 'flex-end',
+	between: 'space-between',
+	around: 'space-around',
+	evenly: 'space-evenly'
+};
+
+const ALIGN = {
+	auto: 'auto',
+	start: 'flex-start',
+	center: 'center',
+	end: 'flex-end',
+	stretch: 'stretch'
+};
+
+const ALIGN_CONTENT = {
+	start: 'flex-start',
+	center: 'center',
+	end: 'flex-end',
+	between: 'space-between',
+	stretch: 'stretch'
+};
+
+function parseToken(token, elementName, out, layout) {
 	let neg = false;
 	if (token.startsWith('-')) {
 		neg = true;
 		token = token.slice(1);
 	}
+
+	// Flexbox & positioning bare tokens
+	if (token === 'flex') { layout.display = 'flex'; return; }
+	if (token === 'flex-row') { layout.flexDirection = 'row'; return; }
+	if (token === 'flex-col') { layout.flexDirection = 'column'; return; }
+	if (token === 'flex-row-reverse') { layout.flexDirection = 'row-reverse'; return; }
+	if (token === 'flex-col-reverse') { layout.flexDirection = 'column-reverse'; return; }
+	if (token === 'flex-wrap') { layout.flexWrap = 'wrap'; return; }
+	if (token === 'flex-nowrap') { layout.flexWrap = 'nowrap'; return; }
+	if (token === 'flex-1') { layout.flexGrow = 1; layout.flexShrink = 1; layout.flexBasis = 0; return; }
+	if (token === 'flex-auto') { layout.flexGrow = 1; layout.flexShrink = 1; layout.flexBasis = null; return; }
+	if (token === 'flex-none') { layout.flexGrow = 0; layout.flexShrink = 0; layout.flexBasis = null; return; }
+	if (token === 'grow') { layout.flexGrow = 1; return; }
+	if (token === 'grow-0') { layout.flexGrow = 0; return; }
+	if (token === 'shrink') { layout.flexShrink = 1; return; }
+	if (token === 'shrink-0') { layout.flexShrink = 0; return; }
+	if (token === 'absolute') { layout.position = 'absolute'; return; }
+	if (token === 'relative') { layout.position = 'relative'; return; }
 
 	// Layout / anchor shorthands
 	if (token === 'inset-0') {
@@ -185,8 +229,8 @@ function parseToken(token, elementName, out) {
 	}
 
 	// Visibility & clipping
-	if (token === 'visible') { out.visible = true; return; }
-	if (token === 'invisible' || token === 'hidden') { out.visible = false; return; }
+	if (token === 'visible') { out.visible = true; layout.visible = true; return; }
+	if (token === 'invisible' || token === 'hidden') { out.visible = false; layout.visible = false; return; }
 	if (token === 'overflow-hidden') { out.clip = true; return; }
 	if (token === 'overflow-visible') { out.clip = false; return; }
 
@@ -200,12 +244,76 @@ function parseToken(token, elementName, out) {
 	if (token === 'border') { out['border.width'] = 1; return; }
 	if (token === 'rounded') { out.radius = RADII['']; return; }
 
+	// Min/max width & height (two-segment prefixes)
+	if (token.startsWith('min-w-')) {
+		const n = parseSpacing(token.slice(6), neg);
+		if (n !== null) layout.minWidth = n;
+		return;
+	}
+	if (token.startsWith('max-w-')) {
+		const n = parseSpacing(token.slice(6), neg);
+		if (n !== null) layout.maxWidth = n;
+		return;
+	}
+	if (token.startsWith('min-h-')) {
+		const n = parseSpacing(token.slice(6), neg);
+		if (n !== null) layout.minHeight = n;
+		return;
+	}
+	if (token.startsWith('max-h-')) {
+		const n = parseSpacing(token.slice(6), neg);
+		if (n !== null) layout.maxHeight = n;
+		return;
+	}
+	if (token.startsWith('gap-x-')) {
+		const n = parseSpacing(token.slice(6), neg);
+		if (n !== null) layout.columnGap = n;
+		return;
+	}
+	if (token.startsWith('gap-y-')) {
+		const n = parseSpacing(token.slice(6), neg);
+		if (n !== null) layout.rowGap = n;
+		return;
+	}
+
 	const dash = token.indexOf('-');
 	if (dash < 0) return;
 	const prefix = token.slice(0, dash);
 	const rest = token.slice(dash + 1);
 
 	switch (prefix) {
+		case 'justify': {
+			if (rest in JUSTIFY) layout.justifyContent = JUSTIFY[rest];
+			return;
+		}
+		case 'items': {
+			if (rest in ALIGN && rest !== 'auto') layout.alignItems = ALIGN[rest];
+			return;
+		}
+		case 'self': {
+			if (rest in ALIGN) layout.alignSelf = ALIGN[rest];
+			return;
+		}
+		case 'content': {
+			if (rest in ALIGN_CONTENT) layout.alignContent = ALIGN_CONTENT[rest];
+			return;
+		}
+		case 'grow': {
+			const n = parseArbitraryNumber(rest);
+			if (n !== null) layout.flexGrow = n;
+			return;
+		}
+		case 'shrink': {
+			const n = parseArbitraryNumber(rest);
+			if (n !== null) layout.flexShrink = n;
+			return;
+		}
+		case 'basis': {
+			if (rest === 'auto') { layout.flexBasis = null; return; }
+			const n = parseSpacing(rest, neg);
+			if (n !== null) layout.flexBasis = n;
+			return;
+		}
 		case 'x': {
 			const n = parseSpacing(rest, neg);
 			if (n !== null) out.x = n;
@@ -217,58 +325,118 @@ function parseToken(token, elementName, out) {
 			return;
 		}
 		case 'w': {
+			if (rest === 'full') { layout.width = 'full'; return; }
+			if (rest === 'auto') { layout.width = null; return; }
 			const n = parseSpacing(rest, neg);
-			if (n !== null) out.width = n;
+			if (n !== null) { out.width = n; layout.width = n; }
 			return;
 		}
 		case 'h': {
+			if (rest === 'full') { layout.height = 'full'; return; }
+			if (rest === 'auto') { layout.height = null; return; }
 			const n = parseSpacing(rest, neg);
-			if (n !== null) out.height = n;
+			if (n !== null) { out.height = n; layout.height = n; }
 			return;
 		}
 		case 'size': {
 			const n = parseSpacing(rest, neg);
-			if (n !== null) { out.width = n; out.height = n; }
+			if (n !== null) { out.width = n; out.height = n; layout.width = n; layout.height = n; }
 			return;
 		}
 		case 'gap': {
 			const n = parseSpacing(rest, neg);
-			if (n !== null) out.spacing = n;
+			if (n !== null) { out.spacing = n; layout.gap = n; }
 			return;
 		}
 		case 'p': {
 			const n = parseSpacing(rest, neg);
-			if (n !== null) out.padding = n;
+			if (n !== null) {
+				out.padding = n;
+				layout.paddingTop = n;
+				layout.paddingRight = n;
+				layout.paddingBottom = n;
+				layout.paddingLeft = n;
+			}
 			return;
 		}
 		case 'px': {
 			const n = parseSpacing(rest, neg);
-			if (n !== null) { out.leftPadding = n; out.rightPadding = n; }
+			if (n !== null) {
+				out.leftPadding = n;
+				out.rightPadding = n;
+				layout.paddingLeft = n;
+				layout.paddingRight = n;
+			}
 			return;
 		}
 		case 'py': {
 			const n = parseSpacing(rest, neg);
-			if (n !== null) { out.topPadding = n; out.bottomPadding = n; }
+			if (n !== null) {
+				out.topPadding = n;
+				out.bottomPadding = n;
+				layout.paddingTop = n;
+				layout.paddingBottom = n;
+			}
 			return;
 		}
 		case 'pt': {
 			const n = parseSpacing(rest, neg);
-			if (n !== null) out.topPadding = n;
+			if (n !== null) { out.topPadding = n; layout.paddingTop = n; }
 			return;
 		}
 		case 'pr': {
 			const n = parseSpacing(rest, neg);
-			if (n !== null) out.rightPadding = n;
+			if (n !== null) { out.rightPadding = n; layout.paddingRight = n; }
 			return;
 		}
 		case 'pb': {
 			const n = parseSpacing(rest, neg);
-			if (n !== null) out.bottomPadding = n;
+			if (n !== null) { out.bottomPadding = n; layout.paddingBottom = n; }
 			return;
 		}
 		case 'pl': {
 			const n = parseSpacing(rest, neg);
-			if (n !== null) out.leftPadding = n;
+			if (n !== null) { out.leftPadding = n; layout.paddingLeft = n; }
+			return;
+		}
+		case 'm': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) {
+				layout.marginTop = n;
+				layout.marginRight = n;
+				layout.marginBottom = n;
+				layout.marginLeft = n;
+			}
+			return;
+		}
+		case 'mx': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) { layout.marginLeft = n; layout.marginRight = n; }
+			return;
+		}
+		case 'my': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) { layout.marginTop = n; layout.marginBottom = n; }
+			return;
+		}
+		case 'mt': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) layout.marginTop = n;
+			return;
+		}
+		case 'mr': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) layout.marginRight = n;
+			return;
+		}
+		case 'mb': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) layout.marginBottom = n;
+			return;
+		}
+		case 'ml': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) layout.marginLeft = n;
 			return;
 		}
 		case 'bg': {
@@ -373,13 +541,15 @@ export function applyClasses(element, assign) {
 	const hovered = Boolean(element.twHover?.hovered);
 
 	const next = {};
+	const layout = {};
 	for (const token of tokens) {
 		if (token.startsWith('hover:')) {
-			if (hovered) parseToken(token.slice(6), element.name, next);
+			if (hovered) parseToken(token.slice(6), element.name, next, layout);
 		} else {
-			parseToken(token, element.name, next);
+			parseToken(token, element.name, next, layout);
 		}
 	}
+	element.layout = layout;
 
 	if (!element.twDefaults) element.twDefaults = new Map();
 	if (!element.twDeferred) element.twDeferred = new Map();
@@ -409,6 +579,8 @@ export function applyClasses(element, assign) {
 		}
 		assign(element, key, value);
 	}
+
+	scheduleLayout();
 }
 
 export function applyDeferredClasses(element, assign) {
@@ -418,3 +590,4 @@ export function applyDeferredClasses(element, assign) {
 		assign(element, key, value);
 	}
 }
+

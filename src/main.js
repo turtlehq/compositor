@@ -1,6 +1,7 @@
 import { mount } from 'svelte';
 import renderer from './renderer.js';
 import { setHolder } from './qt.js';
+import { registerRoot } from './layout.js';
 import Counter from './Counter.svelte';
 
 // Called from QML: `stage` is where the app's items go, `parking` an invisible
@@ -9,5 +10,7 @@ export function start(stage, parking) {
 	setHolder(parking);
 	const root = renderer.createFragment();
 	root.item = stage;
-	return mount(Counter, { target: root, renderer });
+	const app = mount(Counter, { target: root, renderer });
+	registerRoot(root);
+	return app;
 }

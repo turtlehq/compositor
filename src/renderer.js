@@ -8,12 +8,14 @@
 import { createRenderer } from 'svelte/renderer';
 import { holder } from './qt.js';
 import { applyClasses, applyDeferredClasses } from './tw.js';
+import { scheduleLayout } from './layout.js';
 
 const components = new Map();
 
 // Svelte reads a capitalized tag as a Svelte component, so QML types are
 // written in kebab case (`<mouse-area>`) and named back here.
 function qmlType(name) {
+	if (name === 'view') return 'Item';
 	return name.replace(/(^|-)([a-z])/g, (_, __, c) => c.toUpperCase());
 }
 
@@ -115,6 +117,7 @@ export default createRenderer({
 	setText(node, text) {
 		node.data = text;
 		if (node.parent) syncText(node.parent);
+		scheduleLayout();
 	},
 	getAttribute(element, name) {
 		return element.attributes[name] ?? null;
@@ -128,10 +131,12 @@ export default createRenderer({
 		if (name === 'style') return;
 		if (value === 'parent' && !element.item.parent) return;
 		assign(element, name, value);
+		scheduleLayout();
 	},
 	removeAttribute(element, name) {
 		delete element.attributes[name];
 		if (name === 'class') applyClasses(element, assign);
+		else scheduleLayout();
 	},
 	hasAttribute(element, name) {
 		return name in element.attributes;
@@ -160,6 +165,7 @@ export default createRenderer({
 		}
 		if (anchor) reorder(parent, nodes[nodes.length - 1]);
 		syncText(parent);
+		scheduleLayout();
 	},
 	remove(node) {
 		const parent = node.parent;
@@ -168,6 +174,7 @@ export default createRenderer({
 		node.parent = null;
 		if (node.type === 'element') node.item.parent = holder();
 		syncText(parent);
+		scheduleLayout();
 	},
 	addEventListener(element, type, handler) {
 		const signal = element.item[signals[type] ?? type];
