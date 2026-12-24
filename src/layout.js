@@ -4,17 +4,28 @@
 // computing x, y, width, and height in JS and writing them to the QML items.
 // Non-flex subtrees keep native QML positioning untouched.
 
-const roots = new Set();
+const roots = new Map();
 let scheduled = false;
 
 export function registerRoot(root) {
-	roots.add(root);
 	const stage = root.item;
+	const onResize = () => scheduleLayout();
 	if (stage && typeof stage.widthChanged?.connect === 'function') {
-		stage.widthChanged.connect(() => scheduleLayout());
-		stage.heightChanged.connect(() => scheduleLayout());
+		stage.widthChanged.connect(onResize);
+		stage.heightChanged.connect(onResize);
 	}
+	roots.set(root, { stage, onResize });
 	scheduleLayout();
+}
+
+export function unregisterRoot(root) {
+	const entry = roots.get(root);
+	if (!entry) return;
+	if (entry.stage && typeof entry.stage.widthChanged?.disconnect === 'function') {
+		entry.stage.widthChanged.disconnect(entry.onResize);
+		entry.stage.heightChanged.disconnect(entry.onResize);
+	}
+	roots.delete(root);
 }
 
 export function scheduleLayout() {
@@ -27,7 +38,7 @@ export function scheduleLayout() {
 }
 
 export function flushLayout() {
-	for (const root of roots) {
+	for (const root of roots.keys()) {
 		const stage = root.item;
 		if (!stage) continue;
 		const stageW = stage.width || 0;

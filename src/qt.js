@@ -48,6 +48,10 @@ function clear(id) {
 	t.destroy();
 }
 
+export function clearAllTimers() {
+	for (const id of [...timers.keys()]) clear(id);
+}
+
 export function setTimeout(fn, ms = 0, ...args) {
 	return timer(fn, ms, false, args);
 }

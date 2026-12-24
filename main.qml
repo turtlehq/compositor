@@ -1,9 +1,8 @@
 // Host for the Svelte bundle: a window with a stage for the app's items.
-// SVELTE_QML_SELFTEST=1 clicks the increment button a few times, prints the
-// item tree after each click, and quits.
+// Loads the Svelte bundle through a Loader so hot-reloading swaps the module
+// inside the same live window without restarting qml6.
 import QtQuick
 import QtQuick.Window
-import "dist/app.mjs" as App
 
 Window {
     id: win
@@ -18,6 +17,30 @@ Window {
 
     readonly property bool selftest: Qt.application.arguments.indexOf("--selftest") >= 0
     property int clicks: 0
+    property string currentHost: ""
+
+    Loader { id: hostLoader }
+
+    function loadHost(file) {
+        if (!file || file === currentHost) return
+        currentHost = file
+        hostLoader.source = ""
+        hostLoader.setSource(Qt.resolvedUrl("dist/" + file), { stage: stage, parking: parking })
+        if (hostLoader.status === Loader.Error) {
+            console.error("HOTRELOAD failed to load " + file)
+        }
+    }
+
+    function readRev(callback) {
+        const xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE && (xhr.status === 200 || xhr.status === 0)) {
+                callback(xhr.responseText.trim())
+            }
+        }
+        xhr.open("GET", Qt.resolvedUrl("dist/rev.txt"))
+        xhr.send()
+    }
 
     function find(item, name) {
         if (item.objectName === name) return item
@@ -38,10 +61,23 @@ Window {
     }
 
     Component.onCompleted: {
-        const t0 = Date.now()
-        App.start(stage, parking)
-        console.log("SELFTEST mounted in " + (Date.now() - t0) + " ms")
+        loadHost("Host.qml")
         if (selftest) step.start()
+    }
+
+    Timer {
+        id: watcher
+        interval: 150
+        repeat: true
+        running: !win.selftest
+        onTriggered: {
+            win.readRev(function(next) {
+                if (next && next !== win.currentHost) {
+                    console.log("HOTRELOAD -> " + next)
+                    win.loadHost(next)
+                }
+            })
+        }
     }
 
     Timer {

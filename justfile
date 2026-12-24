@@ -26,4 +26,8 @@ selftest: sync
 
 # Open the window on the VM's desktop.
 run: sync
-    {{ssh}} vm-{{vm}} 'cd svelte-qml; pkill -f "^qml6 main.qml"; WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/$(id -u) QT_QPA_PLATFORM=wayland setsid qml6 main.qml >/tmp/svelte-qml.log 2>&1 < /dev/null & echo started'
+    {{ssh}} vm-{{vm}} 'cd svelte-qml; pkill -f "^qml6 main.qml"; LANG=C.UTF-8 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/$(id -u) QT_QPA_PLATFORM=wayland QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 setsid qml6 main.qml >/tmp/svelte-qml.log 2>&1 < /dev/null & echo started'
+
+# Hot reload: launch the window once on the VM, then watch & live-swap on save.
+dev: run
+    node build.mjs --watch --sync
