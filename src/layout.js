@@ -308,7 +308,7 @@ function applyAspectRatio(w, h, s) {
 	return [w, h];
 }
 
-function placeGrid(node, cols, colW, colGap, rowGap, gridRows, innerH) {
+function placeGrid(node, cols, colW, colGap, rowGap, gridRows, innerH, mode) {
 	const flowChildren = orderedFlowChildren(node);
 	const occupied = [];
 	const isOccupied = (r, c) => Boolean(occupied[r]?.[c]);
@@ -349,7 +349,7 @@ function placeGrid(node, cols, colW, colGap, rowGap, gridRows, innerH) {
 		if (curRow + rowSpan > maxRow) maxRow = curRow + rowSpan;
 
 		const cellW = Math.max(0, colSpan * colW + (colSpan - 1) * colGap - m.left - m.right);
-		const cm = measure(child, cellW, null);
+		const cm = measure(child, cellW, null, mode);
 		if (cs.aspectRatio && explicitDim(child, 'height') == null) {
 			cm.height = clamp(cellW / cs.aspectRatio, cs.minHeight, cs.maxHeight);
 		}
@@ -388,10 +388,14 @@ function placeGrid(node, cols, colW, colGap, rowGap, gridRows, innerH) {
 	return { placements, rowHeights, maxRow, totalH };
 }
 
-function measure(node, availW, availH) {
+// `mode` is only set while finding a content height (see autoMinHeight):
+// 'content' ignores the node's own height, 'nested' is its descendants. Neither
+// may fall back to item.height, which is this engine's own previous output.
+function measure(node, availW, availH, mode = null) {
 	const s = node.layout ?? {};
+	const childMode = mode && 'nested';
 	const wSpec = explicitDim(node, 'width');
-	const hSpec = explicitDim(node, 'height');
+	const hSpec = mode === 'content' ? null : explicitDim(node, 'height');
 
 	let w = resolveDim(wSpec, availW);
 	let h = resolveDim(hSpec, availH);
@@ -418,13 +422,13 @@ function measure(node, availW, availH) {
 		} else {
 			let maxChildW = 0;
 			for (const child of children) {
-				const cm = measure(child, null, null);
+				const cm = measure(child, null, null, childMode);
 				if (cm.width > maxChildW) maxChildW = cm.width;
 			}
 			colW = maxChildW;
 		}
 
-		const { totalH } = placeGrid(node, cols, colW, colGap, rowGap, s.gridRows, null);
+		const { totalH } = placeGrid(node, cols, colW, colGap, rowGap, s.gridRows, null, childMode);
 
 		const contentW = cols * colW + (cols - 1) * colGap;
 		if (w === null) w = clamp(contentW + pad.left + pad.right, s.minWidth, s.maxWidth, availW);
@@ -455,7 +459,7 @@ function measure(node, availW, availH) {
 
 		for (const child of children) {
 			const m = margins(child);
-			const cm = measure(child, innerAvailW, innerAvailH);
+			const cm = measure(child, innerAvailW, innerAvailH, childMode);
 			const cMain = (isRow ? cm.width + m.left + m.right : cm.height + m.top + m.bottom);
 			const cCross = (isRow ? cm.height + m.top + m.bottom : cm.width + m.left + m.right);
 
@@ -490,7 +494,7 @@ function measure(node, availW, availH) {
 	// Non-flex leaf (Text, Rectangle, Image, etc.)
 	const item = node.item;
 	const intrinsicW = item.implicitWidth > 0 ? item.implicitWidth : (item.width || 0);
-	const intrinsicH = item.implicitHeight > 0 ? item.implicitHeight : (item.height || 0);
+	const intrinsicH = item.implicitHeight > 0 ? item.implicitHeight : (mode ? 0 : item.height || 0);
 
 	if (w === null) w = clamp(intrinsicW, s.minWidth, s.maxWidth, availW);
 	if (h === null) h = clamp(intrinsicH, s.minHeight, s.maxHeight, availH);
@@ -589,6 +593,51 @@ function layoutGrid(node, boxW, boxH) {
 	updateScrollMetrics(node, boxW, boxH, pad.left + cols * colW + (cols - 1) * colGap + pad.right, pad.top + totalH + pad.bottom);
 }
 
+// CSS `min-height: auto`: a column item never gets smaller than its content
+// unless it scrolls or clips. Rows have no such floor here, because measure()
+// only knows an item's unwrapped width, and flooring at that would stop text
+// from wrapping or eliding.
+function autoMinHeight(child, availW, availH) {
+	if (child.layout?.scrollX || child.layout?.scrollY || child.item.clip) return 0;
+	const content = measure(child, availW, null, 'content').height;
+	const spec = resolveDim(explicitDim(child, 'height'), availH);
+	return spec === null ? content : Math.min(spec, content);
+}
+
+// Resolve main sizes on one flex line (CSS Flexbox 9.7): share out the free
+// space, pin the items that hit a min or max, then share again among the rest.
+function resolveFlexibleLengths(line, innerMain, gaps, canShrink, limit) {
+	let hypothetical = gaps;
+	for (const e of line) {
+		e.mainSize = limit(e, e.baseMain);
+		hypothetical += e.mainSize + e.mainMargin;
+	}
+	const growing = hypothetical < innerMain;
+	if (!growing && !canShrink) return;
+
+	const factor = (e) => (growing ? e.grow : e.shrink * e.baseMain);
+	// Items already pinned by a limit in this direction do not take part.
+	let active = line.filter(
+		(e) => factor(e) > 0 && (growing ? e.mainSize >= e.baseMain : e.mainSize <= e.baseMain)
+	);
+	while (active.length > 0) {
+		let free = innerMain - gaps;
+		let total = 0;
+		for (const e of line) free -= e.mainMargin + (active.includes(e) ? e.baseMain : e.mainSize);
+		for (const e of active) total += factor(e);
+
+		let violation = 0;
+		for (const e of active) {
+			const size = e.baseMain + (free * factor(e)) / total;
+			e.mainSize = limit(e, size);
+			e.violation = e.mainSize - size;
+			violation += e.violation;
+		}
+		if (violation === 0) break;
+		active = active.filter((e) => (violation > 0 ? e.violation <= 0 : e.violation >= 0));
+	}
+}
+
 function layoutFlex(node, boxW, boxH) {
 	const s = node.layout ?? {};
 	node.item.width = boxW;
@@ -675,40 +724,18 @@ function layoutFlex(node, boxW, boxH) {
 
 	// Resolve main-axis flex grow/shrink and compute each line's cross size.
 	const scrollsMain = Boolean((isRow && s.scrollX) || (!isRow && s.scrollY));
+	const limitMain = (e, size) => {
+		let min = isRow ? e.cs.minWidth : e.cs.minHeight;
+		// The floor never exceeds an item's natural size, so only look it up
+		// when the item starts from a flex-basis or is being shrunk.
+		if (!isRow && min == null && (typeof e.cs.flexBasis === 'number' || size < e.baseMain)) {
+			min = e.autoMin ??= autoMinHeight(e.child, innerW, innerH);
+		}
+		return Math.max(0, clamp(size, min, isRow ? e.cs.maxWidth : e.cs.maxHeight));
+	};
 	const lineMeta = lines.map((line) => {
 		const gaps = Math.max(0, line.length - 1) * mainGap;
-		let usedMain = gaps;
-		let totalGrow = 0;
-		let totalShrinkWeight = 0;
-
-		for (const e of line) {
-			usedMain += e.baseMain + e.mainMargin;
-			totalGrow += e.grow;
-			totalShrinkWeight += e.shrink * Math.max(1, e.baseMain);
-		}
-
-		const freeMain = innerMain - usedMain;
-		if (freeMain > 0 && totalGrow > 0) {
-			for (const e of line) {
-				if (e.grow > 0) {
-					e.mainSize = e.baseMain + (freeMain * e.grow) / totalGrow;
-				}
-			}
-		} else if (freeMain < 0 && !scrollsMain && totalShrinkWeight > 0) {
-			for (const e of line) {
-				if (e.shrink > 0) {
-					const weight = e.shrink * Math.max(1, e.baseMain);
-					e.mainSize = Math.max(0, e.baseMain + (freeMain * weight) / totalShrinkWeight);
-				}
-			}
-		}
-
-		// Clamp resolved main size by min/max constraints.
-		for (const e of line) {
-			const minM = isRow ? e.cs.minWidth : e.cs.minHeight;
-			const maxM = isRow ? e.cs.maxWidth : e.cs.maxHeight;
-			e.mainSize = clamp(e.mainSize, minM, maxM);
-		}
+		resolveFlexibleLengths(line, innerMain, gaps, !scrollsMain, limitMain);
 
 		let lineCross = 0;
 		for (const e of line) {

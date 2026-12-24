@@ -13,7 +13,7 @@ function makeItem(parent) {
 		opacity: 1, scale: 1, rotation: 0, visible: true, enabled: true, clip: false,
 		color: 'transparent', radius: 0, border: { width: 0, color: '#000000' },
 		transform: [], anchors: {}, layer: { enabled: false, effect: null },
-		widthChanged: signal, heightChanged: signal
+		widthChanged: signal, heightChanged: signal, destroy() {}
 	};
 }
 
