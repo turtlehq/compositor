@@ -9,6 +9,9 @@ import { createRenderer } from 'svelte/renderer';
 import { holder } from './qt.js';
 import { applyClasses, applyDeferredClasses } from './tw.js';
 import { scheduleLayout } from './layout.js';
+import { getAdapter } from './registry.js';
+import { getOverlay } from './overlay.js';
+import { resolveIcon } from './icons/registry.js';
 
 const components = new Map();
 
@@ -122,6 +125,15 @@ function attach(parent, node) {
 		syncSvgPaths(parent);
 		return;
 	}
+	// Portal elements mount to the root overlay, not their logical parent.
+	if (node.type === 'element' && node.isPortal) {
+		const overlay = getOverlay();
+		if (overlay) {
+			node.item.parent = overlay;
+			applyDeferred(node);
+		}
+		return;
+	}
 	const host = itemOf(parent);
 	if (node.type === 'element' && host) {
 		node.item.parent = host;
@@ -134,6 +146,75 @@ export default createRenderer({
 		return { type: 'fragment', children: [], parent: null, item: null };
 	},
 	createElement(name) {
+		// ── Registry dispatch (Layer 1+ elements) ──────────────────────
+		const adapter = getAdapter(name, 'qml');
+		if (adapter) {
+			const item = adapter(holder());
+			if (!item) throw new Error(`svelte-qml: registered adapter for '${name}' returned null`);
+			return { type: 'element', name, item, attributes: {}, listeners: new Map(), children: [], parent: null };
+		}
+
+		// ── <scroll> — first-class Flickable ──────────────────────────
+		if (name === 'scroll') {
+			const fl = Qt.createQmlObject(
+				'import QtQuick\nFlickable { clip: true; boundsBehavior: Flickable.StopAtBounds }',
+				holder(),
+				'svelte-qml:scroll'
+			);
+			const el = { type: 'element', name, item: fl, scrollView: fl, attributes: {}, listeners: new Map(), children: [], parent: null };
+			el.layout = { scrollX: true, scrollY: true };
+			return el;
+		}
+
+		// ── <portal> — root overlay mount ─────────────────────────────
+		if (name === 'portal') {
+			const item = component('rectangle').createObject(holder());
+			item.color = 'transparent';
+			const el = { type: 'element', name, item, isPortal: true, attributes: {}, listeners: new Map(), children: [], parent: null };
+			return el;
+		}
+
+		// ── <icon> — Shape + PathSvg, Lucide default ──────────────────
+		if (name === 'icon') {
+			const item = component('rectangle').createObject(holder());
+			item.color = 'transparent';
+			const shapeItem = Qt.createQmlObject(
+				`import QtQuick
+				import QtQuick.Shapes
+				Shape {
+					id: root
+					property real vbW: 24
+					property real vbH: 24
+					anchors.fill: parent
+					transform: Scale {
+						xScale: root.width / Math.max(1, root.vbW)
+						yScale: root.height / Math.max(1, root.vbH)
+					}
+				}`,
+				item,
+				'svelte-qml:icon-shape'
+			);
+			const pathItem = Qt.createQmlObject(
+				`import QtQuick
+				import QtQuick.Shapes
+				ShapePath {
+					property alias svgPath: ps.path
+					fillColor: "transparent"
+					strokeColor: "#a1a1aa"
+					strokeWidth: 2
+					capStyle: ShapePath.RoundCap
+					joinStyle: ShapePath.RoundJoin
+					PathSvg { id: ps; path: "" }
+				}`,
+				holder(),
+				'svelte-qml:icon-path'
+			);
+			shapeItem.data = [pathItem];
+			const el = { type: 'element', name, item, shapeItem, iconPath: pathItem, attributes: {}, listeners: new Map(), children: [], parent: null };
+			return el;
+		}
+
+		// ── <path> (SVG child) ────────────────────────────────────────
 		if (name === 'path') {
 			const sp = Qt.createQmlObject(
 				`import QtQuick
@@ -150,6 +231,8 @@ export default createRenderer({
 			);
 			return { type: 'element', name, item: sp, attributes: {}, listeners: new Map(), children: [], parent: null };
 		}
+
+		// ── Default Layer 0 elements ──────────────────────────────────
 		const item = component(name).createObject(holder());
 		if (!item) throw new Error(`svelte-qml: could not create ${name}`);
 		if (TRANSPARENT_RECT_TAGS.has(name)) {
@@ -299,6 +382,22 @@ export default createRenderer({
 				return;
 			}
 		}
+		// ── <icon> attributes ─────────────────────────────────────
+		if (element.name === 'icon') {
+			if (name === 'name' || name === 'pack') {
+				const iconName = name === 'name' ? value : element.attributes.name;
+				const iconPack = name === 'pack' ? value : (element.attributes.pack ?? undefined);
+				if (iconName && element.iconPath) {
+					const paths = resolveIcon(iconName, iconPack);
+					if (paths) {
+						element.iconPath.svgPath = Array.isArray(paths) ? paths.join(' ') : paths;
+					}
+				}
+				return;
+			}
+			// Let class/other attributes fall through to default handling.
+		}
+
 		if (element.name === 'svg' && name === 'viewBox') {
 			const parts = String(value ?? '').trim().split(/[\s,]+/).map(Number);
 			if (parts.length === 4 && parts[2] > 0 && parts[3] > 0 && element.shapeItem) {

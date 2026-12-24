@@ -1276,6 +1276,7 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 			const c = parseColor(rest);
 			if (c !== null) {
 				if (elementName === 'text') out.color = c;
+				else if (elementName === 'icon') extra.iconStrokeColor = c;
 				else if (elementName === 'input' || elementName === 'textarea') extra.inputColor = c;
 			}
 			return;
@@ -1949,6 +1950,11 @@ function applyExtras(element, extra, next) {
 	applyOutline(element, extra.outline);
 	applyBackdropBlur(element, extra.backdropBlur);
 	applyKeyframeAnim(element, extra.animate);
+
+	// Icon stroke color from text-* utilities
+	if (element.iconPath && extra.iconStrokeColor) {
+		element.iconPath.strokeColor = extra.iconStrokeColor;
+	}
 }
 
 function animateProp(element, key, value, duration, easing = 6, delay = 0) {

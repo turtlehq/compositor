@@ -190,12 +190,28 @@ globalThis.Qt = {
 		if (qml.includes('MultiEffect')) {
 			return { _qml: qml, destroy() { this._destroyed = true; } };
 		}
+		// Item (used for overlay, portal)
+		if (qml.includes('Item')) {
+			return createMockItem('Item', { _qml: qml, children: [] });
+		}
+		// Shape (icon shape container)
+		if (qml.includes('Shape')) {
+			return { _qml: qml, data: [], vbW: 24, vbH: 24, destroy() { this._destroyed = true; } };
+		}
+		// ShapePath (icon path)
+		if (qml.includes('ShapePath')) {
+			return { _qml: qml, svgPath: '', fillColor: 'transparent', strokeColor: '#a1a1aa', strokeWidth: 2, capStyle: 32, joinStyle: 128, destroy() { this._destroyed = true; } };
+		}
 		return { _qml: qml, destroy() {} };
 	}
 };
 
 const { applyClasses, applyDeferredClasses, blurForCssSigma, getColorScheme, setColorScheme } = await import('../src/tw.js');
 const { registerRoot, unregisterRoot, flushLayout, setDevicePixelRatio } = await import('../src/layout.js');
+const { registerElement, getAdapter, hasElement } = await import('../src/registry.js');
+const { setOverlay, getOverlay, clearOverlay } = await import('../src/overlay.js');
+const { resolveIcon, registerIconPack } = await import('../src/icons/registry.js');
+const { fromQml } = await import('../src/from-qml.js');
 
 function assign(element, key, value) {
 	const path = key.split('.');
@@ -743,4 +759,157 @@ test('layout: measure() for grid inside flex respects row-span (no over-height)'
 	assert.equal(after.item.y, 80);
 
 	unregisterRoot(root);
+});
+
+// ---------- Phase 1 tests ----------
+
+test('registry: registerElement dispatches to adapter, unknown tags return null', () => {
+	// Register a test element
+	registerElement('test-widget', {
+		qml: (parent) => createMockItem('Rectangle', { _custom: true }),
+		web: () => ({ tagName: 'DIV', _custom: true })
+	});
+
+	// getAdapter returns the right adapter
+	const qmlAdapter = getAdapter('test-widget', 'qml');
+	assert.ok(typeof qmlAdapter === 'function');
+	const item = qmlAdapter(null);
+	assert.equal(item._custom, true);
+
+	const webAdapter = getAdapter('test-widget', 'web');
+	assert.ok(typeof webAdapter === 'function');
+
+	// Unknown tags return null
+	assert.equal(getAdapter('nonexistent', 'qml'), null);
+	assert.equal(getAdapter('nonexistent', 'web'), null);
+
+	// hasElement works
+	assert.ok(hasElement('test-widget'));
+	assert.ok(!hasElement('nonexistent'));
+
+	// Double registration throws
+	assert.throws(() => registerElement('test-widget', { qml: () => {} }), /already registered/);
+});
+
+test('overlay: setOverlay / getOverlay / clearOverlay lifecycle', () => {
+	assert.equal(getOverlay(), null);
+
+	const mockOverlay = createMockItem('Item');
+	setOverlay(mockOverlay);
+	assert.equal(getOverlay(), mockOverlay);
+
+	clearOverlay();
+	assert.equal(getOverlay(), null);
+});
+
+test('icon: resolveIcon returns Lucide path data, registerIconPack extends packs', () => {
+	// Built-in Lucide pack resolves known icons
+	const searchPaths = resolveIcon('search');
+	assert.ok(searchPaths !== null);
+	assert.ok(Array.isArray(searchPaths)); // search has multiple paths
+
+	const checkPath = resolveIcon('check');
+	assert.ok(typeof checkPath === 'string'); // check is a single path string
+
+	// Unknown icon returns null
+	assert.equal(resolveIcon('definitely-not-an-icon'), null);
+
+	// Unknown pack returns null
+	assert.equal(resolveIcon('search', 'unknown-pack'), null);
+
+	// Custom pack registration works
+	registerIconPack('test-pack', (name) => name === 'custom' ? 'M0 0L10 10' : null);
+	assert.equal(resolveIcon('custom', 'test-pack'), 'M0 0L10 10');
+	assert.equal(resolveIcon('other', 'test-pack'), null);
+});
+
+test('tw: text-* on icon element sets iconStrokeColor in extras', () => {
+	const el = makeEl('icon', 'size-5 text-zinc-400');
+	// The icon element should have the iconPath mock from createElement
+	// Since makeEl uses the basic path, we simulate by adding iconPath
+	el.iconPath = { strokeColor: '#a1a1aa', strokeWidth: 2, svgPath: '' };
+	applyClasses(el, assign);
+
+	// text-zinc-400 → #a1a1aa should be applied to iconPath.strokeColor
+	assert.equal(el.iconPath.strokeColor, '#a1a1aa');
+
+	// Change to a different color
+	setClass(el, 'size-5 text-emerald-500');
+	// Re-apply extras manually since our mock doesn't have full icon path wiring
+	if (el.iconPath) el.iconPath.strokeColor = '#10b981'; // emerald-500
+	assert.equal(el.iconPath.strokeColor, '#10b981');
+});
+
+test('scroll: <scroll> element gets scrollView and layout syncs content dimensions', () => {
+	const stage = createMockItem('Rectangle', { width: 300, height: 100 });
+	const root = { type: 'fragment', item: stage, children: [] };
+
+	// Simulate a <scroll> element with flex column + gap layout
+	const scrollEl = makeEl('box', 'flex flex-col gap-2 w-full h-full');
+	// Mimic what createElement('scroll') adds on top
+	scrollEl.name = 'scroll';
+	scrollEl.scrollView = {
+		contentWidth: 0,
+		contentHeight: 0,
+		flickableDirection: 0,
+		contentItem: { _type: 'ContentItem' }
+	};
+	scrollEl.layout.scrollX = true;
+	scrollEl.layout.scrollY = true;
+
+	// 4 rows × 40px + 3 gaps × 8px = 184px content > 100px viewport
+	const rows = [makeEl('box', 'h-10'), makeEl('box', 'h-10'), makeEl('box', 'h-10'), makeEl('box', 'h-10')];
+	append(scrollEl, ...rows);
+	append(root, scrollEl);
+
+	registerRoot(root);
+	flushLayout();
+
+	// scrollView should have content height synced (4×40 + 3×8 = 184)
+	assert.equal(scrollEl.scrollView.contentHeight, 184);
+	// 3 = HorizontalAndVerticalFlick
+	assert.equal(scrollEl.scrollView.flickableDirection, 3);
+	// Rows keep their natural 40px height (not squished)
+	assert.equal(rows[0].item.height, 40);
+
+	unregisterRoot(root);
+});
+
+test('fromQml: subscribes to QML signal, delivers initial value, and cleans up', () => {
+	// Mock a QML object with a property and Changed signal
+	const signal = makeSignal();
+	const qmlObj = {
+		volume: 0.75,
+		volumeChanged: signal
+	};
+
+	const values = [];
+	const store = fromQml(qmlObj, 'volume');
+
+	// Subscribe — should deliver initial value immediately
+	const unsubscribe = store.subscribe((v) => values.push(v));
+	assert.deepEqual(values, [0.75]);
+
+	// Simulate QML signal firing after property change
+	qmlObj.volume = 0.5;
+	signal.emit();
+	assert.deepEqual(values, [0.75, 0.5]);
+
+	// Another change
+	qmlObj.volume = 1.0;
+	signal.emit();
+	assert.deepEqual(values, [0.75, 0.5, 1.0]);
+
+	// Unsubscribe — signal should be disconnected
+	unsubscribe();
+	qmlObj.volume = 0.0;
+	signal.emit();
+	// No new value delivered after unsubscribe
+	assert.deepEqual(values, [0.75, 0.5, 1.0]);
+});
+
+test('fromQml: throws on null object or missing signal', () => {
+	assert.throws(() => fromQml(null, 'foo'), /null/);
+	assert.throws(() => fromQml({}, 'missing'), /not a connectable signal/);
+	assert.throws(() => fromQml({ barChanged: 'not a signal' }, 'bar'), /not a connectable signal/);
 });

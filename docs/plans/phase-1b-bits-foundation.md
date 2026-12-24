@@ -250,3 +250,4 @@ Follows **`bits-ui` v1's exact compound component + `{#snippet child({ props })}
 3. **A11y & `data-[attr]` tests:** toggling `data-state="open"` → `"closed"` updates visual classes via `tw.js`; `role` and `aria-*` write the expected Qt `Accessible.*` properties.
 4. **`.svelte.ts` module compilation test:** a `DialogState.svelte.ts` class using `$state` / `$derived` compiles cleanly in `build.mjs` for both QML and Web targets.
 5. **Interactive `bits` showcase:** add a `Bits` tab exercising `Dialog` (focus trap + Escape + restore), `Popover` (`Floating` collision flip inside `<portal>`), `Command` (keyboard filter + `scrollIntoView`), `Tabs` (`RovingFocus`), `Switch`, `Slider` (pointer capture drag), and `ContextMenu` — passing `just test`, `just selftest`, `just build-web`, and manual check in both Chrome and `qml6`.
+

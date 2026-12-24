@@ -4,16 +4,18 @@
 	import Stopwatch from './Stopwatch.svelte';
 	import Tasks from './Tasks.svelte';
 	import EffectsGrid from './EffectsGrid.svelte';
+	import Primitives from './Primitives.svelte';
 
 	const tabs = [
 		{ id: 'counter', label: 'Counter' },
 		{ id: 'flex', label: 'Flexbox' },
 		{ id: 'stopwatch', label: 'Stopwatch' },
 		{ id: 'tasks', label: 'Tasks' },
-		{ id: 'effects', label: 'Grid & FX' }
+		{ id: 'effects', label: 'Grid & FX' },
+		{ id: 'primitives', label: 'Phase 1' }
 	];
 
-	let active = $state('counter');
+	let active = $state('primitives');
 </script>
 
 <box class="flex flex-col w-full h-full p-5 gap-4">
@@ -47,7 +49,9 @@
 		<Stopwatch />
 	{:else if active === 'tasks'}
 		<Tasks />
-	{:else}
+	{:else if active === 'effects'}
 		<EffectsGrid />
+	{:else}
+		<Primitives />
 	{/if}
 </box>
