@@ -141,12 +141,12 @@ Every library below targets the Layer 0 contract so it runs identically on QML a
 - Map `role` / `aria-*` onto Qt Quick `Accessible.*` attached properties, add `data-[attr]` Tailwind variants, enable `.svelte.js`/`.svelte.ts` via `compileModule()`, and verify `<box {...props}>` / `<button {...props}>` spread parity.
 - Ship the headless **`bits`** layer (5 engine behaviors + Wave 1 compound components) as the prerequisite for UI Blocks, Editor floating chrome, Motion `Presence`, and `turtle-comp` `Launcher`.
 
-### Phase 2 — Unified Style IR, Compile-Time Tailwind, & State-Preserving HMR
+### Phase 2 — Unified Style IR, Compile-Time Tailwind, & State-Preserving HMR (`phase-2-style-ir-and-hmr.md`)
 - Pre-compile static `class="..."` strings, scoped `<style>` blocks, and inline `style:` / `--*` variables in `build.mjs` into interned Style IR objects with build-time lint warnings.
 - Emit bare QML `Item` for layout-only `<box>` nodes.
 - Wire `hotState` across QML `Loader` swaps and Web SSE reloads.
 
-### Phase 3 — `turtle-comp` Browser-Prototyped Compositor Slice
+### Phase 3 — `turtle-comp` Browser-Prototyped Compositor Slice (`phase-3-compositor-preview.md`)
 - Port one vertical slice of `turtle-comp` chrome (`StatusBar` + `Rail` + `TabBar` + **`bits` `Command`-powered `Launcher`** + mock `<surface>` windows) to Svelte 5.
 - Run the exact same slice in both the browser and `qml6` to validate the OS-prototyping workflow end-to-end.
 
@@ -165,6 +165,8 @@ Every library below targets the Layer 0 contract so it runs identically on QML a
 ## References
 - [ADR-0001: Layered Architecture & Layer 0 Primitive Contract](../adr/0001-layered-architecture-and-primitive-contract.md)
 - [Phase 1B & `bits` Foundation Specification](phase-1b-bits-foundation.md)
+- [Phase 2 — Unified Style IR, Compile-Time Tailwind & HMR](phase-2-style-ir-and-hmr.md)
+- [Phase 3 — `turtle-comp` Browser-Prototyped Compositor Slice](phase-3-compositor-preview.md)
 - [Tailwind CSS v4 Coverage Matrix](tailwind-coverage.md)
 - `lab/sandbox/turtle-comp/README.md`
 - `lab/sandbox/svelte-qml-rs/`
