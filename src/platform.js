@@ -1,0 +1,119 @@
+// Cross-platform runtime contract — QML implementation (Phase 1B §3.2).
+// Layer 2 libraries import `#platform` and never branch on QML vs Web.
+import {
+	getActiveNode as _getActiveNode,
+	getEventStage,
+	mapPointToStage,
+	onWindowKeyDown,
+	onWindowPointerDown,
+	releasePointerCapture,
+	setActiveNode,
+	setPointerCapture
+} from './events.js';
+import { getViewportSize } from './layout.js';
+
+export { onWindowKeyDown, onWindowPointerDown, setPointerCapture, releasePointerCapture };
+
+export function focus(node) {
+	if (!node) return;
+	const target = node.textInput ?? node.item;
+	if (!target) return;
+	if (typeof target.forceActiveFocus === 'function') {
+		target.forceActiveFocus();
+	} else if ('focus' in target) {
+		target.focus = true;
+	}
+	setActiveNode(node);
+}
+
+export function blur(node) {
+	if (!node) return;
+	const target = node.textInput ?? node.item;
+	if (target && 'focus' in target) target.focus = false;
+	if (_getActiveNode() === node) setActiveNode(null);
+}
+
+export function getActiveNode() {
+	return _getActiveNode();
+}
+
+export function getRect(node) {
+	const item = node?.item;
+	if (!item) return { x: 0, y: 0, width: 0, height: 0 };
+	const { clientX, clientY } = mapPointToStage(item, 0, 0);
+	return {
+		x: clientX,
+		y: clientY,
+		width: item.width || 0,
+		height: item.height || 0
+	};
+}
+
+export function getViewport() {
+	const stage = getEventStage();
+	if (stage && stage.width > 0) {
+		return { width: stage.width, height: stage.height || 0 };
+	}
+	return getViewportSize();
+}
+
+export function contains(parent, child) {
+	if (!parent || !child) return false;
+	let cur = child;
+	while (cur) {
+		if (cur === parent) return true;
+		cur = cur.parent;
+	}
+	return false;
+}
+
+export function scrollIntoView(node) {
+	if (!node?.item) return;
+	// Find nearest ancestor with a scrollView (Flickable)
+	let anc = node.parent;
+	while (anc && !anc.scrollView) anc = anc.parent;
+	if (!anc?.scrollView) return;
+
+	const fl = anc.scrollView;
+	const item = node.item;
+	const viewH = anc.item?.height || 0;
+	const viewW = anc.item?.width || 0;
+
+	if (viewH > 0) {
+		const top = item.y;
+		const bottom = item.y + (item.height || 0);
+		const curY = fl.contentY || 0;
+		const maxY = Math.max(0, (fl.contentHeight || 0) - viewH);
+		if (top < curY) fl.contentY = Math.max(0, top);
+		else if (bottom > curY + viewH) fl.contentY = Math.min(maxY, bottom - viewH);
+	}
+	if (viewW > 0) {
+		const left = item.x;
+		const right = item.x + (item.width || 0);
+		const curX = fl.contentX || 0;
+		const maxX = Math.max(0, (fl.contentWidth || 0) - viewW);
+		if (left < curX) fl.contentX = Math.max(0, left);
+		else if (right > curX + viewW) fl.contentX = Math.min(maxX, right - viewW);
+	}
+}
+
+export function getFocusableDescendants(root) {
+	const out = [];
+	const walk = (node) => {
+		if (!node) return;
+		for (const child of node.children ?? []) {
+			if (child.type !== 'element') continue;
+			if (child.disabled || child.item?.visible === false) continue;
+			const ti = child.attributes?.tabindex;
+			const isFocusable =
+				child.name === 'input' ||
+				child.name === 'textarea' ||
+				child.name === 'button' ||
+				(ti !== undefined && Number(ti) >= 0);
+			if (isFocusable && Number(ti ?? 0) >= 0) out.push(child);
+			walk(child);
+		}
+	};
+	walk(root);
+	return out;
+}

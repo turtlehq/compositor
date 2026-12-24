@@ -1990,7 +1990,7 @@ function animateProp(element, key, value, duration, easing = 6, delay = 0) {
 	entry.restart();
 }
 
-function matchesVariant(variant, state) {
+function matchesVariant(variant, state, attrs) {
 	if (variant === 'hover') return state.hovered;
 	if (variant === 'active') return state.pressed;
 	if (variant === 'focus') return state.focused;
@@ -2000,6 +2000,30 @@ function matchesVariant(variant, state) {
 	if (variant === 'group-active') return state.groupPressed;
 	if (variant === 'group-focus') return state.groupFocused;
 	if (variant in BREAKPOINTS) return state.vpWidth >= BREAKPOINTS[variant];
+	if (variant.startsWith('data-[') && variant.endsWith(']')) {
+		const expr = variant.slice(6, -1);
+		const eq = expr.indexOf('=');
+		if (eq > 0) {
+			const k = 'data-' + expr.slice(0, eq);
+			const expected = expr.slice(eq + 1).replace(/^['"]|['"]$/g, '');
+			return attrs != null && attrs[k] !== undefined && String(attrs[k]) === expected;
+		}
+		const k = 'data-' + expr;
+		const val = attrs?.[k];
+		return val !== undefined && val !== false && val !== null;
+	}
+	if (variant.startsWith('aria-[') && variant.endsWith(']')) {
+		const expr = variant.slice(6, -1);
+		const eq = expr.indexOf('=');
+		if (eq > 0) {
+			const k = 'aria-' + expr.slice(0, eq);
+			const expected = expr.slice(eq + 1).replace(/^['"]|['"]$/g, '');
+			return attrs != null && attrs[k] !== undefined && String(attrs[k]) === expected;
+		}
+		const k = 'aria-' + expr;
+		const val = attrs?.[k];
+		return val !== undefined && val !== false && val !== 'false' && val !== null;
+	}
 	return false;
 }
 
@@ -2066,7 +2090,7 @@ export function applyClasses(element, assign) {
 	const extra = {};
 
 	for (const { variants, base } of parsed) {
-		if (variants.length > 0 && !variants.every((v) => matchesVariant(v, state))) continue;
+		if (variants.length > 0 && !variants.every((v) => matchesVariant(v, state, element.attributes))) continue;
 		parseToken(base, element.name, next, layout, fx, trans, extra);
 	}
 	element.layout = layout;

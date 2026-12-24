@@ -13,12 +13,28 @@
 /**
  * Create a Svelte-compatible readable store from a QML object property.
  *
+ * When `fallback` is provided (3rd argument), returns a static readable store
+ * holding `fallback` if `obj` is null/undefined or lacks the `<prop>Changed`
+ * signal — letting OS chrome prototype cleanly in the browser without
+ * conditional imports.
+ *
  * @param {any} obj   — a QML object (singleton, attached property, etc.)
  * @param {string} prop — the property name to track
+ * @param {any} [fallback] — optional fallback value when host object/signal is absent
  * @returns {{ subscribe: (fn: (value: any) => void) => (() => void) }}
  */
-export function fromQml(obj, prop) {
+export function fromQml(obj, prop, fallback) {
+	const hasFallback = arguments.length >= 3;
+
 	if (obj == null) {
+		if (hasFallback) {
+			return {
+				subscribe(fn) {
+					fn(fallback);
+					return () => {};
+				}
+			};
+		}
 		throw new Error('svelte-qml: fromQml() received a null/undefined object');
 	}
 
@@ -26,6 +42,14 @@ export function fromQml(obj, prop) {
 	const signal = obj[signalName];
 
 	if (typeof signal?.connect !== 'function') {
+		if (hasFallback) {
+			return {
+				subscribe(fn) {
+					fn(obj[prop] !== undefined ? obj[prop] : fallback);
+					return () => {};
+				}
+			};
+		}
 		throw new Error(
 			`svelte-qml: fromQml() — '${signalName}' is not a connectable signal on the given object`
 		);

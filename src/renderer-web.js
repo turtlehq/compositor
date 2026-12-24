@@ -84,7 +84,7 @@ export default createRenderer({
 		// ── <portal> — root overlay mount ─────────────────────────
 		if (name === 'portal') {
 			const el = document.createElement('div');
-			el.style.pointerEvents = 'auto';
+			el.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
 			el._sqPortal = true;
 			return el;
 		}
@@ -148,6 +148,14 @@ export default createRenderer({
 			else element.removeAttribute('disabled');
 			return;
 		}
+		if (name === 'x' && typeof value === 'number') {
+			element.style.left = `${value}px`;
+			return;
+		}
+		if (name === 'y' && typeof value === 'number') {
+			element.style.top = `${value}px`;
+			return;
+		}
 		if (name === 'width' && typeof value === 'number') {
 			element.style.width = `${value}px`;
 			return;
@@ -209,6 +217,10 @@ export default createRenderer({
 				overlay.appendChild(node);
 				return;
 			}
+		}
+		// Children directly inside a <portal> receive pointer events unless opted out.
+		if (parent._sqPortal && node.nodeType === 1 && !node.style.pointerEvents) {
+			node.style.pointerEvents = 'auto';
 		}
 		parent.insertBefore(node, anchor ?? null);
 	},

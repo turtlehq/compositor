@@ -1,0 +1,78 @@
+// Cross-platform runtime contract — Web DOM implementation (Phase 1B §3.2).
+// Layer 2 libraries import `#platform` and never branch on QML vs Web.
+
+function appOrigin() {
+	const app = document.getElementById('app');
+	if (!app) return { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+	const r = app.getBoundingClientRect();
+	return { x: r.left, y: r.top, width: r.width, height: r.height };
+}
+
+export function focus(node, opts) {
+	node?.focus?.(opts);
+}
+
+export function blur(node) {
+	node?.blur?.();
+}
+
+export function getActiveNode() {
+	return document.activeElement ?? null;
+}
+
+export function getRect(node) {
+	if (!node || typeof node.getBoundingClientRect !== 'function') {
+		return { x: 0, y: 0, width: 0, height: 0 };
+	}
+	const r = node.getBoundingClientRect();
+	const origin = appOrigin();
+	return {
+		x: r.left - origin.x,
+		y: r.top - origin.y,
+		width: r.width,
+		height: r.height
+	};
+}
+
+export function getViewport() {
+	const origin = appOrigin();
+	return { width: origin.width, height: origin.height };
+}
+
+export function contains(parent, child) {
+	if (!parent || !child || typeof parent.contains !== 'function') return false;
+	return parent.contains(child);
+}
+
+export function scrollIntoView(node, opts) {
+	node?.scrollIntoView?.(opts ?? { block: 'nearest', inline: 'nearest' });
+}
+
+export function onWindowKeyDown(fn, opts) {
+	window.addEventListener('keydown', fn, opts);
+	return () => window.removeEventListener('keydown', fn, opts);
+}
+
+export function onWindowPointerDown(fn, opts) {
+	window.addEventListener('pointerdown', fn, opts);
+	return () => window.removeEventListener('pointerdown', fn, opts);
+}
+
+export function setPointerCapture(node, pointerId = 1) {
+	try {
+		node?.setPointerCapture?.(pointerId);
+	} catch {}
+}
+
+export function releasePointerCapture(node, pointerId = 1) {
+	try {
+		node?.releasePointerCapture?.(pointerId);
+	} catch {}
+}
+
+export function getFocusableDescendants(root) {
+	if (!root || typeof root.querySelectorAll !== 'function') return [];
+	return Array.from(
+		root.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])')
+	);
+}

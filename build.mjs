@@ -1,8 +1,8 @@
 // Bundle src/ into dist/app.mjs, one ES module QML can import.
 // Pass `--watch` to rebuild on save, and `--sync` to rsync into vm-svelte-qml
 // and trigger live hot reload inside the running QML window.
-import { build, context } from 'esbuild';
-import { compile } from 'svelte/compiler';
+import { build, context, transform } from 'esbuild';
+import { compile, compileModule } from 'svelte/compiler';
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import { createServer } from 'node:http';
@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 const execFileAsync = promisify(execFile);
 const renderer = fileURLToPath(new URL('./src/renderer.js', import.meta.url));
 const rendererWeb = fileURLToPath(new URL('./src/renderer-web.js', import.meta.url));
+const platformQml = fileURLToPath(new URL('./src/platform.js', import.meta.url));
+const platformWeb = fileURLToPath(new URL('./src/platform-web.js', import.meta.url));
 const watchMode = process.argv.includes('--watch');
 const syncMode = process.argv.includes('--sync');
 const webMode = process.argv.includes('--web');
@@ -92,10 +94,28 @@ async function emitHost(isWatch) {
 	}
 }
 
-function makeSveltePlugin(rendererPath) {
+function makeSveltePlugin(rendererPath, platformPath) {
 	return {
 		name: 'svelte',
 		setup(b) {
+			b.onResolve({ filter: /^#platform$/ }, () => ({ path: platformPath }));
+			b.onLoad({ filter: /\.svelte\.(js|ts)$/ }, async ({ path }) => {
+				let source = await readFile(path, 'utf8');
+				if (path.endsWith('.ts')) {
+					const stripped = await transform(source, { loader: 'ts', sourcefile: path });
+					source = stripped.code;
+				}
+				const { js, warnings } = compileModule(source, {
+					filename: path,
+					generate: 'client',
+					dev: false
+				});
+				return {
+					contents: js.code,
+					loader: 'js',
+					warnings: warnings.map((w) => ({ text: w.message }))
+				};
+			});
 			b.onLoad({ filter: /\.svelte$/ }, async ({ path }) => {
 				const source = await readFile(path, 'utf8');
 				const { js, warnings } = compile(source, {
@@ -114,7 +134,7 @@ function makeSveltePlugin(rendererPath) {
 	};
 }
 
-const svelte = makeSveltePlugin(renderer);
+const svelte = makeSveltePlugin(renderer, platformQml);
 
 let syncing = Promise.resolve();
 const hotReload = {
@@ -279,7 +299,7 @@ if (webMode) {
 		platform: 'browser',
 		target: 'es2022',
 		conditions: ['svelte-custom-renderer', 'browser', 'production'],
-		plugins: [makeSveltePlugin(rendererWeb), ...(watchMode ? [webReload] : [])],
+		plugins: [makeSveltePlugin(rendererWeb, platformWeb), ...(watchMode ? [webReload] : [])],
 		logLevel: 'info'
 	};
 

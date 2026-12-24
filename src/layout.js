@@ -5,11 +5,31 @@
 // QML items. Non-flex/non-grid subtrees keep native QML positioning untouched.
 
 const roots = new Map();
+const portalNodes = new Set();
 const resizeListeners = new Set();
 const dprListeners = new Set();
 let lastViewportWidth = 560;
+let lastViewportHeight = 460;
 let currentDpr = 1;
 let scheduled = false;
+
+export function registerPortal(node) {
+	portalNodes.add(node);
+	scheduleLayout();
+}
+
+export function unregisterPortal(node) {
+	portalNodes.delete(node);
+}
+
+export function getViewportSize() {
+	for (const root of roots.keys()) {
+		if (root.item && root.item.width > 0) {
+			return { width: root.item.width, height: root.item.height || lastViewportHeight };
+		}
+	}
+	return { width: lastViewportWidth, height: lastViewportHeight };
+}
 
 export function getDevicePixelRatio() {
 	return currentDpr;
@@ -98,13 +118,30 @@ export function scheduleLayout() {
 }
 
 export function flushLayout() {
+	let stageW = lastViewportWidth;
+	let stageH = lastViewportHeight;
 	for (const root of roots.keys()) {
 		const stage = root.item;
 		if (!stage) continue;
-		const stageW = stage.width || 0;
-		const stageH = stage.height || 0;
-		if (stageW <= 0 && stageH <= 0) continue;
+		const w = stage.width || 0;
+		const h = stage.height || 0;
+		if (w <= 0 && h <= 0) continue;
+		stageW = w;
+		stageH = h;
+		lastViewportWidth = w;
+		lastViewportHeight = h;
 		for (const child of root.children) {
+			layoutSubtree(child, w, h, true);
+		}
+	}
+	// Lay out mounted <portal> subtrees against stage dimensions so centered
+	// Dialog backdrops (`flex w-full h-full`) and Floating popovers resolve cleanly.
+	for (const portal of portalNodes) {
+		if (portal.item) {
+			portal.item.width = stageW;
+			portal.item.height = stageH;
+		}
+		for (const child of portal.children) {
 			layoutSubtree(child, stageW, stageH, true);
 		}
 	}
@@ -444,8 +481,8 @@ function measure(node, availW, availH) {
 
 		const contentW = isRow ? totalMain : totalCross;
 		const contentH = isRow ? totalCross : totalMain;
-		if (w === null) w = clamp(contentW + pad.left + pad.right, s.minWidth, s.maxWidth);
-		if (h === null) h = clamp(contentH + pad.top + pad.bottom, s.minHeight, s.maxHeight);
+		if (w === null) w = clamp(contentW + pad.left + pad.right, s.minWidth, s.maxWidth, availW);
+		if (h === null) h = clamp(contentH + pad.top + pad.bottom, s.minHeight, s.maxHeight, availH);
 		[w, h] = applyAspectRatio(w, h, s);
 		return { width: w, height: h };
 	}
@@ -455,8 +492,8 @@ function measure(node, availW, availH) {
 	const intrinsicW = item.implicitWidth > 0 ? item.implicitWidth : (item.width || 0);
 	const intrinsicH = item.implicitHeight > 0 ? item.implicitHeight : (item.height || 0);
 
-	if (w === null) w = clamp(intrinsicW, s.minWidth, s.maxWidth);
-	if (h === null) h = clamp(intrinsicH, s.minHeight, s.maxHeight);
+	if (w === null) w = clamp(intrinsicW, s.minWidth, s.maxWidth, availW);
+	if (h === null) h = clamp(intrinsicH, s.minHeight, s.maxHeight, availH);
 	[w, h] = applyAspectRatio(w, h, s);
 	return { width: w, height: h };
 }

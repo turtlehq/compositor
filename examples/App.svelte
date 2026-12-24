@@ -5,20 +5,22 @@
 	import Tasks from './Tasks.svelte';
 	import EffectsGrid from './EffectsGrid.svelte';
 	import Primitives from './Primitives.svelte';
+	import Bits from './Bits.svelte';
 
 	const tabs = [
 		{ id: 'counter', label: 'Counter' },
 		{ id: 'flex', label: 'Flexbox' },
 		{ id: 'stopwatch', label: 'Stopwatch' },
 		{ id: 'tasks', label: 'Tasks' },
-		{ id: 'effects', label: 'Grid & FX' },
-		{ id: 'primitives', label: 'Phase 1' }
+		{ id: 'effects', label: 'FX' },
+		{ id: 'primitives', label: 'P1' },
+		{ id: 'bits', label: 'Bits' }
 	];
 
-	let active = $state('primitives');
+	let active = $state('counter');
 </script>
 
-<box class="flex flex-col w-full h-full p-5 gap-4">
+<box class="flex flex-col w-full min-h-full p-5 gap-4">
 	<box class="flex items-center justify-between">
 		<box class="flex items-center gap-1 p-1 rounded-lg bg-zinc-900 border border-zinc-800">
 			{#each tabs as tab (tab.id)}
@@ -51,7 +53,9 @@
 		<Tasks />
 	{:else if active === 'effects'}
 		<EffectsGrid />
-	{:else}
+	{:else if active === 'primitives'}
 		<Primitives />
+	{:else}
+		<Bits />
 	{/if}
 </box>

@@ -2,6 +2,12 @@
   "name": "svelte-qml",
   "private": true,
   "type": "module",
+  "imports": {
+    "#platform": {
+      "browser": "./src/platform-web.js",
+      "default": "./src/platform.js"
+    }
+  },
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test test/*.test.mjs"

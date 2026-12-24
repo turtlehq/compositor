@@ -8,10 +8,22 @@
 import { createRenderer } from 'svelte/renderer';
 import { holder } from './qt.js';
 import { applyClasses, applyDeferredClasses } from './tw.js';
-import { scheduleLayout } from './layout.js';
+import { registerPortal, scheduleLayout, unregisterPortal } from './layout.js';
 import { getAdapter } from './registry.js';
 import { getOverlay } from './overlay.js';
 import { resolveIcon } from './icons/registry.js';
+import {
+	addNodeListener,
+	dispatchEvent,
+	getActiveNode,
+	mapPointToStage,
+	normalizeQtButton,
+	normalizeQtKey,
+	releasePointerCapture,
+	removeNodeListener,
+	setActiveNode
+} from './events.js';
+import { applyA11yAttribute, attachKeysForwarder, isA11yAttribute } from './a11y.js';
 
 const components = new Map();
 
@@ -27,19 +39,13 @@ function qmlType(name) {
 }
 
 const TRANSPARENT_RECT_TAGS = new Set(['box', 'button', 'view', 'input', 'textarea', 'svg']);
-const POINTER_SIGNALS = new Set(['click', 'press', 'release', 'doubleclick']);
-
-const QT_KEYS = {
-	16777216: 'Escape',
-	16777217: 'Tab',
-	16777219: 'Backspace',
-	16777220: 'Enter',
-	16777221: 'Enter',
-	16777234: 'ArrowLeft',
-	16777235: 'ArrowUp',
-	16777236: 'ArrowRight',
-	16777237: 'ArrowDown'
-};
+const POINTER_EVENTS = new Set([
+	'click', 'dblclick', 'doubleclick', 'contextmenu',
+	'pointerdown', 'pointermove', 'pointerup', 'press', 'release'
+]);
+const HOVER_EVENTS = new Set(['pointerenter', 'pointerleave', 'mouseenter', 'mouseleave']);
+const KEY_EVENTS = new Set(['keydown', 'keyup']);
+const FOCUS_EVENTS = new Set(['focus', 'blur']);
 
 function component(name) {
 	let c = components.get(name);
@@ -132,6 +138,7 @@ function attach(parent, node) {
 			node.item.parent = overlay;
 			applyDeferred(node);
 		}
+		registerPortal(node);
 		return;
 	}
 	const host = itemOf(parent);
@@ -354,10 +361,37 @@ export default createRenderer({
 			applyClasses(element, assign);
 			return;
 		}
-		if (name === 'style') return;
+		if (name === 'style' || name === 'id') return;
+		if (name === 'tabindex') {
+			const idx = Number(value);
+			if ('activeFocusOnTab' in element.item) {
+				element.item.activeFocusOnTab = Number.isFinite(idx) && idx >= 0;
+			}
+			if (element.textInput && 'activeFocusOnTab' in element.textInput) {
+				element.textInput.activeFocusOnTab = Number.isFinite(idx) && idx >= 0;
+			}
+			return;
+		}
+		if (isA11yAttribute(name)) {
+			applyA11yAttribute(element, name, value);
+			applyClasses(element, assign);
+			return;
+		}
+		if (name.startsWith('data-')) {
+			applyClasses(element, assign);
+			return;
+		}
 		if (name === 'disabled') {
 			element.disabled = Boolean(value);
 			element.item.enabled = !element.disabled;
+			if ('activeFocusOnTab' in element.item && element.disabled) {
+				element.item.activeFocusOnTab = false;
+			}
+			if (element.disabled && getActiveNode() === element) {
+				const target = element.textInput ?? element.item;
+				if ('focus' in target) target.focus = false;
+				setActiveNode(null);
+			}
 			if (element.textInput) element.textInput.readOnly = element.disabled;
 			applyClasses(element, assign);
 			return;
@@ -433,6 +467,19 @@ export default createRenderer({
 			applyClasses(element, assign);
 			return;
 		}
+		if (name === 'tabindex') {
+			if ('activeFocusOnTab' in element.item) element.item.activeFocusOnTab = false;
+			return;
+		}
+		if (isA11yAttribute(name)) {
+			applyA11yAttribute(element, name, null);
+			applyClasses(element, assign);
+			return;
+		}
+		if (name.startsWith('data-')) {
+			applyClasses(element, assign);
+			return;
+		}
 		if (name === 'disabled') {
 			element.disabled = false;
 			element.item.enabled = true;
@@ -487,6 +534,9 @@ export default createRenderer({
 		parent.children.splice(parent.children.indexOf(node), 1);
 		node.parent = null;
 		if (node.type === 'element') {
+			if (node.isPortal) unregisterPortal(node);
+			releasePointerCapture(node);
+			if (getActiveNode() === node) setActiveNode(null);
 			if (parent.name === 'svg' && node.name === 'path') {
 				syncSvgPaths(parent);
 				scheduleLayout();
@@ -527,58 +577,173 @@ export default createRenderer({
 		scheduleLayout();
 	},
 	addEventListener(element, type, handler) {
-		if ((element.name === 'input' || element.name === 'textarea') && element.textInput) {
-			if (type === 'input') {
-				const sig = element.textInput.textEdited ?? element.textInput.textChanged;
-				const fn = () => {
-					if (element._settingValue) return;
-					handler({ target: { value: element.textInput.text } });
-				};
-				sig.connect(fn);
-				element.listeners.set(handler, { signal: sig, fn });
-				return;
-			}
-			if (type === 'keydown') {
-				const fn = (code, text, modifiers) => {
-					const key = QT_KEYS[code] ?? text ?? '';
-					handler({ key, shiftKey: Boolean(modifiers & 0x02000000), ctrlKey: Boolean(modifiers & 0x04000000), metaKey: Boolean(modifiers & 0x08000000), target: { value: element.textInput.text } });
-				};
-				element.textInput.keyEvent.connect(fn);
-				element.listeners.set(handler, { signal: element.textInput.keyEvent, fn });
-				return;
-			}
-			if (type === 'focus' || type === 'blur') {
-				const want = type === 'focus';
-				const fn = () => {
-					if (element.textInput.activeFocus === want) {
-						handler({ target: { value: element.textInput.text } });
-					}
-				};
-				element.textInput.activeFocusChanged.connect(fn);
-				element.listeners.set(handler, { signal: element.textInput.activeFocusChanged, fn });
-				return;
-			}
+		if ((element.name === 'input' || element.name === 'textarea') && element.textInput && type === 'input') {
+			const sig = element.textInput.textEdited ?? element.textInput.textChanged;
+			const fn = () => {
+				if (element._settingValue) return;
+				handler({ type: 'input', target: { value: element.textInput.text } });
+			};
+			sig.connect(fn);
+			element.listeners.set(handler, { signal: sig, fn });
+			return;
 		}
-		const signalName = signals[type] ?? type;
-		let target = element.item;
-		let signal = target[signalName];
-		if (typeof signal?.connect !== 'function' && POINTER_SIGNALS.has(type)) {
+
+		const { type: baseType } = addNodeListener(element, type, handler);
+
+		// Pointer events via lazy MouseArea -> DOM-faithful capture/bubble dispatch
+		if (POINTER_EVENTS.has(baseType)) {
 			if (!element.mouseArea) {
 				element.mouseArea = Qt.createQmlObject(
-					'import QtQuick\nMouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor }',
+					`import QtQuick
+					MouseArea {
+						signal pointerDown(var mouse)
+						anchors.fill: parent
+						cursorShape: Qt.PointingHandCursor
+						onPressed: (mouse) => pointerDown(mouse)
+					}`,
 					element.item,
 					'svelte-qml:mouse'
 				);
 				if (element.twCursor !== undefined) {
 					element.mouseArea.cursorShape = element.twCursor;
 				}
-				element.mouseArea.pressedChanged.connect(() => {
+				const ma = element.mouseArea;
+				ma.pressedChanged.connect(() => {
 					if (element.twOnPressChange) element.twOnPressChange();
 				});
+				const mouseInit = (mouse) => {
+					const lx = mouse?.x ?? 0;
+					const ly = mouse?.y ?? 0;
+					const { clientX, clientY } = mapPointToStage(element.item, lx, ly);
+					const mods = mouse?.modifiers ?? 0;
+					return {
+						x: lx,
+						y: ly,
+						clientX,
+						clientY,
+						button: normalizeQtButton(mouse?.button ?? 1),
+						buttons: mouse?.buttons ?? 0,
+						shiftKey: Boolean(mods & 0x02000000),
+						ctrlKey: Boolean(mods & 0x04000000),
+						altKey: Boolean(mods & 0x08000000),
+						metaKey: Boolean(mods & 0x10000000)
+					};
+				};
+				ma.clicked.connect((mouse) => {
+					const init = mouseInit(mouse);
+					if (mouse && mouse.button === 2) {
+						dispatchEvent(element, 'contextmenu', init, mouse);
+					} else {
+						dispatchEvent(element, 'click', init, mouse);
+					}
+				});
+				ma.doubleClicked.connect((mouse) => {
+					const init = mouseInit(mouse);
+					dispatchEvent(element, 'dblclick', init, mouse);
+					dispatchEvent(element, 'doubleclick', init, mouse);
+				});
+				ma.pointerDown.connect((mouse) => {
+					const init = mouseInit(mouse);
+					dispatchEvent(element, 'pointerdown', init, mouse);
+					dispatchEvent(element, 'press', init, mouse);
+				});
+				ma.released.connect((mouse) => {
+					const init = mouseInit(mouse);
+					dispatchEvent(element, 'pointerup', init, mouse);
+					dispatchEvent(element, 'release', init, mouse);
+				});
+				ma.positionChanged.connect((mouse) => {
+					const init = mouseInit(mouse);
+					dispatchEvent(element, 'pointermove', init, mouse);
+				});
 			}
-			target = element.mouseArea;
-			signal = target[signalName];
+			if (baseType === 'contextmenu') {
+				element.mouseArea.acceptedButtons = 1 | 2; // Qt.LeftButton | Qt.RightButton
+			}
+			if (baseType === 'pointermove') {
+				element.mouseArea.hoverEnabled = true;
+			}
+			return;
 		}
+
+		// Hover enter / leave via lazy HoverHandler (non-bubbling)
+		if (HOVER_EVENTS.has(baseType)) {
+			if (!element.evHover) {
+				element.evHover = Qt.createQmlObject('import QtQuick\nHoverHandler {}', element.item, 'svelte-qml:ev-hover');
+				element.evHover.hoveredChanged.connect(() => {
+					const t = element.evHover.hovered ? 'pointerenter' : 'pointerleave';
+					dispatchEvent(element, t, {});
+				});
+			}
+			return;
+		}
+
+		// Universal keyboard events (TextInput/TextEdit OR Keys.forwardTo on any element)
+		if (KEY_EVENTS.has(baseType)) {
+			if (!element.keysBound) {
+				element.keysBound = true;
+				const fireKey = (evType, code, text, modifiers, qtEv) => {
+					const key = normalizeQtKey(code, text);
+					const init = {
+						key,
+						code: key,
+						shiftKey: Boolean(modifiers & 0x02000000) || code === 16777218,
+						ctrlKey: Boolean(modifiers & 0x04000000),
+						altKey: Boolean(modifiers & 0x08000000),
+						metaKey: Boolean(modifiers & 0x10000000)
+					};
+					if (element.textInput) {
+						init.value = element.textInput.text;
+					}
+					const ev = dispatchEvent(element, evType, init, qtEv);
+					if (element.textInput && ev.target) ev.target.value = element.textInput.text;
+				};
+				if (element.textInput && typeof element.textInput.keyEvent?.connect === 'function') {
+					element.textInput.keyEvent.connect((code, text, mods) => fireKey('keydown', code, text, mods, null));
+				} else {
+					const kh = Qt.createQmlObject(
+						`import QtQuick
+						Item {
+							signal keyPressed(int key, string text, int modifiers, var ev)
+							signal keyReleased(int key, string text, int modifiers, var ev)
+							Keys.onPressed: (ev) => { keyPressed(ev.key, ev.text, ev.modifiers, ev) }
+							Keys.onReleased: (ev) => { keyReleased(ev.key, ev.text, ev.modifiers, ev) }
+						}`,
+						element.item,
+						'svelte-qml:keys'
+					);
+					kh.keyPressed.connect((c, t, m, qe) => fireKey('keydown', c, t, m, qe));
+					kh.keyReleased.connect((c, t, m, qe) => fireKey('keyup', c, t, m, qe));
+					attachKeysForwarder(element.item, kh);
+					element.keysItem = kh;
+				}
+			}
+			return;
+		}
+
+		// Universal focus / blur events
+		if (FOCUS_EVENTS.has(baseType)) {
+			if (!element.focusBound) {
+				element.focusBound = true;
+				const target = element.textInput ?? element.item;
+				if (typeof target.activeFocusChanged?.connect === 'function') {
+					target.activeFocusChanged.connect(() => {
+						if (target.activeFocus) {
+							setActiveNode(element);
+							dispatchEvent(element, 'focus', {});
+						} else {
+							if (getActiveNode() === element) setActiveNode(null);
+							dispatchEvent(element, 'blur', {});
+						}
+					});
+				}
+			}
+			return;
+		}
+
+		// Direct Qt signal fallback (e.g. custom QML components)
+		const signalName = signals[type] ?? type;
+		const signal = element.item[signalName];
 		if (typeof signal?.connect !== 'function') {
 			throw new Error(`svelte-qml: ${element.name} has no signal for '${type}'`);
 		}
@@ -586,6 +751,7 @@ export default createRenderer({
 		element.listeners.set(handler, { signal, fn: handler });
 	},
 	removeEventListener(element, type, handler) {
+		removeNodeListener(element, type, handler);
 		const entry = element.listeners.get(handler);
 		if (entry) entry.signal.disconnect(entry.fn);
 		element.listeners.delete(handler);
