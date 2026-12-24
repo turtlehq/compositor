@@ -1,0 +1,420 @@
+// Tailwind-shaped utility classes for Qt Quick items.
+//
+// Parses a space-separated class string into QML property assignments, tracks
+// previous values so removed classes cleanly reset, and lazily attaches a
+// HoverHandler when `hover:` variants are present.
+
+const PALETTE = {
+	white: '#ffffff',
+	black: '#000000',
+	transparent: 'transparent',
+	zinc: {
+		50: '#fafafa', 100: '#f4f4f5', 200: '#e4e4e7', 300: '#d4d4d8', 400: '#a1a1aa',
+		500: '#71717a', 600: '#52525b', 700: '#3f3f46', 800: '#27272a', 900: '#18181b', 950: '#09090b'
+	},
+	slate: {
+		50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1', 400: '#94a3b8',
+		500: '#64748b', 600: '#475569', 700: '#334155', 800: '#1e293b', 900: '#0f172a', 950: '#020617'
+	},
+	red: {
+		100: '#fee2e2', 200: '#fecaca', 300: '#fca5a5', 400: '#f87171', 500: '#ef4444',
+		600: '#dc2626', 700: '#b91c1c', 800: '#991b1b', 900: '#7f1d1d'
+	},
+	amber: {
+		100: '#fef3c7', 200: '#fde68a', 300: '#fcd34d', 400: '#fbbf24', 500: '#f59e0b',
+		600: '#d97706', 700: '#b45309', 800: '#92400e', 900: '#78350f'
+	},
+	green: {
+		100: '#dcfce7', 200: '#bbf7d0', 300: '#86efac', 400: '#4ade80', 500: '#22c55e',
+		600: '#16a34a', 700: '#15803d', 800: '#166534', 900: '#14532d'
+	},
+	emerald: {
+		100: '#d1fae5', 200: '#a7f3d0', 300: '#6ee7b7', 400: '#34d399', 500: '#10b981',
+		600: '#059669', 700: '#047857', 800: '#065f46', 900: '#064e3b'
+	},
+	cyan: {
+		100: '#cffafe', 200: '#a5f3fc', 300: '#67e8f9', 400: '#22d3ee', 500: '#06b6d4',
+		600: '#0891b2', 700: '#0e7490', 800: '#155e75', 900: '#164e63'
+	},
+	blue: {
+		100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd', 400: '#60a5fa', 500: '#3b82f6',
+		600: '#2563eb', 700: '#1d4ed8', 800: '#1e40af', 900: '#1e3a8a'
+	},
+	violet: {
+		100: '#ede9fe', 200: '#ddd6fe', 300: '#c4b5fd', 400: '#a78bfa', 500: '#8b5cf6',
+		600: '#7c3aed', 700: '#6d28d9', 800: '#5b21b6', 900: '#4c1d95'
+	},
+	pink: {
+		100: '#fce7f3', 200: '#fbcfe8', 300: '#f9a8d4', 400: '#f472b6', 500: '#ec4899',
+		600: '#db2777', 700: '#be185d', 800: '#9d174d', 900: '#831843'
+	}
+};
+
+const TEXT_SIZES = {
+	xs: 12,
+	sm: 14,
+	base: 16,
+	lg: 18,
+	xl: 20,
+	'2xl': 24,
+	'3xl': 30,
+	'4xl': 36,
+	'5xl': 48
+};
+
+const RADII = {
+	none: 0,
+	sm: 2,
+	'': 4,
+	md: 6,
+	lg: 8,
+	xl: 12,
+	'2xl': 16,
+	'3xl': 24,
+	full: 9999
+};
+
+const FONT_WEIGHTS = {
+	thin: 100,
+	extralight: 200,
+	light: 300,
+	normal: 400,
+	medium: 500,
+	semibold: 600,
+	bold: 700,
+	extrabold: 800,
+	black: 900
+};
+
+const TRACKING = {
+	tighter: -0.8,
+	tight: -0.4,
+	normal: 0,
+	wide: 0.4,
+	wider: 0.8,
+	widest: 1.6
+};
+
+// Qt.AlignLeft = 1, Qt.AlignRight = 2, Qt.AlignHCenter = 4
+const TEXT_ALIGN = {
+	left: 1,
+	right: 2,
+	center: 4
+};
+
+function parseArbitraryNumber(raw) {
+	const m = /^\[(-?\d+(?:\.\d+)?)(?:px)?\]$/.exec(raw);
+	return m ? Number(m[1]) : null;
+}
+
+function parseSpacing(raw, neg = false) {
+	const sign = neg ? -1 : 1;
+	if (raw === 'px') return sign * 1;
+	const arb = parseArbitraryNumber(raw);
+	if (arb !== null) return sign * arb;
+	if (/^\d+(?:\.\d+)?$/.test(raw)) return sign * Number(raw) * 4;
+	return null;
+}
+
+function withAlpha(hex, alphaPct) {
+	if (!hex.startsWith('#') || hex.length !== 7) return hex;
+	const a = Math.round(Math.max(0, Math.min(100, alphaPct)) * 2.55)
+		.toString(16)
+		.padStart(2, '0');
+	return `#${a}${hex.slice(1)}`;
+}
+
+function parseColor(raw) {
+	const [base, alpha] = raw.split('/');
+	let hex = null;
+
+	const arb = /^\[(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)\]$/.exec(base);
+	if (arb) {
+		hex = arb[1];
+	} else if (typeof PALETTE[base] === 'string') {
+		hex = PALETTE[base];
+	} else {
+		const dash = base.lastIndexOf('-');
+		if (dash > 0) {
+			const group = PALETTE[base.slice(0, dash)];
+			const shade = base.slice(dash + 1);
+			if (group && typeof group === 'object' && group[shade]) {
+				hex = group[shade];
+			}
+		}
+	}
+
+	if (!hex) return null;
+	if (alpha !== undefined && /^\d+$/.test(alpha)) {
+		return withAlpha(hex, Number(alpha));
+	}
+	return hex;
+}
+
+function parseToken(token, elementName, out) {
+	let neg = false;
+	if (token.startsWith('-')) {
+		neg = true;
+		token = token.slice(1);
+	}
+
+	// Layout / anchor shorthands
+	if (token === 'inset-0') {
+		out['anchors.fill'] = 'parent';
+		return;
+	}
+	if (token.startsWith('inset-')) {
+		const n = parseSpacing(token.slice(6), neg);
+		if (n !== null) {
+			out['anchors.fill'] = 'parent';
+			out['anchors.margins'] = n;
+			return;
+		}
+	}
+	if (token === 'center-in-parent' || token === 'center') {
+		out['anchors.centerIn'] = 'parent';
+		return;
+	}
+	if (token === 'center-x') {
+		out['anchors.horizontalCenter'] = 'parent';
+		return;
+	}
+	if (token === 'center-y') {
+		out['anchors.verticalCenter'] = 'parent';
+		return;
+	}
+
+	// Visibility & clipping
+	if (token === 'visible') { out.visible = true; return; }
+	if (token === 'invisible' || token === 'hidden') { out.visible = false; return; }
+	if (token === 'overflow-hidden') { out.clip = true; return; }
+	if (token === 'overflow-visible') { out.clip = false; return; }
+
+	// Font style
+	if (token === 'italic') { out['font.italic'] = true; return; }
+	if (token === 'not-italic') { out['font.italic'] = false; return; }
+	if (token === 'underline') { out['font.underline'] = true; return; }
+	if (token === 'line-through') { out['font.strikeout'] = true; return; }
+
+	// Border bare utility
+	if (token === 'border') { out['border.width'] = 1; return; }
+	if (token === 'rounded') { out.radius = RADII['']; return; }
+
+	const dash = token.indexOf('-');
+	if (dash < 0) return;
+	const prefix = token.slice(0, dash);
+	const rest = token.slice(dash + 1);
+
+	switch (prefix) {
+		case 'x': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) out.x = n;
+			return;
+		}
+		case 'y': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) out.y = n;
+			return;
+		}
+		case 'w': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) out.width = n;
+			return;
+		}
+		case 'h': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) out.height = n;
+			return;
+		}
+		case 'size': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) { out.width = n; out.height = n; }
+			return;
+		}
+		case 'gap': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) out.spacing = n;
+			return;
+		}
+		case 'p': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) out.padding = n;
+			return;
+		}
+		case 'px': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) { out.leftPadding = n; out.rightPadding = n; }
+			return;
+		}
+		case 'py': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) { out.topPadding = n; out.bottomPadding = n; }
+			return;
+		}
+		case 'pt': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) out.topPadding = n;
+			return;
+		}
+		case 'pr': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) out.rightPadding = n;
+			return;
+		}
+		case 'pb': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) out.bottomPadding = n;
+			return;
+		}
+		case 'pl': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) out.leftPadding = n;
+			return;
+		}
+		case 'bg': {
+			const c = parseColor(rest);
+			if (c !== null) out.color = c;
+			return;
+		}
+		case 'rounded': {
+			if (rest in RADII) { out.radius = RADII[rest]; return; }
+			const arb = parseArbitraryNumber(rest);
+			if (arb !== null) out.radius = arb;
+			return;
+		}
+		case 'border': {
+			const arb = parseArbitraryNumber(rest);
+			if (arb !== null) { out['border.width'] = arb; return; }
+			if (/^\d+$/.test(rest)) { out['border.width'] = Number(rest); return; }
+			const c = parseColor(rest);
+			if (c !== null) out['border.color'] = c;
+			return;
+		}
+		case 'text': {
+			if (rest in TEXT_SIZES) { out['font.pixelSize'] = TEXT_SIZES[rest]; return; }
+			if (rest in TEXT_ALIGN) { out.horizontalAlignment = TEXT_ALIGN[rest]; return; }
+			const arb = parseArbitraryNumber(rest);
+			if (arb !== null) { out['font.pixelSize'] = arb; return; }
+			const c = parseColor(rest);
+			if (c !== null && elementName === 'text') out.color = c;
+			return;
+		}
+		case 'font': {
+			if (rest in FONT_WEIGHTS) {
+				out['font.weight'] = FONT_WEIGHTS[rest];
+				return;
+			}
+			return;
+		}
+		case 'tracking': {
+			if (rest in TRACKING) out['font.letterSpacing'] = TRACKING[rest];
+			return;
+		}
+		case 'opacity': {
+			if (/^\d+$/.test(rest)) out.opacity = Number(rest) / 100;
+			return;
+		}
+		case 'scale': {
+			if (/^\d+$/.test(rest)) out.scale = Number(rest) / 100;
+			return;
+		}
+		case 'rotate': {
+			const n = /^\d+$/.test(rest) ? Number(rest) : parseArbitraryNumber(rest);
+			if (n !== null) out.rotation = (neg ? -1 : 1) * n;
+			return;
+		}
+		case 'z': {
+			if (/^\d+$/.test(rest)) out.z = (neg ? -1 : 1) * Number(rest);
+			return;
+		}
+	}
+}
+
+function flattenClass(value) {
+	if (!value) return '';
+	if (typeof value === 'string') return value;
+	if (Array.isArray(value)) return value.map(flattenClass).filter(Boolean).join(' ');
+	if (typeof value === 'object') {
+		return Object.entries(value)
+			.filter(([, v]) => Boolean(v))
+			.map(([k]) => k)
+			.join(' ');
+	}
+	return String(value);
+}
+
+function readProp(item, key) {
+	const path = key.split('.');
+	let target = item;
+	for (const part of path.slice(0, -1)) {
+		if (!target || !(part in target)) return { exists: false };
+		target = target[part];
+	}
+	const leaf = path[path.length - 1];
+	if (!target || !(leaf in target)) return { exists: false };
+	return { exists: true, value: target[leaf] };
+}
+
+function ensureHoverHandler(element, onChange) {
+	if (element.twHover) return;
+	const handler = Qt.createQmlObject('import QtQuick\nHoverHandler {}', element.item, 'svelte-qml:hover');
+	element.twHover = handler;
+	handler.hoveredChanged.connect(onChange);
+}
+
+export function applyClasses(element, assign) {
+	const raw = flattenClass(element.attributes.class);
+	const tokens = raw ? raw.trim().split(/\s+/) : [];
+
+	const hasHover = tokens.some((t) => t.startsWith('hover:'));
+	if (hasHover) {
+		ensureHoverHandler(element, () => applyClasses(element, assign));
+	}
+	const hovered = Boolean(element.twHover?.hovered);
+
+	const next = {};
+	for (const token of tokens) {
+		if (token.startsWith('hover:')) {
+			if (hovered) parseToken(token.slice(6), element.name, next);
+		} else {
+			parseToken(token, element.name, next);
+		}
+	}
+
+	if (!element.twDefaults) element.twDefaults = new Map();
+	if (!element.twDeferred) element.twDeferred = new Map();
+	element.twDeferred.clear();
+
+	// Reset properties previously set by `class` that are no longer present.
+	for (const [key, defaultValue] of element.twDefaults) {
+		if (!(key in next)) {
+			if (!(key in element.attributes)) {
+				assign(element, key, defaultValue);
+			}
+			element.twDefaults.delete(key);
+		}
+	}
+
+	// Apply active utility properties (explicit attributes always win).
+	for (const [key, value] of Object.entries(next)) {
+		if (key in element.attributes) continue;
+		const current = readProp(element.item, key);
+		if (!current.exists) continue;
+		if (!element.twDefaults.has(key)) {
+			element.twDefaults.set(key, current.value);
+		}
+		if (value === 'parent') {
+			element.twDeferred.set(key, value);
+			if (!element.item.parent) continue;
+		}
+		assign(element, key, value);
+	}
+}
+
+export function applyDeferredClasses(element, assign) {
+	if (!element.twDeferred) return;
+	for (const [key, value] of element.twDeferred) {
+		if (key in element.attributes) continue;
+		assign(element, key, value);
+	}
+}

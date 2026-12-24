@@ -7,6 +7,7 @@
 // their parent item; comments are anchors Svelte needs and are never drawn.
 import { createRenderer } from 'svelte/renderer';
 import { holder } from './qt.js';
+import { applyClasses, applyDeferredClasses } from './tw.js';
 
 const components = new Map();
 
@@ -58,6 +59,7 @@ function assign(element, key, value) {
 }
 
 function applyDeferred(element) {
+	applyDeferredClasses(element, assign);
 	for (const [key, value] of Object.entries(element.attributes)) {
 		if (value === 'parent') assign(element, key, value);
 	}
@@ -119,12 +121,17 @@ export default createRenderer({
 	},
 	setAttribute(element, name, value) {
 		element.attributes[name] = value;
-		if (name === 'class' || name === 'style') return;
+		if (name === 'class') {
+			applyClasses(element, assign);
+			return;
+		}
+		if (name === 'style') return;
 		if (value === 'parent' && !element.item.parent) return;
 		assign(element, name, value);
 	},
 	removeAttribute(element, name) {
 		delete element.attributes[name];
+		if (name === 'class') applyClasses(element, assign);
 	},
 	hasAttribute(element, name) {
 		return name in element.attributes;
