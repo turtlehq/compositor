@@ -101,10 +101,16 @@ Every library below targets the Layer 0 contract so it runs identically on QML a
 
 | Library | Inspiration | Core Mechanism / Primitive Needs | Relative Effort |
 | --- | --- | --- | --- |
+| **Bits (headless)** | [bits-ui](https://bits-ui.com) v1 | Prerequisite for UI Blocks, Editor floating chrome, and `turtle-comp` `Launcher`. Compound components + `{#snippet child({ props })}` built on Phase 1B (`DismissableLayer`, `FocusScope`, `RovingFocus`, `Floating`, `Presence`). See [phase-1b-bits-foundation.md](phase-1b-bits-foundation.md). | Prerequisite |
 | **Motion** | [Anime.js](https://animejs.com) | Unified timeline, stagger, and spring scheduler (sharing Matter's spring parameters) driven by `requestAnimationFrame` on Web and Qt `FrameAnimation` (120 Hz vsync) on QML. Powers gestures (`WorkspaceSwipe`) and UI micro-interactions. | Lowest / highest leverage |
-| **UI Blocks** | [shadcn-svelte](https://www.shadcn-svelte.com/docs/components) | Pure Svelte + Tailwind components built on `<input>`, `<scroll>`, `<icon>`, `<portal>`, and focus trapping: `Command`, `Dialog`, `Popover`, `Tabs`, `Switch`, `Slider`, `ContextMenu`, `Toast`, `SplitPane`. | Low once primitives land |
+| **UI Blocks** | [shadcn-svelte](https://www.shadcn-svelte.com/docs/components) | Pure Svelte + Tailwind components built on **Bits** + `<icon>`: `Command`, `Dialog`, `Popover`, `Tabs`, `Switch`, `Slider`, `ContextMenu`, `Toast`, `SplitPane`. | Low once Bits lands |
+| **Editor (headless)** | `prose-qml` + [Tiptap](https://tiptap.dev) | Shared Markdown + ProseMirror JSON AST (including `@mention` / `turtle://` nodes) and unified command/state API backed by `prose-qml` on QML and headless Tiptap on Web. Exposes `getCaretRect()` / `getSelectionRect()` so all `/` slash menus, `@reference` pickers, and bubble toolbars are built once with **Bits** (`Floating` + `Command` + `Popover`). | Medium |
 | **Canvas** | [Svelte Flow](https://svelteflow.dev/) | Pan/zoom `<viewport>` (`Translate` + `Scale` transform matrix), draggable `<box>` nodes, and pluggable `<flow-edge>` Bezier paths (`QtQuick.Shapes` `PathCubic` on QML, inline SVG `<path>` on Web). Natural host for spatial Trellis `<Thing />` graphs. | Medium |
 | **3D** | [Threlte](https://threlte.xyz) | Isolated `<scene-3d>` host boundary translating declarative scene nodes to Qt Quick 3D (or `wgpu`) on desktop and Three.js on Web. Keeps 3D fully decoupled from 2D primitives. | Medium–high (self-contained) |
+
+### Svelte 5 & UI CSS Scope Contract
+- **Modern Svelte 5 (target):** runes, control flow, snippets, `{@attach}`, `use:`, `.svelte.js`/`.svelte.ts` (`compileModule()`), `style:`, `bind:`, tick-based transitions, `<svelte:window>`, and scoped `<style>` lowered into a unified **Style IR** (Tailwind + `<style>` + inline `style:` + `--*` custom properties).
+- **Explicitly excluded:** Svelte 4 legacy syntax (`$:`, `export let`, `on:`, `<slot>`, `svelte/legacy`), `{@html}`, Custom Elements / `$host`, SSR/hydration, document/print-flow CSS (`float`, `columns`, `ruby-*`, `table-layout`, `@page`), and heavy DOM selectors (`:has()`, `~`, `+`, `::before`/`::after`). Full details in [phase-1b-bits-foundation.md](phase-1b-bits-foundation.md).
 
 ---
 
@@ -115,25 +121,32 @@ Every library below targets the Layer 0 contract so it runs identically on QML a
 - Land `<input>` (`TextInput` + `focus:`/`disabled:`) and `<scroll>` (`Flickable` + `overflow-y-auto`).
 - Maintain passing unit (`just test`), web live-reload (`test/web-server.test.mjs`), and Qt 6 `just selftest` suites.
 
-### Phase 1 — Layer 0 Contract, `<icon>`, & Host Bridge
+### Phase 1A — Layer 0 Contract, `<scroll>`, `<portal>`, `<icon>`, & `fromQml`
 - Formalize `registerElement(tag, adapters)` seam in both `renderer.js` and `renderer-web.js`.
+- Make `<scroll>` a first-class primitive (`Flickable` on QML, `overflow: auto` on Web).
 - Add `<icon>` with Lucide default + pack registry and zero-`MultiEffect` QML SVG tinting.
-- Add `fromQml(obj, prop)` reactive bridge helper with automatic signal cleanup.
+- Add `fromQml(obj, prop, fallback?)` reactive bridge helper with automatic signal cleanup.
 - Add `<portal>` primitive for dialogs, popovers, command palettes, and context menus.
 
-### Phase 2 — Compile-Time Tailwind & State-Preserving HMR
-- Pre-compile static `class="..."` strings in `build.mjs` into interned objects with build-time lint warnings.
+### Phase 1B — Interaction, A11y, & `bits` Foundation (`phase-1b-bits-foundation.md`)
+- Implement DOM-faithful JS-tree capture/bubble event dispatch + pointer capture (`src/events.js`).
+- Implement universal focus/keyboard and cross-platform `platform.js` (`focus`, `blur`, `getRect`, `getViewport`, `contains`, `scrollIntoView`, window key/pointer listeners).
+- Map `role` / `aria-*` onto Qt Quick `Accessible.*` attached properties, add `data-[attr]` Tailwind variants, enable `.svelte.js`/`.svelte.ts` via `compileModule()`, and verify `<box {...props}>` / `<button {...props}>` spread parity.
+- Ship the headless **`bits`** layer (5 engine behaviors + Wave 1 compound components) as the prerequisite for UI Blocks, Editor floating chrome, Motion `Presence`, and `turtle-comp` `Launcher`.
+
+### Phase 2 — Unified Style IR, Compile-Time Tailwind, & State-Preserving HMR
+- Pre-compile static `class="..."` strings, scoped `<style>` blocks, and inline `style:` / `--*` variables in `build.mjs` into interned Style IR objects with build-time lint warnings.
 - Emit bare QML `Item` for layout-only `<box>` nodes.
 - Wire `hotState` across QML `Loader` swaps and Web SSE reloads.
 
 ### Phase 3 — `turtle-comp` Browser-Prototyped Compositor Slice
-- Port one vertical slice of `turtle-comp` chrome (`StatusBar` + `Rail` + `TabBar` + mock `<surface>` windows) to Svelte 5.
+- Port one vertical slice of `turtle-comp` chrome (`StatusBar` + `Rail` + `TabBar` + **`bits` `Command`-powered `Launcher`** + mock `<surface>` windows) to Svelte 5.
 - Run the exact same slice in both the browser and `qml6` to validate the OS-prototyping workflow end-to-end.
 
-### Phase 4 — TurtleOS Kit (`<Thing />`, `<prose>`) & Layer 2 Libraries
-- Register `<prose>` backed by `packages/prose-qml`.
-- Build `<Thing uri="turtle://..." />` projection registry (`pill`, `card`, `inspector`, `canvas-node`, `full`).
-- Ship **Motion** (Anime.js-shaped) and initial **UI Blocks** (`Command`, `Dialog`, `Popover`, `Tabs`, `Toast`), followed by **Canvas** (Svelte Flow-shaped) and **3D** (Threlte-shaped `<scene-3d>`).
+### Phase 4 — TurtleOS Kit (`<Thing />`, Editor) & Layer 2 Libraries
+- Ship the headless **Editor** layer (`prose-qml` on QML, headless Tiptap on Web, shared `bits` slash/`@mention`/bubble chrome).
+- Build `<Thing uri="turtle://..." />` projection registry (`pill`, `card`, `inspector`, `canvas-node`, `full`) with Trellis + WebMCP semantic metadata.
+- Ship **Motion** (Anime.js-shaped) and **UI Blocks** (`Command`, `Dialog`, `Popover`, `Tabs`, `Toast`), followed by **Canvas** (Svelte Flow-shaped) and **3D** (Threlte-shaped `<scene-3d>`).
 
 ### Phase 5 — Native Host Convergence (QuickJS + Taffy + Matter Scroll)
 - Embed QuickJS + Taffy (building on `lab/sandbox/svelte-qml-rs`) inside `turtle-comp`'s C++ host alongside `wl_data_device_manager` v3 / `wl_seat` v5.
@@ -144,6 +157,7 @@ Every library below targets the Layer 0 contract so it runs identically on QML a
 
 ## References
 - [ADR-0001: Layered Architecture & Layer 0 Primitive Contract](../adr/0001-layered-architecture-and-primitive-contract.md)
+- [Phase 1B & `bits` Foundation Specification](phase-1b-bits-foundation.md)
 - [Tailwind CSS v4 Coverage Matrix](tailwind-coverage.md)
 - `lab/sandbox/turtle-comp/README.md`
 - `lab/sandbox/svelte-qml-rs/`
