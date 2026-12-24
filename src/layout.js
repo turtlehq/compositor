@@ -6,8 +6,26 @@
 
 const roots = new Map();
 const resizeListeners = new Set();
+const dprListeners = new Set();
 let lastViewportWidth = 560;
+let currentDpr = 1;
 let scheduled = false;
+
+export function getDevicePixelRatio() {
+	return currentDpr;
+}
+
+export function setDevicePixelRatio(dpr) {
+	const next = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+	if (next === currentDpr) return;
+	currentDpr = next;
+	for (const fn of dprListeners) fn(currentDpr);
+}
+
+export function onDevicePixelRatioChange(fn) {
+	dprListeners.add(fn);
+	return () => dprListeners.delete(fn);
+}
 
 export function getViewportWidth() {
 	for (const root of roots.keys()) {
@@ -38,8 +56,22 @@ export function registerRoot(root) {
 		stage.widthChanged.connect(onResize);
 		stage.heightChanged.connect(onResize);
 	}
+	let dprProbe = null;
+	if (stage && typeof Qt !== 'undefined' && typeof Qt.createQmlObject === 'function') {
+		try {
+			dprProbe = Qt.createQmlObject(
+				'import QtQuick\nimport QtQuick.Window\nQtObject { readonly property real dpr: Screen.devicePixelRatio }',
+				stage,
+				'svelte-qml:dpr'
+			);
+			if (dprProbe && dprProbe.dpr > 0) setDevicePixelRatio(dprProbe.dpr);
+			if (typeof dprProbe?.dprChanged?.connect === 'function') {
+				dprProbe.dprChanged.connect(() => setDevicePixelRatio(dprProbe.dpr));
+			}
+		} catch {}
+	}
 	if (stage && stage.width > 0) lastViewportWidth = stage.width;
-	roots.set(root, { stage, onResize });
+	roots.set(root, { stage, onResize, dprProbe });
 	scheduleLayout();
 }
 
@@ -49,6 +81,9 @@ export function unregisterRoot(root) {
 	if (entry.stage && typeof entry.stage.widthChanged?.disconnect === 'function') {
 		entry.stage.widthChanged.disconnect(entry.onResize);
 		entry.stage.heightChanged.disconnect(entry.onResize);
+	}
+	if (entry.dprProbe && typeof entry.dprProbe.destroy === 'function') {
+		entry.dprProbe.destroy();
 	}
 	roots.delete(root);
 }

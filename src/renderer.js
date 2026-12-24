@@ -418,6 +418,10 @@ export default createRenderer({
 				node.twCleanupTheme();
 				node.twCleanupTheme = null;
 			}
+			if (node.twCleanupDpr) {
+				node.twCleanupDpr();
+				node.twCleanupDpr = null;
+			}
 			node.item.parent = holder();
 		}
 		syncText(parent);

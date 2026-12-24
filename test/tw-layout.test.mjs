@@ -194,8 +194,8 @@ globalThis.Qt = {
 	}
 };
 
-const { applyClasses, applyDeferredClasses, getColorScheme, setColorScheme } = await import('../src/tw.js');
-const { registerRoot, unregisterRoot, flushLayout } = await import('../src/layout.js');
+const { applyClasses, applyDeferredClasses, blurForCssSigma, getColorScheme, setColorScheme } = await import('../src/tw.js');
+const { registerRoot, unregisterRoot, flushLayout, setDevicePixelRatio } = await import('../src/layout.js');
 
 function assign(element, key, value) {
 	const path = key.split('.');
@@ -295,13 +295,25 @@ test('tw: font families, sizes, weights, and typography utilities', () => {
 	assert.equal(t.item.maximumLineCount, 2147483647);
 });
 
-test('tw: blur calibration, arbitrary blur, grayscale, and shadow-2xl', () => {
+test('tw: blur calibration (6*sigma * DPR), arbitrary blur, grayscale, and shadow-2xl', () => {
+	setDevicePixelRatio(1);
 	const el = makeEl('box', 'blur-sm');
 	assert.equal(el.item.layer.enabled, true);
+	// 4px sigma * 6 * 1x DPR = 24px diameter -> blurMax 32, blur 0.75
 	assert.match(el.item.layer.effect._qml, /blur: 0\.75/);
 	assert.match(el.item.layer.effect._qml, /blurMax: 32/);
 
+	// Switching to 2x HiDPI/Retina automatically doubles physical kernel span to 48px -> blurMax 64, blur 0.75
+	setDevicePixelRatio(2);
+	assert.match(el.item.layer.effect._qml, /blur: 0\.75/);
+	assert.match(el.item.layer.effect._qml, /blurMax: 64/);
+
+	// Default blur (8px sigma) at 2x DPR = 96px diameter -> blurMax 64, blur 1, blurMultiplier 0.5
+	assert.deepEqual(blurForCssSigma(8, 2), { blur: 1, blurMax: 64, blurMultiplier: 0.5 });
+
+	setDevicePixelRatio(1);
 	setClass(el, 'blur-lg');
+	// 16px sigma * 6 * 1x = 96px -> blurMax 64, blur 1, blurMultiplier 0.5
 	assert.match(el.item.layer.effect._qml, /blur: 1/);
 	assert.match(el.item.layer.effect._qml, /blurMax: 64/);
 	assert.match(el.item.layer.effect._qml, /blurMultiplier: 0\.5/);

@@ -5,7 +5,7 @@
 // transitions. Tracks previous values so removed classes cleanly reset, and
 // lazily attaches HoverHandler / TapHandler / viewport resize listeners when
 // variant prefixes (hover:, active:, sm:, md:, lg:) are present.
-import { getViewportWidth, onViewportResize, scheduleLayout } from './layout.js';
+import { getDevicePixelRatio, getViewportWidth, onDevicePixelRatioChange, onViewportResize, scheduleLayout } from './layout.js';
 
 // Color scheme state for `dark:` variant (defaults to dark for the desktop shell).
 let colorScheme = 'dark';
@@ -367,18 +367,36 @@ const SHADOWS = {
 	'2xl': { shadowEnabled: true, shadowBlur: 1.0, shadowVerticalOffset: 18, shadowOpacity: 0.55, shadowColor: '#000000' }
 };
 
-// Calibrated to match Tailwind CSS filter: blur(4/8/12/16/24/40/64px)
-// in QtQuick.Effects.MultiEffect, where blurMax is kernel span (not sigma).
-const BLURS = {
-	none: null,
-	sm: { blur: 0.75, blurMax: 32 },
-	'': { blur: 0.85, blurMax: 64 },
-	md: { blur: 1.0, blurMax: 64, blurMultiplier: 0.25 },
-	lg: { blur: 1.0, blurMax: 64, blurMultiplier: 0.5 },
-	xl: { blur: 1.0, blurMax: 64, blurMultiplier: 0.85 },
-	'2xl': { blur: 1.0, blurMax: 64, blurMultiplier: 1.0 },
-	'3xl': { blur: 1.0, blurMax: 64, blurMultiplier: 1.0 }
+// Tailwind CSS filter: blur(sigma) values in logical CSS pixels.
+const BLUR_SIGMA = {
+	none: 0,
+	sm: 4,
+	'': 8,
+	md: 12,
+	lg: 16,
+	xl: 24,
+	'2xl': 40,
+	'3xl': 64
 };
+
+// Convert CSS Gaussian standard deviation (sigma, logical px) into QtQuick.Effects.MultiEffect
+// parameters: 6*sigma spans the ±3*sigma kernel diameter, scaled by devicePixelRatio because
+// MultiEffect's blurMax operates in physical source-texture pixels.
+export function blurForCssSigma(sigmaPx, dpr = getDevicePixelRatio()) {
+	if (!sigmaPx || sigmaPx <= 0) return null;
+	const diameter = sigmaPx * 6 * Math.max(1, dpr);
+	if (diameter <= 32) {
+		return { blur: Number((diameter / 32).toFixed(3)), blurMax: 32 };
+	}
+	if (diameter <= 64) {
+		return { blur: Number((diameter / 64).toFixed(3)), blurMax: 64 };
+	}
+	return {
+		blur: 1.0,
+		blurMax: 64,
+		blurMultiplier: Number(Math.min(1.0, (diameter - 64) / 64).toFixed(3))
+	};
+}
 
 const BREAKPOINTS = {
 	sm: 640,
@@ -617,12 +635,17 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 
 	// Backdrop blur (ShaderEffectSource + MultiEffect against previous sibling)
 	if (token === 'backdrop-blur') {
-		extra.backdropBlur = BLURS[''];
+		extra.backdropBlur = blurForCssSigma(BLUR_SIGMA['']);
+		extra.usesBlur = true;
 		return;
 	}
 	if (token.startsWith('backdrop-blur-')) {
 		const key = token.slice(14);
-		if (key in BLURS) extra.backdropBlur = BLURS[key];
+		const sigma = key in BLUR_SIGMA ? BLUR_SIGMA[key] : parseArbitraryNumber(key);
+		if (sigma !== null) {
+			extra.backdropBlur = blurForCssSigma(sigma);
+			if (sigma > 0) extra.usesBlur = true;
+		}
 		return;
 	}
 
@@ -760,44 +783,25 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 	}
 	if (token === 'blur') {
 		delete fx.blurMultiplier;
-		fx.blurEnabled = true;
-		Object.assign(fx, BLURS['']);
+		const cfg = blurForCssSigma(BLUR_SIGMA['']);
+		if (cfg) { fx.blurEnabled = true; Object.assign(fx, cfg); }
+		extra.usesBlur = true;
 		return;
 	}
 	if (token.startsWith('blur-')) {
 		const key = token.slice(5);
-		if (key in BLURS) {
+		const sigma = key in BLUR_SIGMA ? BLUR_SIGMA[key] : parseArbitraryNumber(key);
+		if (sigma !== null) {
 			delete fx.blurMultiplier;
-			if (!BLURS[key]) {
+			const cfg = blurForCssSigma(sigma);
+			if (!cfg) {
 				delete fx.blurEnabled;
 				delete fx.blur;
 				delete fx.blurMax;
 			} else {
 				fx.blurEnabled = true;
-				Object.assign(fx, BLURS[key]);
-			}
-			return;
-		}
-		const arbPx = parseArbitraryNumber(key);
-		if (arbPx !== null) {
-			delete fx.blurMultiplier;
-			if (arbPx <= 0) {
-				delete fx.blurEnabled;
-				delete fx.blur;
-				delete fx.blurMax;
-			} else if (arbPx <= 5) {
-				fx.blurEnabled = true;
-				fx.blurMax = 32;
-				fx.blur = Math.min(1, arbPx / 5.3);
-			} else if (arbPx <= 10) {
-				fx.blurEnabled = true;
-				fx.blurMax = 64;
-				fx.blur = Math.min(1, 0.5 + (arbPx - 4) * 0.083);
-			} else {
-				fx.blurEnabled = true;
-				fx.blurMax = 64;
-				fx.blur = 1.0;
-				fx.blurMultiplier = Math.min(1, (arbPx - 10) / 16);
+				Object.assign(fx, cfg);
+				extra.usesBlur = true;
 			}
 		}
 		return;
@@ -2105,6 +2109,9 @@ export function applyClasses(element, assign) {
 	}
 	if (element.name === 'input' || element.name === 'textarea') {
 		applyInputStyles(element, next, layout, extra);
+	}
+	if (extra.usesBlur && !element.twCleanupDpr) {
+		element.twCleanupDpr = onDevicePixelRatioChange(() => applyClasses(element, assign));
 	}
 	applyEffects(element, fx, extra.mask);
 	applyExtras(element, extra, next);
