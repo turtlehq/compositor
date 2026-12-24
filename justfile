@@ -1,0 +1,29 @@
+# Spike: Svelte 5 components rendered as Qt Quick items through a custom
+# renderer (Svelte's experimental customRenderer). Build on the Mac, run in
+# the vm-svelte-qml VM, which has qml6.
+
+vm := "svelte-qml"
+ssh := "ssh -F " + env_var("HOME") / ".local/state/vm/ssh_config"
+vm_dir := "vm-" + vm + ":svelte-qml/"
+
+default:
+    @just --list
+
+install:
+    npm install
+
+build:
+    node build.mjs
+
+# Copy main.qml and the bundle to the VM.
+sync: build
+    rsync -a -e "{{ssh}}" main.qml dist {{vm_dir}}
+
+# Headless: mount, click four times, print the item tree after each click.
+# (Without a terminal, Qt logs to the journal unless forced to stderr.)
+selftest: sync
+    {{ssh}} vm-{{vm}} 'cd svelte-qml && LANG=C.UTF-8 QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QT_QPA_PLATFORM=offscreen timeout 10 qml6 main.qml -- --selftest 2>&1'
+
+# Open the window on the VM's desktop.
+run: sync
+    {{ssh}} vm-{{vm}} 'cd svelte-qml; pkill -f "^qml6 main.qml"; WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/$(id -u) QT_QPA_PLATFORM=wayland setsid qml6 main.qml >/tmp/svelte-qml.log 2>&1 < /dev/null & echo started'

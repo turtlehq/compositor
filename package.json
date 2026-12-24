@@ -1,0 +1,12 @@
+{
+  "name": "svelte-qml",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "svelte": "^5.63.0"
+  }
+}
