@@ -120,6 +120,52 @@ const hotReload = {
 	}
 };
 
+// Qt 6's QV4::WeakMap / QV4::WeakSet crash in QV4::Value::sameValueZero after
+// GC collects a key (qt6-declarative 6.12.1 on aarch64). esbuild lowers class
+// `#private` fields and methods (used by Svelte 5's Batch/Boundary/BranchManager)
+// to `new WeakMap()` / `new WeakSet()` *after* inject, so shadow both at module
+// scope via banner using non-enumerable Symbol properties (O(1), zero leaks).
+const weakBanner = `const { WeakMap, WeakSet } = (() => {
+	const hasOwn = Object.prototype.hasOwnProperty;
+	class WeakMap {
+		constructor(it) {
+			this._s = Symbol('wm');
+			if (it) for (const e of it) this.set(e[0], e[1]);
+		}
+		has(k) { return k != null && hasOwn.call(k, this._s); }
+		get(k) { return k != null && hasOwn.call(k, this._s) ? k[this._s] : undefined; }
+		set(k, v) {
+			if (k != null) {
+				if (hasOwn.call(k, this._s)) k[this._s] = v;
+				else Object.defineProperty(k, this._s, { value: v, writable: true, configurable: true, enumerable: false });
+			}
+			return this;
+		}
+		delete(k) {
+			if (k != null && hasOwn.call(k, this._s)) { delete k[this._s]; return true; }
+			return false;
+		}
+	}
+	class WeakSet {
+		constructor(it) {
+			this._s = Symbol('ws');
+			if (it) for (const v of it) this.add(v);
+		}
+		has(v) { return v != null && hasOwn.call(v, this._s); }
+		add(v) {
+			if (v != null && !hasOwn.call(v, this._s)) {
+				Object.defineProperty(v, this._s, { value: true, writable: true, configurable: true, enumerable: false });
+			}
+			return this;
+		}
+		delete(v) {
+			if (v != null && hasOwn.call(v, this._s)) { delete v[this._s]; return true; }
+			return false;
+		}
+	}
+	return { WeakMap, WeakSet };
+})();`;
+
 const options = {
 	entryPoints: ['src/main.js'],
 	outfile: 'dist/app.mjs',
@@ -132,6 +178,7 @@ const options = {
 	// functions and no class private fields, so lower both. es2016 turns
 	// async functions into generators, which V4 does run.
 	target: 'es2016',
+	banner: { js: weakBanner },
 	inject: ['src/globals.js'],
 	plugins: [svelte, hotReload],
 	logLevel: 'info'
