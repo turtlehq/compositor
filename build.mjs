@@ -4,10 +4,12 @@
 import { build, context } from 'esbuild';
 import { compile } from 'svelte/compiler';
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { watch } from 'node:fs';
+import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const execFileAsync = promisify(execFile);
@@ -16,6 +18,7 @@ const rendererWeb = fileURLToPath(new URL('./src/renderer-web.js', import.meta.u
 const watchMode = process.argv.includes('--watch');
 const syncMode = process.argv.includes('--sync');
 const webMode = process.argv.includes('--web');
+const serveMode = process.argv.includes('--serve');
 
 const sshConfig = join(homedir(), '.local/state/vm/ssh_config');
 const vmDir = 'vm-svelte-qml:svelte-qml/';
@@ -190,8 +193,85 @@ const options = {
 	logLevel: 'info'
 };
 
+const MIME = {
+	'.html': 'text/html; charset=utf-8',
+	'.js': 'text/javascript; charset=utf-8',
+	'.mjs': 'text/javascript; charset=utf-8',
+	'.css': 'text/css; charset=utf-8',
+	'.json': 'application/json; charset=utf-8',
+	'.svg': 'image/svg+xml',
+	'.png': 'image/png',
+	'.jpg': 'image/jpeg',
+	'.jpeg': 'image/jpeg',
+	'.ico': 'image/x-icon'
+};
+
+function startWebServer(port = 4173) {
+	const root = process.cwd();
+	const clients = new Set();
+
+	const server = createServer(async (req, res) => {
+		const urlPath = (req.url || '/').split('?')[0];
+		if (urlPath === '/__reload') {
+			res.writeHead(200, {
+				'Content-Type': 'text/event-stream',
+				'Cache-Control': 'no-cache',
+				Connection: 'keep-alive'
+			});
+			res.write(':\n\n');
+			clients.add(res);
+			req.on('close', () => clients.delete(res));
+			return;
+		}
+
+		const rel = urlPath === '/' ? 'web.html' : urlPath.replace(/^\/+/, '');
+		const filePath = resolve(root, rel);
+		if (!filePath.startsWith(root)) {
+			res.writeHead(403);
+			res.end('Forbidden');
+			return;
+		}
+		try {
+			const data = await readFile(filePath);
+			res.writeHead(200, {
+				'Content-Type': MIME[extname(filePath)] || 'application/octet-stream',
+				'Cache-Control': 'no-store'
+			});
+			res.end(data);
+		} catch {
+			res.writeHead(404);
+			res.end('Not found');
+		}
+	});
+
+	server.listen(port, '127.0.0.1', () => {
+		console.log(`Serving http://127.0.0.1:${port}/web.html (live reload enabled)`);
+	});
+
+	return () => {
+		for (const res of clients) res.write('data: reload\n\n');
+	};
+}
+
 if (webMode) {
-	await build({
+	const port = Number(process.env.PORT) || 4173;
+	const notify = serveMode ? startWebServer(port) : () => {};
+	let builtOnce = false;
+	const webReload = {
+		name: 'web-reload',
+		setup(b) {
+			b.onEnd((result) => {
+				if (result.errors.length > 0) return;
+				if (builtOnce) {
+					notify();
+					console.log('web-reload: rebuilt dist/web.mjs');
+				}
+				builtOnce = true;
+			});
+		}
+	};
+
+	const webOptions = {
 		entryPoints: ['src/main-web.js'],
 		outfile: 'dist/web.mjs',
 		bundle: true,
@@ -199,9 +279,25 @@ if (webMode) {
 		platform: 'browser',
 		target: 'es2022',
 		conditions: ['svelte-custom-renderer', 'browser', 'production'],
-		plugins: [makeSveltePlugin(rendererWeb)],
+		plugins: [makeSveltePlugin(rendererWeb), ...(watchMode ? [webReload] : [])],
 		logLevel: 'info'
-	});
+	};
+
+	if (watchMode) {
+		const ctx = await context(webOptions);
+		await ctx.watch();
+		let htmlTimer = null;
+		watch('web.html', () => {
+			clearTimeout(htmlTimer);
+			htmlTimer = setTimeout(() => {
+				notify();
+				console.log('web-reload: web.html changed');
+			}, 50);
+		});
+		console.log('watching src/ and web.html for web changes… (Ctrl+C to stop)');
+	} else {
+		await build(webOptions);
+	}
 } else if (watchMode) {
 	const ctx = await context(options);
 	await ctx.watch();

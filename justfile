@@ -23,6 +23,10 @@ ensure-vm:
 sync: build ensure-vm
     rsync -a -e "{{ssh}}" main.qml dist {{vm_dir}}
 
+# Run unit & web dev server tests.
+test:
+    node --test test/*.test.mjs
+
 # Headless: mount, click four times, print the item tree after each click.
 # (Without a terminal, Qt logs to the journal unless forced to stderr.)
 selftest: sync
@@ -40,7 +44,6 @@ dev: run
 build-web:
     node build.mjs --web
 
-# Serve the web target preview on localhost.
-web: build-web
-    @echo "Serving http://127.0.0.1:4173/web.html"
-    python3 -m http.server 4173
+# Watch & serve the web target preview on localhost with live reload.
+web:
+    node build.mjs --web --watch --serve

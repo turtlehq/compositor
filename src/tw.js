@@ -11,45 +11,93 @@ const PALETTE = {
 	white: '#ffffff',
 	black: '#000000',
 	transparent: 'transparent',
-	zinc: {
-		50: '#fafafa', 100: '#f4f4f5', 200: '#e4e4e7', 300: '#d4d4d8', 400: '#a1a1aa',
-		500: '#71717a', 600: '#52525b', 700: '#3f3f46', 800: '#27272a', 900: '#18181b', 950: '#09090b'
-	},
 	slate: {
 		50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1', 400: '#94a3b8',
 		500: '#64748b', 600: '#475569', 700: '#334155', 800: '#1e293b', 900: '#0f172a', 950: '#020617'
 	},
+	gray: {
+		50: '#f9fafb', 100: '#f3f4f6', 200: '#e5e7eb', 300: '#d1d5db', 400: '#9ca3af',
+		500: '#6b7280', 600: '#4b5563', 700: '#374151', 800: '#1f2937', 900: '#111827', 950: '#030712'
+	},
+	zinc: {
+		50: '#fafafa', 100: '#f4f4f5', 200: '#e4e4e7', 300: '#d4d4d8', 400: '#a1a1aa',
+		500: '#71717a', 600: '#52525b', 700: '#3f3f46', 800: '#27272a', 900: '#18181b', 950: '#09090b'
+	},
+	neutral: {
+		50: '#fafafa', 100: '#f5f5f5', 200: '#e5e5e5', 300: '#d4d4d4', 400: '#a3a3a3',
+		500: '#737373', 600: '#525252', 700: '#404040', 800: '#262626', 900: '#171717', 950: '#0a0a0a'
+	},
+	stone: {
+		50: '#fafaf9', 100: '#f5f5f4', 200: '#e7e5e4', 300: '#d6d3d1', 400: '#a8a29e',
+		500: '#78716c', 600: '#57534e', 700: '#44403c', 800: '#292524', 900: '#1c1917', 950: '#0c0a09'
+	},
 	red: {
-		100: '#fee2e2', 200: '#fecaca', 300: '#fca5a5', 400: '#f87171', 500: '#ef4444',
-		600: '#dc2626', 700: '#b91c1c', 800: '#991b1b', 900: '#7f1d1d'
+		50: '#fef2f2', 100: '#fee2e2', 200: '#fecaca', 300: '#fca5a5', 400: '#f87171',
+		500: '#ef4444', 600: '#dc2626', 700: '#b91c1c', 800: '#991b1b', 900: '#7f1d1d', 950: '#450a0a'
+	},
+	orange: {
+		50: '#fff7ed', 100: '#ffedd5', 200: '#fed7aa', 300: '#fdba74', 400: '#fb923c',
+		500: '#f97316', 600: '#ea580c', 700: '#c2410c', 800: '#9a3412', 900: '#7c2d12', 950: '#431407'
 	},
 	amber: {
-		100: '#fef3c7', 200: '#fde68a', 300: '#fcd34d', 400: '#fbbf24', 500: '#f59e0b',
-		600: '#d97706', 700: '#b45309', 800: '#92400e', 900: '#78350f'
+		50: '#fffbeb', 100: '#fef3c7', 200: '#fde68a', 300: '#fcd34d', 400: '#fbbf24',
+		500: '#f59e0b', 600: '#d97706', 700: '#b45309', 800: '#92400e', 900: '#78350f', 950: '#451a03'
+	},
+	yellow: {
+		50: '#fefce8', 100: '#fef9c3', 200: '#fef08a', 300: '#fde047', 400: '#facc15',
+		500: '#eab308', 600: '#ca8a04', 700: '#a16207', 800: '#854d0e', 900: '#713f12', 950: '#422006'
+	},
+	lime: {
+		50: '#f7fee7', 100: '#ecfccb', 200: '#d9f99d', 300: '#bef264', 400: '#a3e635',
+		500: '#84cc16', 600: '#65a30d', 700: '#4d7c0f', 800: '#3f6212', 900: '#365314', 950: '#1a2e05'
 	},
 	green: {
-		100: '#dcfce7', 200: '#bbf7d0', 300: '#86efac', 400: '#4ade80', 500: '#22c55e',
-		600: '#16a34a', 700: '#15803d', 800: '#166534', 900: '#14532d'
+		50: '#f0fdf4', 100: '#dcfce7', 200: '#bbf7d0', 300: '#86efac', 400: '#4ade80',
+		500: '#22c55e', 600: '#16a34a', 700: '#15803d', 800: '#166534', 900: '#14532d', 950: '#052e16'
 	},
 	emerald: {
-		100: '#d1fae5', 200: '#a7f3d0', 300: '#6ee7b7', 400: '#34d399', 500: '#10b981',
-		600: '#059669', 700: '#047857', 800: '#065f46', 900: '#064e3b'
+		50: '#ecfdf5', 100: '#d1fae5', 200: '#a7f3d0', 300: '#6ee7b7', 400: '#34d399',
+		500: '#10b981', 600: '#059669', 700: '#047857', 800: '#065f46', 900: '#064e3b', 950: '#022c22'
+	},
+	teal: {
+		50: '#f0fdfa', 100: '#ccfbf1', 200: '#99f6e4', 300: '#5eead4', 400: '#2dd4bf',
+		500: '#14b8a6', 600: '#0d9488', 700: '#0f766e', 800: '#115e59', 900: '#134e4a', 950: '#042f2e'
 	},
 	cyan: {
-		100: '#cffafe', 200: '#a5f3fc', 300: '#67e8f9', 400: '#22d3ee', 500: '#06b6d4',
-		600: '#0891b2', 700: '#0e7490', 800: '#155e75', 900: '#164e63'
+		50: '#ecfeff', 100: '#cffafe', 200: '#a5f3fc', 300: '#67e8f9', 400: '#22d3ee',
+		500: '#06b6d4', 600: '#0891b2', 700: '#0e7490', 800: '#155e75', 900: '#164e63', 950: '#083344'
+	},
+	sky: {
+		50: '#f0f9ff', 100: '#e0f2fe', 200: '#bae6fd', 300: '#7dd3fc', 400: '#38bdf8',
+		500: '#0ea5e9', 600: '#0284c7', 700: '#0369a1', 800: '#075985', 900: '#0c4a6e', 950: '#082f49'
 	},
 	blue: {
-		100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd', 400: '#60a5fa', 500: '#3b82f6',
-		600: '#2563eb', 700: '#1d4ed8', 800: '#1e40af', 900: '#1e3a8a'
+		50: '#eff6ff', 100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd', 400: '#60a5fa',
+		500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8', 800: '#1e40af', 900: '#1e3a8a', 950: '#172554'
+	},
+	indigo: {
+		50: '#eef2ff', 100: '#e0e7ff', 200: '#c7d2fe', 300: '#a5b4fc', 400: '#818cf8',
+		500: '#6366f1', 600: '#4f46e5', 700: '#4338ca', 800: '#3730a3', 900: '#312e81', 950: '#1e1b4b'
 	},
 	violet: {
-		100: '#ede9fe', 200: '#ddd6fe', 300: '#c4b5fd', 400: '#a78bfa', 500: '#8b5cf6',
-		600: '#7c3aed', 700: '#6d28d9', 800: '#5b21b6', 900: '#4c1d95'
+		50: '#f5f3ff', 100: '#ede9fe', 200: '#ddd6fe', 300: '#c4b5fd', 400: '#a78bfa',
+		500: '#8b5cf6', 600: '#7c3aed', 700: '#6d28d9', 800: '#5b21b6', 900: '#4c1d95', 950: '#2e1065'
+	},
+	purple: {
+		50: '#faf5ff', 100: '#f3e8ff', 200: '#e9d5ff', 300: '#d8b4fe', 400: '#c084fc',
+		500: '#a855f7', 600: '#9333ea', 700: '#7e22ce', 800: '#6b21a8', 900: '#581c87', 950: '#3b0764'
+	},
+	fuchsia: {
+		50: '#fdf4ff', 100: '#fae8ff', 200: '#f5d0fe', 300: '#f0abfc', 400: '#e879f9',
+		500: '#d946ef', 600: '#c026d3', 700: '#a21caf', 800: '#86198f', 900: '#701a75', 950: '#4a044e'
 	},
 	pink: {
-		100: '#fce7f3', 200: '#fbcfe8', 300: '#f9a8d4', 400: '#f472b6', 500: '#ec4899',
-		600: '#db2777', 700: '#be185d', 800: '#9d174d', 900: '#831843'
+		50: '#fdf2f8', 100: '#fce7f3', 200: '#fbcfe8', 300: '#f9a8d4', 400: '#f472b6',
+		500: '#ec4899', 600: '#db2777', 700: '#be185d', 800: '#9d174d', 900: '#831843', 950: '#500724'
+	},
+	rose: {
+		50: '#fff1f2', 100: '#ffe4e6', 200: '#fecdd3', 300: '#fda4af', 400: '#fb7185',
+		500: '#f43f5e', 600: '#e11d48', 700: '#be123c', 800: '#9f1239', 900: '#881337', 950: '#4c0519'
 	}
 };
 
@@ -62,7 +110,11 @@ const TEXT_SIZES = {
 	'2xl': 24,
 	'3xl': 30,
 	'4xl': 36,
-	'5xl': 48
+	'5xl': 48,
+	'6xl': 60,
+	'7xl': 72,
+	'8xl': 96,
+	'9xl': 128
 };
 
 const RADII = {
@@ -89,6 +141,12 @@ const FONT_WEIGHTS = {
 	black: 900
 };
 
+const FONT_FAMILIES = {
+	sans: 'sans-serif',
+	serif: 'serif',
+	mono: 'monospace'
+};
+
 const TRACKING = {
 	tighter: -0.8,
 	tight: -0.4,
@@ -98,12 +156,91 @@ const TRACKING = {
 	widest: 1.6
 };
 
-// Qt.AlignLeft = 1, Qt.AlignRight = 2, Qt.AlignHCenter = 4
+// Qt.AlignLeft = 1, Qt.AlignRight = 2, Qt.AlignHCenter = 4, Qt.AlignJustify = 8
 const TEXT_ALIGN = {
 	left: 1,
 	right: 2,
-	center: 4
+	center: 4,
+	justify: 8
 };
+
+// Qt.AlignTop = 32, Qt.AlignBottom = 64, Qt.AlignVCenter = 128
+const VERTICAL_ALIGN = {
+	top: 32,
+	bottom: 64,
+	middle: 128
+};
+
+// Font.MixedCase = 0, AllUppercase = 1, AllLowercase = 2, Capitalize = 4
+const TEXT_TRANSFORM = {
+	'normal-case': 0,
+	uppercase: 1,
+	lowercase: 2,
+	capitalize: 4
+};
+
+const LEADING = {
+	none: 1.0,
+	tight: 1.25,
+	snug: 1.375,
+	normal: 1.5,
+	relaxed: 1.625,
+	loose: 2.0
+};
+
+// Image.Stretch = 0, PreserveAspectFit = 1, PreserveAspectCrop = 2, Pad = 6
+const OBJECT_FIT = {
+	fill: 0,
+	contain: 1,
+	cover: 2,
+	'scale-down': 1,
+	none: 6
+};
+
+// Item.TransformOrigin: TopLeft..BottomRight = 0..8
+const TRANSFORM_ORIGIN = {
+	'top-left': 0,
+	top: 1,
+	'top-right': 2,
+	left: 3,
+	center: 4,
+	right: 5,
+	'bottom-left': 6,
+	bottom: 7,
+	'bottom-right': 8
+};
+
+// QEasingCurve::Type: Linear = 0, InCubic = 5, OutCubic = 6, InOutCubic = 7
+const EASINGS = {
+	linear: 0,
+	in: 5,
+	out: 6,
+	'in-out': 7
+};
+
+// Qt.CursorShape
+const CURSORS = {
+	default: 0,
+	crosshair: 2,
+	wait: 3,
+	text: 4,
+	move: 9,
+	none: 10,
+	pointer: 13,
+	'not-allowed': 14,
+	help: 16,
+	grab: 17,
+	grabbing: 18
+};
+
+function parseFraction(raw) {
+	const m = /^(\d+)\/(\d+)$/.exec(raw);
+	if (!m) return null;
+	const num = Number(m[1]);
+	const den = Number(m[2]);
+	if (den <= 0) return null;
+	return { pct: num / den };
+}
 
 function parseArbitraryNumber(raw) {
 	const m = /^\[(-?\d+(?:\.\d+)?)(?:px)?\]$/.exec(raw);
@@ -121,7 +258,7 @@ function parseSpacing(raw, neg = false) {
 
 function withAlpha(hex, alphaPct) {
 	if (!hex.startsWith('#') || hex.length !== 7) return hex;
-	const a = Math.round(Math.max(0, Math.min(100, alphaPct)) * 2.55)
+	const a = Math.round((Math.max(0, Math.min(100, alphaPct)) * 255) / 100)
 		.toString(16)
 		.padStart(2, '0');
 	return `#${a}${hex.slice(1)}`;
@@ -185,21 +322,29 @@ const SHADOWS = {
 	'': { shadowEnabled: true, shadowBlur: 0.4, shadowVerticalOffset: 2, shadowOpacity: 0.35, shadowColor: '#000000' },
 	md: { shadowEnabled: true, shadowBlur: 0.55, shadowVerticalOffset: 4, shadowOpacity: 0.4, shadowColor: '#000000' },
 	lg: { shadowEnabled: true, shadowBlur: 0.75, shadowVerticalOffset: 8, shadowOpacity: 0.45, shadowColor: '#000000' },
-	xl: { shadowEnabled: true, shadowBlur: 1.0, shadowVerticalOffset: 12, shadowOpacity: 0.5, shadowColor: '#000000' }
+	xl: { shadowEnabled: true, shadowBlur: 1.0, shadowVerticalOffset: 12, shadowOpacity: 0.5, shadowColor: '#000000' },
+	'2xl': { shadowEnabled: true, shadowBlur: 1.0, shadowVerticalOffset: 18, shadowOpacity: 0.55, shadowColor: '#000000' }
 };
 
+// Calibrated to match Tailwind CSS filter: blur(4/8/12/16/24/40/64px)
+// in QtQuick.Effects.MultiEffect, where blurMax is kernel span (not sigma).
 const BLURS = {
-	none: 0,
-	sm: 0.25,
-	'': 0.4,
-	md: 0.6,
-	lg: 0.85
+	none: null,
+	sm: { blur: 0.75, blurMax: 32 },
+	'': { blur: 0.85, blurMax: 64 },
+	md: { blur: 1.0, blurMax: 64, blurMultiplier: 0.25 },
+	lg: { blur: 1.0, blurMax: 64, blurMultiplier: 0.5 },
+	xl: { blur: 1.0, blurMax: 64, blurMultiplier: 0.85 },
+	'2xl': { blur: 1.0, blurMax: 64, blurMultiplier: 1.0 },
+	'3xl': { blur: 1.0, blurMax: 64, blurMultiplier: 1.0 }
 };
 
 const BREAKPOINTS = {
 	sm: 640,
 	md: 768,
-	lg: 1024
+	lg: 1024,
+	xl: 1280,
+	'2xl': 1536
 };
 
 const COLOR_TRANS_PROPS = new Set(['color', 'border.color']);
@@ -211,7 +356,7 @@ const TRANS_PROP_SETS = {
 	'transition-all': ['color', 'border.color', 'opacity', 'scale', 'rotation', 'radius']
 };
 
-function parseToken(token, elementName, out, layout, fx, trans) {
+function parseToken(token, elementName, out, layout, fx, trans, extra) {
 	let neg = false;
 	if (token.startsWith('-')) {
 		neg = true;
@@ -237,6 +382,17 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 	if (token === 'absolute') { layout.position = 'absolute'; return; }
 	if (token === 'relative') { layout.position = 'relative'; return; }
 
+	// Order
+	if (token === 'order-first') { layout.order = -9999; return; }
+	if (token === 'order-last') { layout.order = 9999; return; }
+	if (token === 'order-none') { layout.order = 0; return; }
+	if (token.startsWith('order-')) {
+		const rest = token.slice(6);
+		const n = /^\d+$/.test(rest) ? Number(rest) : parseArbitraryNumber(rest);
+		if (n !== null) layout.order = (neg ? -1 : 1) * n;
+		return;
+	}
+
 	// Aspect ratio
 	if (token === 'aspect-square') { layout.aspectRatio = 1; return; }
 	if (token === 'aspect-video') { layout.aspectRatio = 16 / 9; return; }
@@ -246,10 +402,15 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 		return;
 	}
 
-	// Grid columns & span
+	// Grid columns, rows & spans
 	if (token.startsWith('grid-cols-')) {
 		const n = Number(token.slice(10));
 		if (Number.isInteger(n) && n >= 1 && n <= 12) layout.gridCols = n;
+		return;
+	}
+	if (token.startsWith('grid-rows-')) {
+		const n = Number(token.slice(10));
+		if (Number.isInteger(n) && n >= 1 && n <= 12) layout.gridRows = n;
 		return;
 	}
 	if (token === 'col-span-full') { layout.colSpan = 'full'; return; }
@@ -258,8 +419,14 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 		if (Number.isInteger(n) && n >= 1 && n <= 12) layout.colSpan = n;
 		return;
 	}
+	if (token === 'row-span-full') { layout.rowSpan = 'full'; return; }
+	if (token.startsWith('row-span-')) {
+		const n = Number(token.slice(9));
+		if (Number.isInteger(n) && n >= 1 && n <= 12) layout.rowSpan = n;
+		return;
+	}
 
-	// Transitions
+	// Transitions, easing & delay
 	if (token in TRANS_PROP_SETS) {
 		for (const p of TRANS_PROP_SETS[token]) trans.props.add(p);
 		return;
@@ -269,8 +436,89 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 		if (Number.isFinite(n) && n >= 0) trans.duration = n;
 		return;
 	}
+	if (token.startsWith('delay-')) {
+		const n = Number(token.slice(6));
+		if (Number.isFinite(n) && n >= 0) trans.delay = n;
+		return;
+	}
+	if (token.startsWith('ease-')) {
+		const key = token.slice(5);
+		if (key in EASINGS) trans.easing = EASINGS[key];
+		return;
+	}
 
-	// Shadows & blur (QtQuick.Effects.MultiEffect)
+	// Keyframed animations
+	if (token === 'animate-spin' || token === 'animate-pulse' || token === 'animate-bounce' || token === 'animate-none') {
+		extra.animate = token.slice(8);
+		return;
+	}
+
+	// Linear gradients (bg-gradient-to-*, bg-linear-to-*, from-*, via-*, to-*)
+	if (token.startsWith('bg-gradient-to-') || token.startsWith('bg-linear-to-')) {
+		const dir = token.startsWith('bg-gradient-to-') ? token.slice(15) : token.slice(13);
+		if (/^(r|l|t|b|tr|tl|br|bl)$/.test(dir)) {
+			if (!extra.gradient) extra.gradient = {};
+			extra.gradient.dir = dir;
+		}
+		return;
+	}
+	if (token.startsWith('from-')) {
+		const c = parseColor(token.slice(5));
+		if (c !== null) {
+			if (!extra.gradient) extra.gradient = {};
+			extra.gradient.from = c;
+		}
+		return;
+	}
+	if (token.startsWith('via-')) {
+		const c = parseColor(token.slice(4));
+		if (c !== null) {
+			if (!extra.gradient) extra.gradient = {};
+			extra.gradient.via = c;
+		}
+		return;
+	}
+	if (token.startsWith('to-')) {
+		const c = parseColor(token.slice(3));
+		if (c !== null) {
+			if (!extra.gradient) extra.gradient = {};
+			extra.gradient.to = c;
+		}
+		return;
+	}
+
+	// Rings (ring, ring-N, ring-offset-N, ring-<color>)
+	if (token === 'ring') {
+		if (!extra.ring) extra.ring = {};
+		extra.ring.width = 3;
+		return;
+	}
+	if (token.startsWith('ring-offset-')) {
+		const rest = token.slice(12);
+		const n = /^\d+$/.test(rest) ? Number(rest) : parseArbitraryNumber(rest);
+		if (n !== null) {
+			if (!extra.ring) extra.ring = {};
+			extra.ring.offset = n;
+		}
+		return;
+	}
+	if (token.startsWith('ring-')) {
+		const rest = token.slice(5);
+		const n = /^\d+$/.test(rest) ? Number(rest) : parseArbitraryNumber(rest);
+		if (n !== null) {
+			if (!extra.ring) extra.ring = {};
+			extra.ring.width = n;
+			return;
+		}
+		const c = parseColor(rest);
+		if (c !== null) {
+			if (!extra.ring) extra.ring = {};
+			extra.ring.color = c;
+		}
+		return;
+	}
+
+	// Shadows, blur & filters (QtQuick.Effects.MultiEffect)
 	if (token === 'shadow') {
 		Object.assign(fx, SHADOWS['']);
 		return;
@@ -291,24 +539,55 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 		return;
 	}
 	if (token === 'blur') {
+		delete fx.blurMultiplier;
 		fx.blurEnabled = true;
-		fx.blur = BLURS[''];
-		fx.blurMax = 32;
+		Object.assign(fx, BLURS['']);
 		return;
 	}
 	if (token.startsWith('blur-')) {
 		const key = token.slice(5);
 		if (key in BLURS) {
-			if (key === 'none') {
+			delete fx.blurMultiplier;
+			if (!BLURS[key]) {
 				delete fx.blurEnabled;
 				delete fx.blur;
 				delete fx.blurMax;
 			} else {
 				fx.blurEnabled = true;
-				fx.blur = BLURS[key];
+				Object.assign(fx, BLURS[key]);
+			}
+			return;
+		}
+		const arbPx = parseArbitraryNumber(key);
+		if (arbPx !== null) {
+			delete fx.blurMultiplier;
+			if (arbPx <= 0) {
+				delete fx.blurEnabled;
+				delete fx.blur;
+				delete fx.blurMax;
+			} else if (arbPx <= 5) {
+				fx.blurEnabled = true;
 				fx.blurMax = 32;
+				fx.blur = Math.min(1, arbPx / 5.3);
+			} else if (arbPx <= 10) {
+				fx.blurEnabled = true;
+				fx.blurMax = 64;
+				fx.blur = Math.min(1, 0.5 + (arbPx - 4) * 0.083);
+			} else {
+				fx.blurEnabled = true;
+				fx.blurMax = 64;
+				fx.blur = 1.0;
+				fx.blurMultiplier = Math.min(1, (arbPx - 10) / 16);
 			}
 		}
+		return;
+	}
+	if (token === 'grayscale') {
+		fx.saturation = -1;
+		return;
+	}
+	if (token === 'grayscale-0') {
+		delete fx.saturation;
 		return;
 	}
 	if (token.startsWith('brightness-')) {
@@ -327,9 +606,20 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 		return;
 	}
 
-	// Layout / anchor shorthands
+	// Layout / anchor shorthands & absolute offsets
 	if (token === 'inset-0') {
 		out['anchors.fill'] = 'parent';
+		layout.top = 0; layout.right = 0; layout.bottom = 0; layout.left = 0;
+		return;
+	}
+	if (token.startsWith('inset-x-')) {
+		const n = parseSpacing(token.slice(8), neg);
+		if (n !== null) { layout.left = n; layout.right = n; }
+		return;
+	}
+	if (token.startsWith('inset-y-')) {
+		const n = parseSpacing(token.slice(8), neg);
+		if (n !== null) { layout.top = n; layout.bottom = n; }
 		return;
 	}
 	if (token.startsWith('inset-')) {
@@ -337,6 +627,7 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 		if (n !== null) {
 			out['anchors.fill'] = 'parent';
 			out['anchors.margins'] = n;
+			layout.top = n; layout.right = n; layout.bottom = n; layout.left = n;
 			return;
 		}
 	}
@@ -353,40 +644,93 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 		return;
 	}
 
-	// Visibility & clipping
+	// Visibility, clipping, scrolling & pointer events
 	if (token === 'visible') { out.visible = true; layout.visible = true; return; }
 	if (token === 'invisible' || token === 'hidden') { out.visible = false; layout.visible = false; return; }
 	if (token === 'overflow-hidden') { out.clip = true; return; }
 	if (token === 'overflow-visible') { out.clip = false; return; }
+	if (token === 'overflow-auto' || token === 'overflow-scroll') {
+		out.clip = true;
+		layout.scrollX = true;
+		layout.scrollY = true;
+		return;
+	}
+	if (token === 'overflow-y-auto' || token === 'overflow-y-scroll') {
+		out.clip = true;
+		layout.scrollY = true;
+		return;
+	}
+	if (token === 'overflow-x-auto' || token === 'overflow-x-scroll') {
+		out.clip = true;
+		layout.scrollX = true;
+		return;
+	}
+	if (token === 'pointer-events-none') { out.enabled = false; return; }
+	if (token === 'pointer-events-auto') { out.enabled = true; return; }
 
-	// Font style
+	// Font style, decoration, transform, overflow & wrapping
 	if (token === 'italic') { out['font.italic'] = true; return; }
 	if (token === 'not-italic') { out['font.italic'] = false; return; }
 	if (token === 'underline') { out['font.underline'] = true; return; }
+	if (token === 'overline') { out['font.overline'] = true; return; }
 	if (token === 'line-through') { out['font.strikeout'] = true; return; }
+	if (token === 'no-underline') { out['font.underline'] = false; out['font.overline'] = false; out['font.strikeout'] = false; return; }
+	if (token in TEXT_TRANSFORM) { out['font.capitalization'] = TEXT_TRANSFORM[token]; return; }
+	if (token === 'truncate') {
+		out.elide = 1; // Text.ElideRight
+		out.wrapMode = 0; // Text.NoWrap
+		out.maximumLineCount = 1;
+		return;
+	}
+	if (token === 'text-ellipsis') { out.elide = 1; return; }
+	if (token === 'text-clip') { out.elide = 3; return; }
+	if (token === 'text-nowrap' || token === 'whitespace-nowrap') { out.wrapMode = 0; return; }
+	if (token === 'text-wrap' || token === 'whitespace-normal' || token === 'break-normal') { out.wrapMode = 1; return; }
+	if (token === 'break-all' || token === 'break-words') { out.wrapMode = 3; return; }
+	if (token === 'tabular-nums') { out['font.features'] = { tnum: 1 }; return; }
+	if (token === 'normal-nums') { out['font.features'] = {}; return; }
+	if (token.startsWith('line-clamp-')) {
+		const rest = token.slice(11);
+		if (rest === 'none') {
+			out.maximumLineCount = 2147483647;
+		} else if (/^\d+$/.test(rest)) {
+			out.maximumLineCount = Number(rest);
+			out.elide = 1;
+			out.wrapMode = 3;
+		}
+		return;
+	}
 
 	// Border bare utility
 	if (token === 'border') { out['border.width'] = 1; return; }
 	if (token === 'rounded') { out.radius = RADII['']; return; }
 
-	// Min/max width & height (two-segment prefixes)
+	// Two-segment prefixes: min/max sizing, gap, translate, alignment
 	if (token.startsWith('min-w-')) {
-		const n = parseSpacing(token.slice(6), neg);
+		const rest = token.slice(6);
+		if (rest === 'full') { layout.minWidth = 'full'; return; }
+		const n = parseSpacing(rest, neg);
 		if (n !== null) layout.minWidth = n;
 		return;
 	}
 	if (token.startsWith('max-w-')) {
-		const n = parseSpacing(token.slice(6), neg);
+		const rest = token.slice(6);
+		if (rest === 'full') { layout.maxWidth = 'full'; return; }
+		const n = parseSpacing(rest, neg);
 		if (n !== null) layout.maxWidth = n;
 		return;
 	}
 	if (token.startsWith('min-h-')) {
-		const n = parseSpacing(token.slice(6), neg);
+		const rest = token.slice(6);
+		if (rest === 'full') { layout.minHeight = 'full'; return; }
+		const n = parseSpacing(rest, neg);
 		if (n !== null) layout.minHeight = n;
 		return;
 	}
 	if (token.startsWith('max-h-')) {
-		const n = parseSpacing(token.slice(6), neg);
+		const rest = token.slice(6);
+		if (rest === 'full') { layout.maxHeight = 'full'; return; }
+		const n = parseSpacing(rest, neg);
 		if (n !== null) layout.maxHeight = n;
 		return;
 	}
@@ -398,6 +742,48 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 	if (token.startsWith('gap-y-')) {
 		const n = parseSpacing(token.slice(6), neg);
 		if (n !== null) layout.rowGap = n;
+		return;
+	}
+	if (token.startsWith('translate-x-')) {
+		const n = parseSpacing(token.slice(12), neg);
+		if (n !== null) extra.translateX = n;
+		return;
+	}
+	if (token.startsWith('translate-y-')) {
+		const n = parseSpacing(token.slice(12), neg);
+		if (n !== null) extra.translateY = n;
+		return;
+	}
+	if (token.startsWith('justify-items-')) {
+		const key = token.slice(14);
+		if (key in ALIGN && key !== 'auto') layout.justifyItems = ALIGN[key];
+		return;
+	}
+	if (token.startsWith('justify-self-')) {
+		const key = token.slice(13);
+		if (key in ALIGN) layout.justifySelf = ALIGN[key];
+		return;
+	}
+	if (token.startsWith('place-content-')) {
+		const key = token.slice(14);
+		if (key in ALIGN_CONTENT) layout.alignContent = ALIGN_CONTENT[key];
+		if (key in JUSTIFY) layout.justifyContent = JUSTIFY[key];
+		return;
+	}
+	if (token.startsWith('place-items-')) {
+		const key = token.slice(12);
+		if (key in ALIGN && key !== 'auto') {
+			layout.alignItems = ALIGN[key];
+			layout.justifyItems = ALIGN[key];
+		}
+		return;
+	}
+	if (token.startsWith('place-self-')) {
+		const key = token.slice(11);
+		if (key in ALIGN) {
+			layout.alignSelf = ALIGN[key];
+			layout.justifySelf = ALIGN[key];
+		}
 		return;
 	}
 
@@ -452,6 +838,8 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 		case 'w': {
 			if (rest === 'full') { layout.width = 'full'; return; }
 			if (rest === 'auto') { layout.width = null; return; }
+			const frac = parseFraction(rest);
+			if (frac) { layout.width = frac; return; }
 			const n = parseSpacing(rest, neg);
 			if (n !== null) { out.width = n; layout.width = n; }
 			return;
@@ -459,8 +847,30 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 		case 'h': {
 			if (rest === 'full') { layout.height = 'full'; return; }
 			if (rest === 'auto') { layout.height = null; return; }
+			const frac = parseFraction(rest);
+			if (frac) { layout.height = frac; return; }
 			const n = parseSpacing(rest, neg);
 			if (n !== null) { out.height = n; layout.height = n; }
+			return;
+		}
+		case 'top': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) layout.top = n;
+			return;
+		}
+		case 'right': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) layout.right = n;
+			return;
+		}
+		case 'bottom': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) layout.bottom = n;
+			return;
+		}
+		case 'left': {
+			const n = parseSpacing(rest, neg);
+			if (n !== null) layout.left = n;
 			return;
 		}
 		case 'size': {
@@ -576,6 +986,21 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 			return;
 		}
 		case 'border': {
+			// Per-side borders: border-t, border-r, border-b, border-l, border-x, border-y (with optional -N)
+			const sideMatch = /^([trblxy])(?:-(\d+|\[\d+(?:px)?\]))?$/.exec(rest);
+			if (sideMatch) {
+				const side = sideMatch[1];
+				const w = sideMatch[2] == null
+					? 1
+					: (/^\d+$/.test(sideMatch[2]) ? Number(sideMatch[2]) : parseArbitraryNumber(sideMatch[2]));
+				if (w !== null) {
+					if (!extra.sideBorders) extra.sideBorders = {};
+					if (side === 'x') { extra.sideBorders.l = w; extra.sideBorders.r = w; }
+					else if (side === 'y') { extra.sideBorders.t = w; extra.sideBorders.b = w; }
+					else extra.sideBorders[side] = w;
+				}
+				return;
+			}
 			const arb = parseArbitraryNumber(rest);
 			if (arb !== null) { out['border.width'] = arb; return; }
 			if (/^\d+$/.test(rest)) { out['border.width'] = Number(rest); return; }
@@ -589,7 +1014,15 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 			const arb = parseArbitraryNumber(rest);
 			if (arb !== null) { out['font.pixelSize'] = arb; return; }
 			const c = parseColor(rest);
-			if (c !== null && elementName === 'text') out.color = c;
+			if (c !== null) {
+				if (elementName === 'text') out.color = c;
+				else if (elementName === 'input') extra.inputColor = c;
+			}
+			return;
+		}
+		case 'placeholder': {
+			const c = parseColor(rest);
+			if (c !== null && elementName === 'input') extra.placeholderColor = c;
 			return;
 		}
 		case 'font': {
@@ -597,10 +1030,41 @@ function parseToken(token, elementName, out, layout, fx, trans) {
 				out['font.weight'] = FONT_WEIGHTS[rest];
 				return;
 			}
+			if (rest in FONT_FAMILIES) {
+				out['font.family'] = FONT_FAMILIES[rest];
+				return;
+			}
+			const arb = /^\[(.+)\]$/.exec(rest);
+			if (arb) {
+				out['font.family'] = arb[1].replace(/_/g, ' ').replace(/^['"]|['"]$/g, '');
+				return;
+			}
 			return;
 		}
 		case 'tracking': {
 			if (rest in TRACKING) out['font.letterSpacing'] = TRACKING[rest];
+			return;
+		}
+		case 'leading': {
+			if (rest in LEADING) { out.lineHeight = LEADING[rest]; return; }
+			const arb = parseArbitraryNumber(rest);
+			if (arb !== null) out.lineHeight = arb;
+			return;
+		}
+		case 'align': {
+			if (rest in VERTICAL_ALIGN) out.verticalAlignment = VERTICAL_ALIGN[rest];
+			return;
+		}
+		case 'object': {
+			if (rest in OBJECT_FIT) out.fillMode = OBJECT_FIT[rest];
+			return;
+		}
+		case 'origin': {
+			if (rest in TRANSFORM_ORIGIN) out.transformOrigin = TRANSFORM_ORIGIN[rest];
+			return;
+		}
+		case 'cursor': {
+			if (rest in CURSORS) extra.cursor = CURSORS[rest];
 			return;
 		}
 		case 'opacity': {
@@ -664,6 +1128,68 @@ function ensurePressHandler(element, onChange) {
 	handler.pressedChanged.connect(onChange);
 }
 
+function ensureFocusHandler(element, onChange) {
+	if (element.twFocusBound) return;
+	const target = element.textInput ?? element.item;
+	if (typeof target.activeFocusChanged?.connect === 'function') {
+		element.twFocusBound = true;
+		target.activeFocusChanged.connect(onChange);
+	}
+}
+
+function ensureScrollView(element) {
+	if (element.scrollView) return;
+	const fl = Qt.createQmlObject(
+		'import QtQuick\nFlickable { anchors.fill: parent; clip: true; boundsBehavior: Flickable.StopAtBounds }',
+		element.item,
+		'svelte-qml:scroll'
+	);
+	element.scrollView = fl;
+	// Reparent any already-attached child elements into Flickable.contentItem.
+	for (const child of element.children) {
+		if (child.type === 'element' && child.item) {
+			child.item.parent = fl.contentItem;
+		}
+	}
+}
+
+function applyInputStyles(element, next, layout, extra) {
+	const ti = element.textInput;
+	const ph = element.placeholderItem;
+	if (!ti) return;
+
+	ti.color = extra.inputColor ?? '#f4f4f5';
+	if (ph) ph.color = extra.placeholderColor ?? '#71717a';
+
+	const pLeft = layout.paddingLeft ?? 0;
+	const pRight = layout.paddingRight ?? 0;
+	const pTop = layout.paddingTop ?? 0;
+	const pBottom = layout.paddingBottom ?? 0;
+	ti.leftPadding = pLeft;
+	ti.rightPadding = pRight;
+	ti.topPadding = pTop;
+	ti.bottomPadding = pBottom;
+	if (ph) {
+		ph.leftPadding = pLeft;
+		ph.rightPadding = pRight;
+		ph.topPadding = pTop;
+		ph.bottomPadding = pBottom;
+	}
+
+	const fontKeys = ['font.pixelSize', 'font.family', 'font.weight', 'font.italic', 'font.letterSpacing', 'font.capitalization'];
+	for (const fk of fontKeys) {
+		const leaf = fk.slice(5);
+		if (fk in next) {
+			if (ti.font && leaf in ti.font) ti.font[leaf] = next[fk];
+			if (ph?.font && leaf in ph.font) ph.font[leaf] = next[fk];
+		}
+	}
+	if ('horizontalAlignment' in next) {
+		ti.horizontalAlignment = next.horizontalAlignment;
+		if (ph) ph.horizontalAlignment = next.horizontalAlignment;
+	}
+}
+
 let fxWarned = false;
 function applyEffects(element, fx) {
 	const item = element.item;
@@ -709,33 +1235,239 @@ function applyEffects(element, fx) {
 	}
 }
 
-function animateProp(element, key, value, duration) {
+function applyGradient(element, grad) {
+	const item = element.item;
+	if (!('gradient' in item)) return;
+	if (!grad?.dir || (!grad.from && !grad.to)) {
+		if (element.twGrad) {
+			const prev = element.twGrad;
+			item.gradient = null;
+			element.twGrad = null;
+			element.twGradSpec = '';
+			prev.destroy();
+		}
+		return;
+	}
+	const horizontal = grad.dir === 'r' || grad.dir === 'l' || grad.dir === 'tr' || grad.dir === 'br' || grad.dir === 'tl' || grad.dir === 'bl';
+	const reverse = grad.dir === 'l' || grad.dir === 't' || grad.dir === 'tl' || grad.dir === 'bl';
+	const cFrom = grad.from ?? 'transparent';
+	const cTo = grad.to ?? 'transparent';
+	const stops = reverse
+		? (grad.via ? [[0, cTo], [0.5, grad.via], [1, cFrom]] : [[0, cTo], [1, cFrom]])
+		: (grad.via ? [[0, cFrom], [0.5, grad.via], [1, cTo]] : [[0, cFrom], [1, cTo]]);
+	const spec = `${horizontal ? 'H' : 'V'}:${stops.map(([p, c]) => `${p}=${c}`).join(',')}`;
+	if (spec === (element.twGradSpec ?? '')) return;
+
+	const stopQml = stops
+		.map(([p, c]) => `GradientStop { position: ${p}; color: ${JSON.stringify(c)} }`)
+		.join('\n');
+	const prev = element.twGrad;
+	const g = Qt.createQmlObject(
+		`import QtQuick\nGradient { orientation: ${horizontal ? 'Gradient.Horizontal' : 'Gradient.Vertical'}\n${stopQml}\n}`,
+		item,
+		'svelte-qml:grad'
+	);
+	item.gradient = g;
+	element.twGrad = g;
+	element.twGradSpec = spec;
+	if (prev) prev.destroy();
+}
+
+const SIDE_ANCHORS = {
+	t: 'anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right',
+	b: 'anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right',
+	l: 'anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom',
+	r: 'anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom'
+};
+
+function applySideBorders(element, sides, color) {
+	if (!sides && !element.twSideBorders) return;
+	if (!element.twSideBorders) element.twSideBorders = {};
+	const borderColor = color ?? element.item.border?.color ?? '#27272a';
+	for (const side of ['t', 'r', 'b', 'l']) {
+		const w = sides?.[side] ?? 0;
+		let bar = element.twSideBorders[side];
+		if (w > 0) {
+			if (!bar) {
+				bar = Qt.createQmlObject(
+					`import QtQuick\nRectangle { ${SIDE_ANCHORS[side]}; z: 99 }`,
+					element.item,
+					`svelte-qml:border-${side}`
+				);
+				element.twSideBorders[side] = bar;
+			}
+			if (side === 't' || side === 'b') bar.height = w;
+			else bar.width = w;
+			bar.color = borderColor;
+			bar.visible = true;
+		} else if (bar) {
+			bar.visible = false;
+		}
+	}
+}
+
+function applyRing(element, ring) {
+	const w = ring?.width ?? 0;
+	if (w <= 0) {
+		if (element.twRing) element.twRing.visible = false;
+		return;
+	}
+	const offset = ring?.offset ?? 0;
+	const color = ring?.color ?? '#3b82f6';
+	if (!element.twRing) {
+		element.twRing = Qt.createQmlObject(
+			'import QtQuick\nRectangle { anchors.fill: parent; color: "transparent"; z: 100 }',
+			element.item,
+			'svelte-qml:ring'
+		);
+	}
+	const r = element.twRing;
+	r.anchors.margins = -(w + offset);
+	r.border.width = w;
+	r.border.color = color;
+	r.radius = (element.item.radius || 0) + w + offset;
+	r.visible = true;
+}
+
+function applyKeyframeAnim(element, name) {
+	const targetName = name && name !== 'none' ? name : '';
+	if (targetName === (element.twKeyframeName ?? '')) return;
+
+	if (element.twKeyframes) {
+		const prevName = element.twKeyframeName;
+		element.twKeyframes.stop();
+		element.twKeyframes.destroy();
+		element.twKeyframes = null;
+		element.twKeyframeName = '';
+		if (prevName === 'spin') element.item.rotation = 0;
+		else if (prevName === 'pulse') element.item.opacity = 1;
+		else if (prevName === 'bounce' && element.twTranslate) element.twTranslate.y = 0;
+	}
+	if (!targetName) return;
+
+	let anim = null;
+	if (targetName === 'spin') {
+		anim = Qt.createQmlObject(
+			'import QtQuick\nRotationAnimation { from: 0; to: 360; duration: 1000; loops: Animation.Infinite; running: true }',
+			element.item,
+			'svelte-qml:spin'
+		);
+		anim.target = element.item;
+		anim.restart();
+	} else if (targetName === 'pulse') {
+		anim = Qt.createQmlObject(
+			`import QtQuick
+			SequentialAnimation {
+				property Item animTarget
+				loops: Animation.Infinite
+				NumberAnimation { target: animTarget; property: "opacity"; from: 1.0; to: 0.45; duration: 900; easing.type: Easing.InOutSine }
+				NumberAnimation { target: animTarget; property: "opacity"; from: 0.45; to: 1.0; duration: 900; easing.type: Easing.InOutSine }
+			}`,
+			element.item,
+			'svelte-qml:pulse'
+		);
+		anim.animTarget = element.item;
+		anim.restart();
+	} else if (targetName === 'bounce') {
+		if (!element.twTranslate) {
+			element.twTranslate = Qt.createQmlObject('import QtQuick\nTranslate {}', element.item, 'svelte-qml:translate');
+			element.item.transform = [element.twTranslate];
+		}
+		anim = Qt.createQmlObject(
+			`import QtQuick
+			SequentialAnimation {
+				property QtObject animTarget
+				loops: Animation.Infinite
+				NumberAnimation { target: animTarget; property: "y"; from: 0; to: -8; duration: 450; easing.type: Easing.OutQuad }
+				NumberAnimation { target: animTarget; property: "y"; from: -8; to: 0; duration: 450; easing.type: Easing.InQuad }
+			}`,
+			element.item,
+			'svelte-qml:bounce'
+		);
+		anim.animTarget = element.twTranslate;
+		anim.restart();
+	}
+
+	element.twKeyframes = anim;
+	element.twKeyframeName = targetName;
+}
+
+function applyExtras(element, extra, next) {
+	// Translate transform (non-destructive to layout.js x/y)
+	const tx = extra.translateX ?? 0;
+	const ty = extra.translateY ?? 0;
+	if (tx !== 0 || ty !== 0 || element.twTranslate) {
+		if (!element.twTranslate) {
+			element.twTranslate = Qt.createQmlObject('import QtQuick\nTranslate {}', element.item, 'svelte-qml:translate');
+			element.item.transform = [element.twTranslate];
+		}
+		element.twTranslate.x = tx;
+		if (extra.animate !== 'bounce') element.twTranslate.y = ty;
+	}
+
+	// Cursor shape (MouseArea if present, otherwise HoverHandler), with clean reset on removal
+	if (extra.cursor !== undefined) {
+		element.twCursor = extra.cursor;
+		if (element.mouseArea) {
+			element.mouseArea.cursorShape = extra.cursor;
+		} else {
+			ensureHoverHandler(element, () => {});
+			if ('cursorShape' in element.twHover) element.twHover.cursorShape = extra.cursor;
+		}
+	} else if (element.twCursor !== undefined) {
+		element.twCursor = undefined;
+		if (element.mouseArea) {
+			element.mouseArea.cursorShape = 13; // Qt.PointingHandCursor default for clickable items
+		}
+		if (element.twHover && 'cursorShape' in element.twHover) {
+			element.twHover.cursorShape = 0; // Qt.ArrowCursor
+		}
+	}
+
+	applyGradient(element, extra.gradient);
+	applySideBorders(element, extra.sideBorders, next['border.color']);
+	applyRing(element, extra.ring);
+	applyKeyframeAnim(element, extra.animate);
+}
+
+function animateProp(element, key, value, duration, easing = 6, delay = 0) {
 	const path = key.split('.');
 	let target = element.item;
 	for (const part of path.slice(0, -1)) target = target[part];
 	const prop = path[path.length - 1];
 
 	if (!element.twAnims) element.twAnims = new Map();
-	let anim = element.twAnims.get(key);
-	if (!anim) {
+	let entry = element.twAnims.get(key);
+	if (!entry) {
 		const type = COLOR_TRANS_PROPS.has(key) ? 'ColorAnimation' : 'NumberAnimation';
-		anim = Qt.createQmlObject(
-			`import QtQuick\n${type} { easing.type: Easing.OutCubic }`,
+		const seq = Qt.createQmlObject(
+			`import QtQuick
+			SequentialAnimation {
+				property alias pause: p
+				property alias anim: a
+				PauseAnimation { id: p; duration: 0 }
+				${type} { id: a; easing.type: Easing.OutCubic }
+			}`,
 			element.item,
 			'svelte-qml:anim'
 		);
-		anim.target = target;
-		anim.property = prop;
-		element.twAnims.set(key, anim);
+		seq.anim.target = target;
+		seq.anim.property = prop;
+		entry = seq;
+		element.twAnims.set(key, entry);
 	}
-	anim.duration = duration;
-	anim.to = value;
-	anim.restart();
+	entry.pause.duration = delay;
+	entry.anim.easing.type = easing;
+	entry.anim.duration = duration;
+	entry.anim.to = value;
+	entry.restart();
 }
 
 function matchesVariant(variant, state) {
 	if (variant === 'hover') return state.hovered;
 	if (variant === 'active') return state.pressed;
+	if (variant === 'focus') return state.focused;
+	if (variant === 'disabled') return state.disabled;
 	if (variant in BREAKPOINTS) return state.vpWidth >= BREAKPOINTS[variant];
 	return false;
 }
@@ -753,6 +1485,7 @@ export function applyClasses(element, assign) {
 	const parsed = tokens.map(splitVariants);
 	const hasHover = parsed.some((p) => p.variants.includes('hover'));
 	const hasActive = parsed.some((p) => p.variants.includes('active'));
+	const hasFocus = parsed.some((p) => p.variants.includes('focus'));
 	const hasResponsive = parsed.some((p) => p.variants.some((v) => v in BREAKPOINTS));
 
 	if (hasHover) {
@@ -761,6 +1494,9 @@ export function applyClasses(element, assign) {
 	if (hasActive) {
 		ensurePressHandler(element, () => applyClasses(element, assign));
 	}
+	if (hasFocus) {
+		ensureFocusHandler(element, () => applyClasses(element, assign));
+	}
 	if (hasResponsive && !element.twCleanupResize) {
 		element.twCleanupResize = onViewportResize(() => applyClasses(element, assign));
 	}
@@ -768,17 +1504,20 @@ export function applyClasses(element, assign) {
 	const state = {
 		hovered: Boolean(element.twHover?.hovered),
 		pressed: Boolean(element.mouseArea?.pressed || element.twTap?.pressed),
+		focused: Boolean(element.textInput?.activeFocus || element.item.activeFocus),
+		disabled: Boolean(element.disabled),
 		vpWidth: getViewportWidth()
 	};
 
 	const next = {};
 	const layout = {};
 	const fx = {};
-	const trans = { props: new Set(), duration: 150 };
+	const trans = { props: new Set(), duration: 150, easing: 6, delay: 0 };
+	const extra = {};
 
 	for (const { variants, base } of parsed) {
 		if (variants.length > 0 && !variants.every((v) => matchesVariant(v, state))) continue;
-		parseToken(base, element.name, next, layout, fx, trans);
+		parseToken(base, element.name, next, layout, fx, trans, extra);
 	}
 	element.layout = layout;
 
@@ -793,7 +1532,7 @@ export function applyClasses(element, assign) {
 		if (!(key in next)) {
 			if (!(key in element.attributes)) {
 				if (canAnimate && trans.props.has(key) && defaultValue !== 'parent') {
-					animateProp(element, key, defaultValue, trans.duration);
+					animateProp(element, key, defaultValue, trans.duration, trans.easing, trans.delay);
 				} else {
 					assign(element, key, defaultValue);
 				}
@@ -815,13 +1554,20 @@ export function applyClasses(element, assign) {
 			if (!element.item.parent) continue;
 		}
 		if (canAnimate && trans.props.has(key) && value !== 'parent' && current.value !== value) {
-			animateProp(element, key, value, trans.duration);
+			animateProp(element, key, value, trans.duration, trans.easing, trans.delay);
 		} else {
 			assign(element, key, value);
 		}
 	}
 
+	if (layout.scrollX || layout.scrollY) {
+		ensureScrollView(element);
+	}
+	if (element.name === 'input') {
+		applyInputStyles(element, next, layout, extra);
+	}
 	applyEffects(element, fx);
+	applyExtras(element, extra, next);
 	element.twMounted = true;
 	scheduleLayout();
 }

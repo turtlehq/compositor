@@ -1,0 +1,580 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// Minimal Qt mock for Node unit tests of tw.js and layout.js.
+function makeSignal() {
+	const listeners = new Set();
+	return {
+		connect(fn) { listeners.add(fn); },
+		disconnect(fn) { listeners.delete(fn); },
+		emit(...args) { for (const fn of listeners) fn(...args); }
+	};
+}
+
+function createMockItem(type = 'Rectangle', overrides = {}) {
+	const base = {
+		_type: type,
+		x: 0,
+		y: 0,
+		width: 0,
+		height: 0,
+		implicitWidth: 0,
+		implicitHeight: 0,
+		visible: true,
+		enabled: true,
+		clip: false,
+		opacity: 1,
+		scale: 1,
+		rotation: 0,
+		z: 0,
+		transformOrigin: 4,
+		transform: [],
+		parent: null,
+		anchors: {
+			fill: null,
+			margins: 0,
+			centerIn: null,
+			horizontalCenter: null,
+			verticalCenter: null
+		},
+		layer: {
+			enabled: false,
+			effect: null
+		},
+		widthChanged: makeSignal(),
+		heightChanged: makeSignal(),
+		destroy() { this._destroyed = true; }
+	};
+
+	if (type === 'Rectangle') {
+		Object.assign(base, {
+			color: 'transparent',
+			gradient: null,
+			radius: 0,
+			border: { width: 0, color: '#000000' },
+			padding: 0,
+			topPadding: 0,
+			rightPadding: 0,
+			bottomPadding: 0,
+			leftPadding: 0,
+			spacing: 0,
+			activeFocus: false,
+			activeFocusChanged: makeSignal()
+		});
+	} else if (type === 'Text') {
+		Object.assign(base, {
+			text: '',
+			color: '#000000',
+			horizontalAlignment: 1,
+			verticalAlignment: 32,
+			lineHeight: 1.0,
+			lineHeightMode: 0,
+			elide: 3,
+			wrapMode: 0,
+			maximumLineCount: 2147483647,
+			font: {
+				family: 'Sans Serif',
+				pixelSize: 14,
+				weight: 400,
+				italic: false,
+				underline: false,
+				overline: false,
+				strikeout: false,
+				letterSpacing: 0,
+				capitalization: 0,
+				features: {}
+			}
+		});
+	} else if (type === 'Image') {
+		Object.assign(base, {
+			source: '',
+			fillMode: 0
+		});
+	}
+
+	return Object.assign(base, overrides);
+}
+
+globalThis.Qt = {
+	createQmlObject(qml, parent, label) {
+		if (qml.includes('HoverHandler')) {
+			return {
+				_qml: qml,
+				hovered: false,
+				cursorShape: 0,
+				hoveredChanged: makeSignal()
+			};
+		}
+		if (qml.includes('TapHandler')) {
+			return {
+				_qml: qml,
+				pressed: false,
+				pressedChanged: makeSignal()
+			};
+		}
+		if (qml.includes('Flickable')) {
+			return {
+				_qml: qml,
+				contentWidth: 0,
+				contentHeight: 0,
+				flickableDirection: 0,
+				contentItem: { _type: 'ContentItem' }
+			};
+		}
+		if (qml.includes('Gradient')) {
+			return { _qml: qml, destroy() { this._destroyed = true; } };
+		}
+		if (qml.includes('RotationAnimation')) {
+			return { _qml: qml, target: null, running: true, restart() { this.running = true; }, stop() { this.running = false; }, destroy() { this._destroyed = true; } };
+		}
+		if (qml.includes('SequentialAnimation')) {
+			if (qml.includes('PauseAnimation')) {
+				const inner = {
+					target: null,
+					property: '',
+					duration: 0,
+					to: null,
+					easing: { type: 6 }
+				};
+				const pause = { duration: 0 };
+				return {
+					_qml: qml,
+					pause,
+					anim: inner,
+					restarts: 0,
+					restart() {
+						this.restarts++;
+						if (inner.target && inner.property) inner.target[inner.property] = inner.to;
+					},
+					stop() {}
+				};
+			}
+			return { _qml: qml, animTarget: null, running: false, restart() { this.running = true; }, stop() { this.running = false; }, destroy() { this._destroyed = true; } };
+		}
+		if (qml.includes('Rectangle')) {
+			return createMockItem('Rectangle', { _qml: qml });
+		}
+		if (qml.includes('Translate')) {
+			return { _qml: qml, x: 0, y: 0 };
+		}
+		if (qml.includes('MultiEffect')) {
+			return { _qml: qml, destroy() { this._destroyed = true; } };
+		}
+		return { _qml: qml, destroy() {} };
+	}
+};
+
+const { applyClasses, applyDeferredClasses } = await import('../src/tw.js');
+const { registerRoot, unregisterRoot, flushLayout } = await import('../src/layout.js');
+
+function assign(element, key, value) {
+	const path = key.split('.');
+	let target = element.item;
+	for (const part of path.slice(0, -1)) target = target[part];
+	target[path[path.length - 1]] = value === 'parent' ? element.item.parent : value;
+}
+
+function makeEl(name, cls = '', opts = {}) {
+	const qmlType = name === 'text' ? 'Text' : name === 'image' ? 'Image' : 'Rectangle';
+	const item = createMockItem(qmlType, opts.item);
+	const el = {
+		type: 'element',
+		name,
+		item,
+		attributes: cls ? { class: cls } : {},
+		children: [],
+		parent: null,
+		layout: {}
+	};
+	if (cls) applyClasses(el, assign);
+	return el;
+}
+
+function append(parent, ...children) {
+	for (const c of children) {
+		c.parent = parent;
+		c.item.parent = parent.item;
+		parent.children.push(c);
+		applyDeferredClasses(c, assign);
+	}
+	return parent;
+}
+
+function setClass(el, cls) {
+	el.attributes.class = cls;
+	applyClasses(el, assign);
+}
+
+// ---------- tw.js tests ----------
+
+test('tw: full 22-family color palette + alpha + arbitrary hex', () => {
+	const families = [
+		'slate', 'gray', 'zinc', 'neutral', 'stone',
+		'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald',
+		'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple',
+		'fuchsia', 'pink', 'rose'
+	];
+	const el = makeEl('box');
+	for (const fam of families) {
+		setClass(el, `bg-${fam}-500 border border-${fam}-950`);
+		assert.match(el.item.color, /^#[0-9a-f]{6}$/, `missing ${fam}-500`);
+		assert.match(el.item.border.color, /^#[0-9a-f]{6}$/, `missing ${fam}-950`);
+	}
+
+	setClass(el, 'bg-indigo-500/50 border-[#123456]');
+	assert.equal(el.item.color, '#806366f1');
+	assert.equal(el.item.border.color, '#123456');
+
+	const txt = makeEl('text', 'text-rose-400');
+	assert.equal(txt.item.color, '#fb7185');
+});
+
+test('tw: font families, sizes, weights, and typography utilities', () => {
+	const t = makeEl('text', 'font-mono text-6xl font-bold uppercase tracking-wider leading-relaxed align-middle tabular-nums overline');
+	assert.equal(t.item.font.family, 'monospace');
+	assert.equal(t.item.font.pixelSize, 60);
+	assert.equal(t.item.font.weight, 700);
+	assert.equal(t.item.font.capitalization, 1);
+	assert.equal(t.item.font.letterSpacing, 0.8);
+	assert.equal(t.item.lineHeight, 1.625);
+	assert.equal(t.item.verticalAlignment, 128);
+	assert.deepEqual(t.item.font.features, { tnum: 1 });
+	assert.equal(t.item.font.overline, true);
+
+	setClass(t, 'font-[JetBrains_Mono] text-9xl text-justify lowercase no-underline normal-nums');
+	assert.equal(t.item.font.family, 'JetBrains Mono');
+	assert.equal(t.item.font.pixelSize, 128);
+	assert.equal(t.item.horizontalAlignment, 8);
+	assert.equal(t.item.font.capitalization, 2);
+	assert.equal(t.item.font.overline, false);
+	assert.deepEqual(t.item.font.features, {});
+
+	setClass(t, 'truncate');
+	assert.equal(t.item.elide, 1);
+	assert.equal(t.item.wrapMode, 0);
+	assert.equal(t.item.maximumLineCount, 1);
+
+	setClass(t, 'line-clamp-3');
+	assert.equal(t.item.maximumLineCount, 3);
+	assert.equal(t.item.elide, 1);
+	assert.equal(t.item.wrapMode, 3);
+
+	setClass(t, '');
+	assert.equal(t.item.font.family, 'Sans Serif');
+	assert.equal(t.item.font.pixelSize, 14);
+	assert.equal(t.item.maximumLineCount, 2147483647);
+});
+
+test('tw: blur calibration, arbitrary blur, grayscale, and shadow-2xl', () => {
+	const el = makeEl('box', 'blur-sm');
+	assert.equal(el.item.layer.enabled, true);
+	assert.match(el.item.layer.effect._qml, /blur: 0\.75/);
+	assert.match(el.item.layer.effect._qml, /blurMax: 32/);
+
+	setClass(el, 'blur-lg');
+	assert.match(el.item.layer.effect._qml, /blur: 1/);
+	assert.match(el.item.layer.effect._qml, /blurMax: 64/);
+	assert.match(el.item.layer.effect._qml, /blurMultiplier: 0\.5/);
+
+	setClass(el, 'blur-[14px] grayscale shadow-2xl');
+	assert.match(el.item.layer.effect._qml, /blurEnabled: true/);
+	assert.match(el.item.layer.effect._qml, /saturation: -1/);
+	assert.match(el.item.layer.effect._qml, /shadowVerticalOffset: 18/);
+
+	setClass(el, 'blur-none grayscale-0 shadow-none');
+	assert.equal(el.item.layer.enabled, false);
+	assert.equal(el.item.layer.effect, null);
+});
+
+test('tw: transforms, origin, easing, object-fit, pointer-events, cursor, and breakpoints', () => {
+	const img = makeEl('image', 'object-cover origin-top-left translate-x-4 -translate-y-2 pointer-events-none cursor-grab');
+	assert.equal(img.item.fillMode, 2);
+	assert.equal(img.item.transformOrigin, 0);
+	assert.equal(img.twTranslate.x, 16);
+	assert.equal(img.twTranslate.y, -8);
+	assert.equal(img.item.enabled, false);
+	assert.equal(img.twHover.cursorShape, 17);
+
+	// Removing classes resets translate, pointer-events, and cursor
+	setClass(img, 'object-contain pointer-events-auto');
+	assert.equal(img.item.fillMode, 1);
+	assert.equal(img.twTranslate.x, 0);
+	assert.equal(img.twTranslate.y, 0);
+	assert.equal(img.item.enabled, true);
+	assert.equal(img.twHover.cursorShape, 0);
+
+	// Easing & delay applied to animated property transitions
+	const btn = makeEl('button', 'bg-blue-500 hover:bg-blue-400 transition-colors duration-200 delay-75 ease-in-out');
+	btn.twHover.hovered = true;
+	btn.twHover.hoveredChanged.emit();
+	assert.equal(btn.twAnims.get('color').anim.easing.type, 7);
+	assert.equal(btn.twAnims.get('color').anim.duration, 200);
+	assert.equal(btn.twAnims.get('color').pause.duration, 75);
+	assert.equal(btn.item.color, '#60a5fa');
+});
+
+test('tw: input text/placeholder/padding forwarding, focus:, and disabled: variants', () => {
+	const el = makeEl('input');
+	el.textInput = {
+		color: '#f4f4f5',
+		leftPadding: 0, rightPadding: 0, topPadding: 0, bottomPadding: 0,
+		horizontalAlignment: 1,
+		activeFocus: false,
+		activeFocusChanged: makeSignal(),
+		font: { pixelSize: 14, family: 'Sans Serif', weight: 400, italic: false, letterSpacing: 0, capitalization: 0 }
+	};
+	el.placeholderItem = {
+		color: '#71717a',
+		leftPadding: 0, rightPadding: 0, topPadding: 0, bottomPadding: 0,
+		horizontalAlignment: 1,
+		font: { pixelSize: 14, family: 'Sans Serif', weight: 400, italic: false, letterSpacing: 0, capitalization: 0 }
+	};
+
+	setClass(el, 'px-3 bg-zinc-900 border border-zinc-800 focus:border-blue-500 disabled:opacity-40 text-zinc-100 placeholder-zinc-500 text-xs font-mono');
+	assert.equal(el.item.color, '#18181b');
+	assert.equal(el.item.border.color, '#27272a');
+	assert.equal(el.textInput.color, '#f4f4f5');
+	assert.equal(el.placeholderItem.color, '#71717a');
+	assert.equal(el.textInput.leftPadding, 12);
+	assert.equal(el.textInput.rightPadding, 12);
+	assert.equal(el.textInput.font.pixelSize, 12);
+	assert.equal(el.textInput.font.family, 'monospace');
+	assert.equal(el.item.opacity, 1);
+
+	// Focus variant toggles border color
+	el.textInput.activeFocus = true;
+	el.textInput.activeFocusChanged.emit();
+	assert.equal(el.item.border.color, '#3b82f6');
+
+	// Disabled variant toggles opacity
+	el.disabled = true;
+	applyClasses(el, assign);
+	assert.equal(el.item.opacity, 0.4);
+});
+
+test('tw: linear gradients, per-side borders, rings, and keyframed animations', () => {
+	const el = makeEl('box', 'rounded-lg bg-gradient-to-r from-blue-500 via-violet-500 to-pink-500 border-l-4 border-emerald-400 ring-2 ring-cyan-400/50 ring-offset-2 animate-spin');
+	assert.ok(el.item.gradient);
+	assert.match(el.item.gradient._qml, /Gradient\.Horizontal/);
+	assert.match(el.item.gradient._qml, /#3b82f6/);
+	assert.match(el.item.gradient._qml, /#8b5cf6/);
+	assert.match(el.item.gradient._qml, /#ec4899/);
+
+	assert.equal(el.twSideBorders.l.width, 4);
+	assert.equal(el.twSideBorders.l.color, '#34d399');
+	assert.equal(el.twSideBorders.l.visible, true);
+
+	assert.equal(el.twRing.border.width, 2);
+	assert.equal(el.twRing.border.color, '#8022d3ee');
+	assert.equal(el.twRing.anchors.margins, -4);
+	assert.equal(el.twRing.radius, 12);
+	assert.equal(el.twRing.visible, true);
+
+	assert.equal(el.twKeyframeName, 'spin');
+	assert.equal(el.twKeyframes.running, true);
+
+	// Switch to pulse and bounce, then remove all Tier 3 effects
+	setClass(el, 'animate-pulse');
+	assert.equal(el.item.gradient, null);
+	assert.equal(el.twSideBorders.l.visible, false);
+	assert.equal(el.twRing.visible, false);
+	assert.equal(el.twKeyframeName, 'pulse');
+
+	setClass(el, 'animate-bounce');
+	assert.equal(el.twKeyframeName, 'bounce');
+	assert.ok(el.twTranslate);
+
+	setClass(el, 'animate-none');
+	assert.equal(el.twKeyframeName, '');
+	assert.equal(el.twKeyframes, null);
+});
+
+test('layout: overflow-y-auto creates Flickable and preserves natural child heights', () => {
+	const stage = createMockItem('Rectangle', { width: 300, height: 100 });
+	const root = { type: 'fragment', item: stage, children: [] };
+	const list = makeEl('box', 'flex flex-col gap-2 w-full h-full overflow-y-auto');
+	const rows = [
+		makeEl('box', 'h-10'),
+		makeEl('box', 'h-10'),
+		makeEl('box', 'h-10'),
+		makeEl('box', 'h-10')
+	];
+	append(list, ...rows);
+	append(root, list);
+
+	registerRoot(root);
+	flushLayout();
+
+	assert.ok(list.scrollView);
+	assert.equal(list.scrollView.flickableDirection, 2);
+	// 4 rows * 40px + 3 gaps * 8px = 184px > 100px viewport
+	assert.equal(list.item.height, 100);
+	assert.equal(list.scrollView.contentHeight, 184);
+	// Rows did NOT get squished below 40px
+	assert.equal(rows[0].item.height, 40);
+	assert.equal(rows[3].item.y, 144);
+
+	unregisterRoot(root);
+});
+
+test('tw: xl and 2xl responsive breakpoints react to viewport resize', () => {
+	const stage = createMockItem('Rectangle', { width: 500, height: 400 });
+	const root = { type: 'fragment', item: stage, children: [] };
+	const box = makeEl('box', 'w-10 md:w-20 xl:w-32 2xl:w-40');
+	append(root, box);
+	registerRoot(root);
+
+	assert.equal(box.layout.width, 40);
+	stage.width = 800;
+	stage.widthChanged.emit();
+	assert.equal(box.layout.width, 80);
+
+	stage.width = 1300;
+	stage.widthChanged.emit();
+	assert.equal(box.layout.width, 128);
+
+	stage.width = 1600;
+	stage.widthChanged.emit();
+	assert.equal(box.layout.width, 160);
+
+	unregisterRoot(root);
+});
+
+// ---------- layout.js tests ----------
+
+test('layout: flex order (order-first, order-last, order-N, tie-breaking)', () => {
+	const stage = createMockItem('Rectangle', { width: 400, height: 100 });
+	const root = { type: 'fragment', item: stage, children: [] };
+	const row = makeEl('box', 'flex flex-row w-full h-full');
+	const a = makeEl('box', 'w-10 h-10 order-2');
+	const b = makeEl('box', 'w-10 h-10 order-last');
+	const c = makeEl('box', 'w-10 h-10 order-first');
+	const d = makeEl('box', 'w-10 h-10 order-2');
+	const e = makeEl('box', 'w-10 h-10'); // order 0
+	append(row, a, b, c, d, e);
+	append(root, row);
+
+	registerRoot(root);
+	flushLayout();
+
+	// Expected order: c (-9999), e (0), a (2), d (2), b (9999)
+	assert.equal(c.item.x, 0);
+	assert.equal(e.item.x, 40);
+	assert.equal(a.item.x, 80);
+	assert.equal(d.item.x, 120);
+	assert.equal(b.item.x, 160);
+
+	unregisterRoot(root);
+});
+
+test('layout: fractional widths and heights (w-1/2, w-1/4, h-1/2)', () => {
+	const stage = createMockItem('Rectangle', { width: 400, height: 200 });
+	const root = { type: 'fragment', item: stage, children: [] };
+	const row = makeEl('box', 'flex flex-row w-full h-full');
+	const left = makeEl('box', 'w-1/4 h-1/2');
+	const right = makeEl('box', 'w-3/4 h-full');
+	append(row, left, right);
+	append(root, row);
+
+	registerRoot(root);
+	flushLayout();
+
+	assert.equal(left.item.width, 100);
+	assert.equal(left.item.height, 100);
+	assert.equal(right.item.x, 100);
+	assert.equal(right.item.width, 300);
+	assert.equal(right.item.height, 200);
+
+	unregisterRoot(root);
+});
+
+test('layout: absolute positioning (top, right, bottom, left, inset-x, inset-y)', () => {
+	const stage = createMockItem('Rectangle', { width: 300, height: 200 });
+	const root = { type: 'fragment', item: stage, children: [] };
+	const container = makeEl('box', 'relative flex flex-col w-full h-full');
+	const topLeft = makeEl('box', 'absolute top-2 left-3 w-10 h-10');
+	const bottomRight = makeEl('box', 'absolute bottom-2 right-3 w-10 h-10');
+	const stretchedX = makeEl('box', 'absolute inset-x-4 top-5 h-8');
+	const stretchedBoth = makeEl('box', 'absolute top-2 bottom-2 left-4 right-4');
+	append(container, topLeft, bottomRight, stretchedX, stretchedBoth);
+	append(root, container);
+
+	registerRoot(root);
+	flushLayout();
+
+	assert.equal(topLeft.item.x, 12);
+	assert.equal(topLeft.item.y, 8);
+	assert.equal(bottomRight.item.x, 300 - 12 - 40);
+	assert.equal(bottomRight.item.y, 200 - 8 - 40);
+	assert.equal(stretchedX.item.x, 16);
+	assert.equal(stretchedX.item.y, 20);
+	assert.equal(stretchedX.item.width, 300 - 32);
+	assert.equal(stretchedX.item.height, 32);
+	assert.equal(stretchedBoth.item.x, 16);
+	assert.equal(stretchedBoth.item.y, 8);
+	assert.equal(stretchedBoth.item.width, 300 - 32);
+	assert.equal(stretchedBoth.item.height, 200 - 16);
+
+	unregisterRoot(root);
+});
+
+test('layout: grid-rows, row-span 2D occupancy, and place-items/justify-self', () => {
+	const stage = createMockItem('Rectangle', { width: 320, height: 210 });
+	const root = { type: 'fragment', item: stage, children: [] };
+	// 3 cols, 2 rows, gap-2 (8px): colW = (320 - 16)/3 = 101.33, rowH = (210 - 8)/2 = 101
+	const grid = makeEl('box', 'grid grid-cols-3 grid-rows-2 gap-2 w-full h-full');
+	const tall = makeEl('box', 'row-span-2');
+	const topMid = makeEl('box', 'col-span-2');
+	const botMid = makeEl('box', 'w-10 h-10 place-self-center');
+	const botRight = makeEl('box', 'w-10 h-10 justify-self-end self-end');
+	append(grid, tall, topMid, botMid, botRight);
+	append(root, grid);
+
+	registerRoot(root);
+	flushLayout();
+
+	// tall spans rows 0 and 1 in col 0
+	assert.equal(tall.item.x, 0);
+	assert.equal(tall.item.y, 0);
+	assert.equal(tall.item.height, 210);
+
+	// topMid sits at col 1..2, row 0
+	assert.ok(topMid.item.x >= 108 && topMid.item.x <= 110);
+	assert.equal(topMid.item.y, 0);
+	assert.equal(topMid.item.height, 101);
+
+	// botMid skips occupied (row 1, col 0) and lands in (row 1, col 1), centered!
+	assert.ok(botMid.item.x > 109 && botMid.item.x < 210);
+	assert.ok(botMid.item.y > 109 && botMid.item.y < 200);
+	assert.equal(botMid.item.width, 40);
+	assert.equal(botMid.item.height, 40);
+
+	// botRight lands in (row 1, col 2), bottom-right!
+	assert.equal(botRight.item.x, 320 - 40);
+	assert.equal(botRight.item.y, 210 - 40);
+
+	unregisterRoot(root);
+});
+
+test('layout: measure() for grid inside flex respects row-span (no over-height)', () => {
+	const stage = createMockItem('Rectangle', { width: 320, height: 400 });
+	const root = { type: 'fragment', item: stage, children: [] };
+	const col = makeEl('box', 'flex flex-col w-full h-full');
+	const grid = makeEl('box', 'grid grid-cols-2 gap-2 w-full');
+	const a = makeEl('box', 'row-span-2 h-20'); // 80px tall across 2 rows
+	const b = makeEl('box', 'h-9'); // 36px
+	const c = makeEl('box', 'h-9'); // 36px (36 + 8 + 36 = 80px!)
+	const after = makeEl('box', 'h-10');
+	append(grid, a, b, c);
+	append(col, grid, after);
+	append(root, col);
+
+	registerRoot(root);
+	flushLayout();
+
+	// Grid total height should be 80px, NOT 80 + 8 + 36 = 124px!
+	assert.equal(grid.item.height, 80);
+	assert.equal(after.item.y, 80);
+
+	unregisterRoot(root);
+});

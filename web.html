@@ -27,17 +27,20 @@
 			box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
 			overflow: hidden;
 		}
-		button {
-			border: none;
-			background: transparent;
-			padding: 0;
-			font: inherit;
-			color: inherit;
+		input:focus {
+			outline: none;
 		}
 	</style>
 </head>
 <body>
 	<div id="app"></div>
 	<script type="module" src="./dist/web.mjs"></script>
+	<script>
+		if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+			const es = new EventSource('/__reload');
+			es.onmessage = () => location.reload();
+		}
+	</script>
 </body>
 </html>
+

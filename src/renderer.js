@@ -17,14 +17,26 @@ const components = new Map();
 // Semantic primitives (`<box>`, `<button>`, `<divider>`, `<image>`, `<text>`)
 // map to Qt Quick items so the same Svelte source targets both QML and Web.
 function qmlType(name) {
-	if (name === 'box' || name === 'button' || name === 'divider' || name === 'view') return 'Rectangle';
+	if (name === 'box' || name === 'button' || name === 'divider' || name === 'view' || name === 'input') return 'Rectangle';
 	if (name === 'image') return 'Image';
 	if (name === 'text') return 'Text';
 	return name.replace(/(^|-)([a-z])/g, (_, __, c) => c.toUpperCase());
 }
 
-const TRANSPARENT_RECT_TAGS = new Set(['box', 'button', 'view']);
+const TRANSPARENT_RECT_TAGS = new Set(['box', 'button', 'view', 'input']);
 const POINTER_SIGNALS = new Set(['click', 'press', 'release', 'doubleclick']);
+
+const QT_KEYS = {
+	16777216: 'Escape',
+	16777217: 'Tab',
+	16777219: 'Backspace',
+	16777220: 'Enter',
+	16777221: 'Enter',
+	16777234: 'ArrowLeft',
+	16777235: 'ArrowUp',
+	16777236: 'ArrowRight',
+	16777237: 'ArrowDown'
+};
 
 function component(name) {
 	let c = components.get(name);
@@ -40,10 +52,12 @@ function component(name) {
 // Svelte event names to Qt signal names, where they differ.
 const signals = { click: 'clicked', press: 'pressed', release: 'released', doubleclick: 'doubleClicked' };
 
-// The item a node's children are parented to: an element's own item, or the
-// host item of a mounted fragment. Null while the subtree is detached.
+// The item a node's children are parented to: an element's scrollView contentItem
+// (when overflow scrolling is active), its own item, or the host item of a fragment.
 function itemOf(node) {
-	return node ? (node.item ?? null) : null;
+	if (!node) return null;
+	if (node.scrollView) return node.scrollView.contentItem;
+	return node.item ?? null;
 }
 
 function syncText(element) {
@@ -113,7 +127,42 @@ export default createRenderer({
 			item.color = '#27272a';
 			item.height = 1;
 		}
-		return { type: 'element', name, item, attributes: {}, listeners: new Map(), children: [], parent: null };
+		const el = { type: 'element', name, item, attributes: {}, listeners: new Map(), children: [], parent: null };
+		if (name === 'input') {
+			el.textInput = Qt.createQmlObject(
+				`import QtQuick
+				TextInput {
+					signal keyEvent(int key, string text, int modifiers)
+					anchors.fill: parent
+					verticalAlignment: TextInput.AlignVCenter
+					clip: true
+					selectByMouse: true
+					color: "#f4f4f5"
+					selectionColor: "#3b82f6"
+					selectedTextColor: "#ffffff"
+					font.pixelSize: 14
+					Keys.onPressed: (ev) => { keyEvent(ev.key, ev.text, ev.modifiers) }
+				}`,
+				item,
+				'svelte-qml:input'
+			);
+			el.placeholderItem = Qt.createQmlObject(
+				`import QtQuick
+				Text {
+					anchors.fill: parent
+					verticalAlignment: Text.AlignVCenter
+					elide: Text.ElideRight
+					color: "#71717a"
+					font.pixelSize: 14
+				}`,
+				item,
+				'svelte-qml:placeholder'
+			);
+			el.textInput.textChanged.connect(() => {
+				el.placeholderItem.visible = el.textInput.text.length === 0;
+			});
+		}
+		return el;
 	},
 	createText(data) {
 		return { type: 'text', data, parent: null };
@@ -142,6 +191,29 @@ export default createRenderer({
 			return;
 		}
 		if (name === 'style') return;
+		if (name === 'disabled') {
+			element.disabled = Boolean(value);
+			element.item.enabled = !element.disabled;
+			if (element.textInput) element.textInput.readOnly = element.disabled;
+			applyClasses(element, assign);
+			return;
+		}
+		if (element.name === 'input') {
+			if (name === 'value') {
+				const next = value == null ? '' : String(value);
+				if (element.textInput.text !== next) element.textInput.text = next;
+				element.placeholderItem.visible = element.textInput.text.length === 0;
+				return;
+			}
+			if (name === 'placeholder') {
+				element.placeholderItem.text = value == null ? '' : String(value);
+				return;
+			}
+			if (name === 'type') {
+				element.textInput.echoMode = value === 'password' ? 2 : 0;
+				return;
+			}
+		}
 		const prop = element.name === 'image' && name === 'src' ? 'source' : name;
 		if (value === 'parent' && !element.item.parent) return;
 		assign(element, prop, value);
@@ -149,8 +221,23 @@ export default createRenderer({
 	},
 	removeAttribute(element, name) {
 		delete element.attributes[name];
-		if (name === 'class') applyClasses(element, assign);
-		else scheduleLayout();
+		if (name === 'class') {
+			applyClasses(element, assign);
+			return;
+		}
+		if (name === 'disabled') {
+			element.disabled = false;
+			element.item.enabled = true;
+			if (element.textInput) element.textInput.readOnly = false;
+			applyClasses(element, assign);
+			return;
+		}
+		if (element.name === 'input') {
+			if (name === 'value') { element.textInput.text = ''; return; }
+			if (name === 'placeholder') { element.placeholderItem.text = ''; return; }
+			if (name === 'type') { element.textInput.echoMode = 0; return; }
+		}
+		scheduleLayout();
 	},
 	hasAttribute(element, name) {
 		return name in element.attributes;
@@ -198,6 +285,12 @@ export default createRenderer({
 					anim.stop();
 				}
 			}
+			if (node.twKeyframes) {
+				node.twKeyframes.stop();
+				node.twKeyframes.destroy();
+				node.twKeyframes = null;
+				node.twKeyframeName = '';
+			}
 			if (node.twCleanupResize) {
 				node.twCleanupResize();
 				node.twCleanupResize = null;
@@ -208,6 +301,34 @@ export default createRenderer({
 		scheduleLayout();
 	},
 	addEventListener(element, type, handler) {
+		if (element.name === 'input' && element.textInput) {
+			if (type === 'input') {
+				const fn = () => handler({ target: { value: element.textInput.text } });
+				element.textInput.textEdited.connect(fn);
+				element.listeners.set(handler, { signal: element.textInput.textEdited, fn });
+				return;
+			}
+			if (type === 'keydown') {
+				const fn = (code, text, modifiers) => {
+					const key = QT_KEYS[code] ?? text ?? '';
+					handler({ key, shiftKey: Boolean(modifiers & 0x02000000), ctrlKey: Boolean(modifiers & 0x04000000), metaKey: Boolean(modifiers & 0x08000000), target: { value: element.textInput.text } });
+				};
+				element.textInput.keyEvent.connect(fn);
+				element.listeners.set(handler, { signal: element.textInput.keyEvent, fn });
+				return;
+			}
+			if (type === 'focus' || type === 'blur') {
+				const want = type === 'focus';
+				const fn = () => {
+					if (element.textInput.activeFocus === want) {
+						handler({ target: { value: element.textInput.text } });
+					}
+				};
+				element.textInput.activeFocusChanged.connect(fn);
+				element.listeners.set(handler, { signal: element.textInput.activeFocusChanged, fn });
+				return;
+			}
+		}
 		const signalName = signals[type] ?? type;
 		let target = element.item;
 		let signal = target[signalName];
@@ -218,6 +339,9 @@ export default createRenderer({
 					element.item,
 					'svelte-qml:mouse'
 				);
+				if (element.twCursor !== undefined) {
+					element.mouseArea.cursorShape = element.twCursor;
+				}
 				element.mouseArea.pressedChanged.connect(() => {
 					if (element.twOnPressChange) element.twOnPressChange();
 				});
@@ -229,10 +353,11 @@ export default createRenderer({
 			throw new Error(`svelte-qml: ${element.name} has no signal for '${type}'`);
 		}
 		signal.connect(handler);
-		element.listeners.set(handler, signal);
+		element.listeners.set(handler, { signal, fn: handler });
 	},
 	removeEventListener(element, type, handler) {
-		element.listeners.get(handler)?.disconnect(handler);
+		const entry = element.listeners.get(handler);
+		if (entry) entry.signal.disconnect(entry.fn);
 		element.listeners.delete(handler);
 	}
 });

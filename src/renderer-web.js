@@ -10,6 +10,7 @@ const TAG_MAP = {
 	row: 'div',
 	text: 'span',
 	button: 'button',
+	input: 'input',
 	divider: 'hr',
 	image: 'img'
 };
@@ -70,6 +71,17 @@ export default createRenderer({
 			element.className = flattenClass(value);
 			return;
 		}
+		if (name === 'value' && element.tagName === 'INPUT') {
+			const next = value == null ? '' : String(value);
+			if (element.value !== next) element.value = next;
+			return;
+		}
+		if (name === 'disabled') {
+			element.disabled = Boolean(value);
+			if (value) element.setAttribute('disabled', '');
+			else element.removeAttribute('disabled');
+			return;
+		}
 		if (name === 'width' && typeof value === 'number') {
 			element.style.width = `${value}px`;
 			return;
@@ -90,6 +102,8 @@ export default createRenderer({
 	},
 	removeAttribute(element, name) {
 		if (name === 'class') element.className = '';
+		else if (name === 'disabled') { element.disabled = false; element.removeAttribute('disabled'); }
+		else if (name === 'value' && element.tagName === 'INPUT') { element.value = ''; }
 		else element.removeAttribute(name);
 	},
 	hasAttribute(element, name) {
@@ -120,3 +134,4 @@ export default createRenderer({
 		element.removeEventListener(type, handler);
 	}
 });
+

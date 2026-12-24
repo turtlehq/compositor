@@ -100,16 +100,110 @@ function explicitDim(node, axis) {
 	return null;
 }
 
-function clamp(val, min, max) {
-	if (min != null && val < min) val = min;
-	if (max != null && val > max) val = max;
+function isAbsoluteChild(node) {
+	if (node.type !== 'element') return false;
+	const style = node.layout;
+	if (style?.visible === false || node.item.visible === false) return false;
+	if (
+		node.attributes['anchors.fill'] ||
+		node.attributes['anchors.centerIn'] ||
+		node.twDeferred?.has('anchors.fill') ||
+		node.twDeferred?.has('anchors.centerIn')
+	) {
+		return false;
+	}
+	return style?.position === 'absolute';
+}
+
+function orderedFlowChildren(node) {
+	const flow = node.children.filter(isFlowChild);
+	if (flow.length <= 1) return flow;
+	let hasOrder = false;
+	for (const c of flow) {
+		if (c.layout?.order) { hasOrder = true; break; }
+	}
+	if (!hasOrder) return flow;
+	return flow
+		.map((c, idx) => ({ c, order: c.layout?.order ?? 0, idx }))
+		.sort((a, b) => a.order - b.order || a.idx - b.idx)
+		.map((e) => e.c);
+}
+
+function resolveConstraint(spec, avail) {
+	if (spec == null) return null;
+	if (typeof spec === 'number') return spec;
+	if (spec === 'full' && avail != null) return avail;
+	if (typeof spec === 'object' && typeof spec.pct === 'number' && avail != null) return avail * spec.pct;
+	return null;
+}
+
+function clamp(val, min, max, avail = null) {
+	const lo = resolveConstraint(min, avail);
+	const hi = resolveConstraint(max, avail);
+	if (lo != null && val < lo) val = lo;
+	if (hi != null && val > hi) val = hi;
 	return val;
 }
 
 function resolveDim(spec, avail) {
 	if (typeof spec === 'number') return spec;
 	if (spec === 'full' && avail != null) return avail;
+	if (typeof spec === 'object' && spec !== null && typeof spec.pct === 'number' && avail != null) {
+		return avail * spec.pct;
+	}
 	return null;
+}
+
+function layoutAbsoluteChildren(node, boxW, boxH) {
+	for (const child of node.children) {
+		if (!isAbsoluteChild(child)) continue;
+		const cs = child.layout ?? {};
+		const m = margins(child);
+		const wSpec = explicitDim(child, 'width');
+		const hSpec = explicitDim(child, 'height');
+		const measured = measure(child, boxW, boxH);
+
+		let cw;
+		if (wSpec == null && cs.left != null && cs.right != null) {
+			cw = Math.max(0, boxW - cs.left - cs.right - m.left - m.right);
+		} else {
+			cw = measured.width;
+		}
+		cw = clamp(cw, cs.minWidth, cs.maxWidth, boxW);
+
+		let ch;
+		if (hSpec == null && cs.top != null && cs.bottom != null) {
+			ch = Math.max(0, boxH - cs.top - cs.bottom - m.top - m.bottom);
+		} else {
+			ch = measured.height;
+		}
+		ch = clamp(ch, cs.minHeight, cs.maxHeight, boxH);
+
+		let x = m.left;
+		if (cs.left != null) x = cs.left + m.left;
+		else if (cs.right != null) x = boxW - cs.right - cw - m.right;
+
+		let y = m.top;
+		if (cs.top != null) y = cs.top + m.top;
+		else if (cs.bottom != null) y = boxH - cs.bottom - ch - m.bottom;
+
+		child.item.x = Math.round(x);
+		child.item.y = Math.round(y);
+		const rw = Math.round(cw);
+		const rh = Math.round(ch);
+
+		if (child.layout?.display === 'grid') {
+			layoutGrid(child, rw, rh);
+		} else if (child.layout?.display === 'flex') {
+			layoutFlex(child, rw, rh);
+		} else {
+			child.item.width = rw;
+			child.item.height = rh;
+			for (const grand of child.children) {
+				layoutSubtree(grand, rw, rh, false);
+			}
+		}
+	}
 }
 
 function margins(node) {
@@ -142,6 +236,86 @@ function applyAspectRatio(w, h, s) {
 	return [w, h];
 }
 
+function placeGrid(node, cols, colW, colGap, rowGap, gridRows, innerH) {
+	const flowChildren = orderedFlowChildren(node);
+	const occupied = [];
+	const isOccupied = (r, c) => Boolean(occupied[r]?.[c]);
+	const markOccupied = (r, c, rs, cs) => {
+		for (let rr = r; rr < r + rs; rr++) {
+			if (!occupied[rr]) occupied[rr] = [];
+			for (let cc = c; cc < c + cs; cc++) occupied[rr][cc] = true;
+		}
+	};
+
+	const placements = [];
+	let curRow = 0;
+	let curCol = 0;
+	let maxRow = gridRows ?? 0;
+
+	for (const child of flowChildren) {
+		const cs = child.layout ?? {};
+		const m = margins(child);
+		const colSpan = cs.colSpan === 'full' ? cols : Math.min(cols, Math.max(1, cs.colSpan ?? 1));
+		const rowSpan = cs.rowSpan === 'full' ? Math.max(1, gridRows ?? 1) : Math.max(1, cs.rowSpan ?? 1);
+
+		while (true) {
+			if (curCol + colSpan > cols) {
+				curRow++;
+				curCol = 0;
+			}
+			let fits = true;
+			for (let rr = curRow; rr < curRow + rowSpan && fits; rr++) {
+				for (let cc = curCol; cc < curCol + colSpan; cc++) {
+					if (isOccupied(rr, cc)) { fits = false; break; }
+				}
+			}
+			if (fits) break;
+			curCol++;
+		}
+
+		markOccupied(curRow, curCol, rowSpan, colSpan);
+		if (curRow + rowSpan > maxRow) maxRow = curRow + rowSpan;
+
+		const cellW = Math.max(0, colSpan * colW + (colSpan - 1) * colGap - m.left - m.right);
+		const cm = measure(child, cellW, null);
+		if (cs.aspectRatio && explicitDim(child, 'height') == null) {
+			cm.height = clamp(cellW / cs.aspectRatio, cs.minHeight, cs.maxHeight);
+		}
+		placements.push({ child, cs, m, row: curRow, col: curCol, rowSpan, colSpan, cellW, measured: cm });
+		curCol += colSpan;
+	}
+
+	const rowHeights = new Array(maxRow).fill(0);
+	if (gridRows && innerH != null && innerH > 0) {
+		const equalH = Math.max(0, (innerH - (maxRow - 1) * rowGap) / maxRow);
+		rowHeights.fill(equalH);
+	} else {
+		for (const item of placements) {
+			if (item.rowSpan === 1) {
+				const h = item.measured.height + item.m.top + item.m.bottom;
+				if (h > rowHeights[item.row]) rowHeights[item.row] = h;
+			}
+		}
+		for (const item of placements) {
+			if (item.rowSpan > 1) {
+				const needed = item.measured.height + item.m.top + item.m.bottom;
+				let spanned = (item.rowSpan - 1) * rowGap;
+				for (let r = item.row; r < item.row + item.rowSpan; r++) spanned += rowHeights[r];
+				if (needed > spanned) {
+					const extra = (needed - spanned) / item.rowSpan;
+					for (let r = item.row; r < item.row + item.rowSpan; r++) rowHeights[r] += extra;
+				}
+			}
+		}
+	}
+
+	let totalH = 0;
+	for (let r = 0; r < maxRow; r++) {
+		totalH += rowHeights[r] + (r > 0 ? rowGap : 0);
+	}
+	return { placements, rowHeights, maxRow, totalH };
+}
+
 function measure(node, availW, availH) {
 	const s = node.layout ?? {};
 	const wSpec = explicitDim(node, 'width');
@@ -150,8 +324,8 @@ function measure(node, availW, availH) {
 	let w = resolveDim(wSpec, availW);
 	let h = resolveDim(hSpec, availH);
 
-	if (w !== null) w = clamp(w, s.minWidth, s.maxWidth);
-	if (h !== null) h = clamp(h, s.minHeight, s.maxHeight);
+	if (w !== null) w = clamp(w, s.minWidth, s.maxWidth, availW);
+	if (h !== null) h = clamp(h, s.minHeight, s.maxHeight, availH);
 	[w, h] = applyAspectRatio(w, h, s);
 
 	if (w !== null && h !== null) return { width: w, height: h };
@@ -161,7 +335,7 @@ function measure(node, availW, availH) {
 		const cols = Math.max(1, s.gridCols ?? 1);
 		const colGap = s.columnGap ?? s.gap ?? 0;
 		const rowGap = s.rowGap ?? s.gap ?? 0;
-		const children = node.children.filter(isFlowChild);
+		const children = orderedFlowChildren(node);
 		const innerW = w !== null
 			? Math.max(0, w - pad.left - pad.right)
 			: (availW != null ? Math.max(0, availW - pad.left - pad.right) : null);
@@ -178,37 +352,11 @@ function measure(node, availW, availH) {
 			colW = maxChildW;
 		}
 
-		let col = 0;
-		let rowH = 0;
-		let totalH = 0;
-		let rowCount = 0;
-		for (const child of children) {
-			const cs = child.layout ?? {};
-			const m = margins(child);
-			const span = cs.colSpan === 'full' ? cols : Math.min(cols, Math.max(1, cs.colSpan ?? 1));
-			if (col > 0 && col + span > cols) {
-				totalH += (rowCount > 0 ? rowGap : 0) + rowH;
-				rowCount++;
-				col = 0;
-				rowH = 0;
-			}
-			const cellW = Math.max(0, span * colW + (span - 1) * colGap - m.left - m.right);
-			const cm = measure(child, cellW, null);
-			let ch = cm.height;
-			if (cs.aspectRatio && explicitDim(child, 'height') == null) {
-				ch = clamp(cellW / cs.aspectRatio, cs.minHeight, cs.maxHeight);
-			}
-			const outerH = ch + m.top + m.bottom;
-			if (outerH > rowH) rowH = outerH;
-			col += span;
-		}
-		if (col > 0) {
-			totalH += (rowCount > 0 ? rowGap : 0) + rowH;
-		}
+		const { totalH } = placeGrid(node, cols, colW, colGap, rowGap, s.gridRows, null);
 
 		const contentW = cols * colW + (cols - 1) * colGap;
-		if (w === null) w = clamp(contentW + pad.left + pad.right, s.minWidth, s.maxWidth);
-		if (h === null) h = clamp(totalH + pad.top + pad.bottom, s.minHeight, s.maxHeight);
+		if (w === null) w = clamp(contentW + pad.left + pad.right, s.minWidth, s.maxWidth, availW);
+		if (h === null) h = clamp(totalH + pad.top + pad.bottom, s.minHeight, s.maxHeight, availH);
 		[w, h] = applyAspectRatio(w, h, s);
 		return { width: w, height: h };
 	}
@@ -278,6 +426,15 @@ function measure(node, availW, availH) {
 	return { width: w, height: h };
 }
 
+function updateScrollMetrics(node, boxW, boxH, contentW, contentH) {
+	if (!node.scrollView) return;
+	const s = node.layout ?? {};
+	node.scrollView.contentWidth = Math.max(Math.round(boxW), Math.round(contentW));
+	node.scrollView.contentHeight = Math.max(Math.round(boxH), Math.round(contentH));
+	// Flickable.HorizontalFlick = 1, VerticalFlick = 2, HorizontalAndVerticalFlick = 3
+	node.scrollView.flickableDirection = s.scrollX && s.scrollY ? 3 : (s.scrollX ? 1 : 2);
+}
+
 function layoutGrid(node, boxW, boxH) {
 	const s = node.layout ?? {};
 	node.item.width = boxW;
@@ -285,82 +442,79 @@ function layoutGrid(node, boxW, boxH) {
 
 	const pad = paddings(node);
 	const innerW = Math.max(0, boxW - pad.left - pad.right);
+	const innerH = Math.max(0, boxH - pad.top - pad.bottom);
 	const cols = Math.max(1, s.gridCols ?? 1);
 	const colGap = s.columnGap ?? s.gap ?? 0;
 	const rowGap = s.rowGap ?? s.gap ?? 0;
 	const alignItems = s.alignItems ?? 'stretch';
+	const justifyItems = s.justifyItems ?? 'stretch';
 	const colW = Math.max(0, (innerW - (cols - 1) * colGap) / cols);
 
-	const flowChildren = node.children.filter(isFlowChild);
-	if (flowChildren.length === 0) return;
-
-	// Group items into grid rows respecting col-span.
-	const rows = [];
-	let currentRow = [];
-	let col = 0;
-
-	for (const child of flowChildren) {
-		const cs = child.layout ?? {};
-		const m = margins(child);
-		const span = cs.colSpan === 'full' ? cols : Math.min(cols, Math.max(1, cs.colSpan ?? 1));
-		if (col > 0 && col + span > cols) {
-			rows.push(currentRow);
-			currentRow = [];
-			col = 0;
-		}
-		const cellW = Math.max(0, span * colW + (span - 1) * colGap - m.left - m.right);
-		const cm = measure(child, cellW, null);
-		if (cs.aspectRatio && explicitDim(child, 'height') == null) {
-			cm.height = clamp(cellW / cs.aspectRatio, cs.minHeight, cs.maxHeight);
-		}
-		currentRow.push({ child, cs, m, col, span, cellW, measured: cm });
-		col += span;
+	const flowChildren = orderedFlowChildren(node);
+	if (flowChildren.length === 0) {
+		layoutAbsoluteChildren(node, boxW, boxH);
+		return;
 	}
-	if (currentRow.length > 0) rows.push(currentRow);
 
-	let yCursor = pad.top;
-	for (const row of rows) {
-		let rowH = 0;
-		for (const item of row) {
-			const h = item.measured.height + item.m.top + item.m.bottom;
-			if (h > rowH) rowH = h;
+	const { placements, rowHeights, maxRow, totalH } = placeGrid(node, cols, colW, colGap, rowGap, s.gridRows, s.scrollY ? null : innerH);
+
+	const rowY = new Array(maxRow).fill(pad.top);
+	for (let r = 1; r < maxRow; r++) {
+		rowY[r] = rowY[r - 1] + rowHeights[r - 1] + rowGap;
+	}
+
+	for (const item of placements) {
+		let spanH = (item.rowSpan - 1) * rowGap;
+		for (let r = item.row; r < item.row + item.rowSpan; r++) spanH += rowHeights[r];
+
+		const align = item.cs.alignSelf && item.cs.alignSelf !== 'auto' ? item.cs.alignSelf : alignItems;
+		const just = item.cs.justifySelf && item.cs.justifySelf !== 'auto' ? item.cs.justifySelf : justifyItems;
+
+		const wSpec = explicitDim(item.child, 'width');
+		let childW = item.cellW;
+		if (just !== 'stretch' && wSpec == null) {
+			childW = Math.min(item.cellW, item.measured.width);
+		} else if (wSpec != null) {
+			childW = Math.min(item.cellW, item.measured.width);
 		}
+		const freeX = item.cellW - childW;
+		let xOff = 0;
+		if (just === 'center') xOff = freeX / 2;
+		else if (just === 'flex-end') xOff = freeX;
 
-		for (const item of row) {
-			const align = item.cs.alignSelf && item.cs.alignSelf !== 'auto' ? item.cs.alignSelf : alignItems;
-			const hSpec = explicitDim(item.child, 'height');
-			let childH = item.measured.height;
-			if (align === 'stretch' && hSpec == null && !item.cs.aspectRatio) {
-				childH = Math.max(0, rowH - item.m.top - item.m.bottom);
-			}
-			const freeY = rowH - (childH + item.m.top + item.m.bottom);
-			let yOff = 0;
-			if (align === 'center') yOff = freeY / 2;
-			else if (align === 'flex-end') yOff = freeY;
+		const hSpec = explicitDim(item.child, 'height');
+		let childH = item.measured.height;
+		if (align === 'stretch' && hSpec == null && !item.cs.aspectRatio) {
+			childH = Math.max(0, spanH - item.m.top - item.m.bottom);
+		}
+		const freeY = spanH - (childH + item.m.top + item.m.bottom);
+		let yOff = 0;
+		if (align === 'center') yOff = freeY / 2;
+		else if (align === 'flex-end') yOff = freeY;
 
-			const x = pad.left + item.col * (colW + colGap) + item.m.left;
-			const y = yCursor + yOff + item.m.top;
-			const cw = Math.round(item.cellW);
-			const ch = Math.round(childH);
+		const x = pad.left + item.col * (colW + colGap) + item.m.left + xOff;
+		const y = rowY[item.row] + yOff + item.m.top;
+		const cw = Math.round(childW);
+		const ch = Math.round(childH);
 
-			item.child.item.x = Math.round(x);
-			item.child.item.y = Math.round(y);
+		item.child.item.x = Math.round(x);
+		item.child.item.y = Math.round(y);
 
-			if (item.child.layout?.display === 'grid') {
-				layoutGrid(item.child, cw, ch);
-			} else if (item.child.layout?.display === 'flex') {
-				layoutFlex(item.child, cw, ch);
-			} else {
-				item.child.item.width = cw;
-				item.child.item.height = ch;
-				for (const grand of item.child.children) {
-					layoutSubtree(grand, cw, ch, false);
-				}
+		if (item.child.layout?.display === 'grid') {
+			layoutGrid(item.child, cw, ch);
+		} else if (item.child.layout?.display === 'flex') {
+			layoutFlex(item.child, cw, ch);
+		} else {
+			item.child.item.width = cw;
+			item.child.item.height = ch;
+			for (const grand of item.child.children) {
+				layoutSubtree(grand, cw, ch, false);
 			}
 		}
-
-		yCursor += rowH + rowGap;
 	}
+
+	layoutAbsoluteChildren(node, boxW, boxH);
+	updateScrollMetrics(node, boxW, boxH, pad.left + cols * colW + (cols - 1) * colGap + pad.right, pad.top + totalH + pad.bottom);
 }
 
 function layoutFlex(node, boxW, boxH) {
@@ -385,8 +539,11 @@ function layoutFlex(node, boxW, boxH) {
 	const innerMain = isRow ? innerW : innerH;
 	const innerCross = isRow ? innerH : innerW;
 
-	const flowChildren = node.children.filter(isFlowChild);
-	if (flowChildren.length === 0) return;
+	const flowChildren = orderedFlowChildren(node);
+	if (flowChildren.length === 0) {
+		layoutAbsoluteChildren(node, boxW, boxH);
+		return;
+	}
 
 	// Build child entries with base main/cross sizes.
 	const entries = flowChildren.map((child) => {
@@ -445,6 +602,7 @@ function layoutFlex(node, boxW, boxH) {
 	if (currentLine.length > 0) lines.push(currentLine);
 
 	// Resolve main-axis flex grow/shrink and compute each line's cross size.
+	const scrollsMain = Boolean((isRow && s.scrollX) || (!isRow && s.scrollY));
 	const lineMeta = lines.map((line) => {
 		const gaps = Math.max(0, line.length - 1) * mainGap;
 		let usedMain = gaps;
@@ -464,7 +622,7 @@ function layoutFlex(node, boxW, boxH) {
 					e.mainSize = e.baseMain + (freeMain * e.grow) / totalGrow;
 				}
 			}
-		} else if (freeMain < 0 && totalShrinkWeight > 0) {
+		} else if (freeMain < 0 && !scrollsMain && totalShrinkWeight > 0) {
 			for (const e of line) {
 				if (e.shrink > 0) {
 					const weight = e.shrink * Math.max(1, e.baseMain);
@@ -512,11 +670,13 @@ function layoutFlex(node, boxW, boxH) {
 	}
 
 	// Position items on each line and recurse into children.
+	let maxMainEnd = 0;
 	for (const { line, lineCross } of lineMeta) {
 		const ordered = isReverse ? [...line].reverse() : line;
 		const gaps = Math.max(0, ordered.length - 1) * mainGap;
 		let lineUsed = gaps;
 		for (const e of ordered) lineUsed += e.mainSize + e.mainMargin;
+		if (lineUsed > maxMainEnd) maxMainEnd = lineUsed;
 		const remaining = Math.max(0, innerMain - lineUsed);
 
 		let mainPos = 0;
@@ -587,6 +747,12 @@ function layoutFlex(node, boxW, boxH) {
 
 		crossPos += lineCross + crossGap + extraCrossGap;
 	}
+
+	const totalCrossEnd = Math.max(0, crossPos - crossGap);
+	const contentW = (isRow ? maxMainEnd : totalCrossEnd) + pad.left + pad.right;
+	const contentH = (isRow ? totalCrossEnd : maxMainEnd) + pad.top + pad.bottom;
+	updateScrollMetrics(node, boxW, boxH, contentW, contentH);
+	layoutAbsoluteChildren(node, boxW, boxH);
 }
 
 function layoutSubtree(node, availW, availH, isRootChild) {
@@ -618,7 +784,8 @@ function layoutSubtree(node, availW, availH, isRootChild) {
 	// Non-flex element: keep native QML layout, but still lay out any flex/grid descendants.
 	const w = node.item.width || availW;
 	const h = node.item.height || availH;
+	layoutAbsoluteChildren(node, w, h);
 	for (const child of node.children) {
-		layoutSubtree(child, w, h, false);
+		if (!isAbsoluteChild(child)) layoutSubtree(child, w, h, false);
 	}
 }
