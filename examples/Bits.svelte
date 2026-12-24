@@ -1,19 +1,30 @@
 <script>
-	import { Checkbox, Command, Dialog, Popover, Slider, Switch, Tabs } from '../src/bits/index.js';
+	import { Checkbox, Command, ContextMenu, Dialog, DropdownMenu, Popover, Slider, Splitter, Switch, Tabs, Tooltip } from '../src/bits/index.js';
 
 	let dialogOpen = $state(false);
 	let popoverOpen = $state(false);
 	let popoverAnchor = $state(null);
+	let menuOpen = $state(false);
+	let menuAnchor = $state(null);
 
 	let notifications = $state(true);
 	let autoSave = $state(false);
 	let volume = $state(64);
+	let splitSize = $state(42);
 	let subTab = $state('controls');
 	let lastCommand = $state('None');
 
 	const subTabs = [
 		{ id: 'controls', label: 'Controls' },
-		{ id: 'command', label: 'Command' }
+		{ id: 'command', label: 'Command' },
+		{ id: 'menus', label: 'Menus & Split' }
+	];
+
+	const menuItems = [
+		{ id: 'dup', label: 'Duplicate', icon: 'copy', shortcut: '⌘D' },
+		{ id: 'rename', label: 'Rename', icon: 'edit', shortcut: 'F2' },
+		{ id: 'sep1', separator: true },
+		{ id: 'delete', label: 'Delete', icon: 'trash', danger: true, shortcut: '⌫' }
 	];
 
 	const commands = [
@@ -28,6 +39,13 @@
 		popoverAnchor = node;
 		return () => {
 			if (popoverAnchor === node) popoverAnchor = null;
+		};
+	}
+
+	function bindMenuTrigger(node) {
+		menuAnchor = node;
+		return () => {
+			if (menuAnchor === node) menuAnchor = null;
 		};
 	}
 </script>
@@ -86,7 +104,7 @@
 				</box>
 			</box>
 		</box>
-	{:else}
+	{:else if subTab === 'command'}
 		<box class="flex flex-col gap-2">
 			<Command
 				items={commands}
@@ -97,6 +115,55 @@
 				<text class="text-zinc-500 text-xs">Last selected:</text>
 				<text class="text-blue-400 text-xs font-mono">{lastCommand}</text>
 			</box>
+		</box>
+	{:else}
+		<box class="flex flex-col flex-1 gap-2.5">
+			<box class="flex items-center justify-between">
+				<box class="flex items-center gap-2">
+					<button
+						{@attach bindMenuTrigger}
+						class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700"
+						onclick={() => (menuOpen = !menuOpen)}
+					>
+						<text class="text-zinc-200 text-xs font-medium">Dropdown</text>
+						<icon name="chevron-down" class="size-3 text-zinc-400" />
+					</button>
+
+					<Tooltip text="Hover or focus tooltip (Esc closes)" side="top">
+						<box class="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800">
+							<text class="text-zinc-400 text-xs">Hover me</text>
+						</box>
+					</Tooltip>
+				</box>
+
+				<text class="text-zinc-500 text-xs font-mono">Split: {splitSize}%</text>
+			</box>
+
+			<Splitter bind:size={splitSize} class="flex-1 rounded-xl border border-zinc-800 bg-zinc-900">
+				{#snippet first()}
+					<ContextMenu
+						items={menuItems}
+						onSelect={(item) => (lastCommand = item.label)}
+						class="flex flex-col flex-1 items-center justify-center p-3 gap-1"
+					>
+						<text class="text-zinc-200 text-xs font-semibold">Left Pane</text>
+						<text class="text-zinc-500 text-xs">Right-click for menu</text>
+					</ContextMenu>
+				{/snippet}
+				{#snippet second()}
+					<box class="flex flex-col flex-1 items-center justify-center p-3 gap-1 bg-zinc-950/50">
+						<text class="text-zinc-200 text-xs font-semibold">Right Pane</text>
+						<text class="text-blue-400 text-xs font-mono">{lastCommand}</text>
+					</box>
+				{/snippet}
+			</Splitter>
+
+			<DropdownMenu
+				bind:open={menuOpen}
+				anchor={menuAnchor}
+				items={menuItems}
+				onSelect={(item) => (lastCommand = item.label)}
+			/>
 		</box>
 	{/if}
 
