@@ -3,7 +3,7 @@
 	let bars = $derived(Array.from({ length: count % 5 }, (_, i) => i));
 </script>
 
-<view class="flex flex-col w-full h-full p-6 gap-4">
+<view class="flex flex-col flex-1 gap-4">
 	<view class="flex items-center justify-between">
 		<text class="text-[#e6e6e6] text-[28px] font-medium">Count: {count}</text>
 		<rectangle class="flex items-center justify-center px-3 py-1 rounded-full bg-zinc-800 border border-zinc-700">

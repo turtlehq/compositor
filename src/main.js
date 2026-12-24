@@ -2,7 +2,7 @@ import { mount, unmount } from 'svelte';
 import renderer from './renderer.js';
 import { setHolder, clearAllTimers } from './qt.js';
 import { registerRoot, unregisterRoot } from './layout.js';
-import Counter from './Counter.svelte';
+import App from './App.svelte';
 
 let active = null;
 
@@ -13,7 +13,7 @@ export function start(stage, parking) {
 	setHolder(parking);
 	const root = renderer.createFragment();
 	root.item = stage;
-	const app = mount(Counter, { target: root, renderer });
+	const app = mount(App, { target: root, renderer });
 	registerRoot(root);
 	active = { app, root, stage, parking };
 	return app;

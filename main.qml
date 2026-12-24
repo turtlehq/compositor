@@ -6,8 +6,8 @@ import QtQuick.Window
 
 Window {
     id: win
-    width: 420
-    height: 320
+    width: 520
+    height: 420
     visible: true
     color: "#18181b"
     title: "svelte-qml"
