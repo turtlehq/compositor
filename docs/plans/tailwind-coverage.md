@@ -17,8 +17,8 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | Colors (full 22-family v4 palette + `/alpha` + `[#hex]`) | supported | All 22 Tailwind palettes (`50`–`950`), `white`, `black`, `transparent` |
 | `hover:` / `active:` | supported | `HoverHandler` / `TapHandler` / `MouseArea` |
 | Responsive (`sm:`, `md:`, `lg:`, `xl:`, `2xl:`) | supported | Viewport width breakpoints `640`–`1536` |
-| `focus:` / `disabled:` | supported | `activeFocusChanged` (`TextInput`/`Item`) + `disabled` attribute |
-| `dark:` / `group-hover:` | planned | Future |
+| `focus:` / `disabled:` | supported | `activeFocusChanged` (`TextInput`/`TextEdit`/`Item`) + `disabled` attribute |
+| `dark:` / `group-hover:` / `group-active:` / `group-focus:` | supported | `setColorScheme('dark' \| 'light')` + `group` ancestor state propagation |
 | Arbitrary values (`[...]`) | partial | Spacing, sizing, colors, font-family, aspect-ratio, rotate |
 
 ## Layout
@@ -33,7 +33,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `visibility` | supported | `visible`, `invisible` |
 | `z-index` | supported | `z-*` |
 | `object-fit` | supported | `object-fill/contain/cover/scale-down/none` → `Image.fillMode` |
-| `object-position` | planned | Tier 3 |
+| `object-position` | supported | `object-center/top/bottom/left/right/left-top/...` → `Image` alignment |
 | `columns`, `break-*`, `box-decoration-break`, `box-sizing`, `float`, `clear`, `isolation`, `overscroll-behavior` | n/a | Document/browser flow |
 
 ## Flexbox & Grid
@@ -54,9 +54,9 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | Property | Status | Notes |
 | --- | --- | --- |
 | `padding` (`p`, `px`, `py`, `pt`, `pr`, `pb`, `pl`) | supported | Scale + arbitrary |
-| `margin` (`m`, `mx`, `my`, `mt`, `mr`, `mb`, `ml`, negative) | supported | Scale + arbitrary |
+| `margin` (`m`, `mx`, `my`, `mt`, `mr`, `mb`, `ml`, negative) & `space-x/y-*` | supported | Scale + arbitrary |
 | `width`, `min-width`, `max-width`, `height`, `min-height`, `max-height`, `size` | supported | Scale, `full`, `auto`, fractions (`w-1/2`, `h-2/3`, etc.), arbitrary |
-| `inline-size`, `block-size` logical aliases | planned | Tier 2 (`w-*`/`h-*` aliases) |
+| `inline-size`, `block-size` logical aliases | supported | `inline-*`, `block-*`, `min/max-inline/block-*` |
 
 ## Typography
 
@@ -85,11 +85,11 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | --- | --- | --- |
 | `background-color` | supported | `bg-*` |
 | `background-image` (linear gradients) | supported | `bg-gradient-to-*` / `bg-linear-to-*`, `from-*`, `via-*`, `to-*` (`Gradient` + `GradientStop`) |
-| `border-radius` (uniform) | supported | `rounded-*`, `rounded-[N]` |
+| `border-radius` (uniform & per-corner) | supported | `rounded-*`, `rounded-t/b/l/r/tl/tr/bl/br-*`, `rounded-[N]` (Qt 6.7+ native) |
 | `border-width` (uniform & per-side) | supported | `border`, `border-N`, `border-t/r/b/l/x/y` (overlay edge bars) |
 | `border-color` | supported | `border-<color>` |
-| `ring-*` | supported | `ring`, `ring-0/1/2/4/8`, `ring-<color>`, `ring-offset-*` |
-| Per-corner radii, `border-style` (`dashed`/`dotted`), `outline-*` | planned | Future (`QtQuick.Shapes`) |
+| `ring-*` & `outline-*` | supported | `ring-*`, `ring-offset-*`, `outline-*`, `outline-offset-*`, `outline-none` |
+| `border-style` (`dashed`/`dotted`) | planned | Future (`QtQuick.Shapes`) |
 | `background-attachment/clip/origin/position/repeat/size` | n/a | CSS box-model background image rules |
 
 ## Effects & Filters
@@ -100,9 +100,9 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `opacity` | supported | `opacity-0`–`opacity-100` |
 | `blur` | supported | `blur-none`–`blur-3xl` calibrated to Tailwind CSS |
 | `brightness`, `contrast`, `saturate` | supported | Via `MultiEffect` |
-| `grayscale` | supported | `grayscale`, `grayscale-0` → `MultiEffect.saturation` |
-| `text-shadow` | planned | Tier 3 (`Text.style` / `MultiEffect`) |
-| `drop-shadow`, `hue-rotate`, `invert`, `sepia`, `backdrop-filter`, `mix-blend-mode`, `mask-*` | planned | Tier 3 (`ShaderEffect` / `MultiEffect`) |
+| `grayscale` & `sepia` | supported | `grayscale`/`grayscale-0` (`saturation`), `sepia`/`sepia-0` (`colorization`) |
+| `text-shadow` & `drop-shadow` | supported | `text-shadow-*` (`Text.Raised`), `drop-shadow-*` (`MultiEffect`) |
+| `hue-rotate`, `invert`, `backdrop-filter`, `mix-blend-mode`, `mask-*` | planned | Future (`ShaderEffect` / `MultiEffect`) |
 
 ## Transitions, Animation & Transforms
 
@@ -115,7 +115,8 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `translate` | supported | `translate-x-*`, `translate-y-*` → `Translate` transform |
 | `transform-origin` | supported | `origin-*` → `Item.transformOrigin` |
 | `animation` (`animate-spin/pulse/bounce/none`) | supported | `RotationAnimation` / `SequentialAnimation` |
-| `perspective`, `backface-visibility`, `skew`, `transform-style`, `zoom` | planned | Tier 3 (`Matrix4x4`) |
+| `skew` | supported | `skew-x-*`, `skew-y-*` (`Matrix4x4` transform) |
+| `perspective`, `backface-visibility`, `transform-style`, `zoom` | planned | Future (`Matrix4x4`) |
 
 ## Interactivity, Tables, SVG & Accessibility
 

@@ -7,6 +7,26 @@
 // variant prefixes (hover:, active:, sm:, md:, lg:) are present.
 import { getViewportWidth, onViewportResize, scheduleLayout } from './layout.js';
 
+// Color scheme state for `dark:` variant (defaults to dark for the desktop shell).
+let colorScheme = 'dark';
+const themeListeners = new Set();
+
+export function getColorScheme() {
+	return colorScheme;
+}
+
+export function setColorScheme(mode) {
+	const next = mode === 'light' ? 'light' : 'dark';
+	if (next === colorScheme) return;
+	colorScheme = next;
+	for (const fn of themeListeners) fn(colorScheme);
+}
+
+function onThemeChange(fn) {
+	themeListeners.add(fn);
+	return () => themeListeners.delete(fn);
+}
+
 const PALETTE = {
 	white: '#ffffff',
 	black: '#000000',
@@ -195,6 +215,27 @@ const OBJECT_FIT = {
 	cover: 2,
 	'scale-down': 1,
 	none: 6
+};
+
+// Image horizontalAlignment (1=Left, 2=Right, 4=HCenter) & verticalAlignment (32=Top, 64=Bottom, 128=VCenter)
+const OBJECT_POS = {
+	center: [4, 128],
+	top: [4, 32],
+	bottom: [4, 64],
+	left: [1, 128],
+	right: [2, 128],
+	'left-top': [1, 32],
+	'right-top': [2, 32],
+	'left-bottom': [1, 64],
+	'right-bottom': [2, 64]
+};
+
+const TEXT_SHADOWS = {
+	none: null,
+	sm: '#66000000',
+	'': '#99000000',
+	md: '#aa000000',
+	lg: '#cc000000'
 };
 
 // Item.TransformOrigin: TopLeft..BottomRight = 0..8
@@ -484,6 +525,147 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 			if (!extra.gradient) extra.gradient = {};
 			extra.gradient.to = c;
 		}
+		return;
+	}
+
+	// Group marker (enables group-hover:, group-active:, group-focus: on descendants)
+	if (token === 'group') { extra.isGroup = true; return; }
+
+	// Outlines (outline, outline-none, outline-N, outline-offset-N, outline-<color>)
+	if (token === 'outline') {
+		if (!extra.outline) extra.outline = {};
+		extra.outline.width = 1;
+		return;
+	}
+	if (token === 'outline-none') {
+		if (!extra.outline) extra.outline = {};
+		extra.outline.width = 0;
+		return;
+	}
+	if (token.startsWith('outline-offset-')) {
+		const rest = token.slice(15);
+		const n = /^\d+$/.test(rest) ? Number(rest) : parseArbitraryNumber(rest);
+		if (n !== null) {
+			if (!extra.outline) extra.outline = {};
+			extra.outline.offset = n;
+		}
+		return;
+	}
+	if (token.startsWith('outline-')) {
+		const rest = token.slice(8);
+		const n = /^\d+$/.test(rest) ? Number(rest) : parseArbitraryNumber(rest);
+		if (n !== null) {
+			if (!extra.outline) extra.outline = {};
+			extra.outline.width = n;
+			return;
+		}
+		const c = parseColor(rest);
+		if (c !== null) {
+			if (!extra.outline) extra.outline = {};
+			extra.outline.color = c;
+		}
+		return;
+	}
+
+	// Text shadows & drop-shadow & sepia
+	if (token === 'text-shadow') {
+		out.style = 2; // Text.Raised
+		out.styleColor = TEXT_SHADOWS[''];
+		return;
+	}
+	if (token.startsWith('text-shadow-')) {
+		const key = token.slice(12);
+		if (key in TEXT_SHADOWS) {
+			if (!TEXT_SHADOWS[key]) {
+				out.style = 0;
+			} else {
+				out.style = 2;
+				out.styleColor = TEXT_SHADOWS[key];
+			}
+		}
+		return;
+	}
+	if (token === 'drop-shadow') {
+		Object.assign(fx, SHADOWS['']);
+		return;
+	}
+	if (token.startsWith('drop-shadow-')) {
+		const key = token.slice(12);
+		if (key in SHADOWS) {
+			if (key === 'none') {
+				delete fx.shadowEnabled;
+				delete fx.shadowBlur;
+				delete fx.shadowVerticalOffset;
+				delete fx.shadowOpacity;
+				delete fx.shadowColor;
+			} else {
+				Object.assign(fx, SHADOWS[key]);
+			}
+		}
+		return;
+	}
+	if (token === 'sepia') {
+		fx.colorization = 0.65;
+		fx.colorizationColor = '#704214';
+		return;
+	}
+	if (token === 'sepia-0') {
+		delete fx.colorization;
+		delete fx.colorizationColor;
+		return;
+	}
+
+	// Skew transforms (Matrix4x4)
+	if (token.startsWith('skew-x-')) {
+		const rest = token.slice(7);
+		const n = /^\d+(?:\.\d+)?$/.test(rest) ? Number(rest) : parseArbitraryNumber(rest);
+		if (n !== null) extra.skewX = (neg ? -1 : 1) * n;
+		return;
+	}
+	if (token.startsWith('skew-y-')) {
+		const rest = token.slice(7);
+		const n = /^\d+(?:\.\d+)?$/.test(rest) ? Number(rest) : parseArbitraryNumber(rest);
+		if (n !== null) extra.skewY = (neg ? -1 : 1) * n;
+		return;
+	}
+
+	// Space-between helpers & logical sizing aliases (inline-*, block-*, min/max-inline/block-*)
+	if (token.startsWith('space-x-')) {
+		const n = parseSpacing(token.slice(8), neg);
+		if (n !== null) { layout.columnGap = n; out.spacing = n; }
+		return;
+	}
+	if (token.startsWith('space-y-')) {
+		const n = parseSpacing(token.slice(8), neg);
+		if (n !== null) { layout.rowGap = n; out.spacing = n; }
+		return;
+	}
+	if (token.startsWith('min-inline-')) {
+		const rest = token.slice(11);
+		if (rest === 'full') { layout.minWidth = 'full'; return; }
+		const n = parseSpacing(rest, neg);
+		if (n !== null) layout.minWidth = n;
+		return;
+	}
+	if (token.startsWith('max-inline-')) {
+		const rest = token.slice(11);
+		if (rest === 'full') { layout.maxWidth = 'full'; return; }
+		const n = parseSpacing(rest, neg);
+		if (n !== null) layout.maxWidth = n;
+		return;
+	}
+	if (token.startsWith('min-block-')) {
+		const rest = token.slice(10);
+		if (rest === 'full') { layout.minHeight = 'full'; return; }
+		const n = parseSpacing(rest, neg);
+		if (n !== null) layout.minHeight = n;
+		return;
+	}
+	if (token.startsWith('max-block-')) {
+		const rest = token.slice(10);
+		if (rest === 'full') { layout.maxHeight = 'full'; return; }
+		const n = parseSpacing(rest, neg);
+		if (n !== null) layout.maxHeight = n;
 		return;
 	}
 
@@ -979,8 +1161,40 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 			if (c !== null) out.color = c;
 			return;
 		}
+		case 'inline': {
+			if (rest === 'full') { layout.width = 'full'; return; }
+			if (rest === 'auto') { layout.width = null; return; }
+			const frac = parseFraction(rest);
+			if (frac) { layout.width = frac; return; }
+			const n = parseSpacing(rest, neg);
+			if (n !== null) { out.width = n; layout.width = n; }
+			return;
+		}
+		case 'block': {
+			if (rest === 'full') { layout.height = 'full'; return; }
+			if (rest === 'auto') { layout.height = null; return; }
+			const frac = parseFraction(rest);
+			if (frac) { layout.height = frac; return; }
+			const n = parseSpacing(rest, neg);
+			if (n !== null) { out.height = n; layout.height = n; }
+			return;
+		}
 		case 'rounded': {
 			if (rest in RADII) { out.radius = RADII[rest]; return; }
+			// Per-corner / per-side radii (Qt 6.7+ native Rectangle properties)
+			const cornerMatch = /^(tl|tr|bl|br|t|b|l|r)(?:-(.+))?$/.exec(rest);
+			if (cornerMatch) {
+				const which = cornerMatch[1];
+				const sizeKey = cornerMatch[2] ?? '';
+				const val = sizeKey in RADII ? RADII[sizeKey] : parseArbitraryNumber(sizeKey);
+				if (val !== null) {
+					if (which === 'tl' || which === 't' || which === 'l') out.topLeftRadius = val;
+					if (which === 'tr' || which === 't' || which === 'r') out.topRightRadius = val;
+					if (which === 'bl' || which === 'b' || which === 'l') out.bottomLeftRadius = val;
+					if (which === 'br' || which === 'b' || which === 'r') out.bottomRightRadius = val;
+				}
+				return;
+			}
 			const arb = parseArbitraryNumber(rest);
 			if (arb !== null) out.radius = arb;
 			return;
@@ -1016,13 +1230,13 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 			const c = parseColor(rest);
 			if (c !== null) {
 				if (elementName === 'text') out.color = c;
-				else if (elementName === 'input') extra.inputColor = c;
+				else if (elementName === 'input' || elementName === 'textarea') extra.inputColor = c;
 			}
 			return;
 		}
 		case 'placeholder': {
 			const c = parseColor(rest);
-			if (c !== null && elementName === 'input') extra.placeholderColor = c;
+			if (c !== null && (elementName === 'input' || elementName === 'textarea')) extra.placeholderColor = c;
 			return;
 		}
 		case 'font': {
@@ -1056,7 +1270,11 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 			return;
 		}
 		case 'object': {
-			if (rest in OBJECT_FIT) out.fillMode = OBJECT_FIT[rest];
+			if (rest in OBJECT_FIT) { out.fillMode = OBJECT_FIT[rest]; return; }
+			if (rest in OBJECT_POS) {
+				out.horizontalAlignment = OBJECT_POS[rest][0];
+				out.verticalAlignment = OBJECT_POS[rest][1];
+			}
 			return;
 		}
 		case 'origin': {
@@ -1371,7 +1589,7 @@ function applyKeyframeAnim(element, name) {
 	} else if (targetName === 'bounce') {
 		if (!element.twTranslate) {
 			element.twTranslate = Qt.createQmlObject('import QtQuick\nTranslate {}', element.item, 'svelte-qml:translate');
-			element.item.transform = [element.twTranslate];
+			syncTransforms(element);
 		}
 		anim = Qt.createQmlObject(
 			`import QtQuick
@@ -1392,18 +1610,87 @@ function applyKeyframeAnim(element, name) {
 	element.twKeyframeName = targetName;
 }
 
+function applyOutline(element, outline) {
+	const w = outline?.width ?? 0;
+	if (w <= 0) {
+		if (element.twOutline) element.twOutline.visible = false;
+		return;
+	}
+	const offset = outline?.offset ?? 0;
+	const color = outline?.color ?? '#3b82f6';
+	if (!element.twOutline) {
+		element.twOutline = Qt.createQmlObject(
+			'import QtQuick\nRectangle { anchors.fill: parent; color: "transparent"; z: 101 }',
+			element.item,
+			'svelte-qml:outline'
+		);
+	}
+	const o = element.twOutline;
+	o.anchors.margins = -(w + offset);
+	o.border.width = w;
+	o.border.color = color;
+	o.radius = (element.item.radius || 0) + w + offset;
+	o.visible = true;
+}
+
+function syncTransforms(element) {
+	const list = [];
+	if (element.twTranslate) list.push(element.twTranslate);
+	if (element.twSkew) list.push(element.twSkew);
+	element.item.transform = list;
+}
+
+function findGroupAncestor(element) {
+	let p = element.parent;
+	while (p) {
+		if (p.isGroup) return p;
+		p = p.parent;
+	}
+	return null;
+}
+
+function notifyGroupDescendants(group, assign) {
+	const walk = (node) => {
+		for (const child of node.children ?? []) {
+			if (child.type !== 'element') continue;
+			if (child.twHasGroup) applyClasses(child, assign);
+			if (!child.isGroup) walk(child);
+		}
+	};
+	walk(group);
+}
+
 function applyExtras(element, extra, next) {
-	// Translate transform (non-destructive to layout.js x/y)
+	// Translate & skew transforms (combined cleanly in item.transform)
 	const tx = extra.translateX ?? 0;
 	const ty = extra.translateY ?? 0;
+	let transformChanged = false;
 	if (tx !== 0 || ty !== 0 || element.twTranslate) {
 		if (!element.twTranslate) {
 			element.twTranslate = Qt.createQmlObject('import QtQuick\nTranslate {}', element.item, 'svelte-qml:translate');
-			element.item.transform = [element.twTranslate];
+			transformChanged = true;
 		}
 		element.twTranslate.x = tx;
 		if (extra.animate !== 'bounce') element.twTranslate.y = ty;
 	}
+
+	const sx = extra.skewX ?? 0;
+	const sy = extra.skewY ?? 0;
+	if (sx !== 0 || sy !== 0 || element.twSkew) {
+		if (!element.twSkew) {
+			element.twSkew = Qt.createQmlObject('import QtQuick\nMatrix4x4 {}', element.item, 'svelte-qml:skew');
+			transformChanged = true;
+		}
+		const tanX = Math.tan((sx * Math.PI) / 180);
+		const tanY = Math.tan((sy * Math.PI) / 180);
+		element.twSkew.matrix = Qt.matrix4x4(
+			1, tanX, 0, 0,
+			tanY, 1, 0, 0,
+			0, 0, 1, 0,
+			0, 0, 0, 1
+		);
+	}
+	if (transformChanged) syncTransforms(element);
 
 	// Cursor shape (MouseArea if present, otherwise HoverHandler), with clean reset on removal
 	if (extra.cursor !== undefined) {
@@ -1427,6 +1714,7 @@ function applyExtras(element, extra, next) {
 	applyGradient(element, extra.gradient);
 	applySideBorders(element, extra.sideBorders, next['border.color']);
 	applyRing(element, extra.ring);
+	applyOutline(element, extra.outline);
 	applyKeyframeAnim(element, extra.animate);
 }
 
@@ -1468,6 +1756,10 @@ function matchesVariant(variant, state) {
 	if (variant === 'active') return state.pressed;
 	if (variant === 'focus') return state.focused;
 	if (variant === 'disabled') return state.disabled;
+	if (variant === 'dark') return state.dark;
+	if (variant === 'group-hover') return state.groupHovered;
+	if (variant === 'group-active') return state.groupPressed;
+	if (variant === 'group-focus') return state.groupFocused;
 	if (variant in BREAKPOINTS) return state.vpWidth >= BREAKPOINTS[variant];
 	return false;
 }
@@ -1486,26 +1778,45 @@ export function applyClasses(element, assign) {
 	const hasHover = parsed.some((p) => p.variants.includes('hover'));
 	const hasActive = parsed.some((p) => p.variants.includes('active'));
 	const hasFocus = parsed.some((p) => p.variants.includes('focus'));
+	const hasDark = parsed.some((p) => p.variants.includes('dark'));
+	const hasGroup = parsed.some((p) => p.variants.some((v) => v === 'group-hover' || v === 'group-active' || v === 'group-focus'));
 	const hasResponsive = parsed.some((p) => p.variants.some((v) => v in BREAKPOINTS));
+	const isGroup = parsed.some((p) => p.variants.length === 0 && p.base === 'group');
 
-	if (hasHover) {
-		ensureHoverHandler(element, () => applyClasses(element, assign));
+	element.isGroup = isGroup;
+	element.twHasGroup = hasGroup;
+
+	const triggerSelfAndGroup = () => {
+		applyClasses(element, assign);
+		if (element.isGroup) notifyGroupDescendants(element, assign);
+	};
+
+	if (hasHover || isGroup) {
+		ensureHoverHandler(element, triggerSelfAndGroup);
 	}
-	if (hasActive) {
-		ensurePressHandler(element, () => applyClasses(element, assign));
+	if (hasActive || isGroup) {
+		ensurePressHandler(element, triggerSelfAndGroup);
 	}
-	if (hasFocus) {
-		ensureFocusHandler(element, () => applyClasses(element, assign));
+	if (hasFocus || isGroup) {
+		ensureFocusHandler(element, triggerSelfAndGroup);
 	}
 	if (hasResponsive && !element.twCleanupResize) {
 		element.twCleanupResize = onViewportResize(() => applyClasses(element, assign));
 	}
+	if (hasDark && !element.twCleanupTheme) {
+		element.twCleanupTheme = onThemeChange(() => applyClasses(element, assign));
+	}
 
+	const group = hasGroup ? findGroupAncestor(element) : null;
 	const state = {
 		hovered: Boolean(element.twHover?.hovered),
 		pressed: Boolean(element.mouseArea?.pressed || element.twTap?.pressed),
 		focused: Boolean(element.textInput?.activeFocus || element.item.activeFocus),
 		disabled: Boolean(element.disabled),
+		dark: colorScheme === 'dark',
+		groupHovered: Boolean(group?.twHover?.hovered),
+		groupPressed: Boolean(group?.mouseArea?.pressed || group?.twTap?.pressed),
+		groupFocused: Boolean(group?.textInput?.activeFocus || group?.item.activeFocus),
 		vpWidth: getViewportWidth()
 	};
 
@@ -1563,7 +1874,7 @@ export function applyClasses(element, assign) {
 	if (layout.scrollX || layout.scrollY) {
 		ensureScrollView(element);
 	}
-	if (element.name === 'input') {
+	if (element.name === 'input' || element.name === 'textarea') {
 		applyInputStyles(element, next, layout, extra);
 	}
 	applyEffects(element, fx);
@@ -1573,10 +1884,14 @@ export function applyClasses(element, assign) {
 }
 
 export function applyDeferredClasses(element, assign) {
-	if (!element.twDeferred) return;
-	for (const [key, value] of element.twDeferred) {
-		if (key in element.attributes) continue;
-		assign(element, key, value);
+	if (element.twDeferred) {
+		for (const [key, value] of element.twDeferred) {
+			if (key in element.attributes) continue;
+			assign(element, key, value);
+		}
+	}
+	if (element.twHasGroup) {
+		applyClasses(element, assign);
 	}
 }
 

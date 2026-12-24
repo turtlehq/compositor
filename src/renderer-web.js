@@ -11,6 +11,7 @@ const TAG_MAP = {
 	text: 'span',
 	button: 'button',
 	input: 'input',
+	textarea: 'textarea',
 	divider: 'hr',
 	image: 'img'
 };
@@ -71,7 +72,7 @@ export default createRenderer({
 			element.className = flattenClass(value);
 			return;
 		}
-		if (name === 'value' && element.tagName === 'INPUT') {
+		if (name === 'value' && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA')) {
 			const next = value == null ? '' : String(value);
 			if (element.value !== next) element.value = next;
 			return;
@@ -103,7 +104,7 @@ export default createRenderer({
 	removeAttribute(element, name) {
 		if (name === 'class') element.className = '';
 		else if (name === 'disabled') { element.disabled = false; element.removeAttribute('disabled'); }
-		else if (name === 'value' && element.tagName === 'INPUT') { element.value = ''; }
+		else if (name === 'value' && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA')) { element.value = ''; }
 		else element.removeAttribute(name);
 	},
 	hasAttribute(element, name) {

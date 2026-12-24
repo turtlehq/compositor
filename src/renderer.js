@@ -17,13 +17,13 @@ const components = new Map();
 // Semantic primitives (`<box>`, `<button>`, `<divider>`, `<image>`, `<text>`)
 // map to Qt Quick items so the same Svelte source targets both QML and Web.
 function qmlType(name) {
-	if (name === 'box' || name === 'button' || name === 'divider' || name === 'view' || name === 'input') return 'Rectangle';
+	if (name === 'box' || name === 'button' || name === 'divider' || name === 'view' || name === 'input' || name === 'textarea') return 'Rectangle';
 	if (name === 'image') return 'Image';
 	if (name === 'text') return 'Text';
 	return name.replace(/(^|-)([a-z])/g, (_, __, c) => c.toUpperCase());
 }
 
-const TRANSPARENT_RECT_TAGS = new Set(['box', 'button', 'view', 'input']);
+const TRANSPARENT_RECT_TAGS = new Set(['box', 'button', 'view', 'input', 'textarea']);
 const POINTER_SIGNALS = new Set(['click', 'press', 'release', 'doubleclick']);
 
 const QT_KEYS = {
@@ -161,6 +161,39 @@ export default createRenderer({
 			el.textInput.textChanged.connect(() => {
 				el.placeholderItem.visible = el.textInput.text.length === 0;
 			});
+		} else if (name === 'textarea') {
+			el.textInput = Qt.createQmlObject(
+				`import QtQuick
+				TextEdit {
+					signal keyEvent(int key, string text, int modifiers)
+					anchors.fill: parent
+					wrapMode: TextEdit.Wrap
+					clip: true
+					selectByMouse: true
+					color: "#f4f4f5"
+					selectionColor: "#3b82f6"
+					selectedTextColor: "#ffffff"
+					font.pixelSize: 14
+					Keys.onPressed: (ev) => { keyEvent(ev.key, ev.text, ev.modifiers) }
+				}`,
+				item,
+				'svelte-qml:textarea'
+			);
+			el.placeholderItem = Qt.createQmlObject(
+				`import QtQuick
+				Text {
+					anchors.fill: parent
+					verticalAlignment: Text.AlignTop
+					wrapMode: Text.Wrap
+					color: "#71717a"
+					font.pixelSize: 14
+				}`,
+				item,
+				'svelte-qml:textarea-placeholder'
+			);
+			el.textInput.textChanged.connect(() => {
+				el.placeholderItem.visible = el.textInput.text.length === 0;
+			});
 		}
 		return el;
 	},
@@ -198,10 +231,14 @@ export default createRenderer({
 			applyClasses(element, assign);
 			return;
 		}
-		if (element.name === 'input') {
+		if (element.name === 'input' || element.name === 'textarea') {
 			if (name === 'value') {
 				const next = value == null ? '' : String(value);
-				if (element.textInput.text !== next) element.textInput.text = next;
+				if (element.textInput.text !== next) {
+					element._settingValue = true;
+					element.textInput.text = next;
+					element._settingValue = false;
+				}
 				element.placeholderItem.visible = element.textInput.text.length === 0;
 				return;
 			}
@@ -209,7 +246,7 @@ export default createRenderer({
 				element.placeholderItem.text = value == null ? '' : String(value);
 				return;
 			}
-			if (name === 'type') {
+			if (name === 'type' && element.name === 'input') {
 				element.textInput.echoMode = value === 'password' ? 2 : 0;
 				return;
 			}
@@ -232,10 +269,15 @@ export default createRenderer({
 			applyClasses(element, assign);
 			return;
 		}
-		if (element.name === 'input') {
-			if (name === 'value') { element.textInput.text = ''; return; }
+		if (element.name === 'input' || element.name === 'textarea') {
+			if (name === 'value') {
+				element._settingValue = true;
+				element.textInput.text = '';
+				element._settingValue = false;
+				return;
+			}
 			if (name === 'placeholder') { element.placeholderItem.text = ''; return; }
-			if (name === 'type') { element.textInput.echoMode = 0; return; }
+			if (name === 'type' && element.name === 'input') { element.textInput.echoMode = 0; return; }
 		}
 		scheduleLayout();
 	},
@@ -295,17 +337,25 @@ export default createRenderer({
 				node.twCleanupResize();
 				node.twCleanupResize = null;
 			}
+			if (node.twCleanupTheme) {
+				node.twCleanupTheme();
+				node.twCleanupTheme = null;
+			}
 			node.item.parent = holder();
 		}
 		syncText(parent);
 		scheduleLayout();
 	},
 	addEventListener(element, type, handler) {
-		if (element.name === 'input' && element.textInput) {
+		if ((element.name === 'input' || element.name === 'textarea') && element.textInput) {
 			if (type === 'input') {
-				const fn = () => handler({ target: { value: element.textInput.text } });
-				element.textInput.textEdited.connect(fn);
-				element.listeners.set(handler, { signal: element.textInput.textEdited, fn });
+				const sig = element.textInput.textEdited ?? element.textInput.textChanged;
+				const fn = () => {
+					if (element._settingValue) return;
+					handler({ target: { value: element.textInput.text } });
+				};
+				sig.connect(fn);
+				element.listeners.set(handler, { signal: sig, fn });
 				return;
 			}
 			if (type === 'keydown') {

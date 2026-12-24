@@ -51,6 +51,10 @@ function createMockItem(type = 'Rectangle', overrides = {}) {
 			color: 'transparent',
 			gradient: null,
 			radius: 0,
+			topLeftRadius: -1,
+			topRightRadius: -1,
+			bottomLeftRadius: -1,
+			bottomRightRadius: -1,
 			border: { width: 0, color: '#000000' },
 			padding: 0,
 			topPadding: 0,
@@ -65,6 +69,8 @@ function createMockItem(type = 'Rectangle', overrides = {}) {
 		Object.assign(base, {
 			text: '',
 			color: '#000000',
+			style: 0,
+			styleColor: '#000000',
 			horizontalAlignment: 1,
 			verticalAlignment: 32,
 			lineHeight: 1.0,
@@ -88,7 +94,9 @@ function createMockItem(type = 'Rectangle', overrides = {}) {
 	} else if (type === 'Image') {
 		Object.assign(base, {
 			source: '',
-			fillMode: 0
+			fillMode: 0,
+			horizontalAlignment: 4,
+			verticalAlignment: 128
 		});
 	}
 
@@ -96,6 +104,9 @@ function createMockItem(type = 'Rectangle', overrides = {}) {
 }
 
 globalThis.Qt = {
+	matrix4x4(...vals) {
+		return vals;
+	},
 	createQmlObject(qml, parent, label) {
 		if (qml.includes('HoverHandler')) {
 			return {
@@ -154,6 +165,9 @@ globalThis.Qt = {
 		if (qml.includes('Rectangle')) {
 			return createMockItem('Rectangle', { _qml: qml });
 		}
+		if (qml.includes('Matrix4x4')) {
+			return { _qml: qml, matrix: null };
+		}
 		if (qml.includes('Translate')) {
 			return { _qml: qml, x: 0, y: 0 };
 		}
@@ -164,7 +178,7 @@ globalThis.Qt = {
 	}
 };
 
-const { applyClasses, applyDeferredClasses } = await import('../src/tw.js');
+const { applyClasses, applyDeferredClasses, getColorScheme, setColorScheme } = await import('../src/tw.js');
 const { registerRoot, unregisterRoot, flushLayout } = await import('../src/layout.js');
 
 function assign(element, key, value) {
@@ -415,6 +429,76 @@ test('layout: overflow-y-auto creates Flickable and preserves natural child heig
 	assert.equal(rows[3].item.y, 144);
 
 	unregisterRoot(root);
+});
+
+test('tw: group-hover/active/focus and dark: theme switching', () => {
+	const card = makeEl('box', 'group bg-white dark:bg-zinc-900');
+	const label = makeEl('text', 'text-zinc-500 group-hover:text-white group-active:text-blue-400');
+	append(card, label);
+
+	// Default scheme is dark
+	assert.equal(getColorScheme(), 'dark');
+	assert.equal(card.item.color, '#18181b');
+	assert.equal(label.item.color, '#71717a');
+
+	// Group hover propagates to descendant
+	card.twHover.hovered = true;
+	card.twHover.hoveredChanged.emit();
+	assert.equal(label.item.color, '#ffffff');
+
+	// Group active propagates to descendant
+	card.twTap.pressed = true;
+	card.twTap.pressedChanged.emit();
+	assert.equal(label.item.color, '#60a5fa');
+
+	// Theme switch updates dark: elements
+	setColorScheme('light');
+	assert.equal(card.item.color, '#ffffff');
+	setColorScheme('dark');
+	assert.equal(card.item.color, '#18181b');
+});
+
+test('tw: per-corner radii, outline, skew + translate, text-shadow, drop-shadow, sepia, object-position, logical sizing', () => {
+	const box = makeEl('box', 'rounded-t-xl rounded-bl-[6px] outline-2 outline-emerald-400 outline-offset-3 translate-x-2 skew-x-12 drop-shadow-lg sepia space-y-2 inline-1/2 block-20 min-inline-10');
+	assert.equal(box.item.topLeftRadius, 12);
+	assert.equal(box.item.topRightRadius, 12);
+	assert.equal(box.item.bottomLeftRadius, 6);
+	assert.equal(box.item.bottomRightRadius, -1);
+
+	assert.equal(box.twOutline.border.width, 2);
+	assert.equal(box.twOutline.border.color, '#34d399');
+	assert.equal(box.twOutline.anchors.margins, -5);
+	assert.equal(box.twOutline.visible, true);
+
+	assert.equal(box.item.transform.length, 2);
+	assert.equal(box.twTranslate.x, 8);
+	assert.ok(Math.abs(box.twSkew.matrix[1] - Math.tan((12 * Math.PI) / 180)) < 1e-6);
+
+	assert.match(box.item.layer.effect._qml, /shadowEnabled: true/);
+	assert.match(box.item.layer.effect._qml, /colorization: 0\.65/);
+
+	assert.equal(box.layout.rowGap, 8);
+	assert.deepEqual(box.layout.width, { pct: 0.5 });
+	assert.equal(box.layout.height, 80);
+	assert.equal(box.layout.minWidth, 40);
+
+	// Clean reset
+	setClass(box, 'outline-none sepia-0 drop-shadow-none');
+	assert.equal(box.item.topLeftRadius, -1);
+	assert.equal(box.twOutline.visible, false);
+	assert.equal(box.item.layer.effect, null);
+
+	// Text shadow & Image object-position
+	const txt = makeEl('text', 'text-shadow-lg');
+	assert.equal(txt.item.style, 2);
+	assert.equal(txt.item.styleColor, '#cc000000');
+	setClass(txt, 'text-shadow-none');
+	assert.equal(txt.item.style, 0);
+
+	const img = makeEl('image', 'object-cover object-left-top');
+	assert.equal(img.item.fillMode, 2);
+	assert.equal(img.item.horizontalAlignment, 1);
+	assert.equal(img.item.verticalAlignment, 32);
 });
 
 test('tw: xl and 2xl responsive breakpoints react to viewport resize', () => {
