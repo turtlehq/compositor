@@ -5,7 +5,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 **Status legend:**
 - `supported` — implemented in `src/tw.js` / `src/layout.js`
 - `partial` — core utilities implemented; subset of full CSS spec
-- `planned` — feasible in Qt Quick (Tier 2: direct mapping; Tier 3: custom QML/shader)
+- `requires-qsb` — needs custom compiled `.qsb` RHI fragment shaders (`qt6-shadertools` / `qsb`, not installed in VM)
 - `n/a` — web/document-only; not applicable to Qt Quick scene graph
 
 ---
@@ -89,7 +89,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `border-width` (uniform & per-side) | supported | `border`, `border-N`, `border-t/r/b/l/x/y` (overlay edge bars) |
 | `border-color` | supported | `border-<color>` |
 | `ring-*` & `outline-*` | supported | `ring-*`, `ring-offset-*`, `outline-*`, `outline-offset-*`, `outline-none` |
-| `border-style` (`dashed`/`dotted`) | planned | Future (`QtQuick.Shapes`) |
+| `border-style` (`solid` / `dashed` / `dotted`) | supported | `QtQuick.Shapes` `ShapePath` + `PathRectangle` overlay |
 | `background-attachment/clip/origin/position/repeat/size` | n/a | CSS box-model background image rules |
 
 ## Effects & Filters
@@ -102,7 +102,9 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `brightness`, `contrast`, `saturate` | supported | Via `MultiEffect` |
 | `grayscale` & `sepia` | supported | `grayscale`/`grayscale-0` (`saturation`), `sepia`/`sepia-0` (`colorization`) |
 | `text-shadow` & `drop-shadow` | supported | `text-shadow-*` (`Text.Raised`), `drop-shadow-*` (`MultiEffect`) |
-| `hue-rotate`, `invert`, `backdrop-filter`, `mix-blend-mode`, `mask-*` | planned | Future (`ShaderEffect` / `MultiEffect`) |
+| `backdrop-filter` (`backdrop-blur-*`) | supported | `ShaderEffectSource` + `MultiEffect` against previous sibling |
+| `mask-*` (directional fade masks) | supported | `mask-t/b/l/r-from-N%`, `mask-none` (`MultiEffect.maskEnabled` + gradient `ShaderEffectSource`) |
+| `hue-rotate`, `invert`, `mix-blend-mode` | requires-qsb | Not exposed on Qt 6 `MultiEffect`; requires compiled `.qsb` fragment shaders |
 
 ## Transitions, Animation & Transforms
 
@@ -116,7 +118,8 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `transform-origin` | supported | `origin-*` → `Item.transformOrigin` |
 | `animation` (`animate-spin/pulse/bounce/none`) | supported | `RotationAnimation` / `SequentialAnimation` |
 | `skew` | supported | `skew-x-*`, `skew-y-*` (`Matrix4x4` transform) |
-| `perspective`, `backface-visibility`, `transform-style`, `zoom` | planned | Future (`Matrix4x4`) |
+| `rotate-x` / `rotate-y` (3D) & `zoom` | supported | `Rotation` (X/Y axes) & `scale` |
+| `perspective`, `backface-visibility`, `transform-style` | n/a | Qt Quick 2D scene graph has fixed projection; use Qt Quick 3D for true 3D camera perspective |
 
 ## Interactivity, Tables, SVG & Accessibility
 
@@ -125,7 +128,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `cursor` | supported | `cursor-pointer/default/text/not-allowed/grab/grabbing/move/wait/crosshair/help/none` |
 | `pointer-events` | supported | `pointer-events-none`, `pointer-events-auto` → `enabled` |
 | `scroll-*`, `scrollbar-*` | partial | `Flickable` scrolling live via `overflow-auto/scroll`; custom scrollbars future |
-| `SVG` (`fill`, `stroke`, `stroke-width`) | planned | Tier 3 (`QtQuick.Shapes`) |
+| `SVG` (`<svg>`, `<path>`, `fill`, `stroke`, `stroke-width`) | supported | `QtQuick.Shapes` `Shape` + `ShapePath` + `PathSvg` (scaled by `viewBox`) |
 | `Tables` (`border-collapse`, `border-spacing`, `table-layout`, `caption-side`) | n/a | HTML table model |
 | `accent-color`, `appearance`, `caret-color`, `color-scheme`, `field-sizing`, `resize`, `touch-action`, `user-select`, `will-change`, `forced-color-adjust` | n/a | Browser/DOM-only |
 

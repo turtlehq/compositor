@@ -17,13 +17,13 @@ const components = new Map();
 // Semantic primitives (`<box>`, `<button>`, `<divider>`, `<image>`, `<text>`)
 // map to Qt Quick items so the same Svelte source targets both QML and Web.
 function qmlType(name) {
-	if (name === 'box' || name === 'button' || name === 'divider' || name === 'view' || name === 'input' || name === 'textarea') return 'Rectangle';
+	if (name === 'box' || name === 'button' || name === 'divider' || name === 'view' || name === 'input' || name === 'textarea' || name === 'svg') return 'Rectangle';
 	if (name === 'image') return 'Image';
 	if (name === 'text') return 'Text';
 	return name.replace(/(^|-)([a-z])/g, (_, __, c) => c.toUpperCase());
 }
 
-const TRANSPARENT_RECT_TAGS = new Set(['box', 'button', 'view', 'input', 'textarea']);
+const TRANSPARENT_RECT_TAGS = new Set(['box', 'button', 'view', 'input', 'textarea', 'svg']);
 const POINTER_SIGNALS = new Set(['click', 'press', 'release', 'doubleclick']);
 
 const QT_KEYS = {
@@ -106,7 +106,22 @@ function reorder(parent, from) {
 	}
 }
 
+function syncSvgPaths(svgEl) {
+	if (!svgEl.shapeItem) return;
+	const paths = [];
+	for (const child of svgEl.children) {
+		if (child.type === 'element' && child.name === 'path' && child.item) {
+			paths.push(child.item);
+		}
+	}
+	svgEl.shapeItem.data = paths;
+}
+
 function attach(parent, node) {
+	if (parent?.name === 'svg' && node.type === 'element' && node.name === 'path') {
+		syncSvgPaths(parent);
+		return;
+	}
 	const host = itemOf(parent);
 	if (node.type === 'element' && host) {
 		node.item.parent = host;
@@ -119,6 +134,22 @@ export default createRenderer({
 		return { type: 'fragment', children: [], parent: null, item: null };
 	},
 	createElement(name) {
+		if (name === 'path') {
+			const sp = Qt.createQmlObject(
+				`import QtQuick
+				import QtQuick.Shapes
+				ShapePath {
+					property alias svgPath: ps.path
+					fillColor: "transparent"
+					strokeColor: "transparent"
+					strokeWidth: 0
+					PathSvg { id: ps; path: "" }
+				}`,
+				holder(),
+				'svelte-qml:path'
+			);
+			return { type: 'element', name, item: sp, attributes: {}, listeners: new Map(), children: [], parent: null };
+		}
 		const item = component(name).createObject(holder());
 		if (!item) throw new Error(`svelte-qml: could not create ${name}`);
 		if (TRANSPARENT_RECT_TAGS.has(name)) {
@@ -128,7 +159,24 @@ export default createRenderer({
 			item.height = 1;
 		}
 		const el = { type: 'element', name, item, attributes: {}, listeners: new Map(), children: [], parent: null };
-		if (name === 'input') {
+		if (name === 'svg') {
+			el.shapeItem = Qt.createQmlObject(
+				`import QtQuick
+				import QtQuick.Shapes
+				Shape {
+					id: root
+					property real vbW: 24
+					property real vbH: 24
+					anchors.fill: parent
+					transform: Scale {
+						xScale: root.width / Math.max(1, root.vbW)
+						yScale: root.height / Math.max(1, root.vbH)
+					}
+				}`,
+				item,
+				'svelte-qml:svg'
+			);
+		} else if (name === 'input') {
 			el.textInput = Qt.createQmlObject(
 				`import QtQuick
 				TextInput {
@@ -251,6 +299,30 @@ export default createRenderer({
 				return;
 			}
 		}
+		if (element.name === 'svg' && name === 'viewBox') {
+			const parts = String(value ?? '').trim().split(/[\s,]+/).map(Number);
+			if (parts.length === 4 && parts[2] > 0 && parts[3] > 0 && element.shapeItem) {
+				element.shapeItem.vbW = parts[2];
+				element.shapeItem.vbH = parts[3];
+			}
+			return;
+		}
+		if (element.name === 'path') {
+			if (name === 'd') { element.item.svgPath = value == null ? '' : String(value); return; }
+			if (name === 'fill') { element.item.fillColor = value === 'none' ? 'transparent' : String(value); return; }
+			if (name === 'stroke') { element.item.strokeColor = value === 'none' ? 'transparent' : String(value); return; }
+			if (name === 'stroke-width') { element.item.strokeWidth = Number(value) || 0; return; }
+			if (name === 'stroke-linecap') {
+				const caps = { butt: 0, square: 16, round: 32 }; // Qt.FlatCap=0, SquareCap=16, RoundCap=32
+				if (value in caps) element.item.capStyle = caps[value];
+				return;
+			}
+			if (name === 'stroke-linejoin') {
+				const joins = { miter: 0, bevel: 64, round: 128 }; // Qt.MiterJoin=0, BevelJoin=64, RoundJoin=128
+				if (value in joins) element.item.joinStyle = joins[value];
+				return;
+			}
+		}
 		const prop = element.name === 'image' && name === 'src' ? 'source' : name;
 		if (value === 'parent' && !element.item.parent) return;
 		assign(element, prop, value);
@@ -316,6 +388,11 @@ export default createRenderer({
 		parent.children.splice(parent.children.indexOf(node), 1);
 		node.parent = null;
 		if (node.type === 'element') {
+			if (parent.name === 'svg' && node.name === 'path') {
+				syncSvgPaths(parent);
+				scheduleLayout();
+				return;
+			}
 			if (node.twFx && node.item.layer) {
 				node.item.layer.effect = null;
 				node.item.layer.enabled = false;

@@ -98,6 +98,13 @@ function createMockItem(type = 'Rectangle', overrides = {}) {
 			horizontalAlignment: 4,
 			verticalAlignment: 128
 		});
+	} else if (type === 'ShapePath') {
+		Object.assign(base, {
+			svgPath: '',
+			fillColor: 'transparent',
+			strokeColor: 'transparent',
+			strokeWidth: 0
+		});
 	}
 
 	return Object.assign(base, overrides);
@@ -165,6 +172,15 @@ globalThis.Qt = {
 		if (qml.includes('Rectangle')) {
 			return createMockItem('Rectangle', { _qml: qml });
 		}
+		if (qml.includes('Rotation') && !qml.includes('RotationAnimation')) {
+			return { _qml: qml, host: null, angle: 0 };
+		}
+		if (qml.includes('ShaderEffectSource') && qml.includes('MultiEffect') && !qml.includes('Component')) {
+			return { _qml: qml, hostItem: null, srcItem: null, destroy() { this._destroyed = true; } };
+		}
+		if (qml.includes('PathRectangle')) {
+			return { _qml: qml, strokeColor: '', strokeWidth: 0, dashPattern: [], visible: true, destroy() { this._destroyed = true; } };
+		}
 		if (qml.includes('Matrix4x4')) {
 			return { _qml: qml, matrix: null };
 		}
@@ -189,7 +205,7 @@ function assign(element, key, value) {
 }
 
 function makeEl(name, cls = '', opts = {}) {
-	const qmlType = name === 'text' ? 'Text' : name === 'image' ? 'Image' : 'Rectangle';
+	const qmlType = name === 'text' ? 'Text' : name === 'image' ? 'Image' : name === 'path' ? 'ShapePath' : 'Rectangle';
 	const item = createMockItem(qmlType, opts.item);
 	const el = {
 		type: 'element',
@@ -499,6 +515,60 @@ test('tw: per-corner radii, outline, skew + translate, text-shadow, drop-shadow,
 	assert.equal(img.item.fillMode, 2);
 	assert.equal(img.item.horizontalAlignment, 1);
 	assert.equal(img.item.verticalAlignment, 32);
+});
+
+test('tw: SVG path fill/stroke, dashed/dotted borders, 3D rotate-x/y, zoom, backdrop-blur, and mask', () => {
+	// SVG path
+	const path = makeEl('path', 'fill-cyan-400 stroke-white stroke-2');
+	assert.equal(path.item.fillColor, '#22d3ee');
+	assert.equal(path.item.strokeColor, '#ffffff');
+	assert.equal(path.item.strokeWidth, 2);
+	setClass(path, 'fill-none stroke-none stroke-0');
+	assert.equal(path.item.fillColor, 'transparent');
+	assert.equal(path.item.strokeColor, 'transparent');
+	assert.equal(path.item.strokeWidth, 0);
+
+	// Dashed & dotted borders
+	const box = makeEl('box', 'border-2 border-dashed border-amber-400');
+	assert.equal(box.item.border.width, 0); // solid border suppressed
+	assert.equal(box.twDashBorder.strokeWidth, 2);
+	assert.equal(box.twDashBorder.strokeColor, '#fbbf24');
+	assert.deepEqual(box.twDashBorder.dashPattern, [5, 3]);
+	assert.equal(box.twDashBorder.visible, true);
+
+	setClass(box, 'border-2 border-dotted border-amber-400');
+	assert.deepEqual(box.twDashBorder.dashPattern, [1.5, 2.5]);
+
+	setClass(box, 'border-2 border-solid border-amber-400');
+	assert.equal(box.twDashBorder.visible, false);
+	assert.equal(box.item.border.width, 2);
+
+	// 3D rotate-x/y & zoom
+	const card = makeEl('box', 'rotate-x-20 -rotate-y-15 zoom-125');
+	assert.equal(card.twRotX.angle, 20);
+	assert.equal(card.twRotY.angle, -15);
+	assert.equal(card.item.transform.length, 2);
+	assert.equal(card.item.scale, 1.25);
+
+	// Mask fade
+	const masked = makeEl('box', 'mask-b-from-50%');
+	assert.equal(masked.item.layer.enabled, true);
+	assert.match(masked.item.layer.effect._qml, /maskEnabled: true/);
+	assert.match(masked.item.layer.effect._qml, /position: 0\.5/);
+	setClass(masked, 'mask-none');
+	assert.equal(masked.item.layer.enabled, false);
+
+	// Backdrop blur against previous sibling
+	const parent = makeEl('box', 'relative');
+	const bg = makeEl('box', 'bg-blue-600');
+	const overlay = makeEl('box', 'absolute backdrop-blur-md bg-zinc-950/40');
+	append(parent, bg, overlay);
+	assert.ok(overlay.twBackdrop);
+	assert.equal(overlay.twBackdrop.srcItem, bg.item);
+	assert.match(overlay.twBackdrop._qml, /blurMax: 64/);
+
+	setClass(overlay, 'absolute backdrop-blur-none bg-zinc-950/40');
+	assert.equal(overlay.twBackdrop, null);
 });
 
 test('tw: xl and 2xl responsive breakpoints react to viewport resize', () => {

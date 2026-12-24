@@ -615,6 +615,44 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 		return;
 	}
 
+	// Backdrop blur (ShaderEffectSource + MultiEffect against previous sibling)
+	if (token === 'backdrop-blur') {
+		extra.backdropBlur = BLURS[''];
+		return;
+	}
+	if (token.startsWith('backdrop-blur-')) {
+		const key = token.slice(14);
+		if (key in BLURS) extra.backdropBlur = BLURS[key];
+		return;
+	}
+
+	// Directional alpha gradient masks (mask-t/b/l/r-from-N%, mask-none)
+	if (token === 'mask-none') {
+		extra.mask = null;
+		return;
+	}
+	if (token.startsWith('mask-')) {
+		const m = /^mask-([tblr])-from-(\d+(?:\.\d+)?)%?$/.exec(token);
+		if (m) {
+			extra.mask = { dir: m[1], from: Math.max(0, Math.min(1, Number(m[2]) / 100)) };
+		}
+		return;
+	}
+
+	// 3D rotations (rotate-x-*, rotate-y-*)
+	if (token.startsWith('rotate-x-')) {
+		const rest = token.slice(9);
+		const n = /^\d+(?:\.\d+)?$/.test(rest) ? Number(rest) : parseArbitraryNumber(rest);
+		if (n !== null) extra.rotateX = (neg ? -1 : 1) * n;
+		return;
+	}
+	if (token.startsWith('rotate-y-')) {
+		const rest = token.slice(9);
+		const n = /^\d+(?:\.\d+)?$/.test(rest) ? Number(rest) : parseArbitraryNumber(rest);
+		if (n !== null) extra.rotateY = (neg ? -1 : 1) * n;
+		return;
+	}
+
 	// Skew transforms (Matrix4x4)
 	if (token.startsWith('skew-x-')) {
 		const rest = token.slice(7);
@@ -1200,6 +1238,10 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 			return;
 		}
 		case 'border': {
+			if (rest === 'solid' || rest === 'dashed' || rest === 'dotted') {
+				extra.borderStyle = rest;
+				return;
+			}
 			// Per-side borders: border-t, border-r, border-b, border-l, border-x, border-y (with optional -N)
 			const sideMatch = /^([trblxy])(?:-(\d+|\[\d+(?:px)?\]))?$/.exec(rest);
 			if (sideMatch) {
@@ -1283,6 +1325,27 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 		}
 		case 'cursor': {
 			if (rest in CURSORS) extra.cursor = CURSORS[rest];
+			return;
+		}
+		case 'fill': {
+			if (rest === 'none') { out.fillColor = 'transparent'; return; }
+			const c = parseColor(rest);
+			if (c !== null) out.fillColor = c;
+			return;
+		}
+		case 'stroke': {
+			if (rest === 'none') { out.strokeColor = 'transparent'; return; }
+			const arb = parseArbitraryNumber(rest);
+			if (arb !== null) { out.strokeWidth = arb; return; }
+			if (/^\d+(?:\.\d+)?$/.test(rest)) { out.strokeWidth = Number(rest); return; }
+			const c = parseColor(rest);
+			if (c !== null) out.strokeColor = c;
+			return;
+		}
+		case 'zoom': {
+			if (/^\d+$/.test(rest)) { out.scale = Number(rest) / 100; return; }
+			const arb = parseArbitraryNumber(rest);
+			if (arb !== null) out.scale = arb;
 			return;
 		}
 		case 'opacity': {
@@ -1409,12 +1472,24 @@ function applyInputStyles(element, next, layout, extra) {
 }
 
 let fxWarned = false;
-function applyEffects(element, fx) {
+function buildMaskQml(mask) {
+	if (!mask) return '';
+	const horiz = mask.dir === 'l' || mask.dir === 'r';
+	const reverse = mask.dir === 't' || mask.dir === 'l';
+	const f = mask.from;
+	const stops = reverse
+		? `GradientStop { position: 0.0; color: "#00ffffff" } GradientStop { position: ${1 - f}; color: "#ffffffff" }`
+		: `GradientStop { position: ${f}; color: "#ffffffff" } GradientStop { position: 1.0; color: "#00ffffff" }`;
+	return `maskEnabled: true; maskSource: ShaderEffectSource { hideSource: true; sourceItem: Rectangle { width: 64; height: 64; gradient: Gradient { orientation: ${horiz ? 'Gradient.Horizontal' : 'Gradient.Vertical'}; ${stops} } } }`;
+}
+
+function applyEffects(element, fx, mask) {
 	const item = element.item;
 	if (!item.layer) return;
 
 	const keys = Object.keys(fx).sort();
-	const spec = keys.map((k) => `${k}:${JSON.stringify(fx[k])}`).join(';');
+	const maskSpec = mask ? `mask:${mask.dir}:${mask.from}` : '';
+	const spec = [keys.map((k) => `${k}:${JSON.stringify(fx[k])}`).join(';'), maskSpec].filter(Boolean).join('|');
 	if (spec === (element.twFxSpec ?? '')) return;
 
 	if (!spec) {
@@ -1427,12 +1502,12 @@ function applyEffects(element, fx) {
 		return;
 	}
 
-	const qmlProps = keys
-		.map((k) => {
-			const v = fx[k];
-			return `${k}: ${typeof v === 'string' ? JSON.stringify(v) : v}`;
-		})
-		.join('; ');
+	const qmlParts = keys.map((k) => {
+		const v = fx[k];
+		return `${k}: ${typeof v === 'string' ? JSON.stringify(v) : v}`;
+	});
+	if (mask) qmlParts.push(buildMaskQml(mask));
+	const qmlProps = qmlParts.join('; ');
 	try {
 		const prev = element.twFx;
 		const comp = Qt.createQmlObject(
@@ -1633,10 +1708,134 @@ function applyOutline(element, outline) {
 	o.visible = true;
 }
 
+function applyDashedBorder(element, style, width, color) {
+	const isDashed = (style === 'dashed' || style === 'dotted') && width > 0;
+	if (!isDashed) {
+		if (element.twDashBorder) element.twDashBorder.visible = false;
+		return;
+	}
+	// Suppress Rectangle's solid border so only the dashed ShapePath draws.
+	if (element.item.border) element.item.border.width = 0;
+	if (!element.twDashBorder) {
+		element.twDashBorder = Qt.createQmlObject(
+			`import QtQuick
+			import QtQuick.Shapes
+			Shape {
+				id: root
+				property color strokeColor: "#27272a"
+				property real strokeWidth: 1
+				property var dashPattern: [5, 3]
+				anchors.fill: parent
+				z: 98
+				ShapePath {
+					fillColor: "transparent"
+					strokeColor: root.strokeColor
+					strokeWidth: root.strokeWidth
+					strokeStyle: ShapePath.DashLine
+					dashPattern: root.dashPattern
+					PathRectangle {
+						x: root.strokeWidth / 2
+						y: root.strokeWidth / 2
+						width: Math.max(0, root.width - root.strokeWidth)
+						height: Math.max(0, root.height - root.strokeWidth)
+						radius: root.parent ? root.parent.radius : 0
+					}
+				}
+			}`,
+			element.item,
+			'svelte-qml:dash-border'
+		);
+	}
+	const db = element.twDashBorder;
+	db.strokeWidth = width;
+	db.strokeColor = color ?? '#27272a';
+	db.dashPattern = style === 'dashed' ? [5, 3] : [1.5, 2.5];
+	db.visible = true;
+}
+
+function findPreviousSibling(element) {
+	const siblings = element.parent?.children;
+	if (!siblings) return null;
+	const idx = siblings.indexOf(element);
+	for (let i = idx - 1; i >= 0; i--) {
+		if (siblings[i]?.type === 'element' && siblings[i].item) return siblings[i];
+	}
+	return null;
+}
+
+function applyBackdropBlur(element, cfg) {
+	element.twBackdropCfg = cfg ?? null;
+	if (!cfg) {
+		if (element.twBackdrop) {
+			element.twBackdrop.destroy();
+			element.twBackdrop = null;
+			element.twBackdropSpec = '';
+		}
+		return;
+	}
+	const prevSib = findPreviousSibling(element);
+	if (!prevSib) return;
+
+	const spec = `${cfg.blur}:${cfg.blurMax}:${cfg.blurMultiplier ?? 0}`;
+	if (element.twBackdrop && element.twBackdropSpec === spec && element.twBackdrop.srcItem === prevSib.item) {
+		return;
+	}
+	if (element.twBackdrop) {
+		element.twBackdrop.destroy();
+		element.twBackdrop = null;
+	}
+	const mult = cfg.blurMultiplier != null ? `blurMultiplier: ${cfg.blurMultiplier};` : '';
+	try {
+		const bd = Qt.createQmlObject(
+			`import QtQuick
+			import QtQuick.Effects
+			Item {
+				id: root
+				property Item hostItem
+				property Item srcItem
+				anchors.fill: parent
+				clip: true
+				z: -1
+				ShaderEffectSource {
+					id: ses
+					anchors.fill: parent
+					sourceItem: root.srcItem
+					sourceRect: root.hostItem && root.srcItem
+						? Qt.rect(root.hostItem.x - root.srcItem.x, root.hostItem.y - root.srcItem.y, root.hostItem.width, root.hostItem.height)
+						: Qt.rect(0, 0, 0, 0)
+					live: true
+					visible: false
+				}
+				MultiEffect {
+					anchors.fill: parent
+					source: ses
+					blurEnabled: true
+					blur: ${cfg.blur}
+					blurMax: ${cfg.blurMax}
+					${mult}
+				}
+			}`,
+			element.item,
+			'svelte-qml:backdrop'
+		);
+		bd.hostItem = element.item;
+		bd.srcItem = prevSib.item;
+		element.twBackdrop = bd;
+		element.twBackdropSpec = spec;
+	} catch (err) {
+		if (!fxWarned) {
+			fxWarned = true;
+			console.warn('svelte-qml: backdrop-blur unavailable:', err?.message ?? err);
+		}
+	}
+}
+
 function syncTransforms(element) {
 	const list = [];
 	if (element.twTranslate) list.push(element.twTranslate);
 	if (element.twSkew) list.push(element.twSkew);
+	if (element.twRotX) list.push(element.twRotX);
+	if (element.twRotY) list.push(element.twRotY);
 	element.item.transform = list;
 }
 
@@ -1690,6 +1889,34 @@ function applyExtras(element, extra, next) {
 			0, 0, 0, 1
 		);
 	}
+	const rx = extra.rotateX ?? 0;
+	if (rx !== 0 || element.twRotX) {
+		if (!element.twRotX) {
+			element.twRotX = Qt.createQmlObject(
+				'import QtQuick\nRotation { property Item host; origin.x: host ? host.width / 2 : 0; origin.y: host ? host.height / 2 : 0; axis { x: 1; y: 0; z: 0 } }',
+				element.item,
+				'svelte-qml:rotX'
+			);
+			element.twRotX.host = element.item;
+			transformChanged = true;
+		}
+		element.twRotX.angle = rx;
+	}
+
+	const ry = extra.rotateY ?? 0;
+	if (ry !== 0 || element.twRotY) {
+		if (!element.twRotY) {
+			element.twRotY = Qt.createQmlObject(
+				'import QtQuick\nRotation { property Item host; origin.x: host ? host.width / 2 : 0; origin.y: host ? host.height / 2 : 0; axis { x: 0; y: 1; z: 0 } }',
+				element.item,
+				'svelte-qml:rotY'
+			);
+			element.twRotY.host = element.item;
+			transformChanged = true;
+		}
+		element.twRotY.angle = ry;
+	}
+
 	if (transformChanged) syncTransforms(element);
 
 	// Cursor shape (MouseArea if present, otherwise HoverHandler), with clean reset on removal
@@ -1713,8 +1940,10 @@ function applyExtras(element, extra, next) {
 
 	applyGradient(element, extra.gradient);
 	applySideBorders(element, extra.sideBorders, next['border.color']);
+	applyDashedBorder(element, extra.borderStyle, next['border.width'] ?? 0, next['border.color']);
 	applyRing(element, extra.ring);
 	applyOutline(element, extra.outline);
+	applyBackdropBlur(element, extra.backdropBlur);
 	applyKeyframeAnim(element, extra.animate);
 }
 
@@ -1877,7 +2106,7 @@ export function applyClasses(element, assign) {
 	if (element.name === 'input' || element.name === 'textarea') {
 		applyInputStyles(element, next, layout, extra);
 	}
-	applyEffects(element, fx);
+	applyEffects(element, fx, extra.mask);
 	applyExtras(element, extra, next);
 	element.twMounted = true;
 	scheduleLayout();
@@ -1892,6 +2121,9 @@ export function applyDeferredClasses(element, assign) {
 	}
 	if (element.twHasGroup) {
 		applyClasses(element, assign);
+	}
+	if (element.twBackdropCfg) {
+		applyBackdropBlur(element, element.twBackdropCfg);
 	}
 }
 

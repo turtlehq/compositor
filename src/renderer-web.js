@@ -16,6 +16,8 @@ const TAG_MAP = {
 	image: 'img'
 };
 
+const SVG_TAGS = new Set(['svg', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'g']);
+
 function flattenClass(value) {
 	if (!value) return '';
 	if (typeof value === 'string') return value;
@@ -35,7 +37,9 @@ export default createRenderer({
 	},
 	createElement(name) {
 		const tag = TAG_MAP[name] ?? name;
-		const el = document.createElement(tag);
+		const el = SVG_TAGS.has(tag)
+			? document.createElementNS('http://www.w3.org/2000/svg', tag)
+			: document.createElement(tag);
 		if (name === 'button') {
 			el.setAttribute('type', 'button');
 			el.style.cursor = 'pointer';
@@ -69,7 +73,9 @@ export default createRenderer({
 	},
 	setAttribute(element, name, value) {
 		if (name === 'class') {
-			element.className = flattenClass(value);
+			const cls = flattenClass(value);
+			if (element.namespaceURI === 'http://www.w3.org/2000/svg') element.setAttribute('class', cls);
+			else element.className = cls;
 			return;
 		}
 		if (name === 'value' && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA')) {
@@ -102,7 +108,10 @@ export default createRenderer({
 		}
 	},
 	removeAttribute(element, name) {
-		if (name === 'class') element.className = '';
+		if (name === 'class') {
+			if (element.namespaceURI === 'http://www.w3.org/2000/svg') element.removeAttribute('class');
+			else element.className = '';
+		}
 		else if (name === 'disabled') { element.disabled = false; element.removeAttribute('disabled'); }
 		else if (name === 'value' && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA')) { element.value = ''; }
 		else element.removeAttribute(name);
