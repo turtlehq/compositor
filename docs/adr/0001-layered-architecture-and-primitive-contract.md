@@ -107,3 +107,4 @@ Initial registered host extensions:
 - [Tailwind CSS v4 Coverage Matrix](../plans/tailwind-coverage.md)
 - `lab/sandbox/turtle-comp/README.md`
 - `lab/sandbox/svelte-qml-rs/`
+

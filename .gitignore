@@ -1,3 +1,4 @@
 node_modules/
 dist/
 rug/
+.trellis/worktrees/

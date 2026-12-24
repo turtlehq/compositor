@@ -1,9 +1,9 @@
 <script>
 	import Counter from './Counter.svelte';
-	import FlexPlayground from './examples/FlexPlayground.svelte';
-	import Stopwatch from './examples/Stopwatch.svelte';
-	import Tasks from './examples/Tasks.svelte';
-	import EffectsGrid from './examples/EffectsGrid.svelte';
+	import FlexPlayground from './FlexPlayground.svelte';
+	import Stopwatch from './Stopwatch.svelte';
+	import Tasks from './Tasks.svelte';
+	import EffectsGrid from './EffectsGrid.svelte';
 
 	const tabs = [
 		{ id: 'counter', label: 'Counter' },

@@ -2,7 +2,7 @@ import { mount, unmount } from 'svelte';
 import renderer from './renderer.js';
 import { setHolder, clearAllTimers } from './qt.js';
 import { registerRoot, unregisterRoot } from './layout.js';
-import App from './App.svelte';
+import App from '../examples/App.svelte';
 
 let active = null;
 
