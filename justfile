@@ -15,8 +15,12 @@ install:
 build:
     node build.mjs
 
+# Start the VM if it is currently stopped.
+ensure-vm:
+    vm ls | awk '$1 == "{{vm}}" && $2 == "running" { ok=1 } END { exit !ok }' || vm start {{vm}}
+
 # Copy main.qml and the bundle to the VM.
-sync: build
+sync: build ensure-vm
     rsync -a -e "{{ssh}}" main.qml dist {{vm_dir}}
 
 # Headless: mount, click four times, print the item tree after each click.
