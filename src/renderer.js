@@ -148,6 +148,56 @@ function attach(parent, node) {
 	}
 }
 
+// Take a node out of its parent but keep it alive. Svelte builds each template
+// in a fragment and then moves it into place, and a static class is parsed only
+// once, at creation, so a move must not run teardown().
+function detach(node) {
+	const parent = node.parent;
+	parent.children.splice(parent.children.indexOf(node), 1);
+	node.parent = null;
+	if (node.type === 'element') {
+		if (node.isPortal) unregisterPortal(node);
+		releasePointerCapture(node);
+		if (getActiveNode() === node) setActiveNode(null);
+		if (parent.name === 'svg' && node.name === 'path') {
+			syncSvgPaths(parent);
+			scheduleLayout();
+			return;
+		}
+		node.item.parent = holder();
+	}
+	syncText(parent);
+	scheduleLayout();
+}
+
+// Stop everything a destroyed subtree still runs. Svelte removes only the top
+// node, and removed items stay parked, so descendants must be stopped here too.
+function teardown(node) {
+	if (node.type !== 'element') return;
+	if (node.twFx && node.item.layer) {
+		node.item.layer.effect = null;
+		node.item.layer.enabled = false;
+		node.twFx = null;
+		node.twFxSpec = '';
+	}
+	if (node.twAnims) {
+		for (const anim of node.twAnims.values()) anim.stop();
+	}
+	if (node.twKeyframes) {
+		node.twKeyframes.stop();
+		node.twKeyframes.destroy();
+		node.twKeyframes = null;
+		node.twKeyframeName = '';
+	}
+	for (const key of ['twCleanupResize', 'twCleanupTheme', 'twCleanupDpr']) {
+		if (node[key]) {
+			node[key]();
+			node[key] = null;
+		}
+	}
+	for (const child of node.children) teardown(child);
+}
+
 export default createRenderer({
 	createFragment() {
 		return { type: 'fragment', children: [], parent: null, item: null };
@@ -517,7 +567,7 @@ export default createRenderer({
 	},
 	insert(parent, node, anchor) {
 		const nodes = node.type === 'fragment' ? node.children.splice(0) : [node];
-		for (const child of nodes) this.remove(child);
+		for (const child of nodes) if (child.parent) detach(child);
 		const index = anchor ? parent.children.indexOf(anchor) : parent.children.length;
 		parent.children.splice(index, 0, ...nodes);
 		for (const child of nodes) {
@@ -529,52 +579,9 @@ export default createRenderer({
 		scheduleLayout();
 	},
 	remove(node) {
-		const parent = node.parent;
-		if (!parent) return;
-		parent.children.splice(parent.children.indexOf(node), 1);
-		node.parent = null;
-		if (node.type === 'element') {
-			if (node.isPortal) unregisterPortal(node);
-			releasePointerCapture(node);
-			if (getActiveNode() === node) setActiveNode(null);
-			if (parent.name === 'svg' && node.name === 'path') {
-				syncSvgPaths(parent);
-				scheduleLayout();
-				return;
-			}
-			if (node.twFx && node.item.layer) {
-				node.item.layer.effect = null;
-				node.item.layer.enabled = false;
-				node.twFx = null;
-				node.twFxSpec = '';
-			}
-			if (node.twAnims) {
-				for (const anim of node.twAnims.values()) {
-					anim.stop();
-				}
-			}
-			if (node.twKeyframes) {
-				node.twKeyframes.stop();
-				node.twKeyframes.destroy();
-				node.twKeyframes = null;
-				node.twKeyframeName = '';
-			}
-			if (node.twCleanupResize) {
-				node.twCleanupResize();
-				node.twCleanupResize = null;
-			}
-			if (node.twCleanupTheme) {
-				node.twCleanupTheme();
-				node.twCleanupTheme = null;
-			}
-			if (node.twCleanupDpr) {
-				node.twCleanupDpr();
-				node.twCleanupDpr = null;
-			}
-			node.item.parent = holder();
-		}
-		syncText(parent);
-		scheduleLayout();
+		if (!node.parent) return;
+		detach(node);
+		teardown(node);
 	},
 	addEventListener(element, type, handler) {
 		if ((element.name === 'input' || element.name === 'textarea') && element.textInput && type === 'input') {
