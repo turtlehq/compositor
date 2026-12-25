@@ -6,6 +6,9 @@ export const RUBBER_BAND_RESISTANCE = 0.35;
 
 const SNAP_IDLE_MS = 120;
 
+// A mouse wheel notch is 120 units and scrolls 72px, like Qt's own Flickable.
+const WHEEL_PX_PER_UNIT = 0.6;
+
 /**
  * Apply a scroll delta with rubber-band resistance outside [min, max].
  * In-range motion is linear; past bounds the delta is scaled and capped.
@@ -47,6 +50,7 @@ export function flickableAxisRange(flickable, axis) {
 export function applyFlickableWheelDelta(flickable, axis, delta, options) {
 	if (!delta) return false;
 	const { min, max, prop } = flickableAxisRange(flickable, axis);
+	if (max === min) return false; // nothing to scroll: leave the wheel to the page
 	const next = applyRubberBandDelta(flickable[prop], min, max, delta, options);
 	if (next === flickable[prop]) return false;
 	flickable[prop] = next;
@@ -109,26 +113,27 @@ export function bindFlickableWheel(flickable) {
 
 	flickable._sqOnWheel = (pixelDy, pixelDx, angleDy, angleDx) => {
 		let dy = pixelDy;
-		if (dy === 0) dy = angleDy / 8;
+		if (dy === 0) dy = angleDy * WHEEL_PX_PER_UNIT;
 		let dx = pixelDx;
-		if (dx === 0) dx = angleDx / 8;
+		if (dx === 0) dx = angleDx * WHEEL_PX_PER_UNIT;
 		const movedY = applyFlickableWheelDelta(flickable, 'y', -dy);
 		const movedX = applyFlickableWheelDelta(flickable, 'x', -dx);
 		if (movedY || movedX) scheduleSnap();
 		return movedY || movedX;
 	};
 
-	Qt.createQmlObject(
+	// The handler's own `parent` is the Flickable's contentItem, so it is told
+	// which view to scroll. An event it does not accept goes on to the page.
+	const handler = Qt.createQmlObject(
 		`import QtQuick
 		WheelHandler {
+			property var view: null
 			onWheel: (event) => {
-				const fl = parent;
-				if (!fl || fl.contentHeight === undefined || !fl._sqOnWheel) return;
-				const accepted = fl._sqOnWheel(event.pixelDelta.y, event.pixelDelta.x, event.angleDelta.y, event.angleDelta.x);
-				if (accepted) event.accepted = true;
+				event.accepted = view._sqOnWheel(event.pixelDelta.y, event.pixelDelta.x, event.angleDelta.y, event.angleDelta.x);
 			}
 		}`,
 		flickable,
 		'svelte-qml:wheel'
 	);
+	handler.view = flickable;
 }

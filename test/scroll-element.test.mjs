@@ -27,11 +27,14 @@ function makeFlickable(qml) {
 	return Object.seal(fl);
 }
 
+const wheelHandlers = [];
 globalThis.Qt = {
 	createComponent: (_module, type) => ({ status: 1, createObject: (parent) => makeItem(type, parent) }),
 	createQmlObject: (qml) => {
 		if (/\bFlickable \{/.test(qml)) return makeFlickable(qml);
-		return { qml, restart() {}, stop() {}, destroy() {} };
+		const object = { qml, restart() {}, stop() {}, destroy() {} };
+		if (/\bWheelHandler \{/.test(qml)) wheelHandlers.push(object);
+		return object;
 	}
 };
 
@@ -89,3 +92,21 @@ for (const [label, name, cls] of [['<scroll>', 'scroll', 'h-32'], ['overflow-y-a
 		snapFlickableToBounds(fl, 'y', Qt);
 	});
 }
+
+test('scroll: the wheel handler scrolls its own view, 72px a notch', () => {
+	const fl = element('scroll', 'h-32').scrollView;
+	// In QML the handler's `parent` is the contentItem, which cannot scroll.
+	const handler = wheelHandlers.at(-1);
+	assert.equal(handler.view, fl);
+	assert.doesNotMatch(handler.qml, /\bparent\b/);
+	Object.assign(fl, { width: 100, height: 100, contentWidth: 100, contentHeight: 300 });
+	assert.equal(fl._sqOnWheel(0, 0, -120, 0), true);
+	assert.equal(fl.contentY, 72);
+});
+
+test('scroll: a view with nothing to scroll leaves the wheel to the page', () => {
+	const fl = element('scroll', 'h-32').scrollView;
+	Object.assign(fl, { width: 100, height: 100, contentWidth: 100, contentHeight: 100 });
+	assert.equal(fl._sqOnWheel(0, 0, -120, 0), false);
+	assert.equal(fl.contentY, 0);
+});
