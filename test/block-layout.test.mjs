@@ -65,3 +65,35 @@ test('block: an implicit size set on the box wins over its content', () => {
 	render(row([tab]), 400, 100);
 	assert.deepEqual(rect(tab), [0, 0, 68, 28]);
 });
+
+test('block: h-full fills a box that has a height, set or stretched', () => {
+	const fill = box({ height: 'full' }, [], {});
+	fill.attributes.width = 102;
+	const track = box({ width: 160, height: 6 }, [fill]);
+	render(row([track]), 400, 100);
+	assert.deepEqual(rect(fill), [0, 0, 102, 6]);
+
+	const inner = box({ display: 'flex', flexDirection: 'column', height: 'full' }, [text(40, 15)]);
+	const pane = box({ flexGrow: 1, flexShrink: 1, flexBasis: 0 }, [inner]);
+	render(box({ display: 'flex', flexDirection: 'column', width: 'full', height: 'full' }, [pane]), 200, 300);
+	assert.deepEqual(rect(inner), [0, 0, 200, 300]);
+});
+
+test('block: tall content overflows a fixed height instead of being squeezed', () => {
+	const rows = [1, 2, 3].map(() => box({ height: 50 }, [], {}));
+	const list = box({ display: 'flex', flexDirection: 'column' }, rows);
+	render(box({ height: 60 }, [list]), 200, 300);
+	assert.deepEqual(rect(list), [0, 0, 200, 150]);
+	assert.deepEqual(rows.map((r) => r.item.height), [50, 50, 50]);
+});
+
+test('absolute: an x and y attribute place the child, over any inset class', () => {
+	const absolute = { position: 'absolute', width: 14, height: 14 };
+	const thumb = el('box', absolute, [], {}, { x: 93, y: 3 });
+	const both = el('box', { ...absolute, right: 0, top: 0 }, [], {}, { x: 20 });
+	const badge = el('box', { ...absolute, right: 0, top: 0 });
+	render(box({ display: 'flex', width: 160, height: 20 }, [thumb, both, badge]), 400, 100);
+	assert.deepEqual(rect(thumb), [93, 3, 14, 14]);
+	assert.deepEqual(rect(both), [20, 0, 14, 14]);
+	assert.deepEqual(rect(badge), [146, 0, 14, 14]);
+});

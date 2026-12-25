@@ -80,6 +80,22 @@ function domHost(parent) {
 	return null;
 }
 
+// The DOM node that follows `node` in `host`. Comments, portals and siblings that
+// are not attached yet have no place there.
+function nextDom(parent, node, host) {
+	const siblings = parent.children;
+	for (let i = siblings.indexOf(node) + 1; i < siblings.length; i++) {
+		const dom = siblings[i].item ?? siblings[i].dom;
+		if (dom?.parentNode === host) return dom;
+	}
+	return null;
+}
+
+function place(host, dom, next) {
+	if (next) host.insertBefore(dom, next);
+	else host.appendChild(dom);
+}
+
 function attach(parent, node) {
 	if (node.type === 'element' && node.isPortal) {
 		const overlay = getOverlay();
@@ -89,14 +105,14 @@ function attach(parent, node) {
 	const host = domHost(parent);
 	if (!host) return;
 	if (node.type === 'text') {
-		host.appendChild(node.dom);
+		place(host, node.dom, nextDom(parent, node, host));
 		return;
 	}
 	if (node.type === 'element') {
 		if (parent.type === 'element' && parent.isPortal && !node.item.style.pointerEvents) {
 			node.item.style.pointerEvents = 'auto';
 		}
-		host.appendChild(node.item);
+		place(host, node.item, nextDom(parent, node, host));
 	}
 }
 

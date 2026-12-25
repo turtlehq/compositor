@@ -305,6 +305,11 @@ function layoutAbsoluteChildren(node, boxW, boxH) {
 		if (cs.top != null) y = cs.top + m.top;
 		else if (cs.bottom != null) y = boxH - cs.bottom - ch - m.bottom;
 
+		// An x or y attribute wins over the classes, like the inline style on web.
+		const { x: ownX, y: ownY } = child.attributes;
+		if (typeof ownX === 'number') x = ownX + m.left;
+		if (typeof ownY === 'number') y = ownY + m.top;
+
 		child.item.x = Math.round(x);
 		child.item.y = Math.round(y);
 		const rw = Math.round(cw);
@@ -549,7 +554,7 @@ function measure(node, availW, availH, mode = null) {
 		const pad = paddings(node);
 		const outerW = w ?? availW;
 		const innerW = outerW != null ? Math.max(0, outerW - pad.left - pad.right) : null;
-		const { width, height } = blockLines(node, innerW, childMode);
+		const { width, height } = blockLines(node, innerW, null, childMode);
 		// An implicit size set on the box itself wins over its content.
 		const contentW = node.item.implicitWidth > 0 ? node.item.implicitWidth : width + pad.left + pad.right;
 		const contentH = node.item.implicitHeight > 0 ? node.item.implicitHeight : height + pad.top + pad.bottom;
@@ -597,14 +602,17 @@ function isBlock(node) {
 	return !node.layout?.display && BLOCK_TAGS.has(node.name) && blockFlowChildren(node).length > 0;
 }
 
-function blockLines(node, innerW, mode) {
+// `innerH` is only given when the box has a height of its own. As in CSS, just
+// children with a percentage height look at it; the rest may overflow.
+function blockLines(node, innerW, innerH, mode) {
 	const lines = [];
 	let line = null;
 	for (const child of blockFlowChildren(node)) {
 		const m = margins(child);
 		const inline = INLINE_TAGS.has(child.name);
 		const room = innerW != null ? Math.max(0, innerW - m.left - m.right) : null;
-		const size = measure(child, room, null, mode);
+		const hSpec = explicitDim(child, 'height');
+		const size = measure(child, room, hSpec === null || typeof hSpec === 'number' ? null : innerH, mode);
 		const w = inline && room !== null ? Math.min(size.width, room) : size.width;
 		const outerW = w + m.left + m.right;
 		const outerH = size.height + m.top + m.bottom;
@@ -630,7 +638,12 @@ function layoutBlock(node, boxW, boxH) {
 	const pad = paddings(node);
 	const innerW = Math.max(0, boxW - pad.left - pad.right);
 	const innerH = Math.max(0, boxH - pad.top - pad.bottom);
-	const { lines, width, height } = blockLines(node, innerW);
+	let content = blockLines(node, innerW, null);
+	// Set explicitly, or stretched or squeezed by the parent.
+	if (explicitDim(node, 'height') !== null || Math.abs(content.height - innerH) >= 1) {
+		content = blockLines(node, innerW, innerH);
+	}
+	const { lines, width, height } = content;
 	// Browsers center a button's content on both axes.
 	const centered = node.name === 'button';
 
