@@ -1,12 +1,14 @@
 <!doctype html>
 <html lang="en">
+
 <head>
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<title>svelte-qml (Web target)</title>
 	<script src="https://cdn.tailwindcss.com"></script>
 	<style>
-		html, body {
+		html,
+		body {
 			margin: 0;
 			padding: 0;
 			width: 100%;
@@ -15,25 +17,30 @@
 			color: #e6e6e6;
 			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 		}
+
 		#app {
 			position: relative;
 			width: 100%;
 			min-height: 100%;
 		}
-		input:focus, textarea:focus {
+
+		input:focus,
+		textarea:focus {
 			outline: none;
 		}
 	</style>
 </head>
+
 <body>
 	<div id="app"></div>
 	<script type="module" src="./dist/web.mjs"></script>
 	<script>
-		if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+		// Dev server (Mac loopback or Omarchy → host via 10.0.2.2)
+		if (['127.0.0.1', 'localhost', '10.0.2.2'].includes(location.hostname)) {
 			const es = new EventSource('/__reload');
 			es.onmessage = () => location.reload();
 		}
 	</script>
 </body>
-</html>
 
+</html>

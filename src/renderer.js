@@ -7,7 +7,7 @@
 // their parent item; comments are anchors Svelte needs and are never drawn.
 import { createRenderer } from 'svelte/renderer';
 import { holder } from './qt.js';
-import { applyClasses, applyDeferredClasses } from './tw.js';
+import { applyClasses, applyDeferredClasses, bindFlickableWheel } from './tw.js';
 import { registerPortal, scheduleLayout, unregisterPortal } from './layout.js';
 import { getAdapter } from './registry.js';
 import { getOverlay } from './overlay.js';
@@ -23,7 +23,7 @@ import {
 	removeNodeListener,
 	setActiveNode
 } from './events.js';
-import { applyA11yAttribute, attachKeysForwarder, isA11yAttribute } from './a11y.js';
+import { applyA11yAttribute, attachKeysForwarder, getA11yBridge, isA11yAttribute, ROLE_MAP } from './a11y.js';
 
 const components = new Map();
 
@@ -74,6 +74,13 @@ function syncText(element) {
 	let text = '';
 	for (const child of element.children) if (child.type === 'text') text += child.data;
 	element.item.text = text;
+	if (!element.a11y?.name) autoA11yName(element, text);
+}
+
+function autoA11yName(element, text) {
+	const b = getA11yBridge();
+	if (!b || !element.item || !text) return;
+	b.setName(element.item, text);
 }
 
 // Values that name the item's parent, for anchors.fill="parent" and the like,
@@ -136,6 +143,9 @@ function attach(parent, node) {
 		const overlay = getOverlay();
 		if (overlay) {
 			node.item.parent = overlay;
+			node.item.x = 0;
+			node.item.y = 0;
+			node.item.z = 1;
 			applyDeferred(node);
 		}
 		registerPortal(node);
@@ -196,6 +206,10 @@ function teardown(node) {
 		}
 	}
 	for (const child of node.children) teardown(child);
+	if (node.item) {
+		node.item.visible = false;
+		node.item.destroy();
+	}
 }
 
 export default createRenderer({
@@ -214,12 +228,13 @@ export default createRenderer({
 		// ── <scroll> — first-class Flickable ──────────────────────────
 		if (name === 'scroll') {
 			const fl = Qt.createQmlObject(
-				'import QtQuick\nFlickable { clip: true; boundsBehavior: Flickable.StopAtBounds; property bool _sqWheelBound: false }',
+				'import QtQuick\nFlickable { clip: true; boundsBehavior: Flickable.DragAndOvershootBounds; property bool _sqWheelBound: false }',
 				holder(),
 				'svelte-qml:scroll'
 			);
 			const el = { type: 'element', name, item: fl, scrollView: fl, attributes: {}, listeners: new Map(), children: [], parent: null };
 			el.layout = { scrollX: true, scrollY: true };
+			bindFlickableWheel(fl);
 			return el;
 		}
 
@@ -382,6 +397,12 @@ export default createRenderer({
 			el.textInput.textChanged.connect(() => {
 				el.placeholderItem.visible = el.textInput.text.length === 0;
 			});
+		}
+		// Auto-set accessibility role for semantic elements
+		const autoRole = ROLE_MAP[name];
+		if (autoRole != null) {
+			const b = getA11yBridge();
+			if (b) b.setRole(item, autoRole);
 		}
 		return el;
 	},
@@ -583,7 +604,7 @@ export default createRenderer({
 		detach(node);
 		teardown(node);
 	},
-	addEventListener(element, type, handler) {
+	addEventListener(element, type, handler, options) {
 		if ((element.name === 'input' || element.name === 'textarea') && element.textInput && type === 'input') {
 			const sig = element.textInput.textEdited ?? element.textInput.textChanged;
 			const fn = () => {
@@ -595,7 +616,8 @@ export default createRenderer({
 			return;
 		}
 
-		const { type: baseType } = addNodeListener(element, type, handler);
+		const capture = options?.capture ?? false;
+		const { type: baseType } = addNodeListener(element, type + (capture ? 'capture' : ''), handler);
 
 		// Pointer events via lazy MouseArea -> DOM-faithful capture/bubble dispatch
 		if (POINTER_EVENTS.has(baseType)) {
@@ -639,29 +661,29 @@ export default createRenderer({
 				ma.clicked.connect((mouse) => {
 					const init = mouseInit(mouse);
 					if (mouse && mouse.button === 2) {
-						dispatchEvent(element, 'contextmenu', init, mouse);
+						dispatchEvent(element, 'contextmenu', init);
 					} else {
-						dispatchEvent(element, 'click', init, mouse);
+						dispatchEvent(element, 'click', init);
 					}
 				});
 				ma.doubleClicked.connect((mouse) => {
 					const init = mouseInit(mouse);
-					dispatchEvent(element, 'dblclick', init, mouse);
-					dispatchEvent(element, 'doubleclick', init, mouse);
+					dispatchEvent(element, 'dblclick', init);
+					dispatchEvent(element, 'doubleclick', init);
 				});
 				ma.pointerDown.connect((mouse) => {
 					const init = mouseInit(mouse);
-					dispatchEvent(element, 'pointerdown', init, mouse);
-					dispatchEvent(element, 'press', init, mouse);
+					dispatchEvent(element, 'pointerdown', init);
+					dispatchEvent(element, 'press', init);
 				});
 				ma.released.connect((mouse) => {
 					const init = mouseInit(mouse);
-					dispatchEvent(element, 'pointerup', init, mouse);
-					dispatchEvent(element, 'release', init, mouse);
+					dispatchEvent(element, 'pointerup', init);
+					dispatchEvent(element, 'release', init);
 				});
 				ma.positionChanged.connect((mouse) => {
 					const init = mouseInit(mouse);
-					dispatchEvent(element, 'pointermove', init, mouse);
+					dispatchEvent(element, 'pointermove', init);
 				});
 			}
 			if (baseType === 'contextmenu') {
@@ -757,8 +779,9 @@ export default createRenderer({
 		signal.connect(handler);
 		element.listeners.set(handler, { signal, fn: handler });
 	},
-	removeEventListener(element, type, handler) {
-		removeNodeListener(element, type, handler);
+	removeEventListener(element, type, handler, options) {
+		const capture = options?.capture ?? false;
+		removeNodeListener(element, type + (capture ? 'capture' : ''), handler);
 		const entry = element.listeners.get(handler);
 		if (entry) entry.signal.disconnect(entry.fn);
 		element.listeners.delete(handler);

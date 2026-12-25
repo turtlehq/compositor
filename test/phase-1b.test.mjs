@@ -219,6 +219,8 @@ test('layout: registered <portal> lays out centered Dialog backdrop against stag
 	registerPortal(portal);
 	flushLayout();
 
+	assert.equal(portal.item.x, 0);
+	assert.equal(portal.item.y, 0);
 	assert.equal(backdrop.item.width, 560);
 	assert.equal(backdrop.item.height, 460);
 	assert.equal(modal.item.x, 120);

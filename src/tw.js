@@ -6,6 +6,9 @@
 // lazily attaches HoverHandler / TapHandler / viewport resize listeners when
 // variant prefixes (hover:, active:, sm:, md:, lg:) are present.
 import { getDevicePixelRatio, getViewportWidth, onDevicePixelRatioChange, onViewportResize, scheduleLayout } from './layout.js';
+import { bindFlickableWheel } from './scroll-physics.js';
+
+export { bindFlickableWheel } from './scroll-physics.js';
 
 // Color scheme state for `dark:` variant (defaults to dark for the desktop shell).
 let colorScheme = 'dark';
@@ -1426,11 +1429,12 @@ function ensureFocusHandler(element, onChange) {
 function ensureScrollView(element) {
 	if (element.scrollView) return;
 	const fl = Qt.createQmlObject(
-		'import QtQuick\nFlickable { anchors.fill: parent; clip: true; boundsBehavior: Flickable.StopAtBounds; property bool _sqWheelBound: false }',
+		'import QtQuick\nFlickable { anchors.fill: parent; clip: true; boundsBehavior: Flickable.DragAndOvershootBounds; property bool _sqWheelBound: false }',
 		element.item,
 		'svelte-qml:scroll'
 	);
 	element.scrollView = fl;
+	bindFlickableWheel(fl);
 	// Reparent any already-attached child elements into Flickable.contentItem.
 	for (const child of element.children) {
 		if (child.type === 'element' && child.item) {
@@ -2093,6 +2097,11 @@ export function applyClasses(element, assign) {
 		if (variants.length > 0 && !variants.every((v) => matchesVariant(v, state, element.attributes))) continue;
 		parseToken(base, element.name, next, layout, fx, trans, extra);
 	}
+	// <scroll> is always a Flickable; class parsing rebuilds layout and must not drop scroll axes.
+	if (element.name === 'scroll') {
+		layout.scrollX = true;
+		layout.scrollY = true;
+	}
 	element.layout = layout;
 
 	if (!element.twDefaults) element.twDefaults = new Map();
@@ -2136,6 +2145,7 @@ export function applyClasses(element, assign) {
 
 	if (layout.scrollX || layout.scrollY) {
 		ensureScrollView(element);
+		if (element.scrollView) bindFlickableWheel(element.scrollView);
 	}
 	if (element.name === 'input' || element.name === 'textarea') {
 		applyInputStyles(element, next, layout, extra);

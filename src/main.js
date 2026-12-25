@@ -34,6 +34,7 @@ export function start(stage, parking) {
 		Item {
 			anchors.fill: parent
 			z: -1000
+			focus: true
 			TapHandler {
 				gesturePolicy: TapHandler.ReleaseWithinBounds
 				onPressedChanged: if (pressed) stagePointerDown(point.position.x, point.position.y)

@@ -226,7 +226,7 @@ const MIME = {
 	'.ico': 'image/x-icon'
 };
 
-function startWebServer(port = 4173) {
+function startWebServer(port = 4173, host = '127.0.0.1') {
 	const root = process.cwd();
 	const clients = new Set();
 
@@ -264,8 +264,11 @@ function startWebServer(port = 4173) {
 		}
 	});
 
-	server.listen(port, '127.0.0.1', () => {
+	server.listen(port, host, () => {
 		console.log(`Serving http://127.0.0.1:${port}/web.html (live reload enabled)`);
+		if (host === '0.0.0.0') {
+			console.log(`Guest (Omarchy NAT): http://10.0.2.2:${port}/web.html`);
+		}
 	});
 
 	return () => {
@@ -275,7 +278,8 @@ function startWebServer(port = 4173) {
 
 if (webMode) {
 	const port = Number(process.env.PORT) || 4173;
-	const notify = serveMode ? startWebServer(port) : () => {};
+	const serveHost = process.env.SERVE_HOST || '127.0.0.1';
+	const notify = serveMode ? startWebServer(port, serveHost) : () => {};
 	let builtOnce = false;
 	const webReload = {
 		name: 'web-reload',

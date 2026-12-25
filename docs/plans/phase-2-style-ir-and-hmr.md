@@ -193,3 +193,4 @@ Keep keys namespaced (`component.field`) and values JSON-safe (avoid storing liv
 4. **Layout-only `<box>` test:** assert a flex-only `<box class="flex flex-col gap-2">` compiles to `Item` while `<box class="flex bg-zinc-900">` and `<box class="hover:bg-zinc-800">` remain `Rectangle`.
 5. **`hotState` test:** simulate `App.stop()` → `App.start(stage, parking, hotState)` and verify active tab + filter state survive.
 6. **VM benchmark (`vm-svelte-qml`):** record cold mount ms and 100-row `{#each}` update ms before and after compile-time extraction + `Item` lowering.
+

@@ -59,6 +59,10 @@ function getBridge() {
 	return bridge;
 }
 
+export function getA11yBridge() {
+	return getBridge();
+}
+
 export function resetA11yBridge() {
 	bridge = null;
 	bridgeFailed = false;

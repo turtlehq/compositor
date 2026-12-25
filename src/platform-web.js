@@ -21,10 +21,11 @@ export function getActiveNode() {
 }
 
 export function getRect(node) {
-	if (!node || typeof node.getBoundingClientRect !== 'function') {
+	const el = node?.item ?? node;
+	if (!el || typeof el.getBoundingClientRect !== 'function') {
 		return { x: 0, y: 0, width: 0, height: 0 };
 	}
-	const r = node.getBoundingClientRect();
+	const r = el.getBoundingClientRect();
 	const origin = appOrigin();
 	return {
 		x: r.left - origin.x,

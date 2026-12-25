@@ -2,6 +2,7 @@
 // Computes stage-relative { x, y, side, align } for popovers, tooltips, and
 // dropdown/context menus with automatic flip and viewport shift clamping.
 import { getRect, getViewport } from '#platform';
+import { onLayoutFlush } from '../../layout.js';
 
 /**
  * Pure placement calculator (directly testable with mock rects).
@@ -75,4 +76,23 @@ export function resolveFloating(anchorOrRect, floatingNode, opts = {}) {
 	const floating = getRect(floatingNode);
 	const viewport = getViewport();
 	return computeFloatingPosition(anchor, floating, viewport, opts);
+}
+
+/**
+ * Initial + post-layout re-position (panel size often 0 until flushLayout runs).
+ */
+export function bindFloatingPosition(getAnchor, getContent, getOpts, setPos) {
+	const reposition = () => {
+		const anchor = getAnchor();
+		const content = getContent();
+		if (!anchor || !content) return;
+		setPos(resolveFloating(anchor, content, getOpts()));
+	};
+	queueMicrotask(reposition);
+	const timer = setTimeout(reposition, 16);
+	const offLayout = onLayoutFlush(reposition);
+	return () => {
+		clearTimeout(timer);
+		offLayout();
+	};
 }

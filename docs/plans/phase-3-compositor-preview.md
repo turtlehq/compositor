@@ -183,3 +183,4 @@ Mounted outside the compositor slice in the Web entry point so production QML ne
 3. **Real Wayland Integration (`lab/sandbox/turtle-comp`):**
    - Swap the `surface` adapter to real `ShellSurfaceItem` and wire `fromQml` to live Quickshell services (`Pipewire`, `UPower`, `SystemClock`, `SwbTheme`).
    - Run `turtle-comp`'s existing `just selftest` and verify real `kitty`/`foot` clients spawn, drag, resize, group, and retain focus.
+

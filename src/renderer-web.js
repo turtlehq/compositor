@@ -23,6 +23,18 @@ const TAG_MAP = {
 const SVG_TAGS = new Set(['svg', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'g']);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+let parkRoot = null;
+
+function getPark() {
+	if (parkRoot) return parkRoot;
+	if (typeof document === 'undefined') return null;
+	parkRoot = document.createElement('div');
+	parkRoot.setAttribute('data-sq-park', '');
+	parkRoot.style.display = 'none';
+	document.body.appendChild(parkRoot);
+	return parkRoot;
+}
+
 function flattenClass(value) {
 	if (!value) return '';
 	if (typeof value === 'string') return value;
@@ -46,7 +58,6 @@ function createIconSvg() {
 	svg.setAttribute('stroke-linecap', 'round');
 	svg.setAttribute('stroke-linejoin', 'round');
 	svg.style.display = 'inline-block';
-	// Mark as icon for setAttribute dispatch
 	svg._sqIcon = true;
 	return svg;
 }
@@ -54,7 +65,6 @@ function createIconSvg() {
 function updateIconPaths(svg, iconName, iconPack) {
 	const paths = resolveIcon(iconName, iconPack);
 	if (!paths) return;
-	// Clear existing path children
 	while (svg.firstChild) svg.removeChild(svg.firstChild);
 	const pathData = Array.isArray(paths) ? paths : [paths];
 	for (const d of pathData) {
@@ -64,173 +74,238 @@ function updateIconPaths(svg, iconName, iconPack) {
 	}
 }
 
-export default createRenderer({
+function domHost(parent) {
+	if (!parent || parent.type === 'fragment') return null;
+	if (parent.type === 'element') return parent.item;
+	return null;
+}
+
+function attach(parent, node) {
+	if (node.type === 'element' && node.isPortal) {
+		const overlay = getOverlay();
+		if (overlay) overlay.appendChild(node.item);
+		return;
+	}
+	const host = domHost(parent);
+	if (!host) return;
+	if (node.type === 'text') {
+		host.appendChild(node.dom);
+		return;
+	}
+	if (node.type === 'element') {
+		if (parent.type === 'element' && parent.isPortal && !node.item.style.pointerEvents) {
+			node.item.style.pointerEvents = 'auto';
+		}
+		host.appendChild(node.item);
+	}
+}
+
+function detach(node) {
+	const parent = node.parent;
+	if (!parent) return;
+	const idx = parent.children.indexOf(node);
+	if (idx >= 0) parent.children.splice(idx, 1);
+	node.parent = null;
+	if (node.type === 'element') {
+		const park = getPark();
+		if (park) park.appendChild(node.item);
+		else node.item.remove?.();
+	} else if (node.type === 'text' && node.dom.parentNode) {
+		node.dom.parentNode.removeChild(node.dom);
+	}
+}
+
+function teardown(node) {
+	if (node.type !== 'element') return;
+	for (const child of [...node.children]) removeNode(child);
+	node.item.remove?.();
+}
+
+function removeNode(node) {
+	if (!node.parent) return;
+	detach(node);
+	teardown(node);
+}
+
+function makeElement(name, item) {
+	const el = {
+		type: 'element',
+		name,
+		item,
+		attributes: {},
+		children: [],
+		parent: null
+	};
+	if (name === 'portal') {
+		el.isPortal = true;
+		item.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
+	}
+	return el;
+}
+
+const webRenderer = createRenderer({
 	createFragment() {
-		return document.createDocumentFragment();
+		return { type: 'fragment', children: [], parent: null };
 	},
 	createElement(name) {
-		// ── Registry dispatch (Layer 1+ elements) ──────────────────
 		const adapter = getAdapter(name, 'web');
-		if (adapter) return adapter();
+		if (adapter) return makeElement(name, adapter());
 
-		// ── <scroll> — overflow container ─────────────────────────
 		if (name === 'scroll') {
-			const el = document.createElement('div');
-			el.style.overflow = 'auto';
-			el.style.position = 'relative';
-			return el;
+			const item = document.createElement('div');
+			item.style.overflow = 'auto';
+			item.style.position = 'relative';
+			return makeElement(name, item);
 		}
 
-		// ── <portal> — root overlay mount ─────────────────────────
 		if (name === 'portal') {
-			const el = document.createElement('div');
-			el.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
-			el._sqPortal = true;
-			return el;
+			return makeElement(name, document.createElement('div'));
 		}
 
-		// ── <icon> — inline SVG, currentColor ─────────────────────
 		if (name === 'icon') {
-			return createIconSvg();
+			return makeElement('icon', createIconSvg());
 		}
 
-		// ── Default Layer 0 elements ──────────────────────────────
 		const tag = TAG_MAP[name] ?? name;
-		const el = SVG_TAGS.has(tag)
+		const item = SVG_TAGS.has(tag)
 			? document.createElementNS(SVG_NS, tag)
 			: document.createElement(tag);
 		if (name === 'button') {
-			el.setAttribute('type', 'button');
-			el.style.cursor = 'pointer';
+			item.setAttribute('type', 'button');
+			item.style.cursor = 'pointer';
 		} else if (name === 'divider') {
-			el.className = 'w-full border-0 h-px bg-zinc-800';
+			item.className = 'w-full border-0 h-px bg-zinc-800';
 		} else if (name === 'text') {
-			el.style.display = 'inline-block';
+			item.style.display = 'inline-block';
 		}
-		return el;
+		return makeElement(name, item);
 	},
 	createText(data) {
-		return document.createTextNode(data);
+		const dom = document.createTextNode(data);
+		return { type: 'text', data, dom, parent: null };
 	},
 	createComment(data) {
-		return document.createComment(data);
+		return { type: 'comment', data, parent: null };
 	},
 	getNodeType(node) {
-		if (node.nodeType === 1) return 'element';
-		if (node.nodeType === 3) return 'text';
-		if (node.nodeType === 8) return 'comment';
-		return 'fragment';
+		return node.type;
 	},
 	getText(node) {
-		return node.nodeValue ?? '';
+		return node.data ?? '';
 	},
 	setText(node, text) {
-		node.nodeValue = text;
+		node.data = text;
+		if (node.dom) node.dom.nodeValue = text;
 	},
 	getAttribute(element, name) {
-		return element.getAttribute(name);
+		return element.item.getAttribute(name);
 	},
 	setAttribute(element, name, value) {
+		const el = element.item;
 		if (name === 'class') {
 			const cls = flattenClass(value);
-			if (element.namespaceURI === SVG_NS) element.setAttribute('class', cls);
-			else element.className = cls;
+			if (el.namespaceURI === SVG_NS) el.setAttribute('class', cls);
+			else el.className = cls;
 			return;
 		}
-		if (name === 'value' && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA')) {
+		if (name === 'value' && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
 			const next = value == null ? '' : String(value);
-			if (element.value !== next) element.value = next;
+			if (el.value !== next) el.value = next;
 			return;
 		}
 		if (name === 'disabled') {
-			element.disabled = Boolean(value);
-			if (value) element.setAttribute('disabled', '');
-			else element.removeAttribute('disabled');
+			el.disabled = Boolean(value);
+			if (value) el.setAttribute('disabled', '');
+			else el.removeAttribute('disabled');
 			return;
 		}
 		if (name === 'x' && typeof value === 'number') {
-			element.style.left = `${value}px`;
+			el.style.left = `${value}px`;
 			return;
 		}
 		if (name === 'y' && typeof value === 'number') {
-			element.style.top = `${value}px`;
+			el.style.top = `${value}px`;
 			return;
 		}
 		if (name === 'width' && typeof value === 'number') {
-			element.style.width = `${value}px`;
+			el.style.width = `${value}px`;
 			return;
 		}
 		if (name === 'height' && typeof value === 'number') {
-			element.style.height = `${value}px`;
+			el.style.height = `${value}px`;
 			return;
 		}
 		if (name === 'objectName') {
-			element.setAttribute('data-name', String(value));
+			el.setAttribute('data-name', String(value));
 			return;
 		}
-		// ── <icon> attributes ─────────────────────────────────────
-		if (element._sqIcon) {
+		if (el._sqIcon) {
 			if (name === 'name' || name === 'pack') {
-				const iconName = name === 'name' ? value : element.getAttribute('data-icon-name');
-				const iconPack = name === 'pack' ? value : (element.getAttribute('data-icon-pack') || undefined);
-				if (name === 'name') element.setAttribute('data-icon-name', value);
-				if (name === 'pack') element.setAttribute('data-icon-pack', value);
-				if (iconName) updateIconPaths(element, iconName, iconPack);
+				const iconName = name === 'name' ? value : el.getAttribute('data-icon-name');
+				const iconPack = name === 'pack' ? value : (el.getAttribute('data-icon-pack') || undefined);
+				if (name === 'name') el.setAttribute('data-icon-name', value);
+				if (name === 'pack') el.setAttribute('data-icon-pack', value);
+				if (iconName) updateIconPaths(el, iconName, iconPack);
 				return;
 			}
 		}
 		if (value == null || value === false) {
-			element.removeAttribute(name);
+			el.removeAttribute(name);
 		} else {
-			element.setAttribute(name, value === true ? '' : String(value));
+			el.setAttribute(name, value === true ? '' : String(value));
 		}
 	},
 	removeAttribute(element, name) {
+		const el = element.item;
 		if (name === 'class') {
-			if (element.namespaceURI === SVG_NS) element.removeAttribute('class');
-			else element.className = '';
-		}
-		else if (name === 'disabled') { element.disabled = false; element.removeAttribute('disabled'); }
-		else if (name === 'value' && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA')) { element.value = ''; }
-		else element.removeAttribute(name);
+			if (el.namespaceURI === SVG_NS) el.removeAttribute('class');
+			else el.className = '';
+		} else if (name === 'disabled') {
+			el.disabled = false;
+			el.removeAttribute('disabled');
+		} else if (name === 'value' && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
+			el.value = '';
+		} else el.removeAttribute(name);
 	},
 	hasAttribute(element, name) {
-		return element.hasAttribute(name);
+		return element.item.hasAttribute(name);
 	},
 	getFirstChild(node) {
-		return node.firstChild;
+		return node.children[0] ?? null;
 	},
 	getLastChild(node) {
-		return node.lastChild;
+		return node.children[node.children.length - 1] ?? null;
 	},
 	getNextSibling(node) {
-		return node.nextSibling;
+		const siblings = node.parent?.children ?? [];
+		const i = siblings.indexOf(node);
+		return i >= 0 ? siblings[i + 1] ?? null : null;
 	},
 	getParent(node) {
-		return node.parentNode;
+		return node.parent;
 	},
 	insert(parent, node, anchor) {
-		// Portal nodes mount to the overlay root, not their logical parent.
-		if (node._sqPortal) {
-			const overlay = getOverlay();
-			if (overlay) {
-				overlay.appendChild(node);
-				return;
-			}
+		const nodes = node.type === 'fragment' ? node.children.splice(0) : [node];
+		for (const child of nodes) {
+			if (child.parent) detach(child);
 		}
-		// Children directly inside a <portal> receive pointer events unless opted out.
-		if (parent._sqPortal && node.nodeType === 1 && !node.style.pointerEvents) {
-			node.style.pointerEvents = 'auto';
+		const index = anchor ? parent.children.indexOf(anchor) : parent.children.length;
+		parent.children.splice(index, 0, ...nodes);
+		for (const child of nodes) {
+			child.parent = parent;
+			attach(parent, child);
 		}
-		parent.insertBefore(node, anchor ?? null);
 	},
 	remove(node) {
-		node.parentNode?.removeChild(node);
+		removeNode(node);
 	},
-	addEventListener(element, type, handler) {
-		element.addEventListener(type, handler);
+	addEventListener(element, type, handler, options) {
+		element.item.addEventListener(type, handler, options);
 	},
-	removeEventListener(element, type, handler) {
-		element.removeEventListener(type, handler);
+	removeEventListener(element, type, handler, options) {
+		element.item.removeEventListener(type, handler, options);
 	}
 });
+
+export default webRenderer;
+export { setOverlay, clearOverlay, getOverlay } from './overlay.js';

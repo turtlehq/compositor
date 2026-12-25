@@ -840,6 +840,35 @@ test('tw: text-* on icon element sets iconStrokeColor in extras', () => {
 	assert.equal(el.iconPath.strokeColor, '#10b981');
 });
 
+test('scroll: applyClasses keeps scroll axes on <scroll> without overflow utilities', () => {
+	const scrollEl = makeEl('box', 'flex flex-col gap-2 h-32');
+	scrollEl.name = 'scroll';
+	scrollEl.scrollView = {
+		contentWidth: 0,
+		contentHeight: 0,
+		flickableDirection: 0,
+		contentItem: { _type: 'ContentItem' }
+	};
+	scrollEl.layout = { scrollX: true, scrollY: true, display: 'flex', flexDirection: 'column', gap: 8, height: 128 };
+
+	setClass(scrollEl, 'flex flex-col gap-1 h-32 p-2');
+	assert.equal(scrollEl.layout.scrollX, true);
+	assert.equal(scrollEl.layout.scrollY, true);
+	assert.equal(scrollEl.layout.display, 'flex');
+
+	const stage = createMockItem('Rectangle', { width: 400, height: 200 });
+	const root = { type: 'fragment', item: stage, children: [] };
+	const rows = [makeEl('box', 'h-10'), makeEl('box', 'h-10'), makeEl('box', 'h-10'), makeEl('box', 'h-10')];
+	for (const row of rows) row.item.parent = scrollEl.scrollView.contentItem;
+	append(scrollEl, ...rows);
+	append(root, scrollEl);
+	registerRoot(root);
+	flushLayout();
+	assert.ok(scrollEl.scrollView.contentHeight > scrollEl.item.height);
+	assert.equal(rows[0].item.height, 40);
+	unregisterRoot(root);
+});
+
 test('scroll: <scroll> element gets scrollView and layout syncs content dimensions', () => {
 	const stage = createMockItem('Rectangle', { width: 300, height: 100 });
 	const root = { type: 'fragment', item: stage, children: [] };

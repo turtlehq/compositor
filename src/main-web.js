@@ -13,4 +13,7 @@ portalRoot.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-inde
 target.appendChild(portalRoot);
 setOverlay(portalRoot);
 
-mount(App, { target, renderer });
+const root = renderer.createElement('box');
+root.item = target;
+
+mount(App, { target: root, renderer });

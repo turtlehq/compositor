@@ -27,6 +27,10 @@ sync: build ensure-vm
 test:
     node --test test/*.test.mjs
 
+# CI / pipeline gate: unit tests + native bundle.
+check:
+    npm run check
+
 # Headless: mount, click four times, print the item tree after each click.
 # (Without a terminal, Qt logs to the journal unless forced to stderr.)
 selftest: sync
@@ -47,3 +51,11 @@ build-web:
 # Watch & serve the web target preview on localhost with live reload.
 web:
     node build.mjs --web --watch --serve
+
+# Same as `web`, but bound on all interfaces so the VM can load http://10.0.2.2:4173/web.html
+web-vm:
+    SERVE_HOST=0.0.0.0 node build.mjs --web --watch --serve
+
+# Open the web preview in Chromium on the VM (run `just web-vm` on the Mac first).
+web-vm-open: ensure-vm
+    {{ssh}} vm-{{vm}} 'LANG=C.UTF-8 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/$(id -u) setsid google-chrome-stable --new-window http://10.0.2.2:4173/web.html >/tmp/svelte-qml-web.log 2>&1 < /dev/null & echo web-preview-started'

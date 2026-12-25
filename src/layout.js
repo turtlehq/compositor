@@ -12,6 +12,13 @@ let lastViewportWidth = 560;
 let lastViewportHeight = 460;
 let currentDpr = 1;
 let scheduled = false;
+const layoutFlushListeners = new Set();
+
+/** Layer 2 floating menus re-position after measure (Popover, Dropdown, Tooltip). */
+export function onLayoutFlush(fn) {
+	layoutFlushListeners.add(fn);
+	return () => layoutFlushListeners.delete(fn);
+}
 
 export function registerPortal(node) {
 	portalNodes.add(node);
@@ -138,13 +145,17 @@ export function flushLayout() {
 	// Dialog backdrops (`flex w-full h-full`) and Floating popovers resolve cleanly.
 	for (const portal of portalNodes) {
 		if (portal.item) {
+			portal.item.x = 0;
+			portal.item.y = 0;
 			portal.item.width = stageW;
 			portal.item.height = stageH;
 		}
 		for (const child of portal.children) {
-			layoutSubtree(child, stageW, stageH, true);
+			if (isFloatingPortalChild(child)) layoutFloatingPortalChild(child, stageW, stageH);
+			else layoutSubtree(child, stageW, stageH, true);
 		}
 	}
+	for (const fn of layoutFlushListeners) fn();
 }
 
 function isFlowChild(node) {
@@ -185,6 +196,31 @@ function isAbsoluteChild(node) {
 		return false;
 	}
 	return style?.position === 'absolute';
+}
+
+function isFloatingPortalChild(node) {
+	if (node.type !== 'element') return false;
+	if (node.layout?.position !== 'absolute') return false;
+	return typeof node.attributes?.x === 'number' && typeof node.attributes?.y === 'number';
+}
+
+function layoutFloatingPortalChild(node, stageW, stageH) {
+	const measured = measure(node, stageW, stageH);
+	const w = Math.max(1, Math.round(measured.width));
+	const h = Math.max(1, Math.round(measured.height));
+	node.item.x = node.attributes.x;
+	node.item.y = node.attributes.y;
+	if (node.layout?.display === 'flex') {
+		layoutFlex(node, w, h);
+	} else if (node.layout?.display === 'grid') {
+		layoutGrid(node, w, h);
+	} else {
+		node.item.width = w;
+		node.item.height = h;
+		for (const grand of node.children) {
+			layoutSubtree(grand, w, h, false);
+		}
+	}
 }
 
 function orderedFlowChildren(node) {
@@ -450,6 +486,24 @@ function measure(node, availW, availH, mode = null) {
 		const children = node.children.filter(isFlowChild);
 
 		const maxMain = isRow ? innerAvailW : innerAvailH;
+
+		if (!wrap && maxMain != null && children.length > 0) {
+			const { main, cross } = measureFlexSingleLine(
+				children,
+				maxMain,
+				isRow ? innerAvailH : innerAvailW,
+				isRow,
+				mainGap,
+				childMode
+			);
+			const contentW = isRow ? main : cross;
+			const contentH = isRow ? cross : main;
+			if (w === null) w = clamp(contentW + pad.left + pad.right, s.minWidth, s.maxWidth, availW);
+			if (h === null) h = clamp(contentH + pad.top + pad.bottom, s.minHeight, s.maxHeight, availH);
+			[w, h] = applyAspectRatio(w, h, s);
+			return { width: w, height: h };
+		}
+
 		let lineMain = 0;
 		let lineCross = 0;
 		let totalMain = 0;
@@ -604,6 +658,42 @@ function autoMinHeight(child, availW, availH) {
 	return spec === null ? content : Math.min(spec, content);
 }
 
+// Single flex line with a known inner main size: grow/shrink, then re-measure cross
+// axis at allocated main so wrapped flex-1 children (e.g. tab bars) get height right.
+function measureFlexSingleLine(children, innerMain, innerCross, isRow, mainGap, childMode) {
+	const entries = children.map((child) => {
+		const cs = child.layout ?? {};
+		const m = margins(child);
+		const mainMargin = isRow ? m.left + m.right : m.top + m.bottom;
+		const crossMargin = isRow ? m.top + m.bottom : m.left + m.right;
+		const measured = measure(child, isRow ? innerMain : innerCross, isRow ? innerCross : innerMain, childMode);
+		const grow = cs.flexGrow ?? 0;
+		const shrink = cs.flexShrink ?? 1;
+		const basis = cs.flexBasis;
+		let baseMain = isRow ? measured.width : measured.height;
+		if (typeof basis === 'number') baseMain = basis;
+		return { child, cs, mainMargin, crossMargin, grow, shrink, baseMain };
+	});
+
+	const line = entries.map((e) => ({ ...e, mainSize: e.baseMain }));
+	const gaps = Math.max(0, line.length - 1) * mainGap;
+	const limit = (e, size) => Math.max(0, size);
+	resolveFlexibleLengths(line, innerMain, gaps, true, limit);
+
+	let totalMain = gaps;
+	let lineCross = 0;
+	for (const e of line) {
+		totalMain += e.mainSize + e.mainMargin;
+		const rem = isRow
+			? measure(e.child, Math.max(0, e.mainSize), innerCross, childMode)
+			: measure(e.child, innerCross, Math.max(0, e.mainSize), childMode);
+		const cross = (isRow ? rem.height : rem.width) + e.crossMargin;
+		if (cross > lineCross) lineCross = cross;
+	}
+
+	return { main: totalMain, cross: lineCross };
+}
+
 // Resolve main sizes on one flex line (CSS Flexbox 9.7): share out the free
 // space, pin the items that hit a min or max, then share again among the rest.
 function resolveFlexibleLengths(line, innerMain, gaps, canShrink, limit) {
@@ -739,16 +829,20 @@ function layoutFlex(node, boxW, boxH) {
 
 		let lineCross = 0;
 		for (const e of line) {
-			const c = e.baseCross + e.crossMargin;
-			if (c > lineCross) lineCross = c;
+			const rem = isRow
+				? measure(e.child, Math.max(0, e.mainSize), innerCross)
+				: measure(e.child, innerCross, Math.max(0, e.mainSize));
+			e.baseCross = isRow ? rem.height : rem.width;
+			const cross = e.baseCross + e.crossMargin;
+			if (cross > lineCross) lineCross = cross;
 		}
 
 		return { line, lineCross };
 	});
 
-	// Single-line containers give the line the full innerCross (matches CSS Flexbox).
+	// Stretch single-line cross size to the container, but never below content height.
 	if (!wrap && lineMeta.length === 1) {
-		lineMeta[0].lineCross = innerCross;
+		lineMeta[0].lineCross = Math.max(lineMeta[0].lineCross, innerCross);
 	}
 
 	// Cross-axis positioning of lines (alignContent).
