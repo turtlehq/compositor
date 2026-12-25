@@ -12,7 +12,13 @@ Trellis-tracked product repo. Agent context: `.trellis/agents/AGENTS.md` (after 
 
 ## Commands
 
-`just install` · `just run` (see root `justfile`).
+`just install`, then:
+
+- `just local-dev` — a window on this machine, reloading on save (macOS: `brew install qt`)
+- `just local` / `just local-selftest` — the same without reload / without a window
+- `just dev` / `just run` — the window in the `vm-svelte-qml` VM
+
+Use one of `local-dev` and `dev` per checkout at a time: both write `dist/`.
 
 ## Web preview in the VM
 

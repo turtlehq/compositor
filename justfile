@@ -1,19 +1,38 @@
 # Spike: Svelte 5 components rendered as Qt Quick items through a custom
-# renderer (Svelte's experimental customRenderer). Build on the Mac, run in
-# the vm-svelte-qml VM, which has qml6.
+# renderer (Svelte's experimental customRenderer). Runs in a window on this
+# machine (`just local-dev`) or in the vm-svelte-qml VM (`just dev`).
 
 vm := "svelte-qml"
 ssh := "ssh -F " + env_var("HOME") / ".local/state/vm/ssh_config"
 vm_dir := "vm-" + vm + ":svelte-qml/"
 
+# Qt's QML runner: qml6 on Arch, qml in Homebrew's Qt 6.
+qml := `command -v qml6 || command -v qml || echo qml6`
+
 default:
     @just --list
 
 install:
-    npm install
+    pnpm install
 
 build:
     node build.mjs
+
+# Open the window on this machine (macOS: `brew install qt`).
+local: build
+    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml
+
+# Hot reload on this machine: live-swap on save, stop when the window closes.
+local-dev: build
+    #!/usr/bin/env bash
+    set -uo pipefail
+    node build.mjs --watch &
+    trap 'kill $! 2>/dev/null' EXIT
+    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml
+
+# The selftest below, on this machine and without a window.
+local-selftest: build
+    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QT_QPA_PLATFORM=offscreen {{qml}} main.qml -- --selftest
 
 # Start the VM if it is currently stopped.
 ensure-vm:
