@@ -7,7 +7,7 @@
 // their parent item; comments are anchors Svelte needs and are never drawn.
 import { createRenderer } from 'svelte/renderer';
 import { holder } from './qt.js';
-import { applyClasses, applyDeferredClasses, bindFlickableWheel } from './tw.js';
+import { applyClasses, applyDeferredClasses, ensureScrollView } from './tw.js';
 import { registerPortal, scheduleLayout, unregisterPortal } from './layout.js';
 import { getAdapter } from './registry.js';
 import { getOverlay } from './overlay.js';
@@ -32,13 +32,13 @@ const components = new Map();
 // Semantic primitives (`<box>`, `<button>`, `<divider>`, `<image>`, `<text>`)
 // map to Qt Quick items so the same Svelte source targets both QML and Web.
 function qmlType(name) {
-	if (name === 'box' || name === 'button' || name === 'divider' || name === 'view' || name === 'input' || name === 'textarea' || name === 'svg') return 'Rectangle';
+	if (name === 'box' || name === 'button' || name === 'divider' || name === 'view' || name === 'input' || name === 'textarea' || name === 'svg' || name === 'scroll') return 'Rectangle';
 	if (name === 'image') return 'Image';
 	if (name === 'text') return 'Text';
 	return name.replace(/(^|-)([a-z])/g, (_, __, c) => c.toUpperCase());
 }
 
-const TRANSPARENT_RECT_TAGS = new Set(['box', 'button', 'view', 'input', 'textarea', 'svg']);
+const TRANSPARENT_RECT_TAGS = new Set(['box', 'button', 'view', 'input', 'textarea', 'svg', 'scroll']);
 const POINTER_EVENTS = new Set([
 	'click', 'dblclick', 'doubleclick', 'contextmenu',
 	'pointerdown', 'pointermove', 'pointerup', 'press', 'release'
@@ -225,19 +225,6 @@ export default createRenderer({
 			return { type: 'element', name, item, attributes: {}, listeners: new Map(), children: [], parent: null };
 		}
 
-		// ── <scroll> — first-class Flickable ──────────────────────────
-		if (name === 'scroll') {
-			const fl = Qt.createQmlObject(
-				'import QtQuick\nFlickable { clip: true; boundsBehavior: Flickable.DragAndOvershootBounds; property bool _sqWheelBound: false }',
-				holder(),
-				'svelte-qml:scroll'
-			);
-			const el = { type: 'element', name, item: fl, scrollView: fl, attributes: {}, listeners: new Map(), children: [], parent: null };
-			el.layout = { scrollX: true, scrollY: true };
-			bindFlickableWheel(fl);
-			return el;
-		}
-
 		// ── <portal> — root overlay mount ─────────────────────────────
 		if (name === 'portal') {
 			const item = component('rectangle').createObject(holder());
@@ -314,7 +301,12 @@ export default createRenderer({
 			item.height = 1;
 		}
 		const el = { type: 'element', name, item, attributes: {}, listeners: new Map(), children: [], parent: null };
-		if (name === 'svg') {
+		if (name === 'scroll') {
+			// A Flickable cannot draw a background or border, so <scroll> is a
+			// Rectangle with a Flickable inside, like a box with overflow-auto.
+			el.layout = { scrollX: true, scrollY: true };
+			ensureScrollView(el);
+		} else if (name === 'svg') {
 			el.shapeItem = Qt.createQmlObject(
 				`import QtQuick
 				import QtQuick.Shapes

@@ -1426,10 +1426,12 @@ function ensureFocusHandler(element, onChange) {
 	}
 }
 
-function ensureScrollView(element) {
+// The only place a Flickable is created. QML rejects undeclared properties, so
+// anything scroll-physics.js stores on it has to be declared here.
+export function ensureScrollView(element) {
 	if (element.scrollView) return;
 	const fl = Qt.createQmlObject(
-		'import QtQuick\nFlickable { anchors.fill: parent; clip: true; boundsBehavior: Flickable.DragAndOvershootBounds; property bool _sqWheelBound: false }',
+		'import QtQuick\nFlickable { anchors.fill: parent; clip: true; boundsBehavior: Flickable.DragAndOvershootBounds; property bool _sqWheelBound: false; property var _sqOnWheel: null; property var _sqSnapAnims: null }',
 		element.item,
 		'svelte-qml:scroll'
 	);
