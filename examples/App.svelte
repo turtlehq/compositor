@@ -13,7 +13,7 @@
     { id: 'stopwatch', label: 'Stopwatch' },
     { id: 'tasks', label: 'Tasks' },
     { id: 'effects', label: 'FX' },
-    { id: 'primitives', label: 'P1' },
+    { id: 'primitives', label: 'Primitives' },
     { id: 'bits', label: 'Bits' },
   ]
 
@@ -29,7 +29,7 @@
             'flex items-center justify-center px-3 py-1.5 rounded-md transition-colors duration-150',
             active === tab.id ? 'bg-zinc-700' : 'bg-transparent hover:bg-zinc-800',
           ]}
-          onclick={() => (active = tab.id)}>
+          onclick={() => active = tab.id}>
           <text class={['text-xs font-medium', active === tab.id ? 'text-white' : 'text-zinc-400']}>
             {tab.label}
           </text>

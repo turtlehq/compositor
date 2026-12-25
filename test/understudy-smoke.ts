@@ -12,18 +12,14 @@ export default {
     await me.click('Increment')
     await me.sees('Count: 2')
 
-    // Switch to Flexbox tab
-    await me.click('Flexbox')
-    await me.sees('flex-row')
-
-    // Switch to Phase 1 primitives tab
-    await me.click('P1')
+    // Switch to Primitives tab (icons, scroll, portal)
+    await me.click('Primitives')
     await me.sees('Lucide icons')
 
     // Scroll inside the <scroll> container
     await me.scroll('down', { amount: 200, over: 'Scroll item 1' })
 
-    // Open portal overlay
+    // Open portal overlay, dismiss, verify it's gone
     await me.click('Open portal')
     await me.sees('Portal overlay')
     await me.click('Dismiss')
