@@ -16,7 +16,8 @@ function el(name, layout = {}, children = [], item = {}, attributes = {}) {
 	};
 }
 const box = (layout, children, item) => el('box', layout, children, item);
-const text = (implicitWidth, implicitHeight) => el('text', {}, [], { implicitWidth, implicitHeight });
+// A small text: its baseline is 12px down, 6 above the one of the 24px line.
+const text = (implicitWidth, implicitHeight) => el('text', {}, [], { implicitWidth, implicitHeight, baselineOffset: 12 });
 const row = (children) => box({ display: 'flex', flexDirection: 'row', alignItems: 'center', width: 'full' }, children);
 const chip = { paddingLeft: 8, paddingRight: 8, paddingTop: 2, paddingBottom: 2 };
 
@@ -32,8 +33,8 @@ test('block: a padded box in a row is sized by its text', () => {
 	const label = text(36, 15);
 	const ring = box(chip, [label]);
 	render(row([ring]), 400, 100);
-	assert.deepEqual(rect(ring), [0, 0, 52, 19]);
-	assert.deepEqual(rect(label), [8, 2, 36, 15]);
+	assert.deepEqual(rect(ring), [0, 0, 52, 28]);
+	assert.deepEqual(rect(label), [8, 8, 36, 15]);
 });
 
 test('block: boxes stack and fill the width, texts share a line until it is full', () => {
@@ -43,20 +44,20 @@ test('block: boxes stack and fill the width, texts share a line until it is full
 	render(box({}, [a, b, ...words]), 150, 300);
 	assert.deepEqual(rect(a), [0, 0, 150, 20]);
 	assert.deepEqual(rect(b), [0, 25, 150, 30]);
-	assert.deepEqual(words.map((w) => [w.item.x, w.item.y]), [[0, 55], [60, 55], [0, 70]]);
+	assert.deepEqual(words.map((w) => [w.item.x, w.item.y]), [[0, 61], [60, 61], [0, 85]]);
 });
 
 test('block: a button centers its content', () => {
 	const label = text(40, 16);
 	render(el('button', { width: 100, height: 40 }, [label]), 400, 100);
-	assert.deepEqual(rect(label), [30, 12, 40, 16]);
+	assert.deepEqual(rect(label), [30, 14, 40, 16]);
 });
 
 test('block: children with an explicit x and y stay put and add no size', () => {
 	const pinned = el('box', { width: 14, height: 14 }, [], { x: 70, y: 3 }, { x: 70, y: 3 });
 	const outer = box(chip, [text(36, 15), pinned]);
 	render(row([outer]), 400, 100);
-	assert.deepEqual(rect(outer), [0, 0, 52, 19]);
+	assert.deepEqual(rect(outer), [0, 0, 52, 28]);
 	assert.deepEqual([pinned.item.x, pinned.item.y], [70, 3]);
 });
 
@@ -96,4 +97,32 @@ test('absolute: an x and y attribute place the child, over any inset class', () 
 	assert.deepEqual(rect(thumb), [93, 3, 14, 14]);
 	assert.deepEqual(rect(both), [20, 0, 14, 14]);
 	assert.deepEqual(rect(badge), [146, 0, 14, 14]);
+});
+
+test('border: takes up space around the content', () => {
+	const label = text(40, 16);
+	const chip = box({ display: 'flex', borderWidth: 1, paddingLeft: 12, paddingRight: 12, paddingTop: 6, paddingBottom: 6 }, [label]);
+	const bar = box({ display: 'flex', sideBorders: { l: 4 }, paddingLeft: 10 }, [text(40, 16)]);
+	render(row([chip, bar]), 400, 100);
+	assert.deepEqual(rect(chip).slice(2), [66, 30]);
+	assert.deepEqual(rect(label), [13, 7, 40, 16]);
+	assert.equal(bar.item.width, 54);
+	assert.equal(bar.children[0].item.x, 14);
+});
+
+test('border: an absolute child is placed inside it', () => {
+	const dot = box({ position: 'absolute', right: 0, top: 0, width: 10, height: 10 });
+	render(box({ display: 'flex', borderWidth: 2, width: 100, height: 40 }, [dot]), 400, 100);
+	assert.deepEqual(rect(dot), [88, 2, 10, 10]);
+});
+
+test('border: a scroll area sits inside it and still scrolls to the end', () => {
+	const item = box({ height: 200 });
+	const list = box({ display: 'flex', flexDirection: 'column', scrollY: true, borderWidth: 1, paddingLeft: 8, paddingTop: 8, paddingBottom: 8, width: 100, height: 60 }, [item], { clip: true });
+	list.scrollView = { anchors: {} };
+	render(list, 400, 300);
+	const { anchors, contentHeight } = list.scrollView;
+	assert.deepEqual([anchors.topMargin, anchors.bottomMargin, anchors.leftMargin], [1, 1, 1]);
+	assert.deepEqual([item.item.x, item.item.y], [8, 8]);
+	assert.equal(contentHeight, 216);
 });

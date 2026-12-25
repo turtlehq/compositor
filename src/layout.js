@@ -272,7 +272,12 @@ function resolveDim(spec, avail) {
 	return null;
 }
 
-function layoutAbsoluteChildren(node, boxW, boxH) {
+function layoutAbsoluteChildren(node, outerW, outerH) {
+	// Placed against the inside of the border.
+	const b = borders(node);
+	const boxW = Math.max(0, outerW - b.left - b.right);
+	const boxH = Math.max(0, outerH - b.top - b.bottom);
+	const start = node.scrollView ? { left: 0, top: 0 } : b;
 	for (const child of node.children) {
 		if (!isAbsoluteChild(child)) continue;
 		const cs = child.layout ?? {};
@@ -310,8 +315,8 @@ function layoutAbsoluteChildren(node, boxW, boxH) {
 		if (typeof ownX === 'number') x = ownX + m.left;
 		if (typeof ownY === 'number') y = ownY + m.top;
 
-		child.item.x = Math.round(x);
-		child.item.y = Math.round(y);
+		child.item.x = Math.round(start.left + x);
+		child.item.y = Math.round(start.top + y);
 		const rw = Math.round(cw);
 		const rh = Math.round(ch);
 
@@ -329,14 +334,32 @@ function margins(node) {
 	};
 }
 
+// Borders take up space, as in CSS. A box styled inline only has its item's border.
+function borders(node) {
+	const s = node.layout;
+	const all = s?.borderWidth ?? (BLOCK_TAGS.has(node.name) ? node.item.border?.width : 0) ?? 0;
+	const side = s?.sideBorders;
+	return { top: side?.t ?? all, right: side?.r ?? all, bottom: side?.b ?? all, left: side?.l ?? all };
+}
+
+// The space between a box's edge and its content: border plus padding.
 function paddings(node) {
 	const s = node.layout;
+	const b = borders(node);
 	return {
-		top: s?.paddingTop ?? 0,
-		right: s?.paddingRight ?? 0,
-		bottom: s?.paddingBottom ?? 0,
-		left: s?.paddingLeft ?? 0
+		top: b.top + (s?.paddingTop ?? 0),
+		right: b.right + (s?.paddingRight ?? 0),
+		bottom: b.bottom + (s?.paddingBottom ?? 0),
+		left: b.left + (s?.paddingLeft ?? 0)
 	};
+}
+
+// Where the content starts, in the coordinates of the item that holds the
+// children. A scroll view already sits inside the border.
+function contentStart(node, pad) {
+	if (!node.scrollView) return pad;
+	const b = borders(node);
+	return { left: pad.left - b.left, top: pad.top - b.top };
 }
 
 function applyAspectRatio(w, h, s) {
@@ -602,6 +625,17 @@ function isBlock(node) {
 	return !node.layout?.display && BLOCK_TAGS.has(node.name) && blockFlowChildren(node).length > 0;
 }
 
+// On web a line of text in a plain box is as tall as the page's own font: 16px on
+// a 24px line, whose baseline is 18px down. Smaller text sits on that baseline.
+const STRUT = { above: 18, below: 6 };
+
+// How far an inline child reaches above the baseline. Anything but text is
+// centered a little above it, like Tailwind's vertical-align: middle.
+function aboveBaseline(child, height) {
+	if (child.name === 'text') return child.item.baselineOffset ?? height;
+	return height / 2 + 4;
+}
+
 // `innerH` is only given when the box has a height of its own. As in CSS, just
 // children with a percentage height look at it; the rest may overflow.
 function blockLines(node, innerW, innerH, mode) {
@@ -617,13 +651,16 @@ function blockLines(node, innerW, innerH, mode) {
 		const outerW = w + m.left + m.right;
 		const outerH = size.height + m.top + m.bottom;
 		if (!inline || !line?.inline || (innerW != null && line.width + outerW > innerW)) {
-			line = { inline, width: 0, height: 0, items: [] };
+			line = { inline, width: 0, above: inline ? STRUT.above : 0, below: inline ? STRUT.below : 0, items: [] };
 			lines.push(line);
 		}
-		line.items.push({ child, m, room, w, h: size.height, outerW, outerH });
+		const above = inline ? m.top + aboveBaseline(child, size.height) : outerH;
+		line.items.push({ child, m, room, w, h: size.height, outerW, above });
 		line.width += outerW;
-		line.height = Math.max(line.height, outerH);
+		line.above = Math.max(line.above, above);
+		line.below = Math.max(line.below, outerH - above);
 	}
+	for (const l of lines) l.height = l.above + l.below;
 	return {
 		lines,
 		width: lines.reduce((max, l) => Math.max(max, l.width), 0),
@@ -647,14 +684,15 @@ function layoutBlock(node, boxW, boxH) {
 	// Browsers center a button's content on both axes.
 	const centered = node.name === 'button';
 
-	let y = pad.top + (centered ? Math.max(0, innerH - height) / 2 : 0);
+	const start = contentStart(node, pad);
+	let y = start.top + (centered ? Math.max(0, innerH - height) / 2 : 0);
 	for (const line of lines) {
-		let x = pad.left + (centered ? Math.max(0, innerW - line.width) / 2 : 0);
-		for (const { child, m, room, w, h, outerW, outerH } of line.items) {
+		let x = start.left + (centered ? Math.max(0, innerW - line.width) / 2 : 0);
+		for (const { child, m, room, w, h, outerW, above } of line.items) {
 			const cs = child.layout ?? {};
 			const fills = !line.inline && explicitDim(child, 'width') === null;
 			child.item.x = Math.round(x + m.left);
-			child.item.y = Math.round(y + line.height - outerH + m.top);
+			child.item.y = Math.round(y + line.above - above + m.top);
 			layoutBox(child, fills ? clamp(room, cs.minWidth, cs.maxWidth, room) : w, h);
 			x += outerW;
 		}
@@ -672,8 +710,16 @@ function layoutBlock(node, boxW, boxH) {
 function updateScrollMetrics(node, boxW, boxH, contentW, contentH) {
 	if (!node.scrollView) return;
 	const s = node.layout ?? {};
-	node.scrollView.contentWidth = Math.max(Math.round(boxW), Math.round(contentW));
-	node.scrollView.contentHeight = Math.max(Math.round(boxH), Math.round(contentH));
+	// The view sits inside the border, so content never scrolls over it.
+	const b = borders(node);
+	if (node.scrollView.anchors) {
+		node.scrollView.anchors.leftMargin = b.left;
+		node.scrollView.anchors.rightMargin = b.right;
+		node.scrollView.anchors.topMargin = b.top;
+		node.scrollView.anchors.bottomMargin = b.bottom;
+	}
+	node.scrollView.contentWidth = Math.round(Math.max(boxW, contentW) - b.left - b.right);
+	node.scrollView.contentHeight = Math.round(Math.max(boxH, contentH) - b.top - b.bottom);
 	// Flickable.HorizontalFlick = 1, VerticalFlick = 2, HorizontalAndVerticalFlick = 3
 	node.scrollView.flickableDirection = s.scrollX && s.scrollY ? 3 : (s.scrollX ? 1 : 2);
 }
@@ -701,7 +747,8 @@ function layoutGrid(node, boxW, boxH) {
 
 	const { placements, rowHeights, maxRow, totalH } = placeGrid(node, cols, colW, colGap, rowGap, s.gridRows, s.scrollY ? null : innerH);
 
-	const rowY = new Array(maxRow).fill(pad.top);
+	const start = contentStart(node, pad);
+	const rowY = new Array(maxRow).fill(start.top);
 	for (let r = 1; r < maxRow; r++) {
 		rowY[r] = rowY[r - 1] + rowHeights[r - 1] + rowGap;
 	}
@@ -735,7 +782,7 @@ function layoutGrid(node, boxW, boxH) {
 		if (align === 'center') yOff = freeY / 2;
 		else if (align === 'flex-end') yOff = freeY;
 
-		const x = pad.left + item.col * (colW + colGap) + item.m.left + xOff;
+		const x = start.left + item.col * (colW + colGap) + item.m.left + xOff;
 		const y = rowY[item.row] + yOff + item.m.top;
 		const cw = Math.round(childW);
 		const ch = Math.round(childH);
@@ -969,6 +1016,7 @@ function layoutFlex(node, boxW, boxH) {
 	}
 
 	// Position items on each line and recurse into children.
+	const start = contentStart(node, pad);
 	let maxMainEnd = 0;
 	for (const { line, lineCross } of lineMeta) {
 		const ordered = isReverse ? [...line].reverse() : line;
@@ -1017,11 +1065,11 @@ function layoutFlex(node, boxW, boxH) {
 			const childH = isRow ? crossSize : e.mainSize;
 
 			const x = isRow
-				? pad.left + mainPos + e.m.left
-				: pad.left + crossPos + crossOffset + e.m.left;
+				? start.left + mainPos + e.m.left
+				: start.left + crossPos + crossOffset + e.m.left;
 			const y = isRow
-				? pad.top + crossPos + crossOffset + e.m.top
-				: pad.top + mainPos + e.m.top;
+				? start.top + crossPos + crossOffset + e.m.top
+				: start.top + mainPos + e.m.top;
 
 			e.child.item.x = Math.round(x);
 			e.child.item.y = Math.round(y);

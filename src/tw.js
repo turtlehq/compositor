@@ -202,6 +202,10 @@ const TEXT_TRANSFORM = {
 	capitalize: 4
 };
 
+// Tailwind pairs each text size with a line height in px. Any other size gets
+// the inherited 1.5.
+const TEXT_LINES = { xs: 16, sm: 20, base: 24, lg: 28, xl: 28, '2xl': 32, '3xl': 36, '4xl': 40 };
+
 const LEADING = {
 	none: 1.0,
 	tight: 1.25,
@@ -1272,10 +1276,14 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 			return;
 		}
 		case 'text': {
-			if (rest in TEXT_SIZES) { out['font.pixelSize'] = TEXT_SIZES[rest]; return; }
+			if (rest in TEXT_SIZES) {
+				out['font.pixelSize'] = TEXT_SIZES[rest];
+				extra.textLine = TEXT_LINES[rest] ?? TEXT_SIZES[rest];
+				return;
+			}
 			if (rest in TEXT_ALIGN) { out.horizontalAlignment = TEXT_ALIGN[rest]; return; }
 			const arb = parseArbitraryNumber(rest);
-			if (arb !== null) { out['font.pixelSize'] = arb; return; }
+			if (arb !== null) { out['font.pixelSize'] = arb; extra.textLine = arb * 1.5; return; }
 			const c = parseColor(rest);
 			if (c !== null) {
 				if (elementName === 'text') out.color = c;
@@ -1311,6 +1319,9 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 		}
 		case 'leading': {
 			if (rest in LEADING) { out.lineHeight = LEADING[rest]; return; }
+			// leading-6 is 6 spacing units; leading-[20px] is px; leading-[1.4] a factor.
+			const px = /^\d+(\.\d+)?$/.test(rest) ? Number(rest) * 4 : rest.endsWith('px]') ? parseArbitraryNumber(rest) : null;
+			if (px !== null) { extra.leadingPx = px; return; }
 			const arb = parseArbitraryNumber(rest);
 			if (arb !== null) out.lineHeight = arb;
 			return;
@@ -1719,6 +1730,48 @@ function applyOutline(element, outline) {
 	o.visible = true;
 }
 
+const fontHeights = new Map();
+
+function fontHeight(item) {
+	const { family, pixelSize, weight, italic } = item.font ?? {};
+	const key = [family, pixelSize, weight, italic].join('|');
+	if (!fontHeights.has(key)) {
+		const metrics = Qt.createQmlObject('import QtQuick\nFontMetrics {}', item, 'svelte-qml:font-metrics');
+		metrics.font = item.font;
+		fontHeights.set(key, metrics.height);
+		metrics.destroy?.();
+	}
+	return fontHeights.get(key);
+}
+
+// Give text its CSS line height. Qt puts the glyphs at the top of a taller line
+// and CSS in the middle, so half the difference moves from bottom to top.
+function applyLineHeight(element, extra, next) {
+	if (element.name !== 'text') return;
+	const item = element.item;
+	const line = extra.leadingPx ?? (next.lineHeight ? next.lineHeight * item.font?.pixelSize : extra.textLine);
+	const top = next.topPadding ?? 0;
+	const bottom = next.bottomPadding ?? 0;
+	if (!line) {
+		if (!element.twLine) return;
+		element.twLine = false;
+		Object.assign(item, { lineHeightMode: 0, lineHeight: 1, topPadding: top, bottomPadding: bottom });
+		return;
+	}
+	const natural = fontHeight(item);
+	if (!(natural > 0)) return;
+	const half = Math.round((line - natural) / 2);
+	// Qt never makes the first line shorter than the font.
+	const excess = Math.max(0, Math.ceil(natural) - line);
+	element.twLine = true;
+	Object.assign(item, {
+		lineHeightMode: 1, // Text.FixedHeight
+		lineHeight: line,
+		topPadding: top + half,
+		bottomPadding: bottom - half - excess
+	});
+}
+
 function applyDashedBorder(element, style, width, color) {
 	const isDashed = (style === 'dashed' || style === 'dotted') && width > 0;
 	if (!isDashed) {
@@ -1949,6 +2002,7 @@ function applyExtras(element, extra, next) {
 		}
 	}
 
+	applyLineHeight(element, extra, next);
 	applyGradient(element, extra.gradient);
 	applySideBorders(element, extra.sideBorders, next['border.color']);
 	applyDashedBorder(element, extra.borderStyle, next['border.width'] ?? 0, next['border.color']);
@@ -2104,6 +2158,8 @@ export function applyClasses(element, assign) {
 		layout.scrollX = true;
 		layout.scrollY = true;
 	}
+	if (next['border.width'] !== undefined) layout.borderWidth = next['border.width'];
+	if (extra.sideBorders) layout.sideBorders = extra.sideBorders;
 	element.layout = layout;
 
 	if (!element.twDefaults) element.twDefaults = new Map();
