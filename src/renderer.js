@@ -146,6 +146,8 @@ function attach(parent, node) {
 			node.item.parent = overlay;
 			node.item.x = 0;
 			node.item.y = 0;
+			node.item.width = Qt.binding(() => overlay.width);
+			node.item.height = Qt.binding(() => overlay.height);
 			node.item.z = 1;
 			applyDeferred(node);
 		}
@@ -639,6 +641,14 @@ export default createRenderer({
 				ma.pressedChanged.connect(() => {
 					if (element.twOnPressChange) element.twOnPressChange();
 				});
+				// Hover styles can get stuck when a HoverHandler coexists with a
+				// MouseArea on the same item. Keep hover in sync via MouseArea.
+				if (element._twHoverOnChange) {
+					ma.hoverEnabled = true;
+					const hoverSignal = ma.containsMouseChanged ?? ma.hoveredChanged;
+					if (hoverSignal?.connect) hoverSignal.connect(element._twHoverOnChange);
+					element.twHover = { get hovered() { return Boolean(ma.containsMouse); } };
+				}
 				const mouseInit = (mouse) => {
 					const lx = mouse?.x ?? 0;
 					const ly = mouse?.y ?? 0;

@@ -76,20 +76,30 @@ export function scrollIntoView(node) {
 
 	const fl = anc.scrollView;
 	const item = node.item;
-	const viewH = anc.item?.height || 0;
-	const viewW = anc.item?.width || 0;
+	const viewH = fl.height || anc.item?.height || 0;
+	const viewW = fl.width || anc.item?.width || 0;
+
+	// Map to Flickable content coordinates so nested items scroll correctly.
+	let top;
+	let left;
+	if (typeof item.mapToItem === 'function') {
+		const p = item.mapToItem(fl.contentItem, 0, 0);
+		top = p.y;
+		left = p.x;
+	} else {
+		top = item.y;
+		left = item.x;
+	}
+	const bottom = top + (item.height || 0);
+	const right = left + (item.width || 0);
 
 	if (viewH > 0) {
-		const top = item.y;
-		const bottom = item.y + (item.height || 0);
 		const curY = fl.contentY || 0;
 		const maxY = Math.max(0, (fl.contentHeight || 0) - viewH);
 		if (top < curY) fl.contentY = Math.max(0, top);
 		else if (bottom > curY + viewH) fl.contentY = Math.min(maxY, bottom - viewH);
 	}
 	if (viewW > 0) {
-		const left = item.x;
-		const right = item.x + (item.width || 0);
 		const curX = fl.contentX || 0;
 		const maxX = Math.max(0, (fl.contentWidth || 0) - viewW);
 		if (left < curX) fl.contentX = Math.max(0, left);

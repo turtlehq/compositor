@@ -76,7 +76,7 @@
       x={pos.x}
       y={pos.y}
       class={[
-        'absolute flex flex-col w-44 p-1 rounded-xl bg-zinc-900 border border-zinc-700 shadow-2xl gap-0.5',
+        'absolute flex flex-col w-44 max-h-72 overflow-y-auto p-1 rounded-xl bg-zinc-900 border border-zinc-700 shadow-2xl gap-0.5',
         className,
       ]}>
       {#each items as item (item.id)}

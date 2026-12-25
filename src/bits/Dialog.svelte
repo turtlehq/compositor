@@ -38,7 +38,10 @@
 
 {#if open}
 	<portal>
-		<box class="flex w-full h-full items-center justify-center bg-black/60">
+		<box
+			class="flex w-full h-full items-center justify-center bg-black/60 cursor-default"
+			onclick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}
+		>
 			<box
 				{@attach attachLayer}
 				role="dialog"

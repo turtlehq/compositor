@@ -1415,6 +1415,17 @@ function readProp(item, key) {
 
 function ensureHoverHandler(element, onChange) {
 	if (element.twHover) return;
+	element._twHoverOnChange = onChange;
+	// Prefer MouseArea when present — a HoverHandler can miss leave events when
+	// a MouseArea covers the same item (common for clickable list items).
+	if (element.mouseArea) {
+		const ma = element.mouseArea;
+		ma.hoverEnabled = true;
+		element.twHover = { get hovered() { return Boolean(ma.containsMouse); } };
+		const sig = ma.containsMouseChanged ?? ma.hoveredChanged;
+		if (sig?.connect) sig.connect(onChange);
+		return;
+	}
 	const handler = Qt.createQmlObject('import QtQuick\nHoverHandler {}', element.item, 'svelte-qml:hover');
 	element.twHover = handler;
 	handler.hoveredChanged.connect(onChange);
