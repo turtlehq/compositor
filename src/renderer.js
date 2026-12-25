@@ -8,6 +8,7 @@
 import { createRenderer } from 'svelte/renderer';
 import { holder } from './qt.js';
 import { applyClasses, applyDeferredClasses, ensureScrollView } from './tw.js';
+import { releaseScrollView } from './scroll-view.js';
 import { registerPortal, scheduleLayout, unregisterPortal } from './layout.js';
 import { getAdapter } from './registry.js';
 import { getOverlay } from './overlay.js';
@@ -205,6 +206,7 @@ function teardown(node) {
 			node[key] = null;
 		}
 	}
+	if (node.scrollView) releaseScrollView(node.scrollView);
 	for (const child of node.children) teardown(child);
 	if (node.item) {
 		node.item.visible = false;

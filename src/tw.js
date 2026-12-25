@@ -6,9 +6,9 @@
 // lazily attaches HoverHandler / TapHandler / viewport resize listeners when
 // variant prefixes (hover:, active:, sm:, md:, lg:) are present.
 import { getDevicePixelRatio, getViewportWidth, onDevicePixelRatioChange, onViewportResize, scheduleLayout } from './layout.js';
-import { bindFlickableWheel } from './scroll-physics.js';
+import { configureScrollView, createScrollView } from './scroll-view.js';
 
-export { bindFlickableWheel } from './scroll-physics.js';
+export { bindFlickableWheel, configureScrollView, createScrollView } from './scroll-view.js';
 
 // Color scheme state for `dark:` variant (defaults to dark for the desktop shell).
 let colorScheme = 'dark';
@@ -878,24 +878,25 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 	// Visibility, clipping, scrolling & pointer events
 	if (token === 'visible') { out.visible = true; layout.visible = true; return; }
 	if (token === 'invisible' || token === 'hidden') { out.visible = false; layout.visible = false; return; }
-	if (token === 'overflow-hidden') { out.clip = true; return; }
+	if (token === 'overflow-hidden' || token === 'overflow-clip') { out.clip = true; return; }
 	if (token === 'overflow-visible') { out.clip = false; return; }
-	if (token === 'overflow-auto' || token === 'overflow-scroll') {
-		out.clip = true;
-		layout.scrollX = true;
-		layout.scrollY = true;
-		return;
+	{
+		// overflow-auto shows bars only while content overflows; overflow-scroll
+		// always shows the track. The x-/y- forms scroll one axis.
+		const m = /^overflow-(?:([xy])-)?(auto|scroll|hidden|clip|visible)$/.exec(token);
+		if (m) {
+			const [, axis, kind] = m;
+			const axesFor = axis ? [axis] : ['x', 'y'];
+			const scrolls = kind === 'auto' || kind === 'scroll';
+			if (kind !== 'visible') out.clip = true;
+			for (const a of axesFor) {
+				layout[a === 'x' ? 'scrollX' : 'scrollY'] = scrolls;
+				if (scrolls) layout[a === 'x' ? 'overflowX' : 'overflowY'] = kind;
+			}
+			return;
+		}
 	}
-	if (token === 'overflow-y-auto' || token === 'overflow-y-scroll') {
-		out.clip = true;
-		layout.scrollY = true;
-		return;
-	}
-	if (token === 'overflow-x-auto' || token === 'overflow-x-scroll') {
-		out.clip = true;
-		layout.scrollX = true;
-		return;
-	}
+	if (token === 'scrollbar-none' || token === 'scrollbar-hide') { layout.scrollbars = false; return; }
 	if (token === 'pointer-events-none') { out.enabled = false; return; }
 	if (token === 'pointer-events-auto') { out.enabled = true; return; }
 
@@ -1437,17 +1438,14 @@ function ensureFocusHandler(element, onChange) {
 	}
 }
 
-// The only place a Flickable is created. QML rejects undeclared properties, so
-// anything scroll-physics.js stores on it has to be declared here.
+// The only place a Flickable is created (scroll-view.js builds it). QML rejects
+// undeclared properties, so anything stored on it is declared in that QML.
 export function ensureScrollView(element) {
 	if (element.scrollView) return;
-	const fl = Qt.createQmlObject(
-		'import QtQuick\nFlickable { anchors.fill: parent; clip: true; boundsBehavior: Flickable.DragAndOvershootBounds; property bool _sqWheelBound: false; property var _sqOnWheel: null; property var _sqSnapAnims: null }',
-		element.item,
-		'svelte-qml:scroll'
-	);
+	const fl = createScrollView(element.item, { fill: true });
 	element.scrollView = fl;
-	bindFlickableWheel(fl);
+	// A <scroll> with no class never reaches applyClasses, so set it up now.
+	configureScrollView(fl, element.layout ?? {});
 	// Reparent any already-attached child elements into Flickable.contentItem.
 	for (const child of element.children) {
 		if (child.type === 'element' && child.item) {
@@ -2201,10 +2199,9 @@ export function applyClasses(element, assign) {
 		}
 	}
 
-	if (layout.scrollX || layout.scrollY) {
-		ensureScrollView(element);
-		if (element.scrollView) bindFlickableWheel(element.scrollView);
-	}
+	if (layout.scrollX || layout.scrollY) ensureScrollView(element);
+	// Also when the classes stop scrolling: the view stays, but stops moving.
+	if (element.scrollView) configureScrollView(element.scrollView, layout);
 	if (element.name === 'input' || element.name === 'textarea') {
 		applyInputStyles(element, next, layout, extra);
 	}

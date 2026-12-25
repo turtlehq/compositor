@@ -43,7 +43,7 @@ const { outputFiles } = await build({
 		contents: `
 			export { default as renderer } from './src/renderer.js';
 			export { setHolder } from './src/qt.js';
-			export { snapFlickableToBounds } from './src/scroll-physics.js';`,
+			export { LIBRARY_WHEEL_STEP, Phase } from './src/scroll-physics.js';`,
 		resolveDir: fileURLToPath(new URL('..', import.meta.url))
 	},
 	bundle: true,
@@ -53,7 +53,7 @@ const { outputFiles } = await build({
 	mainFields: ['module', 'main'],
 	conditions: ['svelte-custom-renderer', 'production']
 });
-const { renderer, setHolder, snapFlickableToBounds } = await import(
+const { renderer, setHolder, LIBRARY_WHEEL_STEP, Phase } = await import(
 	`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`
 );
 setHolder(makeItem('Item', null));
@@ -82,31 +82,54 @@ test('scroll: <scroll> is transparent and scrollable without a class', () => {
 	assert.equal(child.item.parent, el.scrollView.contentItem);
 });
 
+// Run the view's frames (its FrameAnimation, in QML) until it settles.
+function settle(fl, now) {
+	for (let i = 0; i < 600 && fl._sqScroller.frame(1 / 60, (now += 1000 / 60)); i++);
+}
+
 for (const [label, name, cls] of [['<scroll>', 'scroll', 'h-32'], ['overflow-y-auto', 'box', 'h-32 overflow-y-auto']]) {
-	test(`scroll: ${label} scrolls and snaps back without undeclared properties`, () => {
+	test(`scroll: ${label} scrolls, stretches and rebounds without undeclared properties`, () => {
 		const fl = element(name, cls).scrollView;
 		Object.assign(fl, { width: 100, height: 100, contentWidth: 100, contentHeight: 300 });
-		assert.equal(fl._sqOnWheel(-30, 0, 0, 0), true);
+		// The Flickable is sealed like a QML object: any undeclared write throws here.
+		const s = fl._sqScroller;
+		s.wheel({ phase: Phase.begin, now: 0 });
+		assert.equal(s.wheel({ phase: Phase.update, pixelY: -30, now: 8 }), true);
 		assert.ok(fl.contentY > 0);
-		fl.contentY = -20;
-		snapFlickableToBounds(fl, 'y', Qt);
+		// Pull past the top, let go, and it springs back.
+		fl.contentY = 0;
+		s.wheel({ phase: Phase.update, pixelY: 40, now: 200 });
+		assert.ok(fl._sqStretchY > 0);
+		s.wheel({ phase: Phase.end, now: 500 });
+		settle(fl, 500);
+		assert.equal(fl._sqStretchY, 0);
 	});
 }
 
-test('scroll: the wheel handler scrolls its own view, 72px a notch', () => {
+test('scroll: a wheel notch glides its own view one library step', () => {
 	const fl = element('scroll', 'h-32').scrollView;
-	// In QML the handler's `parent` is the contentItem, which cannot scroll.
-	const handler = wheelHandlers.at(-1);
-	assert.equal(handler.view, fl);
-	assert.doesNotMatch(handler.qml, /\bparent\b/);
 	Object.assign(fl, { width: 100, height: 100, contentWidth: 100, contentHeight: 300 });
-	assert.equal(fl._sqOnWheel(0, 0, -120, 0), true);
-	assert.equal(fl.contentY, 72);
+	assert.equal(fl._sqScroller.wheel({ phase: Phase.none, angleY: -120, now: 0 }), true);
+	settle(fl, 0);
+	assert.ok(Math.abs(fl.contentY - LIBRARY_WHEEL_STEP) < 0.75, `ended at ${fl.contentY}`);
 });
 
 test('scroll: a view with nothing to scroll leaves the wheel to the page', () => {
 	const fl = element('scroll', 'h-32').scrollView;
 	Object.assign(fl, { width: 100, height: 100, contentWidth: 100, contentHeight: 100 });
-	assert.equal(fl._sqOnWheel(0, 0, -120, 0), false);
+	assert.equal(fl._sqScroller.wheel({ phase: Phase.none, angleY: -120, now: 0 }), false);
+	assert.equal(fl._sqScroller.wheel({ phase: Phase.update, pixelY: -10, now: 8 }), false);
 	assert.equal(fl.contentY, 0);
+});
+
+test('scroll: overflow-y-auto scrolls only vertically; overflow-scroll keeps its bar', () => {
+	const auto = element('box', 'h-32 overflow-y-auto').scrollView;
+	assert.equal(auto._sqOverflowX, 0);
+	assert.equal(auto._sqOverflowY, 1);
+	assert.equal(auto.flickableDirection, 2);
+	const always = element('box', 'h-32 overflow-scroll').scrollView;
+	assert.equal(always._sqOverflowX, 2);
+	assert.equal(always._sqOverflowY, 2);
+	const bare = element('box', 'h-32 overflow-y-auto scrollbar-none').scrollView;
+	assert.equal(bare._sqBars, false);
 });

@@ -159,6 +159,32 @@ function makeElement(name, item) {
 	return el;
 }
 
+// Native scrollbars drawn to match the QML target's overlay bars
+// (scroll-view.js): a 6px rounded thumb, 3px in from the edge, zinc-700,
+// lighter on hover and while dragging. `scrollbar-none` hides them.
+const SCROLLBAR_CSS = `
+*::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
+*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-thumb { background-color: #3f3f46; border: 3px solid transparent; border-radius: 9999px; background-clip: content-box; min-height: 24px; min-width: 24px; }
+*::-webkit-scrollbar-thumb:hover { background-color: #71717a; }
+*::-webkit-scrollbar-thumb:active { background-color: #a1a1aa; }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #3f3f46 transparent; } }
+.scrollbar-none, .scrollbar-hide { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar, .scrollbar-hide::-webkit-scrollbar { display: none; }
+`;
+
+let scrollbarStyleInstalled = false;
+function installScrollbarStyle() {
+	if (scrollbarStyleInstalled || typeof document === 'undefined' || !document.head) return;
+	scrollbarStyleInstalled = true;
+	const style = document.createElement('style');
+	style.setAttribute?.('data-svelte-qml', 'scrollbars');
+	style.textContent = SCROLLBAR_CSS;
+	document.head.appendChild(style);
+}
+// Every overflow-*-auto element scrolls natively too, not only <scroll>.
+installScrollbarStyle();
+
 const webRenderer = createRenderer({
 	createFragment() {
 		return { type: 'fragment', children: [], parent: null };
