@@ -2,7 +2,8 @@
 //
 // Any element with `layout.display === 'flex'` or `'grid'` lays out its flow
 // children by computing x, y, width, and height in JS and writing them to the
-// QML items. Non-flex/non-grid subtrees keep native QML positioning untouched.
+// QML items. A plain <box>, <view>, <button> or <scroll> lays out as a CSS
+// block. Raw QML types (<rectangle>, <column>, ...) keep native positioning.
 
 const roots = new Map();
 const portalNodes = new Set();
@@ -210,16 +211,25 @@ function layoutFloatingPortalChild(node, stageW, stageH) {
 	const h = Math.max(1, Math.round(measured.height));
 	node.item.x = node.attributes.x;
 	node.item.y = node.attributes.y;
-	if (node.layout?.display === 'flex') {
-		layoutFlex(node, w, h);
-	} else if (node.layout?.display === 'grid') {
-		layoutGrid(node, w, h);
+	layoutBox(node, w, h);
+}
+
+// Give a measured element its final size and lay out what is inside it.
+function layoutBox(node, w, h) {
+	const display = node.layout?.display;
+	if (display === 'grid') {
+		layoutGrid(node, Math.round(w), Math.round(h));
+	} else if (display === 'flex') {
+		layoutFlex(node, Math.round(w), Math.round(h));
+	} else if (isBlock(node)) {
+		layoutBlock(node, Math.round(w), Math.round(h));
 	} else {
-		node.item.width = w;
-		node.item.height = h;
-		for (const grand of node.children) {
-			layoutSubtree(grand, w, h, false);
-		}
+		// Round leaves up, so text never loses its last pixel and elides.
+		const leafW = Math.ceil(w);
+		const leafH = Math.ceil(h);
+		node.item.width = leafW;
+		node.item.height = leafH;
+		for (const child of node.children) layoutSubtree(child, leafW, leafH, false);
 	}
 }
 
@@ -300,17 +310,7 @@ function layoutAbsoluteChildren(node, boxW, boxH) {
 		const rw = Math.round(cw);
 		const rh = Math.round(ch);
 
-		if (child.layout?.display === 'grid') {
-			layoutGrid(child, rw, rh);
-		} else if (child.layout?.display === 'flex') {
-			layoutFlex(child, rw, rh);
-		} else {
-			child.item.width = rw;
-			child.item.height = rh;
-			for (const grand of child.children) {
-				layoutSubtree(grand, rw, rh, false);
-			}
-		}
+		layoutBox(child, rw, rh);
 	}
 }
 
@@ -545,7 +545,21 @@ function measure(node, availW, availH, mode = null) {
 		return { width: w, height: h };
 	}
 
-	// Non-flex leaf (Text, Rectangle, Image, etc.)
+	if (isBlock(node)) {
+		const pad = paddings(node);
+		const outerW = w ?? availW;
+		const innerW = outerW != null ? Math.max(0, outerW - pad.left - pad.right) : null;
+		const { width, height } = blockLines(node, innerW, childMode);
+		// An implicit size set on the box itself wins over its content.
+		const contentW = node.item.implicitWidth > 0 ? node.item.implicitWidth : width + pad.left + pad.right;
+		const contentH = node.item.implicitHeight > 0 ? node.item.implicitHeight : height + pad.top + pad.bottom;
+		if (w === null) w = clamp(contentW, s.minWidth, s.maxWidth, availW);
+		if (h === null) h = clamp(contentH, s.minHeight, s.maxHeight, availH);
+		[w, h] = applyAspectRatio(w, h, s);
+		return { width: w, height: h };
+	}
+
+	// Leaf (Text, Image, empty box, raw QML type)
 	const item = node.item;
 	const intrinsicW = item.implicitWidth > 0 ? item.implicitWidth : (item.width || 0);
 	const intrinsicH = item.implicitHeight > 0 ? item.implicitHeight : (mode ? 0 : item.height || 0);
@@ -554,6 +568,80 @@ function measure(node, availW, availH, mode = null) {
 	if (h === null) h = clamp(intrinsicH, s.minHeight, s.maxHeight, availH);
 	[w, h] = applyAspectRatio(w, h, s);
 	return { width: w, height: h };
+}
+
+const BLOCK_TAGS = new Set(['box', 'view', 'button', 'scroll']);
+// Children that share a line inside a block; anything else takes a full line.
+const INLINE_TAGS = new Set(['text', 'button', 'icon', 'image', 'input', 'textarea', 'svg']);
+
+// Children placed by an explicit x or y stay where they were put.
+function blockFlowChildren(node) {
+	return node.children.filter(
+		(c) => isFlowChild(c) && typeof c.attributes.x !== 'number' && typeof c.attributes.y !== 'number'
+	);
+}
+
+function isBlock(node) {
+	return !node.layout?.display && BLOCK_TAGS.has(node.name) && blockFlowChildren(node).length > 0;
+}
+
+function blockLines(node, innerW, mode) {
+	const lines = [];
+	let line = null;
+	for (const child of blockFlowChildren(node)) {
+		const m = margins(child);
+		const inline = INLINE_TAGS.has(child.name);
+		const room = innerW != null ? Math.max(0, innerW - m.left - m.right) : null;
+		const size = measure(child, room, null, mode);
+		const w = inline && room !== null ? Math.min(size.width, room) : size.width;
+		const outerW = w + m.left + m.right;
+		const outerH = size.height + m.top + m.bottom;
+		if (!inline || !line?.inline || (innerW != null && line.width + outerW > innerW)) {
+			line = { inline, width: 0, height: 0, items: [] };
+			lines.push(line);
+		}
+		line.items.push({ child, m, room, w, h: size.height, outerW, outerH });
+		line.width += outerW;
+		line.height = Math.max(line.height, outerH);
+	}
+	return {
+		lines,
+		width: lines.reduce((max, l) => Math.max(max, l.width), 0),
+		height: lines.reduce((sum, l) => sum + l.height, 0)
+	};
+}
+
+function layoutBlock(node, boxW, boxH) {
+	node.item.width = boxW;
+	node.item.height = boxH;
+
+	const pad = paddings(node);
+	const innerW = Math.max(0, boxW - pad.left - pad.right);
+	const innerH = Math.max(0, boxH - pad.top - pad.bottom);
+	const { lines, width, height } = blockLines(node, innerW);
+	// Browsers center a button's content on both axes.
+	const centered = node.name === 'button';
+
+	let y = pad.top + (centered ? Math.max(0, innerH - height) / 2 : 0);
+	for (const line of lines) {
+		let x = pad.left + (centered ? Math.max(0, innerW - line.width) / 2 : 0);
+		for (const { child, m, room, w, h, outerW, outerH } of line.items) {
+			const cs = child.layout ?? {};
+			const fills = !line.inline && explicitDim(child, 'width') === null;
+			child.item.x = Math.round(x + m.left);
+			child.item.y = Math.round(y + line.height - outerH + m.top);
+			layoutBox(child, fills ? clamp(room, cs.minWidth, cs.maxWidth, room) : w, h);
+			x += outerW;
+		}
+		y += line.height;
+	}
+
+	updateScrollMetrics(node, boxW, boxH, width + pad.left + pad.right, height + pad.top + pad.bottom);
+	layoutAbsoluteChildren(node, boxW, boxH);
+	const flow = new Set(blockFlowChildren(node));
+	for (const child of node.children) {
+		if (!flow.has(child) && !isAbsoluteChild(child)) layoutSubtree(child, boxW, boxH, false);
+	}
 }
 
 function updateScrollMetrics(node, boxW, boxH, contentW, contentH) {
@@ -630,17 +718,7 @@ function layoutGrid(node, boxW, boxH) {
 		item.child.item.x = Math.round(x);
 		item.child.item.y = Math.round(y);
 
-		if (item.child.layout?.display === 'grid') {
-			layoutGrid(item.child, cw, ch);
-		} else if (item.child.layout?.display === 'flex') {
-			layoutFlex(item.child, cw, ch);
-		} else {
-			item.child.item.width = cw;
-			item.child.item.height = ch;
-			for (const grand of item.child.children) {
-				layoutSubtree(grand, cw, ch, false);
-			}
-		}
+		layoutBox(item.child, cw, ch);
 	}
 
 	layoutAbsoluteChildren(node, boxW, boxH);
@@ -920,20 +998,7 @@ function layoutFlex(node, boxW, boxH) {
 			e.child.item.x = Math.round(x);
 			e.child.item.y = Math.round(y);
 
-			if (e.child.layout?.display === 'grid') {
-				layoutGrid(e.child, Math.round(childW), Math.round(childH));
-			} else if (e.child.layout?.display === 'flex') {
-				layoutFlex(e.child, Math.round(childW), Math.round(childH));
-			} else {
-				const w = Math.ceil(childW);
-				const h = Math.ceil(childH);
-				e.child.item.width = w;
-				e.child.item.height = h;
-				// Recurse in case a non-flex element contains a nested flex container.
-				for (const grand of e.child.children) {
-					layoutSubtree(grand, w, h, false);
-				}
-			}
+			layoutBox(e.child, childW, childH);
 
 			mainPos += e.mainSize + e.mainMargin + mainGap + extraMainGap;
 		}
@@ -974,7 +1039,19 @@ function layoutSubtree(node, availW, availH, isRootChild) {
 		return;
 	}
 
-	// Non-flex element: keep native QML layout, but still lay out any flex/grid descendants.
+	if (isBlock(node)) {
+		const size = measure(node, availW, availH);
+		const m = margins(node);
+		if (isRootChild && (m.left || m.top)) {
+			node.item.x = m.left;
+			node.item.y = m.top;
+		}
+		const w = explicitDim(node, 'width') === null ? availW : size.width;
+		layoutBlock(node, Math.round(w), Math.round(size.height));
+		return;
+	}
+
+	// Leaf or raw QML type: keep native positioning, but lay out what is inside.
 	const w = node.item.width || availW;
 	const h = node.item.height || availH;
 	layoutAbsoluteChildren(node, w, h);
