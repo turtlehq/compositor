@@ -299,6 +299,8 @@ export default createRenderer({
 			// Qt defaults to 1, which shows as soon as only a color is set
 			// (`border-l-4 border-emerald-400`). CSS defaults to 0.
 			item.border.width = 0;
+		} else if (name === 'text') {
+			item.wrapMode = 1; // Text.WordWrap, like CSS; Qt defaults to NoWrap
 		} else if (name === 'divider') {
 			item.color = '#27272a';
 			item.height = 1;

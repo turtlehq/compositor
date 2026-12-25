@@ -562,7 +562,19 @@ function measure(node, availW, availH, mode = null) {
 	// Leaf (Text, Image, empty box, raw QML type)
 	const item = node.item;
 	const intrinsicW = item.implicitWidth > 0 ? item.implicitWidth : (item.width || 0);
-	const intrinsicH = item.implicitHeight > 0 ? item.implicitHeight : (mode ? 0 : item.height || 0);
+
+	if (node.name === 'text' && item.wrapMode) {
+		// Take the natural width, or wrap at the space there is. Rounded up,
+		// because a fraction less than the natural width adds a line.
+		const fit = Math.ceil(availW != null ? Math.min(intrinsicW, availW) : intrinsicW);
+		if (w === null) w = clamp(fit, s.minWidth, s.maxWidth, availW);
+		// Qt works out the wrapped height as soon as the width is set.
+		if (h === null) item.width = Math.ceil(w);
+	}
+
+	// Its 1px would otherwise only exist as item.height, and be lost once squeezed.
+	const ownH = node.name === 'divider' ? 1 : mode ? 0 : item.height || 0;
+	const intrinsicH = item.implicitHeight > 0 ? item.implicitHeight : ownH;
 
 	if (w === null) w = clamp(intrinsicW, s.minWidth, s.maxWidth, availW);
 	if (h === null) h = clamp(intrinsicH, s.minHeight, s.maxHeight, availH);
@@ -918,9 +930,12 @@ function layoutFlex(node, boxW, boxH) {
 		return { line, lineCross };
 	});
 
-	// Stretch single-line cross size to the container, but never below content height.
+	// A single line takes the container's cross size. A row never goes below its
+	// content height; a column keeps its width, so a wide child can't widen the
+	// others, unless it scrolls sideways.
 	if (!wrap && lineMeta.length === 1) {
-		lineMeta[0].lineCross = Math.max(lineMeta[0].lineCross, innerCross);
+		const content = isRow || s.scrollX ? lineMeta[0].lineCross : 0;
+		lineMeta[0].lineCross = Math.max(content, innerCross);
 	}
 
 	// Cross-axis positioning of lines (alignContent).
