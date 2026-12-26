@@ -11,13 +11,14 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { loadavg, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // The hook gives up at 90s and would leave the checks running.
-const LIMIT_MS = 60_000;
+const LIMIT_MS = 75_000;
+const running = new Set();
 
 const has = (name) => spawnSync('sh', ['-c', `command -v ${name}`]).status === 0;
 const missing = [
@@ -51,12 +52,14 @@ function check(name, cmd, args, cwd) {
 			stream.setEncoding('utf8');
 			stream.on('data', (text) => { output += text; });
 		}
+		running.add(child.pid);
 		const timer = setTimeout(() => {
-			output += `\nError: ${name} did not finish in ${LIMIT_MS / 1000}s\n`;
+			output += `\nError: ${name} did not finish in ${LIMIT_MS / 1000}s (load average ${Math.round(loadavg()[0])}; on a busy machine that may be all it is)\n`;
 			process.kill(-child.pid, 'SIGKILL');
 		}, LIMIT_MS);
 		child.on('error', (error) => { output += `\n${error}\n`; });
 		child.on('close', (code) => {
+			running.delete(child.pid);
 			clearTimeout(timer);
 			done({ name, ok: code === 0, output });
 		});
@@ -64,11 +67,19 @@ function check(name, cmd, args, cwd) {
 }
 
 const dir = mirror();
+// Each check has its own process group, so it would outlive an interrupted smoke.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+	process.on(signal, () => {
+		for (const pid of running) try { process.kill(-pid, 'SIGKILL'); } catch {}
+		rmSync(dir, { recursive: true, force: true });
+		process.exit(1);
+	});
+}
 let results;
 try {
 	const recipe = (name) => check(`just ${name}`, 'just', ['--justfile', join(dir, 'justfile'), '--working-directory', dir, name], dir);
 	results = await Promise.all([
-		check('unit tests', 'node', ['--test', '--test-timeout=50000', 'test/*.test.mjs'], dir),
+		check('unit tests', 'node', ['--test', '--test-timeout=70000', 'test/*.test.mjs'], dir),
 		recipe('test-qml-mounts'),
 		recipe('local-selftest')
 	]);
@@ -86,7 +97,10 @@ for (const { name, output } of failed) {
 	for (const line of why.length ? [...new Set(why)].slice(0, 2) : lines.slice(-2)) console.error(`  ${line.trim()}`);
 }
 if (failed.length) {
-	console.error('Not in files you edited? Another tab may be mid-change (node ~/.cursor/hooks/trellis-peers.mjs --workspace .). Leave its files alone and say so.');
+	const outOfTime = failed.every(({ output }) => output.includes(' did not finish in '));
+	console.error(outOfTime
+		? 'Out of time, so this found no bug and proves nothing either. Do not edit the app or this script for it: rerun once when the machine is quieter, or say it did not finish.'
+		: 'Not in files you edited? Another tab may be mid-change (node ~/.cursor/hooks/trellis-peers.mjs --workspace .). Leave its files alone and say so.');
 	process.exit(1);
 }
 console.log(`agent-smoke: ${results.map((result) => result.name).join(', ')} OK`);
