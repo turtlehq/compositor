@@ -1,7 +1,8 @@
 # Proposal: `fetch` for svelte-qml
 
 **Part of:** Consolidation, step 1 ([product-direction.md](../../plans/product-direction.md))
-**Status:** Slices 1 and 2 are built (2026-12-25). Not tried on a phone.
+**Status:** Slices 1 and 2 are built (2026-12-25) and work on the Galaxy S8 over
+plain HTTP. **HTTPS does not work on Android yet.** Not tried on the iPhone.
 
 ## Problem
 
@@ -54,7 +55,11 @@ Measured 2026-12-25, Qt 6.12.1 on macOS, plain HTTP to a local server.
 | Buffer while streaming | Always holds everything so far | Long streams use more and more memory |
 | Async generators | Syntax error in the engine | Don't rely on `for await` over a response |
 
-Not measured: Android, iOS, large downloads.
+Not measured: iOS, large downloads.
+
+**Android has no HTTPS.** On the Galaxy S8 every HTTPS request fails with "No
+functional TLS backend was found". Qt uses OpenSSL there and doesn't ship it, so
+the app has to include `libssl` and `libcrypto` built for Android.
 
 ### Cancelling
 
@@ -142,11 +147,13 @@ waiting.
 - [x] A Qt test loads data from a local server, shows loading and error states,
   and refetches when state changes. The old answer is ignored when `id` changes.
 - [x] Unmounting during a request causes no error and no late update.
-- [ ] An HTTPS request works on the Mac (done), the Galaxy S8 and the iPhone. A bad
-  certificate is rejected (done on the Mac).
+- [ ] An HTTPS request works on the Mac (done), the Galaxy S8 (fails, needs OpenSSL)
+  and the iPhone. A bad certificate is rejected (done on the Mac).
 - [x] A stream is read as it arrives, and cancelling it closes the connection. More
   than six cancelled at once don't hold up the next request.
-- [x] The agent demo runs against a real turtle-agent server (on the Mac).
+- [x] The agent demo runs against a real turtle-agent server, on the Mac and on the
+  Galaxy S8 through `adb reverse`: streaming, Stop, reopening a long stream
+  without leaving connections behind, and recovering when the server restarts.
 - [x] An app that never uses `fetch` doesn't grow by more than 1 KB (469 bytes).
 
 ## Decided
