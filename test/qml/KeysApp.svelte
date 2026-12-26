@@ -9,6 +9,7 @@
   let entered = $state('')
   let late = $state({})
   let off = $state(false)
+  let inserted = $state(false)
 
   function layer(node) {
     const close = registerDismissableLayer({ getContent: () => node, onDismiss: () => layers-- })
@@ -22,6 +23,7 @@
 
 <box class="flex flex-col gap-1">
   <box class="flex flex-col gap-1" onkeydown={() => around++}>
+    {#if inserted}<text objectName="inserted">New</text>{/if}
     <button objectName="plain" tabindex={0} onclick={() => clicks++}><text>Plain</text></button>
     <button objectName="listening" tabindex={0} onclick={() => clicks++} onkeydown={() => {}}><text>Listening</text></button>
     <button objectName="late" tabindex={0} onclick={() => clicks++} {...late}><text>Late</text></button>
@@ -35,6 +37,7 @@
         if (e.key === 'Enter') entered += '!'
       }} />
   </box>
+  <button objectName="skipped" tabindex={-1}><text>Skipped</text></button>
   <!-- Outside that box: nothing around a layer listens for keys. -->
   {#each Array(layers) as _, i (i)}
     <box {@attach layer} class="flex flex-col">
@@ -46,6 +49,13 @@
   <button objectName="open" onclick={() => layers++}><text>Open</text></button>
   <button objectName="listen" onclick={() => (late = { onkeydown: () => (entered += "?") })}><text>Listen</text></button>
   <button objectName="disable" onclick={() => (off = true)}><text>Disable</text></button>
+  <button objectName="insert" class="outline-none" onclick={() => (inserted = true)}><text>Insert</text></button>
+  <box objectName="scroller" class="h-10 overflow-y-auto">
+    <box class="flex flex-col">
+      <box class="h-40"></box>
+      <button objectName="far"><text>Far</text></button>
+    </box>
+  </box>
   <text objectName="clicks">{clicks}</text>
   <text objectName="layers">{layers}</text>
   <text objectName="around">{around}</text>

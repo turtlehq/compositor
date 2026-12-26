@@ -5,7 +5,8 @@
 // listens on the focused item itself, ahead of what it would do, and moves
 // along with the focus. Each key is dispatched once, here, and an event that
 // was not cancelled then has its default effect.
-import { dispatchEvent, dispatchKeyEvent, normalizeQtKey, setActiveNode, setKeysFollowFocus } from './events.js';
+import { dispatchEvent, dispatchKeyEvent, normalizeQtKey, onWindowPointerDown, setActiveNode, setKeysFollowFocus } from './events.js';
+import { focus, getFocusableDescendants, scrollIntoView } from './platform.js';
 import { holder } from './qt.js';
 
 const SHIFT = 0x02000000;
@@ -13,6 +14,7 @@ const CTRL = 0x04000000;
 const ALT = 0x08000000;
 const META = 0x10000000;
 const BACKTAB = 16777218;
+const NO_OUTLINE = /(^|\s)(focus(-visible)?:)?outline-none(\s|$)/;
 
 /** Follow the focus inside `stage`, for the tree under `root`. Returns a function that stops it. */
 export function followFocus(root, stage) {
@@ -43,15 +45,49 @@ export function followFocus(root, stage) {
 		'svelte-qml:keys'
 	);
 
+	// What :focus-visible is in a browser. It sits in the focused item, so it
+	// moves and scrolls with it, and goes inside where the item would cut it off.
+	const ring = Qt.createQmlObject(
+		`import QtQuick
+		Rectangle {
+			property Item target
+			readonly property int gap: target && !target.clip && !target.layer.enabled ? 3 : 0
+			objectName: "focus-ring"
+			parent: target
+			visible: target !== null
+			anchors.fill: parent
+			anchors.margins: -gap
+			z: 1000000
+			radius: target && target.radius ? target.radius + gap : gap
+			color: "transparent"
+			border.color: "#60a5fa"
+			border.width: 2
+		}`,
+		listener,
+		'svelte-qml:focus-ring'
+	);
+
 	let stopped = false;
 	let heard = null; // the item it listens on, if that is not itself
 	let target = root; // the element that has the focus, or the root
 	let held = null; // the button that Space is held down on
+	let byKeyboard = false; // whether a key was used last, and not the pointer
 
 	const isAttached = (node) => {
 		while (node && node !== root) node = node.parent;
 		return node === root;
 	};
+
+	/** Every element, in document order. */
+	function elements() {
+		const list = [];
+		const visit = (node) => {
+			if (node.type === 'element') list.push(node);
+			for (const child of node.children ?? []) visit(child);
+		};
+		visit(root);
+		return list;
+	}
 
 	/** The innermost element that `item` is, or is part of. */
 	function elementOf(item) {
@@ -59,23 +95,27 @@ export function followFocus(root, stage) {
 		for (let at = item; at && at !== stage; at = at.parent) around.push(at);
 		let found = null;
 		let depth = around.length;
-		const visit = (node) => {
-			if (node.type === 'element') {
-				const at = around.indexOf(node.item);
-				if (at >= 0 && at < depth) {
-					found = node;
-					depth = at;
-				}
+		for (const node of elements()) {
+			const at = around.indexOf(node.item);
+			if (at >= 0 && at < depth) {
+				found = node;
+				depth = at;
 			}
-			for (const child of node.children ?? []) visit(child);
-		};
-		visit(root);
+		}
 		return found;
 	}
 
 	function isInside(item, around) {
 		while (item && item !== around) item = item.parent;
 		return item === around;
+	}
+
+	/** Whether the item is the host's: not in the app, around it, or parked by it. */
+	const isForeign = (item) => !isInside(item, stage) && !isInside(stage, item) && !isInside(item, holder());
+
+	function showRing() {
+		const shown = byKeyboard && target !== root && !target.textInput && !NO_OUTLINE.test(target.attributes.class ?? '');
+		ring.target = shown ? target.item : null;
 	}
 
 	function follow() {
@@ -93,32 +133,52 @@ export function followFocus(root, stage) {
 			listener.hear(item);
 			target = elementOf(item) ?? root;
 			setActiveNode(target === root ? null : target);
-		} else if (item && isInside(item, holder())) {
-			// Qt can keep focus on an item we parked off-stage; pull it back to the listener.
-			if (heard) listener.leave(heard);
-			heard = null;
-			target = root;
-			setActiveNode(null);
-			listener.forceActiveFocus();
-		} else if (item && !isInside(stage, item)) {
-			// Something in the window that is not part of this app.
+		} else if (item && isForeign(item)) {
 			target = root;
 			setActiveNode(null);
 		} else if (target !== root) {
-			// Either the window lost the focus and will give it back, or the
-			// element is gone. Then keys go to the root, as to a page's body.
+			// The window lost the focus and will give it back, or the element is
+			// parked for a moment while its siblings are put in order, or it is
+			// gone. Only then keys go to the root, as to a page's body.
 			const last = target;
 			Promise.resolve().then(() => {
 				if (stopped || heard || target !== last) return;
-				const focused = listener.focused;
-				if (focused && !isInside(focused, stage)) {
-					if (isInside(focused, holder())) listener.forceActiveFocus();
-					return;
-				}
+				if (listener.focused && isForeign(listener.focused)) return;
 				if (isAttached(last) && last.item.visible && last.item.enabled) return;
 				listener.forceActiveFocus();
 			});
 		}
+		showRing();
+	}
+
+	/** The next place for Tab outside the app, if there is one before Qt comes round to it again. */
+	function nextInHost(back) {
+		const seen = [];
+		let item = listener.focused;
+		while (item && !seen.includes(item)) {
+			seen.push(item);
+			item = item.nextItemInFocusChain(!back);
+			if (item && isForeign(item)) return item;
+		}
+		return null;
+	}
+
+	/** What Tab does by itself. Returns whether it did anything. */
+	function moveFocus(back) {
+		const stops = new Set(getFocusableDescendants(root));
+		const order = elements();
+		if (back) order.reverse();
+		const next = order.slice(order.indexOf(target) + 1).find((node) => stops.has(node));
+		const outside = next ? null : nextInHost(back);
+		if (outside) {
+			outside.forceActiveFocus(back ? Qt.BacktabFocusReason : Qt.TabFocusReason);
+			return true;
+		}
+		const node = next ?? order.find((node) => stops.has(node));
+		if (!node) return false;
+		focus(node);
+		scrollIntoView(node);
+		return true;
 	}
 
 	/** What a button does with a key by itself. Returns whether it did anything. */
@@ -144,6 +204,8 @@ export function followFocus(root, stage) {
 		// Qt reports a held key as let go and pressed again; the DOM only as pressed.
 		if (type === 'keyup' && event.isAutoRepeat) return;
 		const key = normalizeQtKey(code, text);
+		// Shift and the like have no name here, and do not count, as in a browser.
+		if (type === 'keydown' && key) byKeyboard = true;
 		const field = target.textInput;
 		if (field) target.value = field.text;
 		const sent = dispatchKeyEvent(target, type, {
@@ -156,18 +218,27 @@ export function followFocus(root, stage) {
 			metaKey: Boolean(modifiers & META)
 		});
 		// Accepting it here keeps the focused item from acting on it.
-		event.accepted = sent.defaultPrevented || pressButton(type, key, modifiers);
+		event.accepted =
+			sent.defaultPrevented ||
+			pressButton(type, key, modifiers) ||
+			(type === 'keydown' && key === 'Tab' && !(modifiers & (CTRL | ALT | META)) && moveFocus(sent.shiftKey));
+		showRing();
 	}
 
 	listener.keyDown.connect((code, text, modifiers, event) => onKey('keydown', code, text, modifiers, event));
 	listener.keyUp.connect((code, text, modifiers, event) => onKey('keyup', code, text, modifiers, event));
 	listener.focusedChanged.connect(follow);
+	const stopPointer = onWindowPointerDown(() => {
+		byKeyboard = false;
+		showRing();
+	}, { capture: true });
 	setKeysFollowFocus(true);
 	follow();
 
 	return () => {
 		stopped = true;
 		setKeysFollowFocus(false);
+		stopPointer();
 		if (heard) listener.leave(heard);
 		listener.destroy();
 	};
