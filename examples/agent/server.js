@@ -46,8 +46,9 @@ export function serverTransport({ url, code, maxStreamChars = MAX_STREAM_CHARS }
 			if (!response.ok) return;
 			await readEvents(response, ({ data }) => {
 				if (signal.aborted) return;
-				read += data.length;
 				const event = JSON.parse(data);
+				// Not the snapshot: a long chat's would be over the limit every time.
+				if (event.type !== 'snapshot') read += data.length;
 				if (event.status) status = event.status;
 				emit(event);
 				if (read > maxStreamChars && status === 'ready') full.abort();

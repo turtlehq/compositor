@@ -52,8 +52,10 @@ export async function startServer() {
 			chats.add(res);
 			res.on('close', () => chats.delete(res));
 			res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
-			// The ninth stream stays below any limit, so the chat rests on it.
-			return void res.write(`: keep-alive\n\ndata: ${JSON.stringify({ type: 'snapshot', messages: [], status: ++streams < 9 ? 'ready' : 'busy' })}\n\n`);
+			res.write(`: keep-alive\n\ndata: ${JSON.stringify({ type: 'snapshot', messages: [], status: 'ready' })}\n\n`);
+			// The ninth stream sends nothing more, so the chat rests on it.
+			if (++streams < 9) res.write(`data: ${JSON.stringify({ type: 'status', status: 'ready', error: null })}\n\n`);
+			return;
 		}
 		if (pathname === '/left') return reply(200, {}, String(left.has(searchParams.get('id'))));
 		if (pathname === '/drop') return req.socket.destroy();

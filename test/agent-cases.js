@@ -11,11 +11,13 @@ export async function agentRun(base) {
 	const wrong = [];
 	const refused = serverTransport({ url: base, code: 'old' });
 	refused.start((event) => wrong.push(event));
-	// Every stream is over the limit, so each one is followed by the next.
+	// Each stream goes over the limit after its snapshot, so the next follows.
 	const chat = serverTransport({ url: base, code: 'good', maxStreamChars: 10 });
 	chat.start((event) => seen.push(event));
 	const snapshots = () => seen.filter((event) => event.type === 'snapshot').length;
 	await until(() => snapshots() >= 9);
+	await new Promise((r) => setTimeout(r, 200));
+	if (snapshots() !== 9) throw new Error(`${snapshots()} streams; a snapshot alone must not start another`);
 	chat.send('hé');
 	await until(() => seen.some((event) => event.type === 'message'));
 	const before = seen.length;
