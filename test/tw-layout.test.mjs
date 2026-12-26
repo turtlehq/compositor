@@ -324,6 +324,12 @@ test('tw: font families, sizes, weights, and typography utilities', () => {
 	setClass(t, 'line-clamp-3');
 	assert.equal(t.item.maximumLineCount, 3);
 	assert.equal(t.item.elide, 1);
+	// Text.Wrap. WrapAnywhere (3) would cut words that fit on the next line.
+	assert.equal(t.item.wrapMode, 4);
+
+	setClass(t, 'break-words');
+	assert.equal(t.item.wrapMode, 4);
+	setClass(t, 'break-all');
 	assert.equal(t.item.wrapMode, 3);
 
 	setClass(t, '');

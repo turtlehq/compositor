@@ -15,6 +15,7 @@ import {
 import { getThemeToken, registerVarSubscriber, resolveVar, unregisterVarSubscriber } from './css-vars.js';
 import { COLOR_NAMES } from './theme/colors.js';
 import { getTheme, onThemeChange, setTheme } from './theme/theme.js';
+import { enableSelection } from './selection.js';
 import { onSafeAreaChange, parseSafeClass, safeSpace } from './safe-area.js';
 import { parseArbitraryNumber, parseSpacing } from './spacing.js';
 import { BLUR_SIGMA, MULTI_EFFECT_SHADOW, blurForCssSigma } from './fx-tokens.js';
@@ -411,6 +412,12 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 			layout[safe.kind ? safe.kind + Side : side] = n;
 			if (safe.kind === 'padding') out[`${side}Padding`] = n;
 		}
+		return;
+	}
+	const select = /^select-(text|all|none|auto)$/.exec(token);
+	if (select) {
+		layout.select = select[1];
+		if (select[1] === 'text' || select[1] === 'all') enableSelection();
 		return;
 	}
 	let neg = false;
@@ -921,7 +928,8 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 	if (token === 'text-clip') { out.elide = 3; return; }
 	if (token === 'text-nowrap' || token === 'whitespace-nowrap') { out.wrapMode = 0; return; }
 	if (token === 'text-wrap' || token === 'whitespace-normal' || token === 'break-normal') { out.wrapMode = 1; return; }
-	if (token === 'break-all' || token === 'break-words') { out.wrapMode = 3; return; }
+	if (token === 'break-all') { out.wrapMode = 3; return; } // Text.WrapAnywhere
+	if (token === 'break-words') { out.wrapMode = 4; return; } // Text.Wrap: only a word too long for a line
 	if (token === 'tabular-nums') { out['font.features'] = { tnum: 1 }; return; }
 	if (token === 'normal-nums') { out['font.features'] = {}; return; }
 	if (token.startsWith('line-clamp-')) {
@@ -931,7 +939,7 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 		} else if (/^\d+$/.test(rest)) {
 			out.maximumLineCount = Number(rest);
 			out.elide = 1;
-			out.wrapMode = 3;
+			out.wrapMode = 4;
 		}
 		return;
 	}

@@ -19,6 +19,7 @@ import { registerPortal, scheduleLayout, unregisterPortal } from './layout.js';
 import { getAdapter } from './registry.js';
 import { getOverlay } from './overlay.js';
 import { resolveIcon } from './icons/registry.js';
+import { dropFromSelection } from './selection.js';
 import { mayPassthroughToQmlItem, shouldWarnStoredOnlyAttrs } from './renderer-qml-passthrough.js';
 import {
 	addNodeListener,
@@ -226,6 +227,7 @@ function teardown(node) {
 			node[key] = null;
 		}
 	}
+	if (node.name === 'text') dropFromSelection(node);
 	if (node.scrollView) releaseScrollView(node.scrollView);
 	for (const child of node.children) teardown(child);
 	if (node.item) {

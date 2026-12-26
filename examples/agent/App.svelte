@@ -81,7 +81,7 @@
       {/each}
     </box>
   {:else}
-    <scroll {@attach followEnd} class="flex min-h-0 flex-1 flex-col gap-5 px-5 pt-6 pb-6">
+    <scroll {@attach followEnd} class="flex min-h-0 flex-1 flex-col gap-5 px-5 pt-6 pb-6 select-text">
       {#each chat.messages as message, i (message.id)}
         {#if message.role === 'user'}
           <box class="flex shrink-0 justify-end">

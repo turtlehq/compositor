@@ -73,6 +73,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `line-height` | supported | `leading-none..loose` / `leading-[N]` → `lineHeight` |
 | `line-clamp` | supported | `line-clamp-1..N`, `line-clamp-none` → `maximumLineCount` + `elide` |
 | `text-transform` | supported | `uppercase`, `lowercase`, `capitalize`, `normal-case` → `font.capitalization` |
+| `user-select` | supported | `select-text`, `select-none`, `select-all`, `select-auto`. Unlike a browser, off until a class turns it on. Mouse and keyboard only (`src/selection.js`) |
 | `text-overflow` | supported | `truncate`, `text-ellipsis`, `text-clip` → `elide` |
 | `text-wrap`, `white-space`, `word-break`, `overflow-wrap` | supported | `text-wrap/nowrap`, `whitespace-normal/nowrap`, `break-normal/words/all` → `wrapMode` |
 | `vertical-align` | supported | `align-top/middle/bottom` → `verticalAlignment` |
@@ -130,7 +131,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `scroll-*`, `scrollbar-*` | partial | `Flickable` scrolling live via `overflow-auto/scroll`; custom scrollbars future |
 | `SVG` (`<svg>`, `<path>`, `fill`, `stroke`, `stroke-width`) | supported | `QtQuick.Shapes` `Shape` + `ShapePath` + `PathSvg` (scaled by `viewBox`) |
 | `Tables` (`border-collapse`, `border-spacing`, `table-layout`, `caption-side`) | n/a | HTML table model |
-| `accent-color`, `appearance`, `caret-color`, `color-scheme`, `field-sizing`, `resize`, `touch-action`, `user-select`, `will-change`, `forced-color-adjust` | n/a | Browser/DOM-only |
+| `accent-color`, `appearance`, `caret-color`, `color-scheme`, `field-sizing`, `resize`, `touch-action`, `will-change`, `forced-color-adjust` | n/a | Browser/DOM-only |
 
 ---
 

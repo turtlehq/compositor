@@ -8,6 +8,7 @@
 import { dispatchEvent, dispatchKeyEvent, normalizeQtKey, onWindowPointerDown, setActiveNode, setKeysFollowFocus } from './events.js';
 import { focus, getFocusableDescendants, scrollIntoView } from './platform.js';
 import { holder } from './qt.js';
+import { clearSelection, copySelection } from './selection.js';
 
 const SHIFT = 0x02000000;
 const CTRL = 0x04000000;
@@ -27,6 +28,7 @@ export function followFocus(root, stage) {
 			readonly property Item focused: Window.activeFocusItem
 			signal keyDown(int key, string text, int modifiers, var event)
 			signal keyUp(int key, string text, int modifiers, var event)
+			function isCopy(event) { return event.matches(StandardKey.Copy) }
 			Keys.onPressed: (event) => { event.accepted = false; keyDown(event.key, event.text, event.modifiers, event) }
 			Keys.onReleased: (event) => { event.accepted = false; keyUp(event.key, event.text, event.modifiers, event) }
 
@@ -217,9 +219,14 @@ export function followFocus(root, stage) {
 			altKey: Boolean(modifiers & ALT),
 			metaKey: Boolean(modifiers & META)
 		});
+		// A field with a selection of its own copies that.
+		const copied = () =>
+			type === 'keydown' && listener.isCopy(event) && !field?.selectedText && copySelection();
+		if (type === 'keydown' && key === 'Escape' && !sent.defaultPrevented) clearSelection();
 		// Accepting it here keeps the focused item from acting on it.
 		event.accepted =
 			sent.defaultPrevented ||
+			copied() ||
 			pressButton(type, key, modifiers) ||
 			(type === 'keydown' && key === 'Tab' && !(modifiers & (CTRL | ALT | META)) && moveFocus(sent.shiftKey));
 		showRing();

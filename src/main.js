@@ -9,6 +9,7 @@ import { followFocus } from './keys.js';
 import { resetA11yBridge } from './a11y.js';
 import { watchSafeArea } from './safe-area.js';
 import { watchSystem } from './theme/system.js';
+import { watchSelection } from './selection.js';
 import App from '../examples/App.svelte';
 
 let active = null;
@@ -62,15 +63,17 @@ export function start(stage, parking) {
 	stageCatcher.stagePointerExited.connect(() => refreshAllHovers(root));
 	const stopKeys = followFocus(root, stage);
 
+	const stopSelection = watchSelection(root, stage);
+
 	const app = mount(App, { target: root, renderer });
 	registerRoot(root);
-	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea, stopTheme };
+	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea, stopTheme, stopSelection };
 	return app;
 }
 
 export function stop() {
 	if (!active) return;
-	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea, stopTheme } = active;
+	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea, stopTheme, stopSelection } = active;
 	active = null;
 	stopKeys();
 	clearOverlay();
@@ -82,6 +85,7 @@ export function stop() {
 	unmount(app);
 	stopSafeArea();
 	stopTheme();
+	stopSelection();
 	if (stageCatcher) stageCatcher.destroy();
 	for (const container of [stage, parking]) {
 		if (!container) continue;

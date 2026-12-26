@@ -1,7 +1,7 @@
 # Proposal: select and copy text
 
 **Part of:** Consolidation, step 1 ([product-direction.md](../../plans/product-direction.md))
-**Status:** Scoping. Nothing is built. Open questions below need an answer first.
+**Status:** Slice 1 (mouse and keyboard) is built. Slice 2 (phones) isn't started.
 
 ## Problem
 
@@ -69,12 +69,13 @@ selection in right-to-left text.
 - Cmd+C or Ctrl+C, also while an input has focus and nothing selected in it
 - Click elsewhere or press Escape to clear
 - Text inside a `<button>` is never selectable
+- A selection can't start on something clickable, or on an input or scrollbar: they
+  take the press before selection hears it. It can still run across clickable text
 - Dragging past the edge of a `<scroll>` scrolls it
 - Copied text follows the order on screen, with a line break between texts
 - A selection survives text being added at the end, and clears if the selected part
   changes
-- The highlight is `#3b82f6` at 40%, or the theme's color once
-  [OS tokens](../sqml-os-tokens/proposal.md) are in
+- The highlight is the theme's `primary` color at 35%
 - The agent demo's messages become selectable
 
 ### Slice 2: phones
@@ -95,24 +96,24 @@ selection in right-to-left text.
 | --- | --- |
 | `src/selection.js` | New: start and end, hit testing, highlight, copying |
 | `src/tw.js` | The `select-*` classes |
-| `src/renderer.js` | Inputs pass on a copy they have no use for |
+| `src/keys.js` | The copy shortcut, before an input uses it up |
+| `src/renderer.js` | Forget a text that is removed |
 | `src/main.js` | Start and stop it |
 | `src/scroll-view.js` | Slice 2: touch scrolling waits while a selection is being made |
 
-The OS tokens work is changing `src/tw.js` and `src/main.js` now, so building
-starts after that is committed.
-
 ## Done when
 
-- [ ] In the agent demo, dragging across two messages and copying gives exactly the
-  highlighted text, in Qt and in a browser.
-- [ ] The message box still has focus afterwards.
-- [ ] A streaming reply keeps its selection.
-- [ ] Buttons, sliders and scrollbars work as before inside a `select-text` area.
-- [ ] Apps without `select-text` behave and perform as before.
+- [x] In the agent demo, dragging across several texts and copying gives exactly the
+  highlighted text. In a browser this was checked once, with `SelectionApp.svelte`.
+- [x] The message box still has focus afterwards.
+- [x] A reply that grows keeps its selection. (Tested by adding text, not with a live model.)
+- [x] Buttons, inputs and scrollbars work as before inside a `select-text` area.
+- [x] Apps without `select-text` get no handlers and behave as before.
 - [ ] Slice 2: on the Galaxy S8, hold selects, swipe scrolls, and Copy works.
 
-## Open questions
+## Decided
+
+Trent took both suggestions on 2026-12-26.
 
 1. **Is text selectable by default?** *Suggested:* no, only inside `select-text`.
    Native apps, Flutter and React Native all work that way, and a drag in an
@@ -125,5 +126,13 @@ starts after that is committed.
 ## Found on the way
 
 `break-words` and `line-clamp-*` cut ordinary words in half in Qt ("wor" / "ds").
-`src/tw.js` sets wrap mode 3, which breaks anywhere. Mode 4 breaks a word only when
-it can't fit. `line-clamp` needs mode 4 too. Small fix, once `src/tw.js` is free.
+Fixed: they used the wrap mode of `break-all`.
+
+## Checked
+
+2026-12-26, macOS, Qt 6.12.1, offscreen and in a window: `test/selection.test.mjs`.
+With 400 messages, a mouse move while dragging takes about 1 ms, selecting all of
+them at once 200 ms, and each move after that 6 ms. Not tried on Linux.
+
+A browser also selects the text of buttons, and drops blank lines inside a `<text>`,
+because it doesn't show them either.
