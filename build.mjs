@@ -227,7 +227,7 @@ const options = {
 	// Libraries look for these on globalThis. As plain names the inject below
 	// supplies them, and leaves them out of apps that never use them.
 	define: Object.fromEntries(
-		['fetch', 'Headers', 'Response', 'AbortController', 'AbortSignal'].map((name) => [`globalThis.${name}`, name])
+		['fetch', 'Headers', 'Response', 'AbortController', 'AbortSignal', 'TextDecoder'].map((name) => [`globalThis.${name}`, name])
 	),
 	inject: ['src/globals.js', 'src/proxy.js'],
 	plugins: [svelte, hotReload],

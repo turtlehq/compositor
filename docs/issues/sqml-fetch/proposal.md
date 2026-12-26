@@ -1,7 +1,7 @@
 # Proposal: `fetch` for svelte-qml
 
 **Part of:** Consolidation, step 1 ([product-direction.md](../../plans/product-direction.md))
-**Status:** Slice 1 is built (2026-12-25). Not tried on a phone. Slice 2 has not started.
+**Status:** Slices 1 and 2 are built (2026-12-25). Not tried on a phone.
 
 ## Problem
 
@@ -72,9 +72,23 @@ bug). `QNetworkReply::abort()` called from C++ does close it.
 - **Either way** the server isn't told, so cancelling does not stop its work.
 
 A request made inside a QML `WorkerScript` does close at once when the worker is
-destroyed. That needs no C++, but costs a worker per request and one more file
-in the build. Slice 2 needs it, or a C++ fix: a chat's stop button has to stop
-the model.
+destroyed, with no C++. So `fetch` sends a request that way when it has
+`Accept: text/event-stream`, where cancelling matters most. Other requests keep
+the limits above. They don't use a worker because of what it costs:
+
+- **Cookies and open connections aren't shared** with the rest of the app. An
+  event stream that needs the app's cookies can ask with
+  `credentials: 'include'`; it then has the limits above.
+- Buffers can't cross to a worker, so bytes travel as text.
+- Starting one takes about 2 ms, and Qt logs one harmless `QObject::connect ...
+  invalid nullptr parameter` line each time.
+
+The worker's code is part of the bundle, so there is no extra file to ship. A
+phone app must include `QtQml.WorkerScript` (`mobile/Imports.qml`).
+
+turtle-agent stops its model through `POST /api/chats/:id/cancel`, not by closing
+the stream. There the fix matters for reopening the stream on long chats, which
+used to leave a connection behind each time.
 
 ## Scope
 
@@ -91,11 +105,17 @@ the model.
 
 ### Slice 2: streaming
 
-- Cancelling that closes the connection (see [Cancelling](#cancelling)). First,
-  because it decides how requests are made
-- `response.body.getReader()` and a streaming `TextDecoder`
-- A small server-sent events reader, then move `examples/agent/server.js` onto it
-- Keep that example's periodic reconnect, because of the growing buffer
+- Cancelling an event stream closes the connection (see [Cancelling](#cancelling))
+- `response.body` with `getReader()` and `cancel()`: not a full `ReadableStream`,
+  so no `pipeTo`, `tee` or `for await`
+- `TextDecoder`, UTF-8 only, with `stream`
+- `readEvents(response, onEvent)` in `src/net/events.js`, for Qt and the browser
+- `examples/agent/server.js` runs on these. It still reopens its stream now and
+  then, because Qt keeps all of a stream while it is open.
+
+`fetch` resolves with the first data, not with the headers as in a browser: Qt
+doesn't know the final URL sooner. A stream that opens and stays silent keeps it
+waiting.
 
 ### Later or never
 
@@ -108,7 +128,7 @@ the model.
 
 | File | Change |
 | --- | --- |
-| `src/net/abort.js`, `src/net/fetch.js`, `src/net/url.js` | New |
+| `src/net/` | New: `fetch`, `response`, `transport`, `abort`, `text`, `url`, `events` |
 | `src/globals.js` | Export the new names, so the build injects them into Qt bundles only |
 | `src/qt.js` | Keep the list of open requests |
 | `src/platform.js`, `src/platform-web.js` | `setBaseUrl()`; does nothing in a browser |
@@ -124,6 +144,9 @@ the model.
 - [x] Unmounting during a request causes no error and no late update.
 - [ ] An HTTPS request works on the Mac (done), the Galaxy S8 and the iPhone. A bad
   certificate is rejected (done on the Mac).
+- [x] A stream is read as it arrives, and cancelling it closes the connection. More
+  than six cancelled at once don't hold up the next request.
+- [x] The agent demo runs against a real turtle-agent server (on the Mac).
 - [x] An app that never uses `fetch` doesn't grow by more than 1 KB (469 bytes).
 
 ## Decided

@@ -3,98 +3,82 @@
 // The server only answers on its own machine, so a phone reaches it through
 // `adb reverse`. `code` is its one-time pairing code, traded for the token,
 // which is kept in memory only.
+import { readEvents } from '../../src/net/events.js';
 
-// QML's XMLHttpRequest keeps the whole stream as one growing string, so start a
-// new one now and then. The server opens each stream with a full snapshot.
+// Qt keeps all of a stream for as long as it is open, so start a new one now and
+// then. The server opens each stream with a full snapshot.
 const MAX_STREAM_CHARS = 400000;
 const RETRY_MS = 1500;
+const UNREACHABLE = 'Can’t reach the agent. Check that it is running.';
 
-export function serverTransport({ url, code }) {
+export function serverTransport({ url, code, maxStreamChars = MAX_STREAM_CHARS }) {
+	const stopping = new AbortController();
+	const { signal } = stopping;
 	let emit = () => {};
 	let token = '';
 	let chatId = '';
-	let stream = null;
-	let retry = null;
-	let stopped = false;
 	let status = 'connecting';
 
-	function request(method, path, body, done) {
-		const xhr = new XMLHttpRequest();
-		xhr.onreadystatechange = () => {
-			if (xhr.readyState !== 4 || stopped) return;
-			let data = null;
-			try {
-				data = JSON.parse(xhr.responseText);
-			} catch {}
-			if (xhr.status >= 200 && xhr.status < 300) done?.(data);
-			else fail(data?.error ?? 'Can’t reach the agent. Check that it is running.');
-		};
-		xhr.open(method, url + path);
-		if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-		xhr.setRequestHeader('Content-Type', 'application/json');
-		xhr.send(body ? JSON.stringify(body) : undefined);
+	/** The server's answer, or null after telling the chat what went wrong. */
+	async function post(path, body) {
+		let error = UNREACHABLE;
+		try {
+			const headers = { 'Content-Type': 'application/json' };
+			if (token) headers.Authorization = `Bearer ${token}`;
+			const response = await fetch(url + path, { method: 'POST', headers, body: JSON.stringify(body), signal });
+			const data = await response.json().catch(() => null);
+			if (response.ok) return data ?? {};
+			error = data?.error ?? error;
+		} catch {}
+		if (!signal.aborted) emit({ type: 'status', status: chatId ? status : 'error', error });
+		return null;
 	}
 
-	function fail(error) {
-		emit({ type: 'status', status: chatId ? status : 'error', error });
-	}
-
-	function listen() {
-		const xhr = new XMLHttpRequest();
-		stream = xhr;
+	/** One stream, until it ends, breaks or has grown too long. */
+	async function follow() {
+		const full = new AbortController();
 		let read = 0;
-		xhr.onreadystatechange = () => {
-			if (stream !== xhr || xhr.readyState < 3) return;
-			const text = xhr.responseText;
-			// Only whole events; the rest arrives with the next chunk.
-			let end;
-			while ((end = text.indexOf('\n\n', read)) >= 0) {
-				const line = text.slice(read, end);
-				read = end + 2;
-				if (!line.startsWith('data: ')) continue;
-				const event = JSON.parse(line.slice(6));
+		try {
+			const response = await fetch(`${url}/api/chats/${chatId}/events`, {
+				headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}` },
+				signal: AbortSignal.any([signal, full.signal])
+			});
+			if (!response.ok) return;
+			await readEvents(response, ({ data }) => {
+				if (signal.aborted) return;
+				read += data.length;
+				const event = JSON.parse(data);
 				if (event.status) status = event.status;
 				emit(event);
-			}
-			if (xhr.readyState === 4) again(RETRY_MS);
-			else if (read > MAX_STREAM_CHARS && status === 'ready') again(0);
-		};
-		xhr.open('GET', `${url}/api/chats/${chatId}/events`);
-		xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-		xhr.send();
-	}
-
-	function again(ms) {
-		const old = stream;
-		stream = null;
-		old?.abort();
-		if (!stopped) retry = setTimeout(listen, ms);
+				if (read > maxStreamChars && status === 'ready') full.abort();
+			});
+		} catch {}
+		return full.signal.aborted;
 	}
 
 	return {
-		start(fn) {
+		async start(fn) {
 			emit = fn;
 			emit({ type: 'status', status, error: null });
-			request('POST', '/api/auth/redeem', { code }, (auth) => {
-				token = auth.token;
-				request('POST', '/api/chats', {}, ({ chat }) => {
-					chatId = chat.id;
-					listen();
-				});
-			});
+			const auth = await post('/api/auth/redeem', { code });
+			if (!auth) return;
+			token = auth.token;
+			const made = await post('/api/chats', {});
+			if (!made) return;
+			chatId = made.chat.id;
+			while (!signal.aborted) {
+				const full = await follow();
+				if (!full && !signal.aborted) await new Promise((go) => setTimeout(go, RETRY_MS));
+			}
 		},
 		send(text) {
-			request('POST', `/api/chats/${chatId}/messages`, { text, canAsk: true });
+			post(`/api/chats/${chatId}/messages`, { text, canAsk: true });
 		},
 		answer(id, answers) {
-			request('POST', `/api/chats/${chatId}/answers`, answers ? { id, answers } : { id, skip: true });
+			post(`/api/chats/${chatId}/answers`, answers ? { id, answers } : { id, skip: true });
 		},
 		stop() {
-			stopped = true;
-			clearTimeout(retry);
-			const old = stream;
-			stream = null;
-			old?.abort();
+			stopping.abort();
 		}
 	};
 }

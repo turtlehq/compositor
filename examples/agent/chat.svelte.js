@@ -4,9 +4,7 @@
 
 const FLUSH_MS = 33;
 
-// Qt's engine loses the value when `push` runs on a proxied array, which every
-// $state array is, and it has no `.at()` or `.findLast()`. So lists here are
-// replaced, never changed in place.
+// Qt's engine has no `.at()` or `.findLast()`.
 const last = (list) => list[list.length - 1];
 
 export class Chat {

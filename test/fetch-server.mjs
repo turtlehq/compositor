@@ -3,6 +3,9 @@ import { createServer } from 'node:http';
 
 export async function startServer() {
 	const requested = [];
+	const left = new Set();
+	const chats = new Set();
+	let streams = 0;
 	const server = createServer(async (req, res) => {
 		requested.push(req.url);
 		const chunks = [];
@@ -11,6 +14,44 @@ export async function startServer() {
 		const reply = (status, headers, body) => { res.writeHead(status, headers); res.end(body); };
 		if (pathname === '/redirect') return reply(302, { location: '/echo?r=1' });
 		if (pathname === '/slow') return void setTimeout(() => res.end('slow'), 3000).unref();
+		if (pathname === '/ticks') {
+			// One event every 60 ms, cut in the middle of the turtle.
+			res.on('close', () => { if (!res.writableFinished) left.add(searchParams.get('id')); });
+			res.writeHead(200, { 'content-type': 'text/event-stream' });
+			res.flushHeaders();
+			const times = Number(searchParams.get('n') ?? 1000);
+			let sent = 0;
+			const timer = setInterval(() => {
+				const event = Buffer.from(`data: 🐢 ${sent}\n\n`);
+				res.write(event.subarray(0, 8));
+				setTimeout(() => {
+					if (res.destroyed) return;
+					res.write(event.subarray(8));
+					if (++sent === times) res.end();
+				}, 20);
+				if (sent + 1 >= times) clearInterval(timer);
+			}, 60);
+			return void res.on('close', () => clearInterval(timer));
+		}
+		// As turtle-agent's server/chat/routes.ts.
+		if (pathname.startsWith('/api/')) {
+			const json = (status, value) => reply(status, { 'content-type': 'application/json' }, JSON.stringify(value));
+			const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : null;
+			if (pathname === '/api/open') return reply(200, {}, String(chats.size));
+			if (pathname === '/api/auth/redeem') return body.code === 'good' ? json(200, { token: 't' }) : json(401, { error: 'That code has expired.' });
+			if (req.headers.authorization !== 'Bearer t') return json(401, { error: 'No token' });
+			if (pathname === '/api/chats') return json(201, { chat: { id: 'c1' } });
+			if (pathname === '/api/chats/c1/messages') {
+				for (const chat of chats) chat.write(`data: ${JSON.stringify({ type: 'message', text: body.text })}\n\n`);
+				return json(202, {});
+			}
+			chats.add(res);
+			res.on('close', () => chats.delete(res));
+			res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+			// The ninth stream stays below any limit, so the chat rests on it.
+			return void res.write(`: keep-alive\n\ndata: ${JSON.stringify({ type: 'snapshot', messages: [], status: ++streams < 9 ? 'ready' : 'busy' })}\n\n`);
+		}
+		if (pathname === '/left') return reply(200, {}, String(left.has(searchParams.get('id'))));
 		if (pathname === '/drop') return req.socket.destroy();
 		if (pathname === '/half') {
 			res.writeHead(200, { 'content-length': 100 });
