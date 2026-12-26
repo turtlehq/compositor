@@ -1,0 +1,46 @@
+# Devtools
+
+See inside a running svelte-qml app: which Svelte element a QML item is, where
+it was written, what layout it asked for, and how often it changes. Made for
+coding agents first, over MCP.
+
+```sh
+pnpm devtools                            # examples/App.svelte
+pnpm devtools examples/agent/App.svelte  # another app
+```
+
+This opens a window that reloads on save. It builds into `dist/devtools`, so it
+can run next to `just local-dev`. `.mcp.json` registers the MCP server for
+sessions started in this folder; it can start before the app does.
+
+| Tool | Answers |
+| ---- | ------- |
+| `tree` | What is on screen: one line per element with id, size, position, source line, listeners and update count. Narrow it with `id`, `depth` or `match`. |
+| `inspect` | One element in full: the components it was created in, classes, attributes, requested layout, every size the layout engine tried, its parent's layout, the QML item, updates by attribute, warnings. |
+| `highlight` | Draws a labelled frame around an element in the window. |
+
+Ids look like `2.14`: element 14 since the second load. They stop working after
+a reload, so call `tree` again.
+
+## How it fits together
+
+```
+MCP client -- stdio --> mcp.mjs -- POST /call --> hub.mjs <-- POST /app (long poll) -- agent/ in the app
+```
+
+- `run.mjs` starts the hub, the build and the window.
+- `esbuild.mjs` changes the bundle when `DEVTOOLS=1`: it starts at
+  `agent/main.js` and swaps `svelte/renderer` for a version that records what
+  the renderer is asked to do. `src/` does not know about any of it, and normal
+  builds contain none of it.
+- Source lines come from Svelte's own `dev` compile, which also makes these
+  builds slower. Don't measure performance in them.
+- The hub listens on 127.0.0.1 only and turns away anything a web page could
+  send. `SVELTE_QML_DEVTOOLS_PORT` changes the port from 4320.
+
+## Not there yet
+
+- Clicking, screenshots, and picking an element in the window.
+- Naming the rule that decided a size. `inspect` shows the inputs and results.
+- Phones. The app only calls out, so `adb reverse tcp:4320 tcp:4320` should be
+  enough on Android, but nobody has tried it.

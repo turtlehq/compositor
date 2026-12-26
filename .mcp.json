@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "svelte-qml-devtools": {
+      "command": "node",
+      "args": ["devtools/mcp.mjs"]
+    }
+  }
+}

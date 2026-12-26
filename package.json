@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
+    "devtools": "node devtools/run.mjs",
     "test": "node --test test/*.test.mjs",
     "check": "node --test test/*.test.mjs && node build.mjs",
     "test:e2e": "playwright test e2e/bits-dropdown.spec.ts"

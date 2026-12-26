@@ -21,6 +21,8 @@ const watchMode = process.argv.includes('--watch');
 const syncMode = process.argv.includes('--sync');
 const webMode = process.argv.includes('--web');
 const serveMode = process.argv.includes('--serve');
+// Put the devtools agent in the QML bundle. `pnpm devtools` sets this.
+const devtoolsMode = process.env.DEVTOOLS === '1';
 
 const sshConfig = join(homedir(), '.local/state/vm/ssh_config');
 const vmDir = 'vm-svelte-qml:svelte-qml/';
@@ -108,7 +110,7 @@ function makeSveltePlugin(rendererPath, platformPath) {
 				const { js, warnings } = compileModule(source, {
 					filename: path,
 					generate: 'client',
-					dev: false
+					dev: devtoolsMode
 				});
 				return {
 					contents: js.code,
@@ -121,7 +123,7 @@ function makeSveltePlugin(rendererPath, platformPath) {
 				const { js, warnings } = compile(source, {
 					filename: path,
 					generate: 'client',
-					dev: false,
+					dev: devtoolsMode,
 					css: 'external',
 					experimental: { customRenderer: rendererPath }
 				});
@@ -275,6 +277,8 @@ function startWebServer(port = 4173, host = '127.0.0.1') {
 		for (const res of clients) res.write('data: reload\n\n');
 	};
 }
+
+if (devtoolsMode) options.plugins.unshift((await import('./devtools/esbuild.mjs')).devtools);
 
 if (webMode) {
 	const port = Number(process.env.PORT) || 4173;
