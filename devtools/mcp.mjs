@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // MCP server over stdio. It only passes calls to the hub, so it can start
 // before the app does and outlive it.
+import { readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { call } from './hub.mjs';
@@ -39,8 +42,45 @@ export const tools = [
 			required: ['id']
 		},
 		annotations: { readOnlyHint: true }
+	},
+	{
+		name: 'click',
+		description:
+			'Click the middle of an element with a real mouse event, scrolling it into view first. Says which element received the click, so a covered or disabled one shows up. Call tree or screenshot afterwards to see what it did.',
+		inputSchema: { type: 'object', properties: { id }, required: ['id'] },
+		annotations: { readOnlyHint: false }
+	},
+	{
+		name: 'screenshot',
+		description: 'A picture of the app window, or of one element as it appears there. It includes any highlight.',
+		inputSchema: {
+			type: 'object',
+			properties: { id: { ...id, description: `Only this element. Default: the whole window. ${id.description}` } }
+		},
+		annotations: { readOnlyHint: true }
 	}
 ];
+
+let shots = 0;
+
+async function runTool(name, args, ask) {
+	if (name !== 'screenshot') {
+		const value = await ask(name, args);
+		return [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }];
+	}
+	// QML can save a picture but not send one, so it goes through a file.
+	const path = join(tmpdir(), `svelte-qml-${process.pid}-${++shots}.png`);
+	try {
+		const taken = await ask(name, { id: args.id, path });
+		const data = await readFile(path, 'base64').catch(() => {
+			throw new Error('The app could not save the picture on this machine.');
+		});
+		const image = { type: 'image', data, mimeType: 'image/png' };
+		return taken?.note ? [image, { type: 'text', text: taken.note }] : [image];
+	} finally {
+		await rm(path, { force: true });
+	}
+}
 
 export async function handle({ method, params }, ask = call) {
 	switch (method) {
@@ -59,8 +99,7 @@ export async function handle({ method, params }, ask = call) {
 				throw Object.assign(new Error(`Unknown tool ${params?.name}.`), { code: -32602 });
 			}
 			try {
-				const value = await ask(params.name, params.arguments ?? {});
-				return { content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] };
+				return { content: await runTool(params.name, params.arguments ?? {}, ask) };
 			} catch (error) {
 				return { content: [{ type: 'text', text: error.message }], isError: true };
 			}

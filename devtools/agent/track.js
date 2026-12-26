@@ -2,6 +2,15 @@
 // record; nothing here changes what the renderer does.
 let root = null;
 
+let lastClicked = null;
+
+/** The element that got a click since the last call, or null. */
+export function takeClicked() {
+	const element = lastClicked;
+	lastClicked = null;
+	return element;
+}
+
 /** An item's property by attribute name, such as `x` or `anchors.fill`. */
 export const readItem = (item, name) => name.split('.').reduce((at, part) => at?.[part], item);
 
@@ -61,7 +70,9 @@ export function track(operations) {
 			operations.insert(parent, node, anchor);
 		},
 		addEventListener(element, type, handler, options) {
+			const before = element.mouseArea;
 			operations.addEventListener(element, type, handler, options);
+			if (element.mouseArea && !before) element.mouseArea.clicked.connect(() => (lastClicked = element));
 			if (element.devtools) element.devtools.events[type] = (element.devtools.events[type] ?? 0) + 1;
 		},
 		removeEventListener(element, type, handler, options) {

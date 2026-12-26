@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { createHub, hubPort } from './hub.mjs';
 
 const project = fileURLToPath(new URL('..', import.meta.url));
-// Its own folder, so it can run next to `just local-dev`.
-const outDir = 'dist/devtools';
+// Its own folder, so it can run next to `just local-dev` and, on another
+// port, next to a second one of these.
+const outDir = `dist/devtools/${hubPort()}`;
 
 const exists = (path) => access(path).then(() => true, () => false);
 
@@ -52,7 +53,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => finish(0));
 
 while (!(await exists(join(project, outDir, 'rev.txt')))) await new Promise((done) => setTimeout(done, 100));
 
-window = spawn(qml, ['devtools/main.qml'], {
+window = spawn(qml, ['devtools/main.qml', '--', outDir], {
 	cwd: project,
 	stdio: 'inherit',
 	env: {

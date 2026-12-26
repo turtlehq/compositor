@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { call, createHub } from '../devtools/hub.mjs';
@@ -7,23 +8,32 @@ import { handle, tools } from '../devtools/mcp.mjs';
 
 function makeItem(parent) {
 	const signal = { connect() {}, disconnect() {} };
+	const clicked = { handlers: [], connect(fn) { this.handlers.push(fn); }, disconnect() {} };
 	return {
 		parent, x: 0, y: 0, width: 0, height: 0, implicitWidth: 0, implicitHeight: 0,
 		opacity: 1, scale: 1, rotation: 0, visible: true, enabled: true, clip: false,
 		color: 'transparent', radius: 0, border: { width: 0, color: '#000000' },
 		transform: [], anchors: {}, layer: { enabled: false, effect: null }, text: '',
 		widthChanged: signal, heightChanged: signal, textChanged: signal, pressedChanged: signal,
-		clicked: signal, doubleClicked: signal, pointerDown: signal, released: signal, positionChanged: signal,
+		clicked, doubleClicked: signal, pointerDown: signal, released: signal, positionChanged: signal,
 		mapToItem() { return { x: this.x, y: this.y }; },
 		destroy() {}
 	};
 }
 
+// Called with the point of each mouse click the agent sends.
+let onMouse = () => {};
+
 globalThis.Qt = {
 	matrix4x4: (...v) => v,
 	createComponent: () => ({ status: 1, createObject: (parent) => makeItem(parent) }),
 	// Also stands in for the accessibility bridge.
-	createQmlObject: (qml, parent) => Object.assign(makeItem(parent), { setName() {}, setRole() {} })
+	createQmlObject: (qml, parent) => Object.assign(makeItem(parent), {
+		setName() {},
+		setRole() {},
+		mouseMove() {},
+		mouseClick: (_item, x, y) => onMouse(x, y)
+	})
 };
 
 const { outputFiles } = await build({
@@ -125,6 +135,35 @@ test('devtools: password text stays out of tree and inspect', () => {
 	assert.doesNotMatch(JSON.stringify(run('inspect', { id: idOf('<input>') })), /hunter2/);
 });
 
+test('devtools: click aims at the middle and says who got it', () => {
+	const { box, label } = mount();
+	const id = idOf('<box>');
+	Object.assign(box.item, { x: 10, y: 20, width: 100, height: 40 });
+	Object.assign(label.item, { x: 10, y: 20, width: 50, height: 20 });
+	const seen = [];
+	const receive = (element) => (x, y) => {
+		seen.push([x, y]);
+		if (element) for (const fn of element.mouseArea.clicked.handlers) fn({ x, y });
+	};
+
+	onMouse = receive(null);
+	assert.match(run('click', { id }).note, /No element with a click listener/);
+	assert.deepEqual(seen, [[60, 40]]);
+
+	r.addEventListener(box, 'click', () => {});
+	onMouse = receive(box);
+	assert.deepEqual(run('click', { id }), { id, at: { x: 60, y: 40 }, receivedBy: `${id} <box>`, note: undefined });
+	assert.equal(run('click', { id: idOf('Hello') }).note, undefined, "a button's label stands for the button");
+
+	r.addEventListener(label, 'click', () => {});
+	assert.match(run('click', { id: idOf('Hello') }).note, /Another element/);
+
+	box.item.x = 1000;
+	assert.throws(() => run('click', { id }), /outside the window/);
+	box.item.visible = false;
+	assert.throws(() => run('click', { id }), /hidden/);
+});
+
 test('devtools: an id from before a reload is refused', () => {
 	mount();
 	const id = idOf('<box>');
@@ -180,4 +219,15 @@ test('devtools mcp: lists its tools and reports failures as tool errors', async 
 	const failed = await handle({ method: 'tools/call', params: { name: 'tree' } }, async () => { throw new Error('gone'); });
 	assert.deepEqual([failed.isError, failed.content[0].text], [true, 'gone']);
 	await assert.rejects(handle({ method: 'tools/call', params: { name: 'rm' } }), /Unknown tool/);
+});
+
+test('devtools mcp: a screenshot comes back as an image and leaves no file', async () => {
+	let path;
+	const shoot = (save) => handle({ method: 'tools/call', params: { name: 'screenshot' } }, async (_name, args) => {
+		path = args.path;
+		if (save) writeFileSync(path, 'png');
+	});
+	assert.deepEqual((await shoot(true)).content, [{ type: 'image', data: Buffer.from('png').toString('base64'), mimeType: 'image/png' }]);
+	assert.equal(existsSync(path), false);
+	assert.equal((await shoot(false)).isError, true);
 });

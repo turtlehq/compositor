@@ -1,5 +1,5 @@
-// Window for a devtools build. Like the project's main.qml, but it loads
-// dist/devtools and has no selftest.
+// Window for a devtools build. Like the project's main.qml, but it loads the
+// folder named by the last argument and has no selftest.
 import QtQuick
 import QtQuick.Window
 
@@ -11,6 +11,7 @@ Window {
     color: "#18181b"
     title: "svelte-qml devtools"
 
+    readonly property string folder: "../" + Qt.application.arguments[Qt.application.arguments.length - 1] + "/"
     property string current: ""
 
     Item { id: stage; anchors.fill: parent }
@@ -31,9 +32,9 @@ Window {
                 if (!next || next === win.current) return
                 win.current = next
                 host.source = ""
-                host.setSource(Qt.resolvedUrl("../dist/devtools/" + next), { stage: stage, parking: parking })
+                host.setSource(Qt.resolvedUrl(win.folder + next), { stage: stage, parking: parking })
             }
-            xhr.open("GET", Qt.resolvedUrl("../dist/devtools/rev.txt"))
+            xhr.open("GET", Qt.resolvedUrl(win.folder + "rev.txt"))
             xhr.send()
         }
     }

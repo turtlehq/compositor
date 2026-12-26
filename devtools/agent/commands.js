@@ -1,10 +1,12 @@
 // What the devtools can ask of the running app. Results are plain JSON.
-import { getRoot, readItem } from './track.js';
+import { contains, scrollIntoView } from '../../src/platform.js';
+import { getRoot, readItem, takeClicked } from './track.js';
 
 let stage = null;
 let session = 0;
 let nextId = 1;
 let highlighted = null;
+const testers = {};
 
 /** Ids are `<session>.<number>`, so one from before a reload can't match a new element. */
 export function begin(stageItem, sessionNumber) {
@@ -15,6 +17,10 @@ export function begin(stageItem, sessionNumber) {
 
 export function end() {
 	clearHighlight();
+	for (const type of Object.keys(testers)) {
+		testers[type].destroy();
+		delete testers[type];
+	}
 	stage = null;
 }
 
@@ -139,9 +145,11 @@ const ITEM_PROPERTIES = [
 	'implicitWidth', 'implicitHeight', 'color', 'radius', 'source', 'status', 'wrapMode'
 ];
 
-function itemState(item) {
+function itemState({ item, textInput }) {
 	const out = { type: String(item).replace(/_QML.*|\(.*/, '') };
 	for (const key of ITEM_PROPERTIES) if (key in item) out[key] = plain(item[key]);
+	// An <input> is a frame with the real text field inside it.
+	if (textInput) out.activeFocus = textInput.activeFocus;
 	return out;
 }
 
@@ -192,7 +200,7 @@ function inspect({ id }) {
 		scroll: scroll
 			? { x: scroll.contentX, y: scroll.contentY, contentWidth: scroll.contentWidth, contentHeight: scroll.contentHeight }
 			: undefined,
-		item: itemState(node.item),
+		item: itemState(node),
 		updates: node.devtools.updates,
 		children: node.children.filter((c) => c.type === 'element').map((c) => `${idOf(c)} <${c.name}>`),
 		warnings: warningsFor(node)
@@ -251,7 +259,90 @@ function highlight({ id, seconds = 3 }) {
 	return { id, box, seconds, note };
 }
 
-const commands = { tree, inspect, highlight };
+// QtTest sends events and takes pictures the way Qt's own test runner does.
+function tester(type) {
+	if (!testers[type]) {
+		try {
+			testers[type] = Qt.createQmlObject(`import QtTest\n${type} {}`, stage, 'svelte-qml:devtools-test');
+		} catch {
+			throw new Error('This needs the QtTest module, which this Qt does not have.');
+		}
+	}
+	return testers[type];
+}
+
+function overlap(a, b) {
+	const x = Math.max(a.x, b.x);
+	const y = Math.max(a.y, b.y);
+	return {
+		x,
+		y,
+		width: Math.min(a.x + a.width, b.x + b.width) - x,
+		height: Math.min(a.y + a.height, b.y + b.height) - y
+	};
+}
+
+/** Scroll the element into view and return the part of it that can be seen. */
+function reveal(node) {
+	if (!boxOf(node)) throw new Error(`<${node.name}> has no box of its own; use its parent.`);
+	if (!isShown(node)) throw new Error('The element is hidden.');
+	scrollIntoView(node);
+	let seen = overlap(boxOf(node), { x: 0, y: 0, width: stage.width, height: stage.height });
+	for (let above = node.parent; above; above = above.parent) {
+		if (above.scrollView) seen = overlap(seen, boxOf(above));
+	}
+	if (seen.width <= 0 || seen.height <= 0) throw new Error('The element has no size, or is outside the window and cannot be scrolled into view.');
+	return seen;
+}
+
+function click({ id }) {
+	const node = resolve(id);
+	const seen = reveal(node);
+	const at = { x: round(seen.x + seen.width / 2), y: round(seen.y + seen.height / 2) };
+	takeClicked();
+	// A real mouse event: whatever is on top at that point gets it.
+	// The move first takes hover off wherever the last click left it.
+	const mouse = tester('TestEvent');
+	mouse.mouseMove(stage, at.x, at.y, -1, 0, 0);
+	mouse.mouseClick(stage, at.x, at.y, 1, 0, -1);
+	const got = takeClicked();
+
+	let note;
+	if (node.disabled) note = 'The element is disabled.';
+	else if (!got && !node.textInput) note = 'No element with a click listener was there.';
+	// Clicking a button's label is clicking the button, but a button that
+	// leaves its click to something around it is covered or not enabled.
+	else if (got && !contains(node, got) && (node.mouseArea || !contains(got, node))) note = 'Another element got the click.';
+	return { id, at, receivedBy: got ? `${idOf(got)} <${got.name}>` : null, note };
+}
+
+function screenshot({ id, path }) {
+	let page = stage;
+	while (page.parent) page = page.parent;
+	const node = id ? resolve(id) : null;
+	const area = node ? reveal(node) : null;
+	const camera = tester('TestResult');
+	let image = camera.grabImage(page);
+	if (node) {
+		// It crops by the item's own x and y, not where the item is in the window,
+		// so hand it an item whose x and y are that. It allows for the pixel ratio.
+		const origin = stage.mapToItem(page, 0, 0);
+		const frame = Qt.createQmlObject('import QtQuick\nItem {}', page, 'svelte-qml:devtools-crop');
+		frame.x = origin.x + area.x;
+		frame.y = origin.y + area.y;
+		frame.width = area.width;
+		frame.height = area.height;
+		image = camera.grabImage(frame);
+		frame.destroy();
+	}
+	image.save(path);
+	const note = Qt.platform.pluginName === 'offscreen'
+		? 'Taken offscreen, where elements with shader effects (shadow-*, blur-*) are not painted at all. Use a real window to judge those.'
+		: undefined;
+	return { id, width: image.width, height: image.height, note };
+}
+
+const commands = { tree, inspect, highlight, click, screenshot };
 
 export function run(method, params) {
 	if (!Object.prototype.hasOwnProperty.call(commands, method)) throw new Error(`Unknown command ${method}.`);

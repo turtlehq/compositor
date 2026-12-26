@@ -18,6 +18,8 @@ sessions started in this folder; it can start before the app does.
 | `tree` | What is on screen: one line per element with id, size, position, source line, listeners and update count. Narrow it with `id`, `depth` or `match`. |
 | `inspect` | One element in full: the components it was created in, classes, attributes, requested layout, every size the layout engine tried, its parent's layout, the QML item, updates by attribute, warnings. |
 | `highlight` | Draws a labelled frame around an element in the window. |
+| `click` | Clicks an element with a real mouse event, so whatever is on top gets it, and says what that was. |
+| `screenshot` | A picture of the window, or of one element as it appears there. |
 
 Ids look like `2.14`: element 14 since the second load. They stop working after
 a reload, so call `tree` again.
@@ -35,12 +37,16 @@ MCP client -- stdio --> mcp.mjs -- POST /call --> hub.mjs <-- POST /app (long po
   builds contain none of it.
 - Source lines come from Svelte's own `dev` compile, which also makes these
   builds slower. Don't measure performance in them.
+- With `QT_QPA_PLATFORM=offscreen` everything works without a window, but
+  elements with shader effects (`shadow-*`, `blur-*`) are missing from
+  screenshots, along with everything inside them.
 - The hub listens on 127.0.0.1 only and turns away anything a web page could
   send. `SVELTE_QML_DEVTOOLS_PORT` changes the port from 4320.
 
 ## Not there yet
 
-- Clicking, screenshots, and picking an element in the window.
+- Typing, and picking an element in the window.
 - Naming the rule that decided a size. `inspect` shows the inputs and results.
 - Phones. The app only calls out, so `adb reverse tcp:4320 tcp:4320` should be
-  enough on Android, but nobody has tried it.
+  enough on Android, but nobody has tried it. `click` and `screenshot` also need
+  Qt's QtTest module in the app, and `screenshot` saves on the phone, not here.
