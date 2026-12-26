@@ -153,6 +153,7 @@ If Qt's engine is what fails these, the native host (QuickJS and Taffy) moves up
 
 ## Open questions
 
+- **App builder:** should the devtools grow into one? Scoped in [devtools-as-builder.md](devtools-as-builder.md).
 - **Name:** keep "svelte-qml", or pick one that survives replacing Qt's engine with the native host?
 - **Protocol:** own event format, or the AI SDK's stream format with an adapter for turtle-agent?
 - **Licensing:** svelte-qml has no license, and `prose-qml`'s needs checking before an open project depends on it.
