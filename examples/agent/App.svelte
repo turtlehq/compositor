@@ -42,17 +42,21 @@
     return 'Done'
   }
 
+  // Only what follows the last question can still be running. Anything older
+  // that has no end was stopped.
+  let asked = $derived(chat.messages.reduce((at, message, i) => (message.role === 'user' ? i : at), -1))
+
   // Runs of tool calls draw as one block; results join their call.
-  function blocks(parts) {
+  function blocks(parts, running) {
     const out = []
     for (const [i, part] of parts.entries()) {
       if (part.type === 'tool-call') {
-        const call = { id: part.id, toolName: part.toolName.replace(/_/g, ' '), result: brief(results[part.id]) }
+        const call = { id: part.id, toolName: part.toolName.replace(/_/g, ' '), result: brief(results[part.id]) ?? (running ? null : 'Stopped') }
         const last = out[out.length - 1]
         if (last?.type === 'tools') last.calls.push(call)
         else out.push({ key: i, type: 'tools', calls: [call] })
       } else if ((part.type === 'text' || part.type === 'reasoning') && part.text.trim()) {
-        out.push({ key: i, type: part.type, part, live: i === parts.length - 1 })
+        out.push({ key: i, type: part.type, part, live: running && i === parts.length - 1 })
       }
     }
     return out
@@ -78,7 +82,7 @@
     </box>
   {:else}
     <scroll {@attach followEnd} class="flex min-h-0 flex-1 flex-col gap-5 px-5 pt-6 pb-6">
-      {#each chat.messages as message (message.id)}
+      {#each chat.messages as message, i (message.id)}
         {#if message.role === 'user'}
           <box class="flex shrink-0 justify-end">
             <box class="flex max-w-[270px] rounded-2xl rounded-br-md bg-[#171a16] px-4 py-3">
@@ -87,7 +91,7 @@
           </box>
         {:else if message.role === 'assistant'}
           <box class="flex shrink-0 flex-col gap-4">
-            {#each blocks(message.parts) as block (block.key)}
+            {#each blocks(message.parts, chat.busy && i > asked) as block (block.key)}
               {#if block.type === 'tools'}
                 <Tools calls={block.calls} />
               {:else if block.type === 'reasoning'}
@@ -119,11 +123,12 @@
         oninput={(e) => (draft = e.target.value)}
         onkeydown={(e) => e.key === 'Enter' && send()} />
       <button
+        objectName="send"
         class="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#171a16] disabled:opacity-30"
-        aria-label="Send"
-        disabled={!draft.trim() || !canSend}
-        onclick={send}>
-        <icon name="arrow-up" class="size-5 text-[#f4f5ef]" />
+        aria-label={chat.busy ? 'Stop' : 'Send'}
+        disabled={!chat.busy && (!draft.trim() || !canSend)}
+        onclick={() => (chat.busy ? chat.cancel() : send())}>
+        <icon name={chat.busy ? 'square' : 'arrow-up'} class="size-5 text-[#f4f5ef]" />
       </button>
     </box>
   {/if}

@@ -77,6 +77,9 @@ export function serverTransport({ url, code, maxStreamChars = MAX_STREAM_CHARS }
 		answer(id, answers) {
 			post(`/api/chats/${chatId}/answers`, answers ? { id, answers } : { id, skip: true });
 		},
+		cancel() {
+			post(`/api/chats/${chatId}/cancel`, {});
+		},
 		stop() {
 			stopping.abort();
 		}

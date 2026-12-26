@@ -45,6 +45,10 @@ export async function startServer() {
 				for (const chat of chats) chat.write(`data: ${JSON.stringify({ type: 'message', text: body.text })}\n\n`);
 				return json(202, {});
 			}
+			if (pathname === '/api/chats/c1/cancel') {
+				for (const chat of chats) chat.write(`data: ${JSON.stringify({ type: 'status', status: 'ready', error: null })}\n\n`);
+				return json(200, { ok: true });
+			}
 			chats.add(res);
 			res.on('close', () => chats.delete(res));
 			res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });

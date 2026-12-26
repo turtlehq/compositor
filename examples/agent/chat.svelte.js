@@ -1,6 +1,7 @@
 // A chat client for the event types turtle-agent's server sends (`snapshot`,
 // `message`, `delta`, `status`). It knows nothing about where events come from:
-// a transport is `{ start(emit), send(text), answer(id, answers), stop() }`.
+// a transport is `{ start(emit), send(text), answer(id, answers), cancel(), stop() }`.
+// `cancel` ends the reply being written; `stop` ends the transport.
 
 const FLUSH_MS = 33;
 
@@ -38,6 +39,16 @@ export class Chat {
 	/** `answers` maps each question's name to a value; null declines. */
 	answer(id, answers) {
 		this.#transport.answer(id, answers);
+	}
+
+	/** Whether a reply is being written, or waits for an answer. */
+	get busy() {
+		return this.status === 'streaming' || this.status === 'awaiting-input';
+	}
+
+	/** Stops the reply being written. What has arrived stays. */
+	cancel() {
+		if (this.busy) this.#transport.cancel();
 	}
 
 	/** The question the agent is waiting on, if any. */

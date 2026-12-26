@@ -91,6 +91,12 @@ export function scriptedTransport(story, { tokensPerSecond = 45 } = {}) {
 		timer ??= setInterval(tick, TICK_MS);
 	}
 
+	function halt() {
+		queue = [];
+		clearInterval(timer);
+		timer = null;
+	}
+
 	return {
 		start(fn) {
 			emit = fn;
@@ -113,11 +119,16 @@ export function scriptedTransport(story, { tokensPerSecond = 45 } = {}) {
 			emit({ type: 'status', status: 'streaming', error: null });
 			play(branches[answers.approval].steps, Date.now() + 300);
 		},
-		stop() {
-			queue = [];
-			clearInterval(timer);
-			timer = null;
-		}
+		cancel() {
+			halt();
+			if (asked) {
+				asked.part.status = 'skipped';
+				asked = null;
+				emit({ type: 'message', message: copy(reply) });
+			}
+			emit({ type: 'status', status: 'ready', error: null });
+		},
+		stop: halt
 	};
 }
 

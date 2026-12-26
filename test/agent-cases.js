@@ -18,6 +18,9 @@ export async function agentRun(base) {
 	await until(() => snapshots() >= 9);
 	chat.send('hé');
 	await until(() => seen.some((event) => event.type === 'message'));
+	const before = seen.length;
+	chat.cancel();
+	await until(() => seen.slice(before).some((event) => event.type === 'status' && event.status === 'ready'));
 	chat.stop();
 	await new Promise((r) => setTimeout(r, 200));
 	const count = seen.length;
