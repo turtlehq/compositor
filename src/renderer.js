@@ -659,6 +659,8 @@ export default createRenderer({
 					MouseArea {
 						signal pointerDown(var mouse)
 						anchors.fill: parent
+						// Behind what is inside the element, which gets a press first.
+						z: -999
 						cursorShape: Qt.PointingHandCursor
 						onPressed: (mouse) => pointerDown(mouse)
 					}`,
@@ -694,6 +696,7 @@ export default createRenderer({
 						metaKey: Boolean(mods & 0x10000000)
 					};
 				};
+				let twice = false; // whether this press is the second of a double click
 				ma.clicked.connect((mouse) => {
 					const init = mouseInit(mouse);
 					if (mouse && mouse.button === 2) {
@@ -702,12 +705,10 @@ export default createRenderer({
 						dispatchEvent(element, 'click', init);
 					}
 				});
-				ma.doubleClicked.connect((mouse) => {
-					const init = mouseInit(mouse);
-					dispatchEvent(element, 'dblclick', init);
-					dispatchEvent(element, 'doubleclick', init);
-				});
+				// Qt says this at the second press, and then leaves out that press's click.
+				ma.doubleClicked.connect(() => (twice = true));
 				ma.pointerDown.connect((mouse) => {
+					twice = false;
 					const init = mouseInit(mouse);
 					dispatchEvent(element, 'pointerdown', init);
 					dispatchEvent(element, 'press', init);
@@ -716,6 +717,10 @@ export default createRenderer({
 					const init = mouseInit(mouse);
 					dispatchEvent(element, 'pointerup', init);
 					dispatchEvent(element, 'release', init);
+					if (!twice) return;
+					twice = false;
+					if (!ma.containsMouse) return;
+					for (const type of ['click', 'dblclick', 'doubleclick']) dispatchEvent(element, type, init);
 				});
 				ma.positionChanged.connect((mouse) => {
 					const init = mouseInit(mouse);

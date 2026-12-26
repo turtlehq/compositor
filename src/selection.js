@@ -206,6 +206,7 @@ function makeTools() {
 		tools.scrolling = false;
 	});
 	tools.hovered.connect((x, y) => {
+		if (!tools) return; // Qt can still send one just after the app stops.
 		const node = nodeAt(x, y);
 		tools.overText = node?.name === 'text' && selectable(node) !== null;
 	});
