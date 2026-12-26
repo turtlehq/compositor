@@ -78,7 +78,7 @@ its client. SvelteKit's own pages and router don't run in Qt.
    tokens, [text selection](../issues/sqml-text-selection/proposal.md), and the
    `$state` array bug.
 2. Button, input, switch, dialog and menu in the Omarchy and Apple looks, with
-   Liquid Glass on the Mac.
+   Liquid Glass on the Mac. Movement follows the [motion guide](../motion.md) (draft).
 3. Agent, as the first real app with remote data.
 4. Music, then Today, then the compositor's bars.
 
