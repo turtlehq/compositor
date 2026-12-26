@@ -55,7 +55,7 @@ Item {
         }
 
         function test_eachDemoTab() {
-            const tabs = ["Counter", "Flexbox", "Stopwatch", "Tasks", "FX", "Primitives", "Bits"]
+            const tabs = ["Counter", "Flexbox", "Stopwatch", "Tasks", "FX", "Primitives", "Bits", "Glass"]
             const landmarks = [
                 "Increment",
                 "flex-row",
@@ -64,6 +64,7 @@ Item {
                 "LIVE",
                 "Open portal",
                 "Notifications",
+                "Row 1",
             ]
             for (let i = 0; i < tabs.length; i++) {
                 if (tabs[i] !== "Counter") {

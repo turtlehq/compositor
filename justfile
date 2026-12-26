@@ -9,6 +9,9 @@ vm_dir := "vm-" + vm + ":svelte-qml/"
 # Qt's QML runner: qml6 on Arch, qml in Homebrew's Qt 6.
 qml := `command -v qml6 || command -v qml || echo qml6`
 
+# Where Qt finds the plugin that `just glass` builds.
+export QML_IMPORT_PATH := justfile_directory() / "dist/native" + if env_var_or_default("QML_IMPORT_PATH", "") == "" { "" } else { ":" + env_var("QML_IMPORT_PATH") }
+
 default:
     @just --list
 
@@ -18,12 +21,26 @@ install:
 build:
     node build.mjs
 
+# Liquid Glass for the `glass` class. Mac only; without CMake or before macOS 26
+# the class draws a plain panel.
+glass:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ "$(uname)" = Darwin ] && command -v cmake ninja >/dev/null || exit 0
+    [ -f dist/native-build/build.ninja ] || cmake -S native/glass -B dist/native-build -G Ninja >/dev/null
+    cmake --build dist/native-build
+
+# The `glass` class with real panels. Opens a window for a few seconds. Mac only.
+test-glass: glass
+    APP=test/qml/GlassApp.svelte OUT_DIR=dist/glass node build.mjs
+    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM=1 dist/native-build/sqglass-test -input test/qml/tst_glass.qml
+
 # Open the window on this machine (macOS: `brew install qt`).
-local: build
+local: glass build
     QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml
 
 # Hot reload on this machine: live-swap on save, stop when the window closes.
-local-dev: build
+local-dev: glass build
     #!/usr/bin/env bash
     set -uo pipefail
     node build.mjs --watch &
@@ -32,7 +49,7 @@ local-dev: build
 
 # Default local session: devtools hub + inspector window, web preview, main.qml showcase.
 # One checkout only — multiple watchers; shares dist/ like local-dev.
-run: build build-web
+run: glass build build-web
     node devtools/run.mjs --web --showcase
 
 # Devtools hub + inspector only (same as `pnpm devtools`).
@@ -40,7 +57,7 @@ devtools:
     node devtools/run.mjs
 
 # Web + main.qml parity without devtools (lighter than `run`).
-local-dual: build build-web
+local-dual: glass build build-web
     #!/usr/bin/env bash
     set -uo pipefail
     node build.mjs --watch &

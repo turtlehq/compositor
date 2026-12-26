@@ -6,6 +6,7 @@ import { refreshAllHovers } from './tw.js';
 import { setOverlay, clearOverlay } from './overlay.js';
 import { clearEventState, dispatchEvent, setEventStage } from './events.js';
 import { followFocus } from './keys.js';
+import { watchGlass } from './glass.js';
 import { resetA11yBridge } from './a11y.js';
 import { watchSafeArea } from './safe-area.js';
 import { watchSystem } from './theme/system.js';
@@ -61,19 +62,20 @@ export function start(stage, parking) {
 		dispatchEvent(root, 'pointerdown', { clientX: px, clientY: py, x: px, y: py, button: 0 });
 	});
 	stageCatcher.stagePointerExited.connect(() => refreshAllHovers(root));
+	const stopGlass = watchGlass(stage, () => refreshAllHovers(root));
 	const stopKeys = followFocus(root, stage);
 
 	const stopSelection = watchSelection(root, stage);
 
 	const app = mount(App, { target: root, renderer });
 	registerRoot(root);
-	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea, stopTheme, stopSelection };
+	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopGlass, stopSafeArea, stopTheme, stopSelection };
 	return app;
 }
 
 export function stop() {
 	if (!active) return;
-	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea, stopTheme, stopSelection } = active;
+	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopGlass, stopSafeArea, stopTheme, stopSelection } = active;
 	active = null;
 	stopKeys();
 	clearOverlay();
@@ -83,6 +85,7 @@ export function stop() {
 	clearAllTimers();
 	cancelAllRequests();
 	unmount(app);
+	stopGlass();
 	stopSafeArea();
 	stopTheme();
 	stopSelection();

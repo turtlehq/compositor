@@ -1,9 +1,35 @@
 # Proposal: Liquid Glass on the Mac
 
 **Part of:** Consolidation, step 2 ([product-direction.md](../../plans/product-direction.md))
-**Status:** It works. Tested with a throwaway prototype on 2026-12-26; nothing is built here yet.
+**Status:** Step 1 is built (2026-12-26): the Mac plugin and the `glass` class. Steps 2 to 4 are not.
 
-## What was tested
+## What is built
+
+`class="glass"` puts a toolbar or sidebar on Apple's glass, over the page. The class is
+all an app needs.
+
+| Where | What it draws |
+| --- | --- |
+| macOS 26 or later, with the plugin | Apple's glass. It replaces the background, border and shadow from the element's other classes |
+| Browser | A see-through, blurred panel, in CSS |
+| Anywhere else | A plain panel in the theme's `popover` color, or the element's own background |
+
+- **The plugin** is `native/glass`, the QML module `SvelteQml.Glass`. `just glass` builds it, and
+  `just local` and `just run` do so first. An app of its own has to ship the module and have it on
+  its QML import path.
+- **The rest** is in `src/glass.js`. Each panel's content is in its own Qt window, so focus, Tab,
+  Escape and presses outside a popover had to work across windows. They do.
+- **Positions:** the prototype added them up itself. Now Qt knows where each panel really is,
+  and `mapToItem` is right to within a pixel.
+- **Checked:** `just test-glass` (13 tests, with real Mac clicks and keys), full screen and back, light and
+  dark, and an AddressSanitizer run.
+
+Not yet: text on glass can't be selected with `select-text`. Closing a window or moving it to another
+display wasn't tried. A keyboard `Shortcut` in the host's own QML doesn't fire while a field on glass
+has the focus, going by Qt's rules; also not tried. A popover or dialog still opens under a glass
+panel where they overlap, and a dialog leaves the toolbar bright and clickable. That is step 2.
+
+## What was tested first
 
 Apple's own `NSGlassEffectView` in a Qt window, with a scratch copy of svelte-qml running
 on it. The toolbar, menu, popover, dialog and toast were glass, and all but the toolbar
@@ -22,7 +48,7 @@ The graphics load couldn't be measured: other programs were using the chip.
 
 ## How it has to be built
 
-From back to front in one window:
+From back to front in one window (step 1 has only 2 and 3; a glass sidebar is a panel over the page):
 
 1. **Sidebar glass**, inside Qt's own view but below its drawing (`zPosition = -1000`). The
    window is transparent there. This glass sees only what is behind the window. Putting it
@@ -116,7 +142,7 @@ browser with WebGL. Read, not run.
 An app shouldn't have to ask for glass. The built-in menu, popover, dialog and toast use it
 on a Mac that has it, and a `glass` class gives it to an app's own toolbar or sidebar.
 
-1. The plugin and the `glass` class, with positions and keys working across surfaces,
+1. **Built.** The plugin and the `glass` class, with positions and keys working across surfaces,
    and full screen checked. Public Apple methods only.
 2. The built-in panels, the layer behind a dialog, text colors and the scroll edge for glass,
    and reduced transparency.

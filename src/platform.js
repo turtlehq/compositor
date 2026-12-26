@@ -10,6 +10,7 @@ import {
 	setActiveNode,
 	setPointerCapture
 } from './events.js';
+import { giveFocus } from './glass.js';
 import { getViewportSize } from './layout.js';
 
 export { onWindowKeyDown, onWindowPointerDown, setPointerCapture, releasePointerCapture };
@@ -19,7 +20,7 @@ export function focus(node) {
 	const target = node.textInput ?? node.item;
 	if (!target) return;
 	if (typeof target.forceActiveFocus === 'function') {
-		target.forceActiveFocus();
+		giveFocus(target);
 	} else if ('focus' in target) {
 		target.focus = true;
 	}

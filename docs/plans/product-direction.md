@@ -45,9 +45,9 @@ Two layers, with the app's own classes always winning:
   Apple, Material, Windows. Behavior too, such as a sheet on a phone where the
   desktop shows a dialog.
 
-Liquid Glass works: a prototype put our menu, popover, dialog and toast on Apple's own
-glass ([sqml-liquid-glass](../issues/sqml-liquid-glass/proposal.md)). It needs a C++ plugin on
-the Mac, and some work on keys and layering.
+Liquid Glass: a `glass` class puts an app's toolbar or sidebar on Apple's own glass, through
+a C++ plugin on the Mac ([sqml-liquid-glass](../issues/sqml-liquid-glass/proposal.md)). The built-in menu,
+popover, dialog and toast come next.
 The Omarchy tokens are one adapter among several and stay out of the
 pitch.
 

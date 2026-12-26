@@ -15,6 +15,7 @@ import {
 	reapplyContentColor
 } from './tw.js';
 import { releaseScrollView } from './scroll-view.js';
+import { bodyOf, releaseGlass } from './glass.js';
 import { registerPortal, scheduleLayout, unregisterPortal } from './layout.js';
 import { getAdapter } from './registry.js';
 import { getOverlay } from './overlay.js';
@@ -84,7 +85,7 @@ const signals = { click: 'clicked', press: 'pressed', release: 'released', doubl
 function itemOf(node) {
 	if (!node) return null;
 	if (node.scrollView) return node.scrollView.contentItem;
-	return node.item ?? null;
+	return node.glass ? node.glass.content : (node.item ?? null);
 }
 
 function syncText(element) {
@@ -231,6 +232,7 @@ function teardown(node) {
 	if (node.name === 'text') dropFromSelection(node);
 	if (node.scrollView) releaseScrollView(node.scrollView);
 	for (const child of node.children) teardown(child);
+	releaseGlass(node);
 	if (node.item) {
 		node.item.visible = false;
 		node.item.destroy();
@@ -664,7 +666,7 @@ export default createRenderer({
 						cursorShape: Qt.PointingHandCursor
 						onPressed: (mouse) => pointerDown(mouse)
 					}`,
-					element.item,
+					bodyOf(element),
 					'svelte-qml:mouse'
 				);
 				if (element.twCursor !== undefined) {
@@ -739,7 +741,7 @@ export default createRenderer({
 		// Hover enter / leave via lazy HoverHandler (non-bubbling)
 		if (HOVER_EVENTS.has(baseType)) {
 			if (!element.evHover) {
-				element.evHover = Qt.createQmlObject('import QtQuick\nHoverHandler {}', element.item, 'svelte-qml:ev-hover');
+				element.evHover = Qt.createQmlObject('import QtQuick\nHoverHandler {}', bodyOf(element), 'svelte-qml:ev-hover');
 				element.evHover.hoveredChanged.connect(() => {
 					const t = element.evHover.hovered ? 'pointerenter' : 'pointerleave';
 					dispatchEvent(element, t, {});

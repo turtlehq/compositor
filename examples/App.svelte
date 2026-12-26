@@ -7,6 +7,7 @@
   import EffectsGrid from './EffectsGrid.svelte'
   import Primitives from './Primitives.svelte'
   import Bits from './Bits.svelte'
+  import Glass from './Glass.svelte'
 
   const tabs = [
     { id: 'counter', label: 'Counter' },
@@ -16,13 +17,14 @@
     { id: 'effects', label: 'FX' },
     { id: 'primitives', label: 'Primitives' },
     { id: 'bits', label: 'Bits' },
+    { id: 'glass', label: 'Glass' },
   ]
 
   let active = $state('counter')
 
-  // Bits uses color names and follows the system. The others have fixed colors, for a dark page.
+  // Bits and Glass use color names and follow the system. The others have fixed colors, for a dark page.
   $effect.pre(() => {
-    setTheme({ scheme: active === 'bits' ? 'system' : 'dark' })
+    setTheme({ scheme: active === 'bits' || active === 'glass' ? 'system' : 'dark' })
   })
 </script>
 
@@ -63,6 +65,8 @@
       <box class="flex flex-col flex-1 min-h-0 overflow-y-auto">
         <Primitives />
       </box>
+    {:else if active === 'glass'}
+      <Glass />
     {:else}
       <Bits />
     {/if}

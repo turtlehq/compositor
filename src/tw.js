@@ -5,6 +5,7 @@
 // transitions. Tracks previous values so removed classes cleanly reset, and
 // lazily attaches HoverHandler / TapHandler / viewport resize listeners when
 // variant prefixes (hover:, active:, sm:, md:, lg:) are present.
+import { bodyOf, hasGlass, setGlass } from './glass.js';
 import {
 	getDevicePixelRatio,
 	getViewportWidth,
@@ -412,6 +413,10 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 			layout[safe.kind ? safe.kind + Side : side] = n;
 			if (safe.kind === 'padding') out[`${side}Padding`] = n;
 		}
+		return;
+	}
+	if (token === 'glass') {
+		extra.glass = true;
 		return;
 	}
 	const select = /^select-(text|all|none|auto)$/.exec(token);
@@ -1471,7 +1476,7 @@ function ensureHoverHandler(element, onChange) {
 	if (isStandaloneHoverHandler(element.twHover)) return;
 	destroyStandaloneHoverHandler(element);
 	element.twHover = null;
-	const handler = Qt.createQmlObject('import QtQuick\nHoverHandler {}', element.item, 'svelte-qml:hover');
+	const handler = Qt.createQmlObject('import QtQuick\nHoverHandler {}', bodyOf(element), 'svelte-qml:hover');
 	element.twHover = handler;
 	handler.hoveredChanged.connect(onChange);
 }
@@ -1480,7 +1485,7 @@ function ensurePressHandler(element, onChange) {
 	element.twOnPressChange = onChange;
 	// If the element already owns a MouseArea (from onclick etc.), reuse its pressedChanged.
 	if (element.mouseArea || element.twTap) return;
-	const handler = Qt.createQmlObject('import QtQuick\nTapHandler {}', element.item, 'svelte-qml:tap');
+	const handler = Qt.createQmlObject('import QtQuick\nTapHandler {}', bodyOf(element), 'svelte-qml:tap');
 	element.twTap = handler;
 	handler.pressedChanged.connect(onChange);
 }
@@ -1510,7 +1515,7 @@ export function refreshAllHovers(root) {
 
 export function ensureScrollView(element) {
 	if (element.scrollView) return;
-	const fl = createScrollView(element.item, { fill: true });
+	const fl = createScrollView(bodyOf(element), { fill: true });
 	element.scrollView = fl;
 	// A <scroll> with no class never reaches applyClasses, so set it up now.
 	configureScrollView(fl, element.layout ?? {});
@@ -2230,6 +2235,11 @@ function splitVariants(rawToken) {
 
 /** Colors for what has none in its class: a line, an icon, and what is typed. */
 function parseDefaultColors(name, next, extra) {
+	if (extra.glass) {
+		next.color ??= parseColor('popover');
+		next['border.width'] ??= 1;
+		next['border.color'] ??= parseColor('border');
+	}
 	if (name === 'divider') next.color ??= parseColor('border');
 	else if (name === 'icon') extra.iconStrokeColor ??= parseColor('muted-foreground');
 	else if (name === 'input' || name === 'textarea') {
@@ -2330,6 +2340,16 @@ export function applyClasses(element, assign) {
 	if (next['border.width'] !== undefined) layout.borderWidth = next['border.width'];
 	if (extra.sideBorders) layout.sideBorders = extra.sideBorders;
 	element.layout = layout;
+
+	const onGlass = Boolean(extra.glass) && hasGlass();
+	setGlass(element, onGlass);
+	if (onGlass) {
+		// The glass is the background, edge and shadow. The border keeps its room.
+		next.color = 'transparent';
+		next['border.width'] = 0;
+		for (const key of Object.keys(fx)) if (key.startsWith('shadow')) delete fx[key];
+		for (const key of ['gradient', 'sideBorders', 'borderStyle', 'backdropBlur']) delete extra[key];
+	}
 
 	if (!element.twDefaults) element.twDefaults = new Map();
 	if (!element.twDeferred) element.twDeferred = new Map();

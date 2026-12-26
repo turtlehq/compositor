@@ -6,6 +6,7 @@
 // along with the focus. Each key is dispatched once, here, and an event that
 // was not cancelled then has its default effect.
 import { dispatchEvent, dispatchKeyEvent, normalizeQtKey, onWindowPointerDown, setActiveNode, setKeysFollowFocus } from './events.js';
+import { giveFocus, glassHost, parentOf } from './glass.js';
 import { focus, getFocusableDescendants, scrollIntoView } from './platform.js';
 import { holder } from './qt.js';
 import { clearSelection, copySelection } from './selection.js';
@@ -25,7 +26,8 @@ export function followFocus(root, stage) {
 			id: listener
 			// Something in the app has to have the focus for the app to get keys.
 			focus: true
-			readonly property Item focused: Window.activeFocusItem
+			// Set below where the app can have more than one window.
+			property Item focused: Window.activeFocusItem
 			signal keyDown(int key, string text, int modifiers, var event)
 			signal keyUp(int key, string text, int modifiers, var event)
 			function isCopy(event) { return event.matches(StandardKey.Copy) }
@@ -46,6 +48,13 @@ export function followFocus(root, stage) {
 		stage,
 		'svelte-qml:keys'
 	);
+	const host = glassHost();
+	// Connected by hand: a Qt.binding made in a module doesn't see the change.
+	const readFocus = () => (listener.focused = host.focusedItem);
+	if (host) {
+		readFocus();
+		host.focusedItemChanged.connect(readFocus);
+	}
 
 	// What :focus-visible is in a browser. It sits in the focused item, so it
 	// moves and scrolls with it, and goes inside where the item would cut it off.
@@ -94,7 +103,7 @@ export function followFocus(root, stage) {
 	/** The innermost element that `item` is, or is part of. */
 	function elementOf(item) {
 		const around = [];
-		for (let at = item; at && at !== stage; at = at.parent) around.push(at);
+		for (let at = item; at && at !== stage; at = parentOf(at)) around.push(at);
 		let found = null;
 		let depth = around.length;
 		for (const node of elements()) {
@@ -108,7 +117,7 @@ export function followFocus(root, stage) {
 	}
 
 	function isInside(item, around) {
-		while (item && item !== around) item = item.parent;
+		while (item && item !== around) item = parentOf(item);
 		return item === around;
 	}
 
@@ -147,7 +156,7 @@ export function followFocus(root, stage) {
 				if (stopped || heard || target !== last) return;
 				if (listener.focused && isForeign(listener.focused)) return;
 				if (isAttached(last) && last.item.visible && last.item.enabled) return;
-				listener.forceActiveFocus();
+				giveFocus(listener);
 			});
 		}
 		showRing();
@@ -157,6 +166,8 @@ export function followFocus(root, stage) {
 	function nextInHost(back) {
 		const seen = [];
 		let item = listener.focused;
+		// Qt only goes round the window that has the focus, so start from the page.
+		for (let at = item; at; at = parentOf(at)) if (!at.parent && parentOf(at)) item = parentOf(at);
 		while (item && !seen.includes(item)) {
 			seen.push(item);
 			item = item.nextItemInFocusChain(!back);
@@ -173,7 +184,7 @@ export function followFocus(root, stage) {
 		const next = order.slice(order.indexOf(target) + 1).find((node) => stops.has(node));
 		const outside = next ? null : nextInHost(back);
 		if (outside) {
-			outside.forceActiveFocus(back ? Qt.BacktabFocusReason : Qt.TabFocusReason);
+			giveFocus(outside, back ? Qt.BacktabFocusReason : Qt.TabFocusReason);
 			return true;
 		}
 		const node = next ?? order.find((node) => stops.has(node));
@@ -244,6 +255,7 @@ export function followFocus(root, stage) {
 
 	return () => {
 		stopped = true;
+		host?.focusedItemChanged.disconnect(readFocus);
 		setKeysFollowFocus(false);
 		stopPointer();
 		if (heard) listener.leave(heard);
