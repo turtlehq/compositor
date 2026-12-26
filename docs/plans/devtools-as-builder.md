@@ -27,6 +27,40 @@ start with a canvas.
 What would set it apart: the thing you edit is the running native app, not a
 drawing of it, and the result is ordinary Svelte source.
 
+## Design reference: webcontainer-client
+
+Named by Trent on 2026-12-25: "basically what we're describing but web-only and
+with no inspector". Read, not run, on that date (`~/turtle/os/webcontainer-client`).
+
+| It has | Where |
+| --- | --- |
+| Editor, files, terminal and live preview in dockable panes | `editorLayout.ts`, `editor-dock.svelte` |
+| Agent with file tools, approvals and diffs | `src/lib/agent` |
+| Undo of agent edits, recorded per file touched | `src/lib/agent/checkpoints` |
+| Context chips that tell the agent which files and panes are open | `agent-context-chips.svelte`, `workspaceContext.ts` |
+| Projects and templates | `src/lib/projects` |
+| Two ways to run a project behind one interface | `sandboxStore.ts`, `sandbox/types.ts` |
+
+It cannot tell what an element on screen is. Its "Inspector" pane is logs,
+terminal, issues and graph. That is the part svelte-qml's devtools have.
+
+**Proposed: treat it as the shell, not only a reference.** Stages 2 to 4 become
+work there, and svelte-qml supplies the picker and the inspection data. Building a
+second editor, agent and undo here would repeat it.
+
+What would have to change:
+
+- **Running the app.** Its local Bun server runs `bun install` and `bun run dev`
+  in a workspace, then proxies a Vite preview. A svelte-qml project needs a
+  third way to run: the Qt build and window on this machine. The in-browser
+  WebContainer can't open a Qt window, but could show the browser target.
+- **The preview.** It is an iframe. A Qt window can't sit inside one, so the
+  native app is its own window beside the editor, or a stream of screenshots.
+- **Selection.** A new kind of context chip for the picked element. Today chips
+  cover files, panes, terminals and the inspector.
+- **Its own files.** It edits copies in `.sandboxes/`. Editing a real project
+  folder, such as this repo, is a different mode.
+
 ## Who it is for
 
 | Stage | Person | What they get |
@@ -56,6 +90,8 @@ is selected, so "make this wider" works.
 
 ### 2. Panel
 
+In webcontainer-client if the proposal above holds; otherwise as below.
+
 Element tree, classes, requested layout against actual size, update counts.
 Read-only.
 
@@ -82,8 +118,8 @@ Change a class or plain text on the selected element and write it to the file.
 A prompt box next to the selection. It sends the element, its source and a
 screenshot, then shows the diff and the result.
 
-- **Reuse** the agent UI and turtle-agent server from
-  [product-direction.md](product-direction.md); don't build a second agent.
+- **Reuse** webcontainer-client's agent, approvals and undo. How that agent and
+  turtle-agent ([product-direction.md](product-direction.md)) relate is open.
 - **Check:** someone who knows Svelte but not this library changes a real screen
   without opening the editor.
 
@@ -112,16 +148,16 @@ until the agent runs as a real app on svelte-qml.
   The checks above are where to stop.
 - **The pitch blurs.** "The native target for Svelte" and "build apps without
   code" speak to different people. Keep the first one public for now.
-- **Overlap with earlier work.** Trellis Studio was archived on 2026-09-29 in favor
-  of `webcontainer-client`. Check what that already covers before stage 2.
+- **Tied to a second project.** Using webcontainer-client as the shell makes the
+  builder depend on its stability, and it is a much larger codebase than this one.
 - **Crowded field.** Prompt-to-app tools are common. The case rests on native
   output and clean source, and neither is proven to matter to buyers.
 
 ## Open questions
 
-1. Is the builder for svelte-qml apps only, or for any Svelte app? The browser
-   target could support the second.
-2. Does it stay part of this library, or become its own product and repo?
+1. Is webcontainer-client the shell, or only a design reference? If it is the
+   shell, does it gain an element picker for its web projects too?
+2. Two agents exist, its own and turtle-agent. Which one does the builder use?
 3. Hot reload resets the app's state. Must that be fixed before stage 3?
 4. Should the picker live in the normal `local-dev` window, so there is no second
    window to open?
