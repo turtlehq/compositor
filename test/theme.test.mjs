@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { buildColors, COLOR_NAMES, contrast, parseOmarchy } from '../src/theme/colors.js';
@@ -9,7 +10,9 @@ import { getTheme, onThemeChange, setSystemTheme, setTheme } from '../src/theme/
 
 const run = promisify(execFile);
 const cwd = fileURLToPath(new URL('..', import.meta.url));
-const themes = fileURLToPath(new URL('../../../../config/omarchy/themes/', import.meta.url));
+// From the real src/: the smoke runs these tests in a copy that only links to it.
+const src = realpathSync(fileURLToPath(new URL('../src', import.meta.url)));
+const themes = join(src, '../../../../config/omarchy/themes/');
 const missing = spawnSync('qmltestrunner', ['-help']).error;
 
 function checkReadable(colors, what) {
