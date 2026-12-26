@@ -11,6 +11,74 @@
 - **Use layer 2 for agent UI,** starting on Omarchy and Linux. Mobile comes later.
 - **Full docs are probably too early.** The draft site at `~/turtle/products/sites/svelte-qml` stays private for now.
 
+## Consolidation (2026-12-25)
+
+**Direction (Trent's):** svelte-qml becomes the one place UI is written. Matter's
+components move into it, and Music, the agent, prose-qml and the compositor are
+rewritten on it. Components adapt to the OS they run on without the app author
+defining styles. Notches and other dead zones are handled. Remote data and full
+stack apps are supported.
+
+The rest of this section is proposed.
+
+### What moves
+
+| Piece | Plan |
+| --- | --- |
+| Matter | Port components when an app needs them, not all 114 upfront. Port, don't wrap, so the browser keeps working. Retire it when nothing imports it |
+| Agent, Music, Today | Full rewrites in Svelte |
+| prose-qml | Keep the C++ editor and expose it as `<prose>`. The browser needs its own version |
+| Compositor (`turtle-comp`) | Bars, launcher and settings move to Svelte. Window handling stays in QML and C++ |
+
+The QML agent app stays the daily driver until the Svelte one passes the checks
+under "Order of work".
+
+### Styling that follows the OS
+
+Two layers, with the app's own classes always winning:
+
+- **Tokens:** colors, radius, fonts, spacing and motion, read from the OS.
+  `src/css-vars.js` already has live tokens, but only fixed dark defaults feed
+  them. Matter's `SwbOmarchySync` (C++) already reads Omarchy's.
+- **Recipes:** how each component is drawn and behaves per platform: Omarchy,
+  Apple, Material, Windows. Behavior too, such as a sheet on a phone where the
+  desktop shows a dialog.
+
+Liquid Glass needs a native Apple view behind our content. Untested, so try it
+early. The Omarchy tokens are one adapter among several and stay out of the
+pitch.
+
+### Dead zones
+
+Qt reports safe areas (`SafeArea.margins`). Today only `examples/agent/main.qml`
+uses them, for top and bottom. Move this into the library as classes such as
+`pt-safe`, covering the sides, the keyboard and the Mac's window buttons.
+
+### Remote data and full stack
+
+Tested 2026-12-25 on a Mac with Qt 6.12.1 against a local HTTP server:
+
+| Test | Result |
+| --- | --- |
+| `{#await}`, loading and error states | Works today |
+| `await` in markup, refetching when state changes | Works with Svelte's `experimental.async` on; the build has it off |
+| `fetch`, `WebSocket`, `EventSource`, `AbortController` | Missing in Qt. `XMLHttpRequest` works |
+
+Full stack means a normal server, such as SvelteKit endpoints, with svelte-qml as
+its client. SvelteKit's own pages and router don't run in Qt.
+
+### Order
+
+1. Foundations: [`fetch`](../issues/sqml-fetch/proposal.md), safe areas, OS
+   tokens, text selection, and the `$state` array bug.
+2. Button, input, switch, dialog and menu in the Omarchy and Apple looks, plus a
+   Liquid Glass test.
+3. Agent, as the first real app with remote data.
+4. Music, then Today, then the compositor's bars.
+
+**Main risk:** every component times every platform look has to be checked. Do two
+looks first, and add Material and Windows only if the design holds.
+
 ## Pitch (proposed)
 
 > Svelte 5 for native Linux apps. No web view, no C++ to write. Save, and the window updates.
@@ -88,7 +156,7 @@ If Qt's engine is what fails these, the native host (QuickJS and Taffy) moves up
 - **Name:** keep "svelte-qml", or pick one that survives replacing Qt's engine with the native host?
 - **Protocol:** own event format, or the AI SDK's stream format with an adapter for turtle-agent?
 - **Licensing:** svelte-qml has no license, and `prose-qml`'s needs checking before an open project depends on it.
-- **Turtle UI:** if svelte-qml works out, does new TurtleOS UI go in Svelte or in Matter?
+- **Turtle UI:** answered 2026-12-25: Svelte. See Consolidation.
 
 ## Known gaps in svelte-qml
 
@@ -120,6 +188,8 @@ Found on the way:
   of a long message could not be reached. Fixed in `src/layout.js`, with a test.
 - `push` on a `$state` array stores `undefined` in Qt's engine, silently. The
   example replaces arrays instead. The library needs a fix or a compile error.
+  (2026-12-25: `push` on a plain `Proxy` of an array also loses the value in Qt,
+  with no Svelte involved, so the cause is the engine's `Proxy`.)
 - Qt's engine has no `.at()`, `.findLast()`, `.flatMap()` or `structuredClone`.
 - Dragging a finger did not scroll. Fixed in `src/scroll-view.js`; `just test-touch`
   covers drag, tap, flick and edge bounce with simulated touches.
