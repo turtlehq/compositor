@@ -72,6 +72,43 @@ Flickable {
         }
     }
 
+    // Fingers go through the same physics as a touchpad. Mouse drags don't, as
+    // on the web. Past the drag threshold this takes the touch from whatever
+    // was pressed, so a drag that starts on a button scrolls instead.
+    DragHandler {
+        parent: fl
+        target: null
+        acceptedDevices: PointerDevice.TouchScreen
+        xAxis.enabled: fl._sqOverflowX !== 0 && fl._sqMaxX > 0.5
+        yAxis.enabled: fl._sqOverflowY !== 0 && fl._sqMaxY > 0.5
+        property real lastX: 0
+        property real lastY: 0
+        function feed(phase, x, y) {
+            // Content stays under the finger, whatever the touchpad speed is.
+            const speed = fl._sqScroller ? fl._sqScroller.tuning.speedMultiplier || 1 : 1
+            if (fl._sqScroller) fl._sqScroller.wheel({ phase: phase, pixelX: x / speed, pixelY: y / speed, now: Date.now() })
+        }
+        onActiveChanged: {
+            lastX = activeTranslation.x
+            lastY = activeTranslation.y
+            feed(active ? 1 : 3, 0, 0)
+        }
+        onActiveTranslationChanged: {
+            if (!active) return
+            const dx = activeTranslation.x - lastX
+            const dy = activeTranslation.y - lastY
+            lastX = activeTranslation.x
+            lastY = activeTranslation.y
+            if (dx || dy) feed(2, dx, dy)
+        }
+    }
+    // Touching a moving list stops it.
+    PointHandler {
+        parent: fl
+        acceptedDevices: PointerDevice.TouchScreen
+        onActiveChanged: if (active && fl._sqScroller && fl._sqScroller.busy()) fl._sqScroller.catch()
+    }
+
     component Bar: Item {
         id: bar
         required property bool vertical
