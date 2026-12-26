@@ -68,7 +68,7 @@
                   <button
                     {...props}
                     {@attach attachTrigger}
-                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border transition-colors duration-150">
+                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border transition duration-150 motion-safe:active:scale-[0.97]">
                     <icon name="sliders" class="size-3.5 text-foreground" />
                     <text class="text-foreground text-xs font-medium">Popover</text>
                   </button>
@@ -79,7 +79,7 @@
                 {#snippet child({ props })}
                   <button
                     {...props}
-                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primary/90 transition-colors duration-150">
+                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primary/90 transition duration-150 motion-safe:active:scale-[0.97]">
                     <icon name="layers" class="size-3.5 text-primary-foreground" />
                     <text class="text-primary-foreground text-xs font-semibold">Dialog</text>
                   </button>
@@ -99,7 +99,7 @@
                   <Toast.Publish
                     title="Settings saved"
                     description="Toast.Provider + Viewport via portal."
-                    class="px-2 py-1 rounded-lg bg-secondary hover:bg-secondary/80 border border-border">
+                    class="px-2 py-1 rounded-lg bg-secondary hover:bg-secondary/80 border border-border transition duration-150 motion-safe:active:scale-[0.97]">
                     <text class="text-foreground text-xs">Toast</text>
                   </Toast.Publish>
                   <Switch bind:checked={notifications} label="Notifications" />
@@ -134,7 +134,7 @@
                     <button
                       {...props}
                       {@attach attachTrigger}
-                      class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border">
+                      class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border transition duration-150 motion-safe:active:scale-[0.97]">
                       <icon name="calendar" class="size-3.5 text-foreground" />
                       <text class="text-foreground text-xs font-medium">
                         {calendarValue ? formatPlain(calendarValue) : placeholderLabel}
@@ -178,7 +178,7 @@
                       <button
                         {...props}
                         {@attach attachTrigger}
-                        class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary hover:bg-secondary/80 border border-border">
+                        class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary hover:bg-secondary/80 border border-border transition duration-150 motion-safe:active:scale-[0.97]">
                         <text class="text-foreground text-xs font-medium">Dropdown</text>
                         <icon name="chevron-down" class="size-3 text-muted-foreground" />
                       </button>
@@ -233,7 +233,7 @@
                 <text class="text-popover-foreground text-xs font-semibold">Floating Popover</text>
                 <text class={SURFACE_BODY}>Compound Trigger + spread props + attachTrigger.</text>
                 <button
-                  class="flex items-center justify-center py-1 rounded-md bg-secondary hover:bg-secondary/80"
+                  class="flex items-center justify-center py-1 rounded-md bg-secondary hover:bg-secondary/80 transition duration-150 motion-safe:active:scale-[0.97]"
                   onclick={close}>
                   <text class="text-foreground text-xs">Close</text>
                 </button>
@@ -262,12 +262,12 @@
                 </Dialog.Description>
                 <box class="flex items-center justify-end gap-2">
                   <button
-                    class="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border"
+                    class="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border transition duration-150 motion-safe:active:scale-[0.97]"
                     onclick={() => (dialogOpen = false)}>
                     <text class="text-foreground text-xs font-medium">Cancel</text>
                   </button>
                   <button
-                    class="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90"
+                    class="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 transition duration-150 motion-safe:active:scale-[0.97]"
                     onclick={() => (dialogOpen = false)}>
                     <text class="text-primary-foreground text-xs font-semibold">Confirm</text>
                   </button>

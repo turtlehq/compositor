@@ -1,10 +1,11 @@
 <script>
   import { setDialogContext } from './context.svelte.js'
   import { Presence } from '../behaviors/presence.svelte.js'
+  import { DIALOG_EXIT_MS } from '../mount-motion.js'
 
   let { open = $bindable(false), onOpenChange = undefined, children = undefined } = $props()
 
-  const presence = new Presence(false, 150)
+  const presence = new Presence(false, DIALOG_EXIT_MS)
 
   $effect(() => {
     presence.setPresent(open)

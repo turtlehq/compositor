@@ -9,6 +9,9 @@
 
   const ctx = getDropdownContext()
   let contentEl = null
+  // In Qt only an element that listens catches a click. Otherwise it would reach what is
+  // behind the menu.
+  const swallow = () => {}
   let pos = $state({ x: 16, y: 16, side: 'bottom', align: 'start' })
   const roving = new RovingFocus({ orientation: 'vertical' })
 
@@ -68,8 +71,9 @@
   data-align={pos.align}
   x={pos.x}
   y={pos.y}
+  onclick={swallow}
   class={[
-    'absolute z-50 flex flex-col w-44 max-h-72 overflow-y-auto p-1 rounded-xl glass bg-popover border border-border shadow-2xl gap-0.5 opacity-100',
+    'absolute z-50 flex flex-col cursor-default w-44 max-h-72 overflow-y-auto p-1 rounded-xl glass bg-popover border border-border shadow-2xl gap-0.5 opacity-100',
     className,
   ]}>
   {#if children}

@@ -10,6 +10,9 @@
   const ctx = getPopoverContext()
   const p = ctx.presence
   let contentEl = null
+  // In Qt only an element that listens catches a click. Otherwise it would reach what is
+  // behind the panel.
+  const swallow = () => {}
   let pos = $state({ x: 16, y: 16, side: 'bottom', align: 'start' })
 
   function attachPopover(node) {
@@ -49,8 +52,9 @@
     data-align={pos.align}
     x={pos.x}
     y={pos.y}
+    onclick={swallow}
     class={[
-      'absolute z-50 flex flex-col p-3 rounded-xl glass bg-popover border border-border shadow-xl gap-2',
+      'absolute z-50 flex flex-col cursor-default p-3 rounded-xl glass bg-popover border border-border shadow-xl gap-2',
       POPOVER_CONTENT_MOTION,
       'opacity-100',
       className,

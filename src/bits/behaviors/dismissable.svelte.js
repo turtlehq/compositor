@@ -1,11 +1,20 @@
 // DismissableLayer behavior (Phase 1B §6.1).
 // Maintains a global LIFO stack of open layers; Escape or outside pointerdown
 // dismisses only the topmost layer.
-import { contains, onWindowKeyDown, onWindowPointerDown } from '#platform';
+import { contains, getRect, onWindowKeyDown, onWindowPointerDown } from '#platform';
 
 const stack = [];
 let unsubKey = null;
 let unsubPtr = null;
+
+// In Qt a press is reported for the nearest element that listens, which can be the layer
+// behind the panel or the whole window. So where it landed counts too.
+function isInside(node, ev) {
+	if (contains(node, ev.target)) return true;
+	if (!node.item || !(ev.clientX >= 0)) return false;
+	const rect = getRect(node);
+	return ev.clientX >= rect.x && ev.clientX < rect.x + rect.width && ev.clientY >= rect.y && ev.clientY < rect.y + rect.height;
+}
 
 function ensureGlobalListeners() {
 	if (!unsubKey) {
@@ -23,9 +32,9 @@ function ensureGlobalListeners() {
 			const top = stack[stack.length - 1];
 			if (top.interactOutsideBehavior === 'ignore') return;
 			const content = top.getContent();
-			if (content && contains(content, ev.target)) return;
+			if (content && isInside(content, ev)) return;
 			const trigger = top.getTrigger?.();
-			if (trigger && contains(trigger, ev.target)) return;
+			if (trigger && isInside(trigger, ev)) return;
 			top.onDismiss(ev);
 		});
 	}

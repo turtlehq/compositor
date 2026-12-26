@@ -734,6 +734,10 @@ export default createRenderer({
 				if (element.twCursor !== undefined) {
 					element.mouseArea.cursorShape = element.twCursor;
 				}
+				// `active:` may have added its own handler already. It would get the press
+				// first and keep it, so the click never came.
+				element.twTap?.destroy();
+				element.twTap = null;
 				const ma = element.mouseArea;
 				ma.pressedChanged.connect(() => {
 					if (element.twOnPressChange) element.twOnPressChange();

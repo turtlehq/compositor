@@ -10,6 +10,9 @@
   const ctx = getDatePickerContext()
   const p = ctx.presence
   let contentEl = null
+  // In Qt only an element that listens catches a click. Otherwise it would reach what is
+  // behind the panel.
+  const swallow = () => {}
   let pos = $state({ x: 16, y: 16, side: 'bottom', align: 'start' })
 
   function attachPicker(node) {
@@ -52,8 +55,9 @@
     data-align={pos.align}
     x={pos.x}
     y={pos.y}
+    onclick={swallow}
     class={[
-      'absolute z-50 flex flex-col p-2 rounded-xl glass bg-popover border border-border shadow-xl opacity-100',
+      'absolute z-50 flex flex-col cursor-default p-2 rounded-xl glass bg-popover border border-border shadow-xl opacity-100',
       POPOVER_CONTENT_MOTION,
       className,
     ]}>

@@ -1,6 +1,7 @@
 # Motion guide
 
-**Status:** Draft, 2026-12-26. Sliding and reduced motion (section 6) are built.
+**Status:** Draft, 2026-12-26. Sliding, reduced motion (section 6), presses, popover
+origins and faster leaving are built.
 
 For anyone, person or agent, who adds or changes movement in svelte-qml. The rules
 hold in Qt and in the browser. Where the two differ, it says so.
@@ -44,7 +45,9 @@ checked that. The Qt facts are ours, measured on Qt 6.12.1 on a Mac.
 - **A popover or menu grows from what opened it.** A dialog grows from its center.
 - **It leaves the way it came.** A toast that rose from the bottom goes back down.
 - **Pressing answers at once**, on the way down: scale to 97%. The action itself happens on
-  release, and sliding off cancels it.
+  release, and sliding off cancels it. A small icon button goes to 90%, because 97% of
+  24 px can't be seen. On your own buttons:
+  `transition duration-150 motion-safe:active:scale-[0.97]`.
 - **The first tooltip waits. The next ones don't.** Once one is open, its neighbors open
   immediately, without animation.
 
@@ -140,14 +143,16 @@ Read from the code on 2026-12-26.
 
 | Today | Guide |
 | --- | --- |
-| No built-in component answers a press. Only the examples use `active:scale-95` | 97% on press |
-| Popovers and the date picker grow from their center | From the trigger. The side is already known (`data-side`) |
-| Dialogs and popovers take 150 ms both ways | Leaving faster. `Presence` has one fixed time for leaving |
+| Dialog close, toast buttons and the calendar's month arrows answer a press. Tabs, menu rows, days, switches and checkboxes only change color | As it should be |
+| Popovers and the date picker grow from the edge or corner nearest their trigger | As it should be |
+| Dialogs take 200 ms in and 150 out, popovers 150 and 100 | As it should be. The times are in [mount-motion.js](../src/bits/mount-motion.js) |
+| Toasts appear at once and fade out in 100 ms | They could rise from the edge they sit at |
 | Every tooltip waits 250 ms | Only the first |
 | Menus and tooltips don't animate at all | Fine for menus. They are used often |
 | Scrolling follows the finger, resists, coasts and can be caught | As it should be |
 
-**Suggested next:** presses and popover origins, together with the Omarchy and Apple looks.
+**Suggested next:** the tooltip delay and toasts that rise, together with the Omarchy and
+Apple looks.
 
 ## Before you call it done
 

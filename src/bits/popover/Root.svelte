@@ -1,6 +1,7 @@
 <script>
   import { setPopoverContext } from './context.svelte.js'
   import { Presence } from '../behaviors/presence.svelte.js'
+  import { POPOVER_EXIT_MS } from '../mount-motion.js'
 
   let {
     open = $bindable(false),
@@ -12,7 +13,7 @@
     children = undefined,
   } = $props()
 
-  const presence = new Presence(false, 150)
+  const presence = new Presence(false, POPOVER_EXIT_MS)
 
   $effect(() => {
     presence.setPresent(open)

@@ -78,7 +78,7 @@
       oninput={(e) => (draft = e.target.value)}
       onkeydown={(e) => e.key === 'Enter' && addTask()} />
     <button
-      class="flex items-center justify-center px-3.5 h-9 rounded-lg bg-blue-500 hover:bg-blue-400 disabled:opacity-40 transition-all duration-150 active:scale-95"
+      class="flex items-center justify-center px-3.5 h-9 rounded-lg bg-blue-500 hover:bg-blue-400 disabled:opacity-40 transition-all duration-150 motion-safe:active:scale-[0.97]"
       disabled={!canAdd}
       onclick={addTask}>
       <text class="text-white text-xs font-semibold">Add</text>

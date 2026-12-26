@@ -15,7 +15,7 @@
 		<button
 			objectName="increment"
 			class={[
-				'flex items-center justify-center w-40 h-11 rounded-lg transition-all duration-150 active:scale-95',
+				'flex items-center justify-center w-40 h-11 rounded-lg transition-all duration-150 motion-safe:active:scale-[0.97]',
 				count % 2 ? 'bg-blue-500 hover:bg-blue-400' : 'bg-green-500 hover:bg-green-400',
 				count >= 3 && 'border-2 border-amber-400'
 			]}

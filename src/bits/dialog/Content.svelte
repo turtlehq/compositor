@@ -57,8 +57,11 @@
         'data-starting-style': p.startingStyle ? '' : undefined,
         'data-ending-style': p.endingStyle ? '' : undefined,
         tabindex: -1,
+        // In Qt only an element that listens is reported as clicked. Without this, a click
+        // on the panel would count as one on the dark layer behind it, and close it.
+        onclick: () => {},
         class: [
-          'flex flex-col w-80 p-4 rounded-xl glass bg-popover border border-border shadow-2xl gap-3',
+          'flex flex-col w-80 p-4 rounded-xl glass bg-popover border border-border shadow-2xl gap-3 cursor-default',
           DIALOG_CONTENT_MOTION,
           className,
         ],

@@ -1,6 +1,7 @@
 <script>
   import { getToastContext } from './context.svelte.js'
   import { Presence } from '../behaviors/presence.svelte.js'
+  import { TOAST_EXIT_MS, TOAST_MOTION } from '../mount-motion.js'
   import Close from './Close.svelte'
   import { SURFACE_BODY } from '../surface-layout.js'
 
@@ -8,7 +9,7 @@
   let { toast, children = undefined, class: className = '' } = $props()
 
   const ctx = getToastContext()
-  const presence = new Presence(false, 150)
+  const presence = new Presence(false, TOAST_EXIT_MS)
 
   $effect(() => {
     presence.setPresent(toast.open)
@@ -23,7 +24,8 @@
     data-swipe-direction={ctx.swipeDirection}
     class={[
       'pointer-events-auto flex flex-col gap-1 w-full max-w-sm shrink-0 rounded-xl border px-3 py-2.5 shadow-2xl',
-      'bg-popover data-[state=closed]:opacity-0',
+      'bg-popover',
+      TOAST_MOTION,
       // Glass has no border to color.
       toast.variant === 'destructive' ? 'above-glass border-destructive' : 'glass border-border',
       className,

@@ -44,7 +44,7 @@
   <box class="flex items-center gap-2">
     <button
       class={[
-        'flex flex-1 items-center justify-center h-10 rounded-lg transition-all duration-150 active:scale-95',
+        'flex flex-1 items-center justify-center h-10 rounded-lg transition-all duration-150 motion-safe:active:scale-[0.97]',
         running ? 'bg-amber-500 hover:bg-amber-400' : 'bg-emerald-500 hover:bg-emerald-400',
       ]}
       onclick={toggle}>

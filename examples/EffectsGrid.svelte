@@ -8,7 +8,7 @@
 	<box class="flex items-center gap-2">
 		<button
 			class={[
-				'flex items-center justify-center px-3 py-1.5 rounded-lg border transition-all duration-150 active:scale-95',
+				'flex items-center justify-center px-3 py-1.5 rounded-lg border transition-all duration-150 motion-safe:active:scale-[0.97]',
 				elevated ? 'bg-violet-500/20 border-violet-400' : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800'
 			]}
 			onclick={() => (elevated = !elevated)}
@@ -20,7 +20,7 @@
 
 		<button
 			class={[
-				'flex items-center justify-center px-3 py-1.5 rounded-lg border transition-all duration-150 active:scale-95',
+				'flex items-center justify-center px-3 py-1.5 rounded-lg border transition-all duration-150 motion-safe:active:scale-[0.97]',
 				blurred ? 'bg-cyan-500/20 border-cyan-400' : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800'
 			]}
 			onclick={() => (blurred = !blurred)}
@@ -32,7 +32,7 @@
 
 		<button
 			class={[
-				'flex items-center justify-center px-3 py-1.5 rounded-lg border transition-all duration-150 active:scale-95',
+				'flex items-center justify-center px-3 py-1.5 rounded-lg border transition-all duration-150 motion-safe:active:scale-[0.97]',
 				mono ? 'bg-amber-500/20 border-amber-400' : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800'
 			]}
 			onclick={() => (mono = !mono)}
