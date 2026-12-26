@@ -18,7 +18,7 @@
 </script>
 
 {#if item}
-  <box class="flex flex-col gap-4 rounded-t-3xl bg-[#171a16] px-5 pt-5 pb-6">
+  <box class="flex flex-col gap-4 rounded-t-3xl bg-[#171a16] px-5 pt-5 pb-safe-offset-6">
     <box class="flex flex-col gap-1">
       <text class="text-xl font-semibold text-[#f4f5ef]">{item.prompt}</text>
       {#if item.description}

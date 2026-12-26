@@ -23,19 +23,10 @@ Window {
     property int shot: 0
     property int quiet: 0
 
-    // iOS slides the whole window up when the keyboard would cover the cursor,
-    // which hides a chat that starts at the top. Making room leaves no reason
-    // to. On Android the manifest asks for the same.
-    readonly property real keyboard: Qt.platform.os === "ios" && Qt.inputMethod.visible
-        ? Qt.inputMethod.keyboardRectangle.height : 0
-
-    // Clear of the notch and home bar on phones; zero elsewhere.
-    Item {
-        id: stage
-        anchors.fill: parent
-        anchors.topMargin: win.contentItem.SafeArea.margins.top
-        anchors.bottomMargin: Math.max(win.contentItem.SafeArea.margins.bottom, win.keyboard)
-    }
+    // The whole window. The app leaves room for the notch, the home bar and the
+    // keyboard itself, with classes such as `pb-safe`. Without that room iOS would
+    // slide the window up for the keyboard and hide the top of the chat.
+    Item { id: stage; anchors.fill: parent }
     Item { id: parking; visible: false }
     Loader { id: host }
     Component.onCompleted: host.setSource(Qt.resolvedUrl("../../dist/agent/Host.qml"), { stage: stage, parking: parking })

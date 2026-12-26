@@ -4,6 +4,7 @@
 import { createRenderer } from 'svelte/renderer';
 import { getAdapter } from './registry.js';
 import { getOverlay } from './overlay.js';
+import { toWebClasses } from './safe-area.js';
 import { resolveIcon } from './icons/registry.js';
 
 const TAG_MAP = {
@@ -245,7 +246,7 @@ const webRenderer = createRenderer({
 	setAttribute(element, name, value) {
 		const el = element.item;
 		if (name === 'class') {
-			const cls = flattenClass(value);
+			const cls = toWebClasses(flattenClass(value));
 			if (el.namespaceURI === SVG_NS) el.setAttribute('class', cls);
 			else el.className = cls;
 			// Portal children default to pointer-events:auto in attach(); honor Tailwind

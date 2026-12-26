@@ -220,7 +220,7 @@ function teardown(node) {
 		node.twKeyframes = null;
 		node.twKeyframeName = '';
 	}
-	for (const key of ['twCleanupResize', 'twCleanupTheme', 'twCleanupDpr']) {
+	for (const key of ['twCleanupResize', 'twCleanupTheme', 'twCleanupDpr', 'twCleanupSafe']) {
 		if (node[key]) {
 			node[key]();
 			node[key] = null;

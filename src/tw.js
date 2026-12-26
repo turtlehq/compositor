@@ -13,6 +13,8 @@ import {
 	scheduleLayout
 } from './layout.js';
 import { resolveVar } from './css-vars.js';
+import { onSafeAreaChange, parseSafeClass, safeSpace } from './safe-area.js';
+import { parseArbitraryNumber, parseSpacing } from './spacing.js';
 import { BLUR_SIGMA, MULTI_EFFECT_SHADOW, blurForCssSigma } from './fx-tokens.js';
 
 export { blurForCssSigma } from './fx-tokens.js';
@@ -315,20 +317,6 @@ function parseFraction(raw) {
 	return { pct: num / den };
 }
 
-function parseArbitraryNumber(raw) {
-	const m = /^\[(-?\d+(?:\.\d+)?)(?:px)?\]$/.exec(raw);
-	return m ? Number(m[1]) : null;
-}
-
-function parseSpacing(raw, neg = false) {
-	const sign = neg ? -1 : 1;
-	if (raw === 'px') return sign * 1;
-	const arb = parseArbitraryNumber(raw);
-	if (arb !== null) return sign * arb;
-	if (/^\d+(?:\.\d+)?$/.test(raw)) return sign * Number(raw) * 4;
-	return null;
-}
-
 function withAlpha(hex, alphaPct) {
 	if (!hex.startsWith('#') || hex.length !== 7) return hex;
 	const a = Math.round((Math.max(0, Math.min(100, alphaPct)) * 255) / 100)
@@ -409,6 +397,16 @@ const TRANS_PROP_SETS = {
 };
 
 function parseToken(token, elementName, out, layout, fx, trans, extra) {
+	const safe = parseSafeClass(token);
+	if (safe) {
+		for (const side of safe.sides) {
+			const n = safeSpace(safe, side);
+			const Side = side[0].toUpperCase() + side.slice(1);
+			layout[safe.kind ? safe.kind + Side : side] = n;
+			if (safe.kind === 'padding') out[`${side}Padding`] = n;
+		}
+		return;
+	}
 	let neg = false;
 	if (token.startsWith('-')) {
 		neg = true;
@@ -2221,6 +2219,7 @@ export function applyClasses(element, assign) {
 	const hasDark = parsed.some((p) => p.variants.includes('dark'));
 	const hasGroup = parsed.some((p) => p.variants.some((v) => v === 'group-hover' || v === 'group-active' || v === 'group-focus'));
 	const hasResponsive = parsed.some((p) => p.variants.some((v) => v in BREAKPOINTS));
+	const hasSafe = parsed.some((p) => parseSafeClass(p.base) !== null);
 	const isGroup = parsed.some((p) => p.variants.length === 0 && p.base === 'group');
 
 	element.isGroup = isGroup;
@@ -2242,6 +2241,9 @@ export function applyClasses(element, assign) {
 	}
 	if (hasResponsive && !element.twCleanupResize) {
 		element.twCleanupResize = onViewportResize(() => applyClasses(element, assign));
+	}
+	if (hasSafe && !element.twCleanupSafe) {
+		element.twCleanupSafe = onSafeAreaChange(() => applyClasses(element, assign));
 	}
 	if (hasDark && !element.twCleanupTheme) {
 		element.twCleanupTheme = onThemeChange(() => applyClasses(element, assign));

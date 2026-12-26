@@ -50,9 +50,9 @@ pitch.
 
 ### Dead zones
 
-Qt reports safe areas (`SafeArea.margins`). Today only `examples/agent/main.qml`
-uses them, for top and bottom. Move this into the library as classes such as
-`pt-safe`, covering the sides, the keyboard and the Mac's window buttons.
+Classes such as `pt-safe` and `pb-safe-or-4` leave room for the notch, the home
+bar, the keyboard and the Mac's window buttons
+([sqml-safe-areas](../issues/sqml-safe-areas/proposal.md)). Not yet tried on a phone.
 
 ### Remote data and full stack
 

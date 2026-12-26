@@ -7,6 +7,7 @@ import { setOverlay, clearOverlay } from './overlay.js';
 import { clearEventState, dispatchEvent, setEventStage } from './events.js';
 import { followFocus } from './keys.js';
 import { resetA11yBridge } from './a11y.js';
+import { watchSafeArea } from './safe-area.js';
 import App from '../examples/App.svelte';
 
 let active = null;
@@ -25,6 +26,9 @@ export function start(stage, parking) {
 		'svelte-qml:overlay'
 	);
 	setOverlay(overlayItem);
+
+	// Before the app is drawn, so that it starts with the right space.
+	const stopSafeArea = watchSafeArea(stage);
 
 	const root = renderer.createFragment();
 	root.item = stage;
@@ -58,13 +62,13 @@ export function start(stage, parking) {
 
 	const app = mount(App, { target: root, renderer });
 	registerRoot(root);
-	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys };
+	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea };
 	return app;
 }
 
 export function stop() {
 	if (!active) return;
-	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys } = active;
+	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea } = active;
 	active = null;
 	stopKeys();
 	clearOverlay();
@@ -74,6 +78,7 @@ export function stop() {
 	clearAllTimers();
 	cancelAllRequests();
 	unmount(app);
+	stopSafeArea();
 	if (stageCatcher) stageCatcher.destroy();
 	for (const container of [stage, parking]) {
 		if (!container) continue;

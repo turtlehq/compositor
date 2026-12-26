@@ -66,7 +66,7 @@
   let canSend = $derived(chat.status === 'ready' || (chat.status === 'error' && chat.messages.length > 0))
 </script>
 
-<box class="flex h-full w-full flex-col bg-[#eceee6]">
+<box class="flex h-full w-full flex-col bg-[#eceee6] pt-safe px-safe">
   {#if chat.messages.length === 0}
     <box class="flex min-h-0 flex-1 flex-col justify-end gap-5 px-5 pb-5">
       <text class="text-3xl leading-tight font-semibold text-[#171a16]">What’s going on?</text>
@@ -114,7 +114,7 @@
       <Approval part={chat.question} onanswer={(answers) => chat.answer(chat.question.id, answers)} />
     {/key}
   {:else}
-    <box class="flex items-center gap-2 px-4 pt-2 pb-5">
+    <box class="flex items-center gap-2 px-4 pt-2 pb-safe-offset-5">
       <input
         class="h-12 min-w-0 flex-1 rounded-2xl bg-[#ffffff] px-4 text-base text-[#171a16] placeholder-[#5b6357]"
         placeholder={hints[chat.status] ?? 'On it…'}
