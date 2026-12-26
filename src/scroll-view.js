@@ -30,6 +30,8 @@ Flickable {
 
     property bool _sqWheelBound: false
     property var _sqScroller: null
+    // A finger is selecting text, so it must not scroll.
+    property bool _sqHeld: false
     property real _sqStretchX: 0
     property real _sqStretchY: 0
     property int _sqOverflowX: 0
@@ -78,6 +80,7 @@ Flickable {
     DragHandler {
         parent: fl
         target: null
+        enabled: !fl._sqHeld
         acceptedDevices: PointerDevice.TouchScreen
         xAxis.enabled: fl._sqOverflowX !== 0 && fl._sqMaxX > 0.5
         yAxis.enabled: fl._sqOverflowY !== 0 && fl._sqMaxY > 0.5

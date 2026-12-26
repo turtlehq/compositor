@@ -21,7 +21,7 @@ test('selection: the nearest select- class wins, and buttons never select', () =
 	assert.equal(selectable(inside('text', inside(null, page, 'button'))), null);
 });
 
-test('selection: mouse and copy shortcut in Qt', { skip: missing && 'qmltestrunner is not installed' }, async () => {
+test('selection: mouse, copy shortcut and touch in Qt', { skip: missing && 'qmltestrunner is not installed' }, async () => {
 	const env = {
 		...process.env,
 		APP: 'test/qml/SelectionApp.svelte',
@@ -31,9 +31,12 @@ test('selection: mouse and copy shortcut in Qt', { skip: missing && 'qmltestrunn
 		QT_LOGGING_RULES: 'qt.qml.usedbeforedeclared=false'
 	};
 	await run(process.execPath, ['build.mjs'], { cwd, env });
-	const { stdout, stderr } = await run('qmltestrunner', ['-input', 'test/qml/tst_selection.qml'], { cwd, env, timeout: 60_000 }).catch((error) => {
-		assert.fail(`${error.stdout}\n${error.stderr}`);
-	});
-	assert.match(stdout, /, 0 failed/);
-	assert.doesNotMatch(stdout + stderr, /svelte-qml:|TypeError|Binding loop/);
+	// One after the other: both use the clipboard.
+	for (const file of ['tst_selection.qml', 'tst_selection_touch.qml']) {
+		const { stdout, stderr } = await run('qmltestrunner', ['-input', `test/qml/${file}`], { cwd, env, timeout: 60_000 }).catch((error) => {
+			assert.fail(`${error.stdout}\n${error.stderr}`);
+		});
+		assert.match(stdout, /, 0 failed/);
+		assert.doesNotMatch(stdout + stderr, /svelte-qml:|TypeError|Binding loop/);
+	}
 });

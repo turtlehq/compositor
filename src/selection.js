@@ -1,4 +1,4 @@
-// Selecting and copying text with the mouse, inside `select-text`.
+// Selecting and copying text, inside `select-text`.
 //
 // Qt's Text can't be selected. Its TextEdit can, but has no line height or
 // truncation. Both break lines in the same places, so <text> stays a Text, and
@@ -8,6 +8,9 @@
 // Presses come from a handler that only listens. It never hears a press that a
 // button, an input, a scrollbar or anything clickable takes, so those work as if
 // this weren't here, and a selection can't start on them.
+//
+// A finger scrolls, so it selects by holding first. That selection has two
+// handles to adjust it, and a Copy button.
 
 import { getThemeToken } from './css-vars.js';
 import { onThemeChange } from './theme/theme.js';
@@ -40,6 +43,91 @@ Item {
 		cursorShape: tools.overText ? Qt.IBeamCursor : Qt.ArrowCursor
 		onPointChanged: tools.hovered(point.position.x, point.position.y)
 	}
+	// ── Touch ──
+	property color primaryText: "#ffffff"
+	property color menuColor: "#171717"
+	property color menuText: "#fafafa"
+	property color menuBorder: "#404040"
+	property bool copied: false
+	property alias holding: hold.running
+	property alias startHandle: startHandle
+	property alias endHandle: endHandle
+	property alias menu: menu
+	signal touched(real x, real y)
+	signal touchMoved(real x, real y)
+	signal lifted()
+	signal held()
+	signal grabbed(bool start, real x, real y)
+	signal handleMoved(real x, real y)
+	signal dropped()
+	signal copyPressed()
+	signal wholePressed()
+	signal copyShown()
+	property PointHandler touch: PointHandler {
+		parent: tools.parent
+		acceptedDevices: PointerDevice.TouchScreen
+		onActiveChanged: active ? tools.touched(point.position.x, point.position.y) : tools.lifted()
+		onPointChanged: if (active) tools.touchMoved(point.position.x, point.position.y)
+	}
+	Timer { id: hold; interval: Qt.styleHints.mousePressAndHoldInterval > 0 ? Math.min(500, Qt.styleHints.mousePressAndHoldInterval) : 500; onTriggered: tools.held() }
+	Timer { interval: 900; running: tools.copied; onTriggered: { tools.copied = false; tools.copyShown() } }
+
+	// A line at one end of the selection with a knob to hold. x and y are the
+	// middle of the knob's edge of that line.
+	component Handle: Item {
+		id: handle
+		required property bool start
+		property real line: 20
+		parent: tools.parent
+		z: 20000
+		visible: false
+		Rectangle { x: -1; y: handle.start ? 0 : -handle.line; width: 2; height: handle.line; color: tools.primary }
+		Rectangle { x: -8; y: handle.start ? -15 : -1; width: 16; height: 16; radius: 8; color: tools.primary; border.width: 1; border.color: Qt.alpha(tools.primaryText, 0.5) }
+		MouseArea {
+			x: -22; y: handle.start ? -34 : -10; width: 44; height: 44
+			preventStealing: true
+			function at(mouse) { return mapToItem(tools.parent, mouse.x, mouse.y) }
+			onPressed: (mouse) => { const p = at(mouse); tools.grabbed(handle.start, p.x, p.y) }
+			onPositionChanged: (mouse) => { const p = at(mouse); tools.handleMoved(p.x, p.y) }
+			onReleased: tools.dropped()
+			onCanceled: tools.dropped()
+		}
+	}
+	Handle { id: startHandle; objectName: "select-start"; start: true }
+	Handle { id: endHandle; objectName: "select-end"; start: false }
+
+	component Action: Item {
+		id: action
+		property string label
+		signal pressed()
+		width: name.implicitWidth + 34
+		height: 44
+		Accessible.role: Accessible.Button
+		Accessible.name: label
+		Accessible.onPressAction: pressed()
+		Text { id: name; anchors.centerIn: parent; text: action.label; color: tools.menuText; font.pixelSize: 15; font.weight: Font.DemiBold }
+		MouseArea { anchors.fill: parent; onClicked: action.pressed() }
+	}
+	Rectangle {
+		id: menu
+		objectName: "select-menu"
+		parent: tools.parent
+		z: 20001
+		visible: false
+		width: actions.width
+		height: 44
+		radius: 14
+		color: tools.menuColor
+		border.width: 1
+		border.color: tools.menuBorder
+		Row {
+			id: actions
+			Action { objectName: "select-copy"; label: tools.copied ? "Copied" : "Copy"; onPressed: if (!tools.copied) tools.copyPressed() }
+			Rectangle { visible: !tools.copied; width: 1; height: 44; color: tools.menuBorder }
+			Action { objectName: "select-whole"; visible: !tools.copied; label: "Whole text"; onPressed: tools.wholePressed() }
+		}
+	}
+
 	Timer { id: scroll; interval: 16; repeat: true; onTriggered: tools.scrollTick() }
 
 	Component { id: edit; TextEdit { visible: false; readOnly: true } }
@@ -64,6 +152,10 @@ let anchor = null; // what the press picked: { start, end }, each { node, at }
 let selected = null; // the same, for the whole selection
 let mode = 'letter';
 let dragging = false;
+let byTouch = false; // whether to show the handles and the Copy button
+let finger = null; // a touch that hasn't become a selection: { x, y, moved }
+let grip = { x: 0, y: 0 }; // from the finger on a handle to the line it moves
+let views = []; // every <scroll> around the ends of a touch selection
 let pointer = { x: 0, y: 0 };
 let lastPress = { time: 0, x: 0, y: 0, count: 0 };
 let known = { time: 0, list: [] };
@@ -96,6 +188,10 @@ function makeTools() {
 	tools = Qt.createQmlObject(TOOLS, stage, 'svelte-qml:selection');
 	const color = () => {
 		tools.primary = getThemeToken('--color-primary');
+		tools.primaryText = getThemeToken('--color-primary-foreground');
+		tools.menuColor = getThemeToken('--color-popover');
+		tools.menuText = getThemeToken('--color-popover-foreground');
+		tools.menuBorder = getThemeToken('--color-border');
 	};
 	color();
 	stopTheme = onThemeChange(color);
@@ -112,6 +208,40 @@ function makeTools() {
 		tools.overText = node?.name === 'text' && selectable(node) !== null;
 	});
 	tools.scrollTick.connect(scrollToPointer);
+	tools.touched.connect((x, y) => {
+		finger = { x, y, moved: false };
+		tools.holding = selectable(nodeAt(x, y)) !== null;
+	});
+	tools.touchMoved.connect((x, y) => {
+		if (dragging) return drag(x, y);
+		if (!finger || Math.hypot(x - finger.x, y - finger.y) < 10) return;
+		finger.moved = true;
+		tools.holding = false;
+	});
+	tools.held.connect(startHolding);
+	tools.lifted.connect(() => {
+		tools.holding = false;
+		if (dragging) endTouchDrag();
+		else if (finger && !finger.moved) clearSelection(); // a tap
+		finger = null;
+	});
+	tools.grabbed.connect(grabHandle);
+	tools.handleMoved.connect((x, y) => {
+		if (dragging) drag(x + grip.x, y + grip.y);
+	});
+	tools.dropped.connect(endTouchDrag);
+	tools.copyPressed.connect(() => {
+		if (!copySelection()) return;
+		tools.copied = true;
+		placeTools();
+	});
+	tools.copyShown.connect(clearSelection);
+	tools.wholePressed.connect(() => {
+		if (!selected) return;
+		const { start, end } = selected;
+		selected = { start: { node: start.node, at: 0 }, end: { node: end.node, at: helperOf(end.node).edit.length } };
+		paint();
+	});
 }
 
 // ── Which text ─────────────────────────────────────────────────────────────
@@ -305,11 +435,134 @@ function select(letter) {
 		return d < 0 || (d === 0 && a.at < b.at);
 	};
 	const focus = pick(letter);
-	selected = {
+	const next = {
 		start: before(focus.start, anchor.start) ? focus.start : anchor.start,
 		end: before(anchor.end, focus.end) ? focus.end : anchor.end
 	};
+	// The two handles never meet: there is always a letter between them.
+	if (byTouch && next.start.node === next.end.node && next.start.at === next.end.at) return;
+	selected = next;
 	paint();
+}
+
+// ── Touch ──────────────────────────────────────────────────────────────────
+
+function startHolding() {
+	if (!finger || finger.moved) return;
+	const { x, y } = finger;
+	known.time = 0;
+	const area = selectable(nodeAt(x, y));
+	const letter = area && nearest(x, y);
+	if (!letter) return;
+	clearSelection();
+	byTouch = true;
+	mode = area.layout.select === 'all' ? 'all' : 'word';
+	anchor = pick(letter);
+	startTouchDrag(x, y);
+	select(letter);
+}
+
+function grabHandle(start, x, y) {
+	if (!selected) return;
+	const fixed = start ? selected.end : selected.start;
+	const box = boxAt(start);
+	if (!box) return;
+	mode = 'letter';
+	anchor = { start: fixed, end: fixed };
+	grip = { x: (start ? box.x : box.x + box.width) - x, y: box.y + box.height / 2 - y };
+	known.time = 0;
+	startTouchDrag(x + grip.x, y + grip.y);
+	placeTools();
+}
+
+function startTouchDrag(x, y) {
+	dragging = true;
+	pointer = { x, y };
+	holdViews(true);
+}
+
+function endTouchDrag() {
+	dragging = false;
+	tools.scrolling = false;
+	holdViews(false);
+	placeTools();
+}
+
+/** Keep the finger from scrolling what is around the text while it selects. */
+function holdViews(on) {
+	for (const view of on ? viewsAround(anchor.start.node) : views) view._sqHeld = on;
+}
+
+function viewsAround(node) {
+	const found = [];
+	for (let at = node; at; at = at.parent) if (at.scrollView) found.push(at.scrollView);
+	return found;
+}
+
+/** The highlight at one end of the selection, or where it would be, in the stage. */
+function boxAt(start) {
+	const { node, at } = start ? selected.start : selected.end;
+	const helper = helpers.get(node);
+	if (!helper) return null;
+	const box = helper.boxes?.[start ? 0 : helper.boxes.length - 1] ?? spotAt(node, helper, at);
+	const { x, y } = node.item.mapToItem(stage, box.x, box.y);
+	return { x, y, width: box.width, height: box.height };
+}
+
+/** Where a letter begins. A selection that starts after a text's last letter has no highlight there. */
+function spotAt(node, { edit, lines }, at) {
+	const { count, pitch, top } = drawn(node.item, { lines });
+	let n = 0;
+	while (n + 1 < count && lines[n + 1].start <= at) n++;
+	return { x: node.item.leftPadding + edit.positionToRectangle(at).x, y: top + n * pitch, width: 0, height: pitch };
+}
+
+const MOVES = ['contentYChanged', 'contentXChanged', 'heightChanged', '_sqStretchYChanged'];
+
+function followViews(next) {
+	if (next.length === views.length && next.every((view, i) => view === views[i])) return;
+	for (const view of views) for (const name of MOVES) view[name].disconnect(placeTools);
+	for (const view of views) if (!next.includes(view)) view._sqHeld = false;
+	views = next;
+	for (const view of views) for (const name of MOVES) view[name].connect(placeTools);
+}
+
+/** Put the handles at the ends of the selection, and the menu near it. */
+function placeTools() {
+	if (!tools) return;
+	const { startHandle, endHandle, menu } = tools;
+	const first = byTouch && selected ? boxAt(true) : null;
+	const last = first && boxAt(false);
+	if (!last) {
+		startHandle.visible = endHandle.visible = menu.visible = false;
+		return;
+	}
+	// What can be seen of the text: the stage, less what each <scroll> cuts off.
+	let top = 0;
+	let bottom = stage.height;
+	for (const view of views) {
+		const y = view.mapToItem(stage, 0, 0).y;
+		top = Math.max(top, y);
+		bottom = Math.min(bottom, y + view.height);
+	}
+	const shown = (y) => y >= top - 1 && y <= bottom + 1;
+	const end = last.y + last.height;
+	// A hidden handle would let go of the finger, so while dragging one that is
+	// out of sight is only transparent.
+	const look = (seen) => ({ visible: seen || dragging, opacity: seen ? 1 : 0 });
+	Object.assign(startHandle, { x: first.x, y: first.y, line: first.height, ...look(shown(first.y)) });
+	Object.assign(endHandle, { x: last.x + last.width, y: end, line: last.height, ...look(shown(end)) });
+
+	menu.visible = !dragging && end > top && first.y < bottom;
+	if (!menu.visible) return;
+	// Above the first line, or below the last, or else over the middle.
+	let y = first.y - 24 - menu.height;
+	if (y < top + 4) y = end + 24;
+	if (y > bottom - menu.height - 4) y = (top + bottom - menu.height) / 2;
+	const oneLine = Math.abs(first.y - last.y) < 1;
+	const middle = oneLine ? (first.x + last.x + last.width) / 2 : (Math.min(first.x, last.x) + Math.max(first.x + first.width, last.x + last.width)) / 2;
+	menu.x = Math.round(Math.max(8, Math.min(stage.width - menu.width - 8, middle - menu.width / 2)));
+	menu.y = Math.round(y);
 }
 
 /** The <scroll> around the text where the drag began. */
@@ -379,10 +632,16 @@ function paint() {
 		if (range === helper.painted) continue;
 		helper.painted = range;
 		const boxes = part ? boxesOf(node, helper, part) : [];
+		helper.boxes = boxes;
 		while (helper.marks.length > boxes.length) helper.marks.pop().destroy();
 		while (helper.marks.length < boxes.length) helper.marks.push(tools.newMark(node.item));
 		boxes.forEach((box, i) => Object.assign(helper.marks[i], box));
 	}
+	if (byTouch && selected) {
+		const ends = [...viewsAround(selected.start.node), ...viewsAround(selected.end.node)];
+		followViews(ends.filter((view, i) => ends.indexOf(view) === i));
+	}
+	placeTools();
 }
 
 function boxesOf(node, { edit, lines }, { from, to }) {
@@ -426,7 +685,12 @@ export function copySelection() {
 export function clearSelection() {
 	anchor = selected = null;
 	dragging = false;
-	if (tools) tools.scrolling = false;
+	byTouch = false;
+	followViews([]);
+	if (tools) {
+		tools.scrolling = tools.copied = false;
+		placeTools();
+	}
 	for (const node of [...helpers.keys()]) release(node);
 }
 

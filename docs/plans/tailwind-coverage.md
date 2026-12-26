@@ -73,7 +73,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `line-height` | supported | `leading-none..loose` / `leading-[N]` → `lineHeight` |
 | `line-clamp` | supported | `line-clamp-1..N`, `line-clamp-none` → `maximumLineCount` + `elide` |
 | `text-transform` | supported | `uppercase`, `lowercase`, `capitalize`, `normal-case` → `font.capitalization` |
-| `user-select` | supported | `select-text`, `select-none`, `select-all`, `select-auto`. Unlike a browser, off until a class turns it on. Mouse and keyboard only (`src/selection.js`) |
+| `user-select` | supported | `select-text`, `select-none`, `select-all`, `select-auto`. Unlike a browser, off until a class turns it on. Mouse, keyboard and touch (`src/selection.js`) |
 | `text-overflow` | supported | `truncate`, `text-ellipsis`, `text-clip` → `elide` |
 | `text-wrap`, `white-space`, `word-break`, `overflow-wrap` | supported | `text-wrap/nowrap`, `whitespace-normal/nowrap`, `break-normal/words/all` → `wrapMode` |
 | `vertical-align` | supported | `align-top/middle/bottom` → `verticalAlignment` |

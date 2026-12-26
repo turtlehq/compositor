@@ -1,7 +1,7 @@
 # Proposal: select and copy text
 
 **Part of:** Consolidation, step 1 ([product-direction.md](../../plans/product-direction.md))
-**Status:** Slice 1 (mouse and keyboard) is built. Slice 2 (phones) isn't started.
+**Status:** Both slices are built. Slice 2 (phones) hasn't been tried on a real phone.
 
 ## Problem
 
@@ -80,13 +80,20 @@ selection in right-to-left text.
 
 ### Slice 2: phones
 
-Mockup, not agreed yet:
+Agreed 2026-12-26, with Copy by the text:
 [text-selection-phone_mockup.html](../../artifacts/text-selection-phone_mockup.html).
-Open: whether Copy sits by the text (suggested) or in a bar at the bottom.
 
-- Hold to select a word, then drag to extend
-- A small Copy button by the selection
-- Two handles to adjust it
+- Hold half a second to select a word, then drag to add whole words. A swipe still
+  scrolls, and the selection stays
+- Two handles in the `primary` color. Dragging one goes letter by letter, may pass
+  the other, and scrolls at the edges
+- "Copy" and "Whole text" above the selection, or below it if there is no room.
+  "Whole text" selects all of the texts it touches. The mockup said "Whole message",
+  but not every app shows messages
+- After Copy it says "Copied" for a moment, then the selection clears
+- A tap elsewhere clears it. A tap on something clickable does not, because its click
+  area takes the touch. For the same reason, holding on clickable text selects nothing
+- Not built: the mockup's short vibration
 
 ### Not now
 
@@ -134,7 +141,9 @@ Fixed: they used the wrap mode of `break-all`.
 
 ## Checked
 
-2026-12-26, macOS, Qt 6.12.1, offscreen and in a window: `test/selection.test.mjs`.
+2026-12-26, macOS, Qt 6.12.1: `test/selection.test.mjs`. The mouse tests ran
+offscreen and in a window. The touch tests use simulated touch and ran offscreen;
+holding and dragging in the agent demo was also looked at in a window.
 With 400 messages, a mouse move while dragging takes about 1 ms, selecting all of
 them at once 200 ms, and each move after that 6 ms. Not tried on Linux.
 
