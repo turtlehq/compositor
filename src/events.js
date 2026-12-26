@@ -27,6 +27,12 @@ let activeNode = null;
 let activeCaptureNode = null;
 const windowKeyDownListeners = new Set();
 const windowPointerDownListeners = new Set();
+let keysFollowFocus = false;
+
+/** While src/keys.js follows the focus, it alone dispatches key events. */
+export function setKeysFollowFocus(on) {
+	keysFollowFocus = on;
+}
 
 export function setEventStage(stage) {
 	stageItem = stage;
@@ -165,6 +171,18 @@ export function removeNodeListener(node, rawType, handler) {
  * active pointer capture for pointermove / pointerup.
  */
 export function dispatchEvent(targetNode, type, init = {}, qtEvent = null) {
+	// The renderer also listens for keys on every element with a key listener,
+	// and Qt passes a key from one of those to the next. They must not repeat it.
+	if (keysFollowFocus && (type === 'keydown' || type === 'keyup')) return createSyntheticEvent(type, targetNode, init);
+	return dispatch(targetNode, type, init, qtEvent);
+}
+
+/** Dispatch a key to the focused element. Only for src/keys.js. */
+export function dispatchKeyEvent(targetNode, type, init) {
+	return dispatch(targetNode, type, init, null);
+}
+
+function dispatch(targetNode, type, init, qtEvent) {
 	// Redirect pointermove / pointerup to captured node when capture is active.
 	let effectiveTarget = targetNode;
 	if ((type === 'pointermove' || type === 'pointerup') && activeCaptureNode) {

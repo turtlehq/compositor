@@ -48,7 +48,7 @@ function getBridge() {
 				function setSelected(t, v) { t.Accessible.selected = v }
 				function setPressed(t, v) { t.Accessible.pressed = v }
 				function setIgnored(t, v) { t.Accessible.ignored = v }
-				function attachKeys(t, forwardee) { t.Keys.forwardTo = [forwardee] }
+				function attachKeys(t, forwardee) { t.Keys.forwardTo = [forwardee].concat(Array.from(t.Keys.forwardTo)) }
 			}`,
 			holder(),
 			'svelte-qml:a11y-bridge'
