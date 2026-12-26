@@ -223,7 +223,7 @@ const options = {
 	// async functions into generators, which V4 does run.
 	target: 'es2016',
 	banner: { js: weakBanner },
-	inject: ['src/globals.js'],
+	inject: ['src/globals.js', 'src/proxy.js'],
 	plugins: [svelte, hotReload],
 	logLevel: 'info'
 };

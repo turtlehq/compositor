@@ -191,6 +191,9 @@ Found on the way:
   example replaces arrays instead. The library needs a fix or a compile error.
   (2026-12-25: `push` on a plain `Proxy` of an array also loses the value in Qt,
   with no Svelte involved, so the cause is the engine's `Proxy`.)
+  Fixed 2026-12-25 in `src/proxy.js`. It was wider than `push`: `indexOf`, `shift`
+  and `unshift` were wrong too, and adding a key to a `$state` object made
+  `Object.keys` and `JSON.stringify` throw. Its header lists what is left.
 - Qt's engine has no `.at()`, `.findLast()`, `.flatMap()` or `structuredClone`.
 - Dragging a finger did not scroll. Fixed in `src/scroll-view.js`; `just test-touch`
   covers drag, tap, flick and edge bounce with simulated touches.
