@@ -6,6 +6,7 @@ import { getAdapter } from './registry.js';
 import { getOverlay } from './overlay.js';
 import { toWebClasses } from './safe-area.js';
 import { resolveIcon } from './icons/registry.js';
+import { toDom } from './runs.js';
 
 const TAG_MAP = {
 	box: 'div',
@@ -255,6 +256,10 @@ const webRenderer = createRenderer({
 			// pointer-events-* so toast viewport shells stay click-through.
 			if (/\bpointer-events-none\b/.test(cls)) el.style.pointerEvents = 'none';
 			else if (/\bpointer-events-auto\b/.test(cls)) el.style.pointerEvents = 'auto';
+			return;
+		}
+		if (name === 'runs' && element.name === 'text') {
+			el.replaceChildren(...toDom(value ?? []));
 			return;
 		}
 		if (name === 'value' && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {

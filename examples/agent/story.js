@@ -9,7 +9,7 @@ export const story = script()
 			.tool('calendar', { find: 'dinner' }, 900, 'Dinner at Mum’s, 7:00 PM')
 			.tool('departures', { to: 'Millbrook', before: '19:00' }, 1400, '4:42 PM coach, arrives 6:31 PM')
 			.tool('tickets', { ref: 'cancelled' }, 700, 'Full refund, $24.00')
-			.say('Yes, with half an hour to spare.\n\nA coach leaves Central at 4:42 and reaches Millbrook at 6:31. It’s a 12 minute walk to Mum’s from the stop.\n\nThe seat is $19.50. Your cancelled train is refundable, so you’d end up $4.50 ahead.')
+			.say('**Yes, with half an hour to spare.**\n\n| | |\n|---|---:|\n| Leaves Central | **4:42** |\n| Reaches Millbrook | **6:31** |\n| Walk to Mum’s | 12 min |\n\nThe seat is $19.50. Your cancelled train is *refundable*, so you’d end up $4.50 ahead.')
 			.ask(
 				{
 					name: 'approval',
@@ -21,7 +21,7 @@ export const story = script()
 					approve: turn()
 						.tool('buy ticket', { coach: '16:42' }, 1500, 'Seat 14A booked')
 						.tool('message', { to: 'Mum' }, 800, 'Draft saved, not sent')
-						.say('Booked. You’re in seat 14A, and I’ve asked for the train refund.\n\nLeave by 4:15 to walk to Central. I drafted a note to Mum, and it’s yours to send.'),
+						.say('**Booked.** You’re in seat `14A`.\n\n- [x] Train refund asked for\n- [x] Note to Mum drafted\n- [ ] Send the note\n\nLeave by 4:15 to walk to Central.'),
 					deny: turn().say('I haven’t bought anything. The coach had 6 seats left when I looked, so it’s worth deciding before 4:00.')
 				}
 			)

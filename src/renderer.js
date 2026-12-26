@@ -21,6 +21,9 @@ import { getAdapter } from './registry.js';
 import { getOverlay } from './overlay.js';
 import { resolveIcon } from './icons/registry.js';
 import { dropFromSelection } from './selection.js';
+import { getThemeToken } from './css-vars.js';
+import { opens, plainText, toQtText } from './runs.js';
+import { onThemeChange } from './theme/theme.js';
 import { mayPassthroughToQmlItem, shouldWarnStoredOnlyAttrs } from './renderer-qml-passthrough.js';
 import {
 	addNodeListener,
@@ -88,11 +91,61 @@ function itemOf(node) {
 	return node.glass ? node.glass.content : (node.item ?? null);
 }
 
+// Formatted texts take their link and code colors from the theme.
+const formatted = new Set();
+let stopTheme = null;
+
+function drawRuns(element) {
+	const { item } = element;
+	const { html, rich } = toQtText(element.runs, {
+		link: getThemeToken('--color-blue'),
+		codeBack: getThemeToken('--color-muted'),
+		size: item.font.pixelSize
+	});
+	item.linkColor = getThemeToken('--color-blue');
+	const format = rich ? 1 : 4; // Text.RichText, Text.StyledText
+	const changed = item.textFormat !== format;
+	if (changed) item.textFormat = format;
+	item.text = html;
+	return changed;
+}
+
+function setRuns(element, runs) {
+	const { item } = element;
+	element.runs = runs ?? [];
+	if (!formatted.has(element)) {
+		formatted.add(element);
+		stopTheme ??= onThemeChange(() => formatted.forEach(drawRuns));
+		item.linkActivated.connect((href) => {
+			if (opens(href)) Qt.openUrlExternally(href);
+		});
+		Qt.createQmlObject(
+			'import QtQuick\nHoverHandler { enabled: parent.hoveredLink !== ""; cursorShape: Qt.PointingHandCursor }',
+			item,
+			'svelte-qml:link'
+		);
+	}
+	// The two formats need different room for the line height.
+	if (drawRuns(element)) applyClasses(element, assign);
+	nameText(element, plainText(element.runs));
+	scheduleLayout(element);
+}
+
+function forgetRuns(element) {
+	if (!formatted.delete(element) || formatted.size > 0) return;
+	stopTheme();
+	stopTheme = null;
+}
+
 function syncText(element) {
-	if (element.type !== 'element' || !('text' in element.item)) return;
+	if (element.type !== 'element' || element.runs || !('text' in element.item)) return;
 	let text = '';
 	for (const child of element.children) if (child.type === 'text') text += child.data;
 	element.item.text = text;
+	nameText(element, text);
+}
+
+function nameText(element, text) {
 	if (!element.a11y?.name && !element.attributes?.['aria-labelledby']) autoA11yName(element, text);
 	if (element.a11y?.domId) notifyIdLabelSourceChanged(element.a11y.domId);
 }
@@ -229,7 +282,10 @@ function teardown(node) {
 		}
 	}
 	if (node.isPortal) unregisterPortal(node); // detach() only sees the top node.
-	if (node.name === 'text') dropFromSelection(node);
+	if (node.name === 'text') {
+		dropFromSelection(node);
+		forgetRuns(node);
+	}
 	if (node.scrollView) releaseScrollView(node.scrollView);
 	for (const child of node.children) teardown(child);
 	releaseGlass(node);
@@ -329,6 +385,7 @@ export default createRenderer({
 			item.border.width = 0;
 		} else if (name === 'text') {
 			item.wrapMode = 1; // Text.WordWrap, like CSS; Qt defaults to NoWrap
+			item.textFormat = 0; // Text.PlainText. Qt would draw `<b>` in a text as bold.
 		} else if (name === 'divider') {
 			item.height = 1;
 		}
@@ -447,9 +504,14 @@ export default createRenderer({
 		element.attributes[name] = value;
 		if (name === 'class') {
 			applyClasses(element, assign);
+			if (element.runs) drawRuns(element); // The size of code follows the text's.
 			return;
 		}
 		if (name === 'style') return;
+		if (name === 'runs' && element.name === 'text') {
+			setRuns(element, value);
+			return;
+		}
 		if (name === 'id') {
 			registerElementId(element, value);
 			return;

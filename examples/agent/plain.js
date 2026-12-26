@@ -1,5 +1,5 @@
-// Models write Markdown and <text> draws plain text, so drop the marks and
-// keep the shape. Not a Markdown renderer.
+// For the thinking, which is drawn small and plain: drop Markdown's marks and
+// keep the shape. Replies use the Markdown component.
 export function plain(text) {
 	return text
 		.replace(/^[ \t]*[*-][ \t]+/gm, '•  ')

@@ -1,13 +1,24 @@
 <script>
+  import { setTheme } from '#platform'
+  import { Markdown } from '../../src/markdown/index.js'
   import { Chat } from './chat.svelte.js'
   import { scriptedTransport } from './scripted.js'
   import { serverTransport } from './server.js'
   import { OPENING, story } from './story.js'
   import { followEnd } from './follow.js'
-  import { plain } from './plain.js'
   import Approval from './Approval.svelte'
   import Thought from './Thought.svelte'
   import Tools from './Tools.svelte'
+
+  // The app has colors of its own, whatever the system's are.
+  setTheme({
+    system: false,
+    scheme: 'light',
+    colors: {
+      background: '#eceee6', foreground: '#171a16', muted: '#dcdfd5', 'muted-foreground': '#5b6357',
+      border: '#b9beaf', primary: '#171a16', 'primary-foreground': '#f4f5ef', blue: '#1f5fae'
+    }
+  })
 
   // `--pair CODE` talks to a turtle-agent server; without it the demo plays.
   const args = typeof Qt === 'undefined' ? [] : [...Qt.application.arguments]
@@ -97,7 +108,7 @@
               {:else if block.type === 'reasoning'}
                 <Thought text={block.part.text} live={block.live && chat.status === 'streaming'} />
               {:else}
-                <text class="text-lg leading-normal text-[#171a16]">{plain(block.part.text)}</text>
+                <Markdown text={block.part.text} breaks class="text-lg leading-normal text-foreground" />
               {/if}
             {/each}
           </box>

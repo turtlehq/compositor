@@ -12,6 +12,7 @@ import {
 } from './events.js';
 import { giveFocus } from './glass.js';
 import { getViewportSize } from './layout.js';
+import { holder } from './qt.js';
 
 export { onWindowKeyDown, onWindowPointerDown, setPointerCapture, releasePointerCapture };
 
@@ -136,3 +137,13 @@ export function getFocusableDescendants(root) {
 export { setBaseUrl } from './net/url.js';
 
 export { getTheme, onThemeChange, setTheme } from './theme/theme.js';
+
+/** Put text on the clipboard. */
+export function copyText(text) {
+	// Not a TextEdit: that copies HTML too, and Qt on Android then pastes nothing.
+	const field = Qt.createQmlObject('import QtQuick\nTextInput { visible: false }', holder(), 'svelte-qml:clipboard');
+	field.text = text;
+	field.selectAll();
+	field.copy();
+	field.destroy();
+}

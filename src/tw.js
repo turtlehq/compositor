@@ -13,6 +13,7 @@ import {
 	onViewportResize,
 	scheduleLayout
 } from './layout.js';
+import { monoFamily } from './qt.js';
 import { getThemeToken, registerVarSubscriber, resolveVar, unregisterVarSubscriber } from './css-vars.js';
 import { COLOR_NAMES } from './theme/colors.js';
 import { onMotionChange, prefersReducedMotion } from './theme/motion.js';
@@ -934,7 +935,7 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 	}
 	if (token === 'text-ellipsis') { out.elide = 1; return; }
 	if (token === 'text-clip') { out.elide = 3; return; }
-	if (token === 'text-nowrap' || token === 'whitespace-nowrap') { out.wrapMode = 0; return; }
+	if (token === 'text-nowrap' || token === 'whitespace-nowrap' || token === 'whitespace-pre') { out.wrapMode = 0; return; }
 	if (token === 'text-wrap' || token === 'whitespace-normal' || token === 'break-normal') { out.wrapMode = 1; return; }
 	if (token === 'break-all') { out.wrapMode = 3; return; } // Text.WrapAnywhere
 	if (token === 'break-words') { out.wrapMode = 4; return; } // Text.Wrap: only a word too long for a line
@@ -1331,7 +1332,7 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 				return;
 			}
 			if (rest in FONT_FAMILIES) {
-				out['font.family'] = FONT_FAMILIES[rest];
+				out['font.family'] = rest === 'mono' ? monoFamily() : FONT_FAMILIES[rest];
 				return;
 			}
 			const arb = /^\[(.+)\]$/.exec(rest);
@@ -1866,12 +1867,14 @@ function applyLineHeight(element, extra, next) {
 	const half = Math.round((line - natural) / 2);
 	// Qt never makes the first line shorter than the font.
 	const excess = Math.max(0, Math.ceil(natural) - line);
+	// It also leaves the last line's extra height out in its full format (see runs.js).
+	const missing = item.textFormat === 1 ? Math.max(0, Math.round(line - natural)) : 0;
 	element.twLine = true;
 	Object.assign(item, {
 		lineHeightMode: 1, // Text.FixedHeight
 		lineHeight: line,
 		topPadding: top + half,
-		bottomPadding: bottom - half - excess
+		bottomPadding: bottom - half - excess + missing
 	});
 }
 

@@ -84,3 +84,8 @@ export function getFocusableDescendants(root) {
 export function setBaseUrl() {}
 
 export { getTheme, onThemeChange, setTheme } from './theme/theme.js';
+
+/** Put text on the clipboard. */
+export function copyText(text) {
+	return navigator.clipboard.writeText(text);
+}

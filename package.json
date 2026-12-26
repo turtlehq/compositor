@@ -24,6 +24,7 @@
     "svelte": "^5.63.0"
   },
   "dependencies": {
-    "@internationalized/date": "^3.12.4"
+    "@internationalized/date": "^3.12.4",
+    "markdown-it": "^15.2.1"
   }
 }

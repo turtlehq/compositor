@@ -258,6 +258,7 @@ Item {
             tryVerify(() => root.Window.activeFocusItem !== null)
             click(find("hide"))
             tryVerify(() => find("first") !== null)
+            wait(200) // The Mac puts the new panel in place with the next frame.
             click(find("first"))
             tryVerify(() => log().endsWith("first barclick"))
         }

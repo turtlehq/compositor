@@ -78,3 +78,8 @@ export function requestAnimationFrame(fn) {
 }
 
 export { clear as cancelAnimationFrame };
+
+/** A font whose letters are all as wide. Only Linux and Android know the name `monospace`. */
+export function monoFamily() {
+	return { osx: 'Menlo', ios: 'Menlo', windows: 'Consolas' }[Qt.platform?.os] ?? 'monospace';
+}

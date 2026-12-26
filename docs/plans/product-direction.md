@@ -70,6 +70,24 @@ Tested 2026-12-25 on a Mac with Qt 6.12.1 against a local HTTP server:
 | `fetch`, `AbortController`, streaming, server-sent events | Work. [Cancelling has a limit](../issues/sqml-fetch/proposal.md#cancelling) |
 | `WebSocket`, `EventSource` | Missing in Qt. `readEvents` covers most uses of `EventSource` |
 
+### Markdown
+
+`<Markdown text={reply} breaks />` from `src/markdown` draws headings, lists, checkboxes, quotes,
+tables, code with a Copy button, and links, in Qt and the browser. It is made of our own elements,
+so text can be selected and copied across it, and its colors follow the theme.
+While a reply streams in, only its last two blocks are read again. `<text runs={…}>` draws the
+formatted text inside a paragraph, and works on its own too.
+
+- The parser is `markdown-it` (MIT, about 100 KB). `marked` needs regular expressions Qt's engine lacks.
+- Two ideas come from [prose-qml](https://github.com/turtlehq/prose-qml)'s transcript: re-reading from the
+  second-to-last block, and the test that any way of cutting up a stream gives the same blocks.
+- HTML is shown as text, links open only for `http`, `https` and `mailto`, and pictures are links:
+  loading one could tell its server what was read.
+- Not done: code colors, footnotes, math, and hiding marks that aren't closed yet while streaming
+  (`**bo` shows its stars for a moment). A very long text takes seconds to create, as all of it is drawn.
+
+### Full stack
+
 Full stack means a normal server, such as SvelteKit endpoints, with svelte-qml as
 its client. SvelteKit's own pages and router don't run in Qt.
 
@@ -251,7 +269,7 @@ token kept in memory. No turtle-agent code changed. Tested on the Mac with
 `gemma4:e2b` through Ollama, including declining a real approval. That model is too
 small for `ask_user`, whose nested arguments it got wrong every time; not yet confirmed on the phone, which was locked.
 
-Not done: Markdown is stripped, not rendered; no list of past chats; the phone
+Not done: no list of past chats; the phone
 needs the USB cable, because the server only accepts its own machine.
 
 ## On an iPhone (started 2026-12-25)

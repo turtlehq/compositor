@@ -319,13 +319,13 @@ function helperOf(node) {
 	if (key === helper.key) return helper;
 	helper.key = key;
 	helper.painted = '';
-	helper.text = item.text;
 	edit.font = item.font;
-	edit.textFormat = item.textFormat <= 3 ? item.textFormat : 2; // AutoText
+	edit.textFormat = item.textFormat === 4 ? 1 : item.textFormat; // It has no StyledText, only RichText.
 	edit.horizontalAlignment = item.effectiveHorizontalAlignment;
 	edit.width = Math.max(1, item.width - item.leftPadding - item.rightPadding);
-	edit.wrapMode = item.lineCount > 1 || item.truncated ? item.wrapMode : 0;
+	edit.wrapMode = item.lineCount > 1 || item.truncated || item.textFormat === 1 ? item.wrapMode : 0;
 	edit.text = item.text;
+	helper.plain = edit.getText(0, edit.length);
 
 	helper.lines = [];
 	for (let y = 0; y < edit.contentHeight - 1; ) {
@@ -341,8 +341,9 @@ function helperOf(node) {
 
 /** The lines as <text> draws them: how many show, their height, and the first one's top. */
 function drawn(item, helper) {
-	const count = Math.max(1, Math.min(helper.lines.length, item.lineCount));
-	const pitch = item.lineHeightMode === 1 ? item.lineHeight : item.contentHeight / Math.max(1, item.lineCount);
+	// In its full format a Text counts paragraphs, not lines.
+	const count = item.textFormat === 1 ? helper.lines.length : Math.max(1, Math.min(helper.lines.length, item.lineCount));
+	const pitch = item.lineHeightMode === 1 ? item.lineHeight : item.contentHeight / count;
 	const spare = item.height - item.topPadding - item.bottomPadding - item.contentHeight;
 	const align = { 128: 0.5, 64: 1 }[item.verticalAlignment] ?? 0; // AlignVCenter, AlignBottom
 	return { count, pitch: pitch || 1, top: item.topPadding + Math.max(0, spare) * align };
@@ -354,7 +355,7 @@ function letterAt(node, x, y) {
 	const { count, pitch, top } = drawn(item, helper);
 	const p = item.mapFromItem(stage, x, y);
 	// Half the extra line height sits above the letters, outside the first line.
-	const half = Math.max(0, (pitch - item.contentHeight / Math.max(1, item.lineCount)) / 2);
+	const half = Math.max(0, (pitch - item.contentHeight / count) / 2);
 	const n = Math.floor((p.y - top + half) / pitch);
 	if (n < 0 && p.y < 0) return { node, at: 0 };
 	if (n >= count && p.y > item.height) return { node, at: helper.edit.length };
@@ -723,7 +724,8 @@ function refresh() {
 		const { start, end } = selected;
 		for (const [node, helper] of helpers) {
 			const used = Math.max(0, ...[start, end].filter((spot) => spot.node === node).map((spot) => spot.at));
-			if (!node.item.text.startsWith(helper.text.slice(0, used))) return clearSelection();
+			const before = helper.plain.slice(0, used);
+			if (!helperOf(node).plain.startsWith(before)) return clearSelection();
 		}
 		paint();
 	});
