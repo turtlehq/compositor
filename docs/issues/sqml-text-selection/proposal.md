@@ -44,8 +44,8 @@ code outside the library.
 
 | Question | Result |
 | --- | --- |
-| Do `Text` and `TextEdit` break lines alike? | Yes with normal wrapping: 700 cases of size, weight, letter spacing and width, with emoji, Japanese, Hebrew and Arabic. `TextEdit` adds one empty line after a final newline, which is harmless |
-| And with `break-all`? | Mostly. 21 or 22 of 700 cases differed by up to 19 px, all with emoji or right-to-left text. That may be the measurement |
+| Do `Text` and `TextEdit` break lines alike? | Yes, with normal wrapping and with wrap mode 4: 700 cases each of size, weight, letter spacing and width, with emoji, Japanese, Hebrew and Arabic. `TextEdit` adds one empty line after a final newline, which is harmless |
+| And with `break-all`? | Mostly. 24 of 700 cases offscreen and 22 in a window differed by up to 19 px, all with emoji or right-to-left text. That may be the measurement |
 | Cost of starting a selection | About 11 ms for a 6,700 character text |
 | Drag across three texts of different sizes | Works. The highlight lines up, and the right text is copied, with blank lines and a joined emoji intact |
 | Does the message box keep its focus? | Yes |
