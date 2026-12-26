@@ -79,6 +79,11 @@ videos:
 and without `effectIsInteractive`, all blur a track drawn by Qt instead of magnifying it. Draw it
 in Qt with a shader. That needs no native code, so it isn't tied to the Mac.
 
+**Tested:** a small shader over a live copy of the track (`ShaderEffectSource`) magnifies it, bends
+it at the edge and ran at 120 frames a second while the knob moved (macOS 27.2, Qt 6.12.1, M1 Max).
+The look isn't finished: the rim is too hard and the color split at the edge too strong on text.
+Growing, stretching and the return to a plain knob weren't tried.
+
 ## qt-liquid-glass
 
 [fsalinas26/qt-liquid-glass](https://github.com/fsalinas26/qt-liquid-glass) (at `7f2b311`) puts the same Apple
@@ -93,6 +98,19 @@ App Store doesn't allow, and its README says MIT but it has no license file. Wor
 - The window has to be made see-through before Qt creates the native window.
 - Before macOS 26, `NSVisualEffectView` can stand in for a sidebar's glass.
 
+## liquid-glass-js
+
+[dashersw/liquid-glass-js](https://github.com/dashersw/liquid-glass-js) (at `78cb6cc`, MIT) draws glass in the
+browser with WebGL. Read, not run.
+
+- **Its shader is a good reference for the lens knob:** distance to a rounded shape, then more
+  bending toward the edge. The license allows reuse if its notice is kept.
+- **Its way of seeing the page isn't usable for panels.** It takes one picture of the page with
+  `html2canvas` and moves that as you scroll, so typing, video or animation behind the glass
+  doesn't show.
+- **For the browser,** the knob can draw its own track again, larger, inside itself, with no
+  picture of the page. Panels can use CSS `backdrop-filter`, which blurs live. Neither is tried.
+
 ## Proposed
 
 An app shouldn't have to ask for glass. The built-in menu, popover, dialog and toast use it
@@ -102,5 +120,5 @@ on a Mac that has it, and a `glass` class gives it to an app's own toolbar or si
    and full screen checked. Public Apple methods only.
 2. The built-in panels, the layer behind a dialog, text colors and the scroll edge for glass,
    and reduced transparency.
-3. Slider, switch and tabs with the lens knob, drawn in Qt.
+3. Slider, switch and tabs with the lens knob, drawn by a shader in Qt.
 4. The iPhone.
