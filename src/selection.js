@@ -135,7 +135,8 @@ Item {
 	function newEdit() { return edit.createObject(tools) }
 	function newMark(item) { return mark.createObject(item) }
 
-	TextEdit { id: clipboard; visible: false; textFormat: TextEdit.PlainText }
+	// Not a TextEdit: that copies HTML too, and Qt on Android then pastes nothing.
+	TextInput { id: clipboard; visible: false }
 	function copy(text) {
 		clipboard.text = text
 		clipboard.selectAll()

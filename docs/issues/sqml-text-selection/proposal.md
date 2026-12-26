@@ -1,7 +1,7 @@
 # Proposal: select and copy text
 
 **Part of:** Consolidation, step 1 ([product-direction.md](../../plans/product-direction.md))
-**Status:** Both slices are built. Slice 2 (phones) hasn't been tried on a real phone.
+**Status:** Both slices are built, and work on a Galaxy S8. Open: the highlight can't be seen on dark message bubbles there.
 
 ## Problem
 
@@ -120,7 +120,7 @@ Agreed 2026-12-26, with Copy by the text:
 - [x] A reply that grows keeps its selection. (Tested by adding text, not with a live model.)
 - [x] Buttons, inputs and scrollbars work as before inside a `select-text` area.
 - [x] Apps without `select-text` get no handlers and behave as before.
-- [ ] Slice 2: on the Galaxy S8, hold selects, swipe scrolls, and Copy works.
+- [x] Slice 2: on the Galaxy S8, hold selects, swipe scrolls, and Copy works.
 
 ## Decided
 
@@ -144,6 +144,16 @@ Fixed: they used the wrap mode of `break-all`.
 2026-12-26, macOS, Qt 6.12.1: `test/selection.test.mjs`. The mouse tests ran
 offscreen and in a window. The touch tests use simulated touch and ran offscreen;
 holding and dragging in the agent demo was also looked at in a window.
+
+2026-12-26, Galaxy S8 (Android 9), in the agent demo, with touches sent over USB, not
+by hand: hold, drag, both handles, a swipe with a selection, scrolling at the edge, a
+tap to clear, and Copy then Paste.
+
+- **Copy first gave nothing to paste.** Copying went through a `TextEdit`, which also
+  puts HTML on the clipboard. Through a `TextInput` it copies plain text only, and
+  pastes exactly what was selected. No test here can catch that: on a Mac both work.
+- **Open: the highlight nearly disappears on the dark message bubbles.** Android has no
+  accent color here, so `primary` is nearly black, and so is the highlight.
 With 400 messages, a mouse move while dragging takes about 1 ms, selecting all of
 them at once 200 ms, and each move after that 6 ms. Not tried on Linux.
 

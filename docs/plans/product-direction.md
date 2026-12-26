@@ -151,7 +151,7 @@ It gives repeatable videos, screenshots and tests, and lets people try agent UI 
 
 - A 100 tokens per second reply streams without the window freezing.
 - A long transcript scrolls smoothly while text arrives.
-- Text can be selected and copied. (Since 2026-12-26. Touch is not yet tried on a real phone.)
+- Text can be selected and copied. (Since 2026-12-26, also on a Galaxy S8. Not tried on an iPhone or Linux.)
 - The approval works by mouse and keyboard.
 - The same source runs in the browser.
 
@@ -185,7 +185,7 @@ Measured on a Mac with Qt 6.12.1, not on pocket hardware:
 | Same source in the browser | Pass, same components and script |
 | Approval | Works when triggered by the test script in Qt and by a click in the browser. Keyboard not tested |
 | Long transcript | Not tested; this one is about two screens |
-| Select and copy text | Fail, `<text>` has no selection in Qt. (Works since 2026-12-26, inside `select-text`; touch not yet tried on a real phone) |
+| Select and copy text | Fail, `<text>` has no selection in Qt. (Works since 2026-12-26, inside `select-text`, also on a Galaxy S8) |
 
 Memory was 164 MB partway through the run.
 
