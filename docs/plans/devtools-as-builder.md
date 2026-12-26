@@ -1,7 +1,14 @@
 # Devtools that grow into an app builder
 
 **Status:** Draft scope, from a conversation on 2026-12-25. Nothing here is
-built or approved. "Idea" is Trent's; everything else is proposed.
+built. "Idea" and "Decided" are Trent's; everything else is proposed.
+
+## Decided (2026-12-25)
+
+- webcontainer-client is the host app for the builder. svelte-qml supplies the
+  picker and the inspection data.
+- turtle-agent replaces the agent webcontainer-client has now.
+- Stage 1 is specified first: [sqml-devtools-picker](../issues/sqml-devtools-picker/proposal.md).
 
 ## Idea
 
@@ -44,7 +51,8 @@ with no inspector". Read, not run, on that date (`~/turtle/os/webcontainer-clien
 It cannot tell what an element on screen is. Its "Inspector" pane is logs,
 terminal, issues and graph. That is the part svelte-qml's devtools have.
 
-**Proposed: treat it as the shell, not only a reference.** Stages 2 to 4 become
+**It is the host app, not only a reference:** the window, panes and editor the
+inspector plugs into. (Not a desktop shell such as turtleOS's.) Stages 2 to 4 become
 work there, and svelte-qml supplies the picker and the inspection data. Building a
 second editor, agent and undo here would repeat it.
 
@@ -60,6 +68,27 @@ What would have to change:
   cover files, panes, terminals and the inspector.
 - **Its own files.** It edits copies in `.sandboxes/`. Editing a real project
   folder, such as this repo, is a different mode.
+
+## Replacing its agent with turtle-agent
+
+Decided as a direction; how is open. From reading both, not running them:
+
+- **There is a place for it.** `src/lib/agent/runtime.ts` defines what a backend must
+  do: sessions, prompts, cancel and a stream of updates. turtle-agent would be a third
+  one, turning its server's events into those updates.
+- **It reverses an accepted decision.** webcontainer-client's ADR 0006 says it owns its
+  agent loop and does not embed another. That needs a new ADR, because approvals,
+  undo and the session log all sit in its own tool pipeline.
+- **The tools are on the other side.** webcontainer-client runs tools in the browser,
+  where a WebContainer's files are. turtle-agent runs them on its server. That fits
+  the local Bun server and native apps, where files are on disk. It doesn't fit
+  the in-browser mode or a hosted site.
+- **Undo must survive.** Edits made by turtle-agent's server would skip the checkpoints
+  unless they go through the same pipeline or report what they changed.
+
+**Suggested:** use turtle-agent for local projects first, keep the current agent for
+in-browser ones until there is an answer for those, and settle undo before switching.
+The picker depends on none of this, because it reaches agents over MCP.
 
 ## Who it is for
 
@@ -90,14 +119,13 @@ is selected, so "make this wider" works.
 
 ### 2. Panel
 
-In webcontainer-client if the proposal above holds; otherwise as below.
+In webcontainer-client, with the data coming from the devtools hub.
 
 Element tree, classes, requested layout against actual size, update counts.
 Read-only.
 
-- **Start as a web page** served by the hub: text, search and long lists come free,
-  and a renderer bug can't break the tool used to debug it. Port it to svelte-qml
-  later as a showcase.
+- **Being a web page helps:** text, search and long lists come free, and a renderer
+  bug can't break the tool used to debug it.
 - **Needs:** a safe way in. The hub refuses browser requests on purpose, because any
   web page can reach a local port. A per-run secret in the page's address is one way.
 - **Check:** it answers layout questions without anyone reading `layout.js`.
@@ -118,8 +146,8 @@ Change a class or plain text on the selected element and write it to the file.
 A prompt box next to the selection. It sends the element, its source and a
 screenshot, then shows the diff and the result.
 
-- **Reuse** webcontainer-client's agent, approvals and undo. How that agent and
-  turtle-agent ([product-direction.md](product-direction.md)) relate is open.
+- **Reuse** webcontainer-client's chat, approvals and undo, with turtle-agent behind
+  them.
 - **Check:** someone who knows Svelte but not this library changes a real screen
   without opening the editor.
 
@@ -148,16 +176,16 @@ until the agent runs as a real app on svelte-qml.
   The checks above are where to stop.
 - **The pitch blurs.** "The native target for Svelte" and "build apps without
   code" speak to different people. Keep the first one public for now.
-- **Tied to a second project.** Using webcontainer-client as the shell makes the
+- **Tied to a second project.** Using webcontainer-client as the host makes the
   builder depend on its stability, and it is a much larger codebase than this one.
 - **Crowded field.** Prompt-to-app tools are common. The case rests on native
   output and clean source, and neither is proven to matter to buyers.
 
 ## Open questions
 
-1. Is webcontainer-client the shell, or only a design reference? If it is the
-   shell, does it gain an element picker for its web projects too?
-2. Two agents exist, its own and turtle-agent. Which one does the builder use?
+1. Does webcontainer-client gain an element picker for its web projects too?
+2. What runs the agent for in-browser and hosted projects, where turtle-agent's
+   server can't reach the files?
 3. Hot reload resets the app's state. Must that be fixed before stage 3?
 4. Should the picker live in the normal `local-dev` window, so there is no second
    window to open?
