@@ -8,6 +8,7 @@ import { clearEventState, dispatchEvent, setEventStage } from './events.js';
 import { followFocus } from './keys.js';
 import { resetA11yBridge } from './a11y.js';
 import { watchSafeArea } from './safe-area.js';
+import { watchSystem } from './theme/system.js';
 import App from '../examples/App.svelte';
 
 let active = null;
@@ -27,8 +28,9 @@ export function start(stage, parking) {
 	);
 	setOverlay(overlayItem);
 
-	// Before the app is drawn, so that it starts with the right space.
+	// Before the app is drawn, so that it starts with the right space and colors.
 	const stopSafeArea = watchSafeArea(stage);
+	const stopTheme = watchSystem(stage);
 
 	const root = renderer.createFragment();
 	root.item = stage;
@@ -62,13 +64,13 @@ export function start(stage, parking) {
 
 	const app = mount(App, { target: root, renderer });
 	registerRoot(root);
-	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea };
+	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea, stopTheme };
 	return app;
 }
 
 export function stop() {
 	if (!active) return;
-	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea } = active;
+	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopSafeArea, stopTheme } = active;
 	active = null;
 	stopKeys();
 	clearOverlay();
@@ -79,6 +81,7 @@ export function stop() {
 	cancelAllRequests();
 	unmount(app);
 	stopSafeArea();
+	stopTheme();
 	if (stageCatcher) stageCatcher.destroy();
 	for (const container of [stage, parking]) {
 		if (!container) continue;

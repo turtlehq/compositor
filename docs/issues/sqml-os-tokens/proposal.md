@@ -1,9 +1,33 @@
 # Proposal: colors and type from the OS
 
 **Part of:** Consolidation, step 1 ([product-direction.md](../../plans/product-direction.md))
-**Status:** Scoping. Nothing is built. Open questions below need an answer first.
+**Status:** Slices 1 and 2 are built (2026-12-26). Slice 3, the built-in components,
+is not started.
 
-## Problem
+## Using it
+
+The names work wherever a color class does, such as `bg-card`, `text-muted-foreground`
+and `border-border/50`. The app follows the system unless it says otherwise:
+
+```js
+import { getTheme, onThemeChange, setTheme } from '#platform';
+
+setTheme({ scheme: 'light' });                    // or 'dark', or 'system'
+setTheme({ colors: { primary: '#e11d48' } });     // its text color is worked out
+setTheme({ colors: { dark: { card: '#111' } } }); // for one scheme only
+setTheme({ system: false });                      // our own colors, not the system's
+```
+
+Names: `background`, `foreground`, `border`, `input`, `ring`; `card`, `popover`,
+`primary`, `secondary`, `muted`, `accent` and `destructive`, each with
+`-foreground`; and the theme's `red`, `green`, `yellow`, `blue`, `cyan`, `magenta`,
+`orange` and `brown`.
+
+A page that builds its own Tailwind CSS adds `tailwindColors()` from
+`src/theme/system-web.js` to its config. With Tailwind's browser script it is
+automatic.
+
+## Problem (before)
 
 An app looks the same on every machine. Nothing reads the system's light or dark
 mode, accent color or font.
@@ -41,14 +65,14 @@ Measured 2026-12-26, Qt 6.12.1, macOS. No C++ in any of it.
 | Font | `Application.font` gives the system font, 13 px | Use it |
 | Offscreen, as in tests | Scheme is "unknown", colors are generic | Needs a default, and tests need a way to pretend |
 | Omarchy's `colors.toml` with `XMLHttpRequest` | Refused unless an environment variable is set | Don't use it |
-| Omarchy's `colors.toml` with QML's `Settings` | Works. All 234 values in this repo's 9 themes match a real TOML parser | Use it. Strip quotes and trailing comments, which it leaves in |
-| Switching the Omarchy theme | Read again with `sync()`, the new theme is there, though its folder is a link that moved | No change signal, so something must check now and then |
+| Omarchy's `colors.toml` with QML's `Settings` | Reads it, but **misses a switch when both files have the same size and time**. Three of this repo's themes are 662 bytes | Use it only to see whether the file is there |
+| The same file through a `TextEdit`'s `textDocument.source` | Works, about 1 ms a read, and sees every switch | Use it, once a second. A new item each time: clearing the source to read again logs warnings |
 
-`Settings` reads the file as INI, not TOML, so it suits flat files only. It did not
-change the files, but it could: nothing may ever call `setValue` on it.
+Nothing may ever call `setValue` on that `Settings` or `save` on the document: they
+would write to the theme file.
 
-Not measured: a real Omarchy desktop, Android, iOS, Windows, and changing the Mac's
-setting while an app is open (the test switched the app's own setting).
+Not measured: Android, iOS, Windows, and changing the Mac's setting while an app is
+open (the test switched the app's own setting).
 
 ## Scope
 
@@ -88,36 +112,50 @@ setting while an app is open (the test switched the app's own setting).
 - Omarchy's font size and spacing (`shell.toml`): it repeats sections such as
   `[popups]`, and a user file overrides a theme file. Check `Settings` against it first
 - Android's wallpaper colors, high contrast, reduced motion
+- Colors for one part of the page: a theme applies to the whole app
 
 ## Where it goes
 
 | File | Change |
 | --- | --- |
-| `src/theme/tokens.js` | New: names, light and dark sets, contrast |
-| `src/theme/system.js`, `src/theme/omarchy.js` | New: one reader per source |
+| `src/theme/colors.js` | New: names, light and dark sets, contrast, Omarchy's file |
+| `src/theme/system.js` | New: reads Qt and Omarchy |
 | `src/tw.js` | Look up names in `parseColor`; re-apply classes when a token changes |
 | `src/css-vars.js` | Take its defaults from the new sets. Keep the old `--color-*` names |
 | `src/main.js`, `src/main-web.js` | Start and stop the readers |
-| `web.html` | Tell Tailwind the names |
+| `src/theme/theme.js`, `src/theme/system-web.js` | New: what is in use, and the browser's reader, which also tells Tailwind the names |
+| `src/platform.js`, `src/platform-web.js` | `setTheme`, `getTheme`, `onThemeChange` |
 
 ## Done when
 
-- [ ] The same markup gets the same colors in Qt and the browser, light and dark.
+- [x] The same markup gets the same colors in Qt and the browser, light and dark.
 - [ ] Changing the Mac's appearance or accent in System Settings updates an open app.
-- [ ] Changing the Omarchy theme updates an open app within two seconds, and the
-  theme file is untouched.
-- [ ] No flash of the wrong colors at start.
-- [ ] Text on any accent has a contrast of at least 4.5 to 1.
-- [ ] Existing examples look the same until they use the new names.
-- [ ] Checking the Omarchy file doesn't cost a frame.
+  Changing the app's own setting does; the system's was left alone.
+- [x] Changing the Omarchy theme updates an open app within two seconds, and the
+  theme file is untouched. About one second.
+- [x] No flash of the wrong colors at start: they are right before the first frame.
+- [x] Text on any accent has a contrast of at least 4.5 to 1.
+- [x] Existing examples look the same until they use the new names.
+- [ ] Checking the Omarchy file doesn't cost a frame. About 1 ms a second on a Mac;
+  not measured on a slow machine.
 
-## Open questions
+`test/theme.test.mjs` covers the colors, the Qt side, and a switch between two files of
+the same size and time. The browser, the Mac window, the pictures of the examples and
+the Omarchy desktop (Qt in the `svelte-qml` VM) were one-off checks.
 
-1. **Names.** *Suggested:* shadcn's. Matter's components port more directly, and
-   shadcn-svelte code can be reused. In shadcn, `accent` means a soft hover color, so
-   the system's accent becomes `primary`.
-2. **Following the system by default.** *Suggested:* yes, for the new names and for
-   `dark:`. No example or built-in component uses `dark:` today.
-3. **How much of Omarchy's theme to use.** *Suggested:* background, text, accent,
-   red for `destructive`, and lighter shades for cards and borders, mapped as
-   `SwbTheme` does so ported apps match. The other colors stay available as tokens.
+## Found on the way
+
+**Removing a class was not undone in Qt.** When two classes went at once only the first
+was undone, and a color never was. Conditional classes that swap one color for another
+hid it. Fixed in `src/tw.js`; see
+`docs/gotchas/2026-12-26-svelte-qml-removed-class-keeps-its-color.md`.
+
+## Decided
+
+1. **Names.** shadcn's. `accent` means a soft hover color, so the system's accent is
+   `primary`. `--color-accent` changed its meaning to match.
+2. **Following the system.** On by default, for the names and for `dark:`. Where the
+   system doesn't say, dark, as before.
+3. **Omarchy's theme.** Mapped as Matter's `SwbTheme` does, with two differences:
+   borders are solid colors, not see-through ones, and text on `destructive` is black
+   where that reads better.

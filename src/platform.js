@@ -133,3 +133,5 @@ export function getFocusableDescendants(root) {
 
 /** Where relative fetch URLs point. Call it once, when the app starts. */
 export { setBaseUrl } from './net/url.js';
+
+export { getTheme, onThemeChange, setTheme } from './theme/theme.js';

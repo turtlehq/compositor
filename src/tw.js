@@ -12,7 +12,9 @@ import {
 	onViewportResize,
 	scheduleLayout
 } from './layout.js';
-import { resolveVar } from './css-vars.js';
+import { getThemeToken, registerVarSubscriber, resolveVar, unregisterVarSubscriber } from './css-vars.js';
+import { COLOR_NAMES } from './theme/colors.js';
+import { getTheme, onThemeChange, setTheme } from './theme/theme.js';
 import { onSafeAreaChange, parseSafeClass, safeSpace } from './safe-area.js';
 import { parseArbitraryNumber, parseSpacing } from './spacing.js';
 import { BLUR_SIGMA, MULTI_EFFECT_SHADOW, blurForCssSigma } from './fx-tokens.js';
@@ -22,25 +24,25 @@ import { configureScrollView, createScrollView } from './scroll-view.js';
 
 export { bindFlickableWheel, configureScrollView, createScrollView } from './scroll-view.js';
 
-// Color scheme state for `dark:` variant (defaults to dark for the desktop shell).
-let colorScheme = 'dark';
-const themeListeners = new Set();
-
 export function getColorScheme() {
-	return colorScheme;
+	return getTheme().scheme;
 }
 
 export function setColorScheme(mode) {
-	const next = mode === 'light' ? 'light' : 'dark';
-	if (next === colorScheme) return;
-	colorScheme = next;
-	for (const fn of themeListeners) fn(colorScheme);
+	setTheme({ scheme: mode === 'light' ? 'light' : 'dark' });
 }
 
-function onThemeChange(fn) {
-	themeListeners.add(fn);
-	return () => themeListeners.delete(fn);
+function onSchemeChange(fn) {
+	let last = getColorScheme();
+	return onThemeChange(({ scheme }) => {
+		if (scheme === last) return;
+		last = scheme;
+		fn();
+	});
 }
+
+// The theme colors the classes being applied have used so far, as `--color-*`.
+let themeKeys = new Set();
 
 const PALETTE = {
 	white: '#ffffff',
@@ -334,6 +336,10 @@ function parseColor(raw) {
 		hex = arb[1];
 	} else if (typeof PALETTE[base] === 'string') {
 		hex = PALETTE[base];
+	} else if (COLOR_NAMES.includes(base)) {
+		const key = `--color-${base}`;
+		themeKeys.add(key);
+		hex = getThemeToken(key);
 	} else {
 		const dash = base.lastIndexOf('-');
 		if (dash > 0) {
@@ -2245,8 +2251,8 @@ export function applyClasses(element, assign) {
 	if (hasSafe && !element.twCleanupSafe) {
 		element.twCleanupSafe = onSafeAreaChange(() => applyClasses(element, assign));
 	}
-	if (hasDark && !element.twCleanupTheme) {
-		element.twCleanupTheme = onThemeChange(() => applyClasses(element, assign));
+	if (hasDark && !element.twStopScheme) {
+		element.twStopScheme = onSchemeChange(() => applyClasses(element, assign));
 	}
 
 	const group = hasGroup ? findGroupAncestor(element) : null;
@@ -2255,7 +2261,7 @@ export function applyClasses(element, assign) {
 		pressed: Boolean(element.mouseArea?.pressed || element.twTap?.pressed),
 		focused: Boolean(element.textInput?.activeFocus || element.item.activeFocus),
 		disabled: Boolean(element.disabled),
-		dark: colorScheme === 'dark',
+		dark: getColorScheme() === 'dark',
 		groupHovered: Boolean(group?.twHover?.hovered),
 		groupPressed: Boolean(group?.mouseArea?.pressed || group?.twTap?.pressed),
 		groupFocused: Boolean(group?.textInput?.activeFocus || group?.item.activeFocus),
@@ -2268,9 +2274,18 @@ export function applyClasses(element, assign) {
 	const trans = { props: new Set(), duration: 150, easing: 6, delay: 0 };
 	const extra = {};
 
+	themeKeys = new Set();
 	for (const { variants, base } of parsed) {
 		if (variants.length > 0 && !variants.every((v) => matchesVariant(v, state, element.attributes))) continue;
 		parseToken(base, element.name, next, layout, fx, trans, extra);
+	}
+	if (themeKeys.size > 0) registerVarSubscriber(element, themeKeys, () => applyClasses(element, assign));
+	else if (element.twCleanupTheme) unregisterVarSubscriber(element);
+	if (themeKeys.size > 0 || hasDark) {
+		element.twCleanupTheme ??= () => {
+			element.twStopScheme?.();
+			unregisterVarSubscriber(element);
+		};
 	}
 	// <scroll> is always a Flickable; class parsing rebuilds layout and must not drop scroll axes.
 	if (element.name === 'scroll') {
@@ -2296,7 +2311,8 @@ export function applyClasses(element, assign) {
 	const canAnimate = Boolean(element.twMounted) && trans.props.size > 0 && trans.duration > 0;
 
 	// Reset properties previously set by `class` that are no longer present.
-	for (const [key, defaultValue] of element.twDefaults) {
+	// A copy: Qt skips the next entry when one is deleted while looping over a Map.
+	for (const [key, defaultValue] of [...element.twDefaults]) {
 		if (!(key in next)) {
 			if (!(key in element.attributes)) {
 				if (canAnimate && trans.props.has(key) && defaultValue !== 'parent') {
@@ -2315,7 +2331,8 @@ export function applyClasses(element, assign) {
 		const current = readProp(element.item, key);
 		if (!current.exists) continue;
 		if (!element.twDefaults.has(key)) {
-			element.twDefaults.set(key, current.value);
+			// Qt gives a color as a live reference, which would follow the new one.
+			element.twDefaults.set(key, /color$/i.test(key) ? String(current.value) : current.value);
 		}
 		if (value === 'parent') {
 			element.twDeferred.set(key, value);

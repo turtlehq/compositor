@@ -1,14 +1,10 @@
 // CSS custom property (--*) inheritance & reactive live theme switching (Phase 2 §4).
 
-// Canonical TurtleOS / turtle-comp defaults (Phase 2 §4.3).
+import { buildColors, toVars } from './theme/colors.js';
+
+// The colors change with the theme; see theme/theme.js.
 export const TURTLE_THEME_DEFAULTS = {
-	'--color-foreground': '#f4f4f5',
-	'--color-muted-foreground': '#a1a1aa',
-	'--color-primary': '#3b82f6',
-	'--color-accent': '#38bdf8',
-	'--color-surface': '#18181b',
-	'--color-border-active': '#3b82f6',
-	'--color-border-inactive': '#27272a',
+	...toVars(buildColors('dark')),
 	'--alpha-selection': '0.14',
 	'--alpha-hover': '0.08',
 	'--alpha-tab-row': '0.04',
@@ -25,6 +21,10 @@ let flushScheduled = false;
 
 export function getThemeTokens() {
 	return { ...themeTokens };
+}
+
+export function getThemeToken(name) {
+	return themeTokens[name];
 }
 
 export function resetThemeTokens() {
