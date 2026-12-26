@@ -80,6 +80,10 @@ selection in right-to-left text.
 
 ### Slice 2: phones
 
+Mockup, not agreed yet:
+[text-selection-phone_mockup.html](../../artifacts/text-selection-phone_mockup.html).
+Open: whether Copy sits by the text (suggested) or in a bar at the bottom.
+
 - Hold to select a word, then drag to extend
 - A small Copy button by the selection
 - Two handles to adjust it
