@@ -163,7 +163,9 @@ function makeElement(name, item) {
 // Native scrollbars drawn to match the QML target's overlay bars
 // (scroll-view.js): a 6px rounded thumb, 3px in from the edge, zinc-700,
 // lighter on hover and while dragging. `scrollbar-none` hides them.
-const SCROLLBAR_CSS = `
+const DEFAULT_CSS = `
+/* :not(a) outranks Tailwind's own hr rule, but no class. */
+hr:not(a) { width: 100%; height: 1px; border: 0; background-color: var(--color-border); }
 *::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
 *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
 *::-webkit-scrollbar-thumb { background-color: #3f3f46; border: 3px solid transparent; border-radius: 9999px; background-clip: content-box; min-height: 24px; min-width: 24px; }
@@ -179,8 +181,8 @@ function installScrollbarStyle() {
 	if (scrollbarStyleInstalled || typeof document === 'undefined' || !document.head) return;
 	scrollbarStyleInstalled = true;
 	const style = document.createElement('style');
-	style.setAttribute?.('data-svelte-qml', 'scrollbars');
-	style.textContent = SCROLLBAR_CSS;
+	style.setAttribute?.('data-svelte-qml', 'defaults');
+	style.textContent = DEFAULT_CSS;
 	document.head.appendChild(style);
 }
 // Every overflow-*-auto element scrolls natively too, not only <scroll>.
@@ -216,8 +218,6 @@ const webRenderer = createRenderer({
 		if (name === 'button') {
 			item.setAttribute('type', 'button');
 			item.style.cursor = 'pointer';
-		} else if (name === 'divider') {
-			item.className = 'w-full border-0 h-px bg-zinc-800';
 		} else if (name === 'text') {
 			item.style.display = 'inline-block';
 		}

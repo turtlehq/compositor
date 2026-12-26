@@ -227,6 +227,7 @@ function teardown(node) {
 			node[key] = null;
 		}
 	}
+	if (node.isPortal) unregisterPortal(node); // detach() only sees the top node.
 	if (node.name === 'text') dropFromSelection(node);
 	if (node.scrollView) releaseScrollView(node.scrollView);
 	for (const child of node.children) teardown(child);
@@ -283,7 +284,7 @@ export default createRenderer({
 				ShapePath {
 					property alias svgPath: ps.path
 					fillColor: "transparent"
-					strokeColor: "#a1a1aa"
+					strokeColor: "transparent"
 					strokeWidth: 2
 					capStyle: ShapePath.RoundCap
 					joinStyle: ShapePath.RoundJoin
@@ -294,6 +295,7 @@ export default createRenderer({
 			);
 			shapeItem.data = [pathItem];
 			const el = { type: 'element', name, item, shapeItem, iconPath: pathItem, attributes: {}, listeners: new Map(), children: [], parent: null };
+			applyClasses(el, assign); // The default color.
 			return el;
 		}
 
@@ -326,7 +328,6 @@ export default createRenderer({
 		} else if (name === 'text') {
 			item.wrapMode = 1; // Text.WordWrap, like CSS; Qt defaults to NoWrap
 		} else if (name === 'divider') {
-			item.color = '#27272a';
 			item.height = 1;
 		}
 		const el = { type: 'element', name, item, attributes: {}, listeners: new Map(), children: [], parent: null };
@@ -361,9 +362,6 @@ export default createRenderer({
 					verticalAlignment: TextInput.AlignVCenter
 					clip: true
 					selectByMouse: true
-					color: "#f4f4f5"
-					selectionColor: "#3b82f6"
-					selectedTextColor: "#ffffff"
 					font.pixelSize: 14
 					Keys.onPressed: (ev) => { keyEvent(ev.key, ev.text, ev.modifiers) }
 				}`,
@@ -376,7 +374,6 @@ export default createRenderer({
 					anchors.fill: parent
 					verticalAlignment: Text.AlignVCenter
 					elide: Text.ElideRight
-					color: "#71717a"
 					font.pixelSize: 14
 				}`,
 				item,
@@ -394,9 +391,6 @@ export default createRenderer({
 					wrapMode: TextEdit.Wrap
 					clip: true
 					selectByMouse: true
-					color: "#f4f4f5"
-					selectionColor: "#3b82f6"
-					selectedTextColor: "#ffffff"
 					font.pixelSize: 14
 					Keys.onPressed: (ev) => { keyEvent(ev.key, ev.text, ev.modifiers) }
 				}`,
@@ -409,7 +403,6 @@ export default createRenderer({
 					anchors.fill: parent
 					verticalAlignment: Text.AlignTop
 					wrapMode: Text.Wrap
-					color: "#71717a"
 					font.pixelSize: 14
 				}`,
 				item,
@@ -425,6 +418,7 @@ export default createRenderer({
 			const b = getA11yBridge();
 			if (b) b.setRole(item, autoRole);
 		}
+		if (name === 'divider' || el.textInput) applyClasses(el, assign); // The default colors.
 		return el;
 	},
 	createText(data) {

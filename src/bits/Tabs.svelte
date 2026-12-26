@@ -33,7 +33,7 @@
 <box
 	role="tablist"
 	data-orientation={orientation}
-	class={['flex items-center gap-1 p-1 rounded-lg bg-zinc-900 border border-zinc-800', className]}
+	class={['flex items-center gap-1 p-1 rounded-lg bg-muted border border-border', className]}
 >
 	{#each items as item (item.id)}
 		<button
@@ -47,7 +47,8 @@
 			disabled={Boolean(item.disabled)}
 			class={[
 				'flex items-center justify-center px-2.5 py-1 rounded-md transition-colors duration-150',
-				'data-[state=active]:bg-zinc-700 data-[state=inactive]:bg-transparent hover:bg-zinc-800',
+				'data-[state=inactive]:bg-transparent hover:bg-background/50 data-[state=active]:bg-background',
+				'dark:hover:bg-input/50 dark:data-[state=active]:bg-input',
 				'disabled:opacity-40'
 			]}
 			onclick={() => {
@@ -58,7 +59,7 @@
 			}}
 			onkeydown={(ev) => roving.handleKeyDown(ev)}
 		>
-			<text class={['text-xs font-medium', value === item.id ? 'text-white' : 'text-zinc-400']}>
+			<text class={['text-xs font-medium', value === item.id ? 'text-foreground' : 'text-muted-foreground']}>
 				{item.label}
 			</text>
 		</button>

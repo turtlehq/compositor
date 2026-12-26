@@ -53,7 +53,7 @@
     x={pos.x}
     y={pos.y}
     class={[
-      'absolute z-50 flex flex-col p-2 rounded-xl bg-zinc-900 border border-zinc-700 shadow-xl opacity-100',
+      'absolute z-50 flex flex-col p-2 rounded-xl bg-popover border border-border shadow-xl opacity-100',
       POPOVER_CONTENT_MOTION,
       className,
     ]}>

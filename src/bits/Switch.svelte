@@ -31,8 +31,8 @@
 	{disabled}
 	class={[
 		'flex items-center w-10 h-5 px-0.5 rounded-full border transition-colors duration-150',
-		'data-[state=checked]:bg-blue-500 data-[state=checked]:border-blue-400',
-		'data-[state=unchecked]:bg-zinc-800 data-[state=unchecked]:border-zinc-700',
+		'data-[state=checked]:bg-primary data-[state=checked]:border-primary',
+		'data-[state=unchecked]:bg-input data-[state=unchecked]:border-border',
 		'disabled:opacity-40',
 		className
 	]}
@@ -41,6 +41,9 @@
 >
 	<box
 		data-state={checked ? 'checked' : 'unchecked'}
-		class="size-4 rounded-full bg-white transition-transform duration-150 data-[state=checked]:translate-x-5"
+		class={[
+			'size-4 rounded-full transition-transform duration-150 data-[state=checked]:translate-x-5',
+			'data-[state=checked]:bg-primary-foreground data-[state=unchecked]:bg-background dark:data-[state=unchecked]:bg-foreground'
+		]}
 	/>
 </button>

@@ -104,11 +104,11 @@
   onpointermove={handlePointerMove}
   onpointerup={handlePointerUp}
   onkeydown={handleKeyDown}>
-  <box class="relative w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
-    <box class="h-full rounded-full bg-blue-500" width={fillW} />
+  <box class="relative w-full h-1.5 rounded-full bg-input overflow-hidden">
+    <box class="h-full rounded-full bg-primary" width={fillW} />
   </box>
   <box
-    class="absolute size-3.5 rounded-full bg-white border border-blue-400 shadow pointer-events-none"
+    class="absolute size-3.5 rounded-full bg-background border-2 border-primary shadow pointer-events-none"
     x={thumbX}
     y={3} />
 </box>

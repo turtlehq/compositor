@@ -46,10 +46,10 @@
   disabled={unavailable}
   class={[
     'flex flex-1 min-w-0 h-9 items-center justify-center rounded-md transition-colors duration-100',
-    'data-[selected]:bg-blue-500 data-[selected]:text-white',
-    'data-[outside-month]:text-zinc-600 data-[outside-month]:opacity-60',
+    'text-popover-foreground data-[selected]:bg-primary data-[selected]:text-primary-foreground',
+    'data-[outside-month]:opacity-60',
     'data-[disabled]:opacity-30',
-    'hover:bg-zinc-800 data-[selected]:hover:bg-blue-400',
+    'hover:bg-accent data-[selected]:hover:bg-primary/90',
     className,
   ]}
   onclick={select}
@@ -57,6 +57,6 @@
   {#if children}
     {@render children()}
   {:else}
-    <text class="text-zinc-200 text-xs font-medium">{date.day}</text>
+    <text class={['text-xs font-medium', selected ? 'text-primary-foreground' : 'text-popover-foreground']}>{date.day}</text>
   {/if}
 </button>

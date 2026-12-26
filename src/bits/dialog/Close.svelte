@@ -30,8 +30,8 @@
     role="button"
     {id}
     aria-label="Close dialog"
-    class={[INLINE_ICON_BUTTON, 'size-6 rounded-md bg-zinc-800 hover:bg-zinc-700', className]}
+    class={[INLINE_ICON_BUTTON, 'size-6 rounded-md bg-secondary hover:bg-secondary/80', className]}
     onclick={() => ctx.setOpen(false)}>
-    <icon name="x" class="size-3.5 text-zinc-300" />
+    <icon name="x" class="size-3.5 text-secondary-foreground" />
   </button>
 {/if}

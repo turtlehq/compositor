@@ -13,7 +13,7 @@
   const weeks = $derived(Array.from({ length: 6 }, (_, row) => cells.slice(row * 7, row * 7 + 7)))
 </script>
 
-<box role="grid" class={['flex flex-col gap-0.5 p-2 rounded-xl bg-zinc-900 border border-zinc-800', className]}>
+<box role="grid" class={['flex flex-col gap-0.5 p-2 rounded-xl bg-popover border border-border', className]}>
   <box role="row" class="flex flex-row w-full">
     {#each weekdays as label}
       <HeadCell {label} />

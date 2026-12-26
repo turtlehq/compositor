@@ -4,9 +4,9 @@
 
 <button
   type="button"
-  class={['px-2 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 border border-zinc-600', className]}
+  class={['px-2 py-1 rounded-md bg-secondary hover:bg-secondary/80 border border-border', className]}
   {onclick}>
-  <text class="text-zinc-200 text-xs font-medium">{altText}</text>
+  <text class="text-secondary-foreground text-xs font-medium">{altText}</text>
   {#if children}
     {@render children()}
   {/if}

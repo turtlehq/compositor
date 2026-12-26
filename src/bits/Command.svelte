@@ -42,13 +42,13 @@
   }
 </script>
 
-<box class={['flex flex-col rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden', className]}>
-  <box class="flex items-center gap-2 px-2.5 border-b border-zinc-800">
-    <icon name="search" class="size-3.5 text-zinc-500" />
+<box class={['flex flex-col rounded-xl bg-popover border border-border overflow-hidden', className]}>
+  <box class="flex items-center gap-2 px-2.5 border-b border-border">
+    <icon name="search" class="size-3.5 text-muted-foreground" />
     <input
       role="combobox"
       aria-label={placeholder}
-      class="flex-1 h-8 bg-transparent text-zinc-100 placeholder-zinc-500 text-xs"
+      class="flex-1 h-8 bg-transparent text-popover-foreground placeholder-muted-foreground text-xs"
       value={cmd.query}
       {placeholder}
       oninput={(e) => cmd.setQuery(e.target.value)}
@@ -58,7 +58,7 @@
   <scroll class="flex flex-col h-28 p-1 gap-0.5" role="listbox">
     {#if cmd.filtered.length === 0}
       <box class="flex items-center justify-center h-20">
-        <text class="text-zinc-500 text-xs">No matches</text>
+        <text class="text-muted-foreground text-xs">No matches</text>
       </box>
     {:else}
       {#each cmd.filtered as item, idx (item.id)}
@@ -70,7 +70,7 @@
           data-highlighted={pointerIndex === idx ? '' : undefined}
           data-disabled={item.disabled ? '' : undefined}
           disabled={Boolean(item.disabled)}
-          class="shrink-0 flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors duration-100 data-[selected]:bg-blue-500/20 data-[highlighted]:bg-zinc-800 disabled:opacity-40"
+          class="shrink-0 flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors duration-100 data-[selected]:bg-primary/20 data-[highlighted]:bg-accent disabled:opacity-40"
           onpointerenter={() => {
             pointerIndex = idx
           }}
@@ -85,14 +85,14 @@
             {#if item.icon}
               <icon
                 name={item.icon}
-                class={['size-3.5', idx === cmd.selectedIndex ? 'text-blue-300' : 'text-zinc-400']} />
+                class={['size-3.5', idx === cmd.selectedIndex ? 'text-popover-foreground' : 'text-muted-foreground']} />
             {/if}
-            <text class={['text-xs', idx === cmd.selectedIndex ? 'text-white font-medium' : 'text-zinc-300']}>
+            <text class={['text-xs text-popover-foreground', idx === cmd.selectedIndex && 'font-medium']}>
               {item.label}
             </text>
           </box>
           {#if item.shortcut}
-            <text class="text-zinc-500 text-xs font-mono">{item.shortcut}</text>
+            <text class={['text-xs font-mono', idx === cmd.selectedIndex ? 'text-popover-foreground' : 'text-muted-foreground']}>{item.shortcut}</text>
           {/if}
         </button>
       {/each}

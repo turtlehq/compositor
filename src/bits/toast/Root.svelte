@@ -23,8 +23,8 @@
     data-swipe-direction={ctx.swipeDirection}
     class={[
       'pointer-events-auto flex flex-col gap-1 w-full max-w-sm shrink-0 rounded-xl border px-3 py-2.5 shadow-2xl',
-      'bg-zinc-900 border-zinc-700 data-[state=closed]:opacity-0',
-      toast.variant === 'destructive' ? 'border-red-900/80' : '',
+      'bg-popover data-[state=closed]:opacity-0',
+      toast.variant === 'destructive' ? 'border-destructive' : 'border-border',
       className,
     ]}
     role="status"
@@ -36,7 +36,7 @@
       <box class="flex items-start justify-between gap-2 w-full">
         <box class="flex flex-col gap-0.5 flex-1">
           {#if toast.title}
-            <text class="text-zinc-100 text-xs font-semibold">{toast.title}</text>
+            <text class="text-popover-foreground text-xs font-semibold">{toast.title}</text>
           {/if}
           {#if toast.description}
             <text class={SURFACE_BODY}>{toast.description}</text>

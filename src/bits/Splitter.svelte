@@ -108,14 +108,14 @@
     data-dragging={dragging ? '' : undefined}
     tabindex={0}
     class={[
-      'flex items-center justify-center shrink-0 bg-zinc-800 hover:bg-blue-500/40 data-[dragging]:bg-blue-500 transition-colors duration-100',
+      'flex items-center justify-center shrink-0 bg-border hover:bg-primary/40 data-[dragging]:bg-primary transition-colors duration-100',
       isHoriz ? 'w-2 h-full cursor-grab' : 'h-2 w-full cursor-grab',
     ]}
     onpointerdown={handlePointerDown}
     onpointermove={handlePointerMove}
     onpointerup={handlePointerUp}
     onkeydown={handleKeyDown}>
-    <box class={[isHoriz ? 'w-0.5 h-5' : 'h-0.5 w-5', 'rounded-full bg-zinc-600']} />
+    <box class={[isHoriz ? 'w-0.5 h-5' : 'h-0.5 w-5', 'rounded-full bg-muted-foreground']} />
   </box>
 
   <box class="flex flex-1 overflow-hidden">

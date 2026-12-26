@@ -40,7 +40,7 @@ Two layers, with the app's own classes always winning:
 - **Tokens:** colors, radius, fonts, spacing and motion, read from the OS.
   Colors work: names such as `bg-primary` follow the Mac, Omarchy and the browser
   ([sqml-os-tokens](../issues/sqml-os-tokens/proposal.md)). The built-in components
-  don't use the names yet.
+  use the names too.
 - **Recipes:** how each component is drawn and behaves per platform: Omarchy,
   Apple, Material, Windows. Behavior too, such as a sheet on a phone where the
   desktop shows a dialog.

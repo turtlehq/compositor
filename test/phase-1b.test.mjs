@@ -51,7 +51,7 @@ const { fromQml } = await import('../src/from-qml.js');
 const { contains, focus, blur, getActiveNode, getFocusableDescendants, scrollIntoView } = await import('../src/platform.js');
 
 // Pure computeFloatingPosition math (no Svelte runes needed to import directly)
-const { computeFloatingPosition } = await import('../src/bits/behaviors/floating.svelte.js');
+const { bindFloatingPosition, computeFloatingPosition } = await import('../src/bits/behaviors/floating.svelte.js');
 
 function makeNode(name, parent = null) {
 	const node = {
@@ -307,6 +307,22 @@ test('floating: positions below anchor, flips to top on bottom overflow, and shi
 		side: 'bottom', align: 'start', sideOffset: 6, collisionPadding: 8
 	});
 	assert.equal(p3.x, 560 - 160 - 8);
+});
+
+test('floating: a panel that stays put sets its position once, however often the app is laid out', () => {
+	const content = makeNode('box');
+	Object.assign(content.item, { width: 100, height: 50 });
+	const anchor = { x: 40, y: 20, width: 80, height: 30 };
+	const seen = [];
+	const stop = bindFloatingPosition(() => anchor, () => content, () => ({ align: 'start' }), (pos) => seen.push(pos));
+	for (let i = 0; i < 5; i++) flushLayout();
+	assert.equal(seen.length, 1);
+	anchor.x = 60;
+	flushLayout();
+	anchor.width = 90; // The panel can be as wide as its anchor.
+	flushLayout();
+	assert.deepEqual(seen.map((pos) => pos.x), [40, 60, 60]);
+	stop();
 });
 
 test('platform: contains, focus/blur, getFocusableDescendants, and scrollIntoView', () => {

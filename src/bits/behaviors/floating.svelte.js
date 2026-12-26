@@ -82,11 +82,18 @@ export function resolveFloating(anchorOrRect, floatingNode, opts = {}) {
  * Initial + post-layout re-position (panel size often 0 until flushLayout runs).
  */
 export function bindFloatingPosition(getAnchor, getContent, getOpts, setPos) {
+	let last = '';
 	const reposition = () => {
 		const anchor = getAnchor();
 		const content = getContent();
 		if (!anchor || !content) return;
-		setPos(resolveFloating(anchor, content, getOpts()));
+		const pos = resolveFloating(anchor, content, getOpts());
+		// This runs after every layout, and setting a position asks for one: without
+		// this check an open panel lays out forever.
+		const key = `${pos.x} ${pos.y} ${pos.side} ${pos.align} ${('width' in anchor ? anchor : getRect(anchor)).width}`;
+		if (key === last) return;
+		last = key;
+		setPos(pos);
 	};
 	queueMicrotask(reposition);
 	const timer = setTimeout(reposition, 16);

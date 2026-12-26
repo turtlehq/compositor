@@ -66,13 +66,21 @@ const onColor = (hex) => (contrast('#000000', hex) >= contrast('#ffffff', hex) ?
 /** `text` if it can be read on `surface`, or else black or white. */
 const readable = (text, surface) => (contrast(text, surface) >= READABLE ? text : onColor(surface));
 
-/** Desktop themes often have a muted color too faint for text: move it toward the text color. */
-function readableMuted(muted, surface, foreground) {
+/** Desktop themes often have a muted color or a red too faint for text: move it toward the text color. */
+function readableOn(ink, surfaces, foreground) {
 	for (let step = 0; step < 20; step++) {
-		const color = mix(muted, foreground, step / 20);
-		if (contrast(color, surface) >= READABLE) return color;
+		const color = mix(ink, foreground, step / 20);
+		if (surfaces.every((surface) => contrast(color, surface) >= READABLE)) return color;
 	}
-	return readable(foreground, surface);
+	return readable(foreground, surfaces[0]);
+}
+
+/** Some desktop themes have a hover color that can't be told from the background. */
+function visible(hover, surface, foreground) {
+	if (contrast(hover, surface) >= 1.08) return hover;
+	let color = hover;
+	for (let step = 1; step < 20 && contrast(color, surface) < 1.15; step++) color = mix(surface, foreground, step / 20);
+	return color;
 }
 
 /**
@@ -86,22 +94,24 @@ export function buildColors(scheme, base = {}, own = {}) {
 	const b = { ...BASE[scheme], ...base };
 	const dark = scheme === 'dark';
 	const muted = mix(b.background, b.foreground, 0.07);
+	const popover = dark ? mix(b.background, '#000000', 1 - 1 / 1.12) : b.background;
+	const hover = visible(dark ? b.lighter_background : b.dark_background, b.background, b.foreground);
 	const line = mix(b.background, b.muted, dark ? 0.35 : 0.45);
 	const colors = {
 		background: b.background,
 		foreground: b.foreground,
 		card: mix(b.background, b.foreground, 0.03),
-		popover: dark ? mix(b.background, '#000000', 1 - 1 / 1.12) : b.background,
+		popover,
 		primary: b.accent,
 		secondary: b.selection,
 		muted,
 		// shadcn's `accent` is a soft hover color. The system's accent is `primary`.
-		accent: dark ? b.lighter_background : b.dark_background,
-		destructive: b.red,
+		accent: hover,
+		destructive: readableOn(b.red, [popover, hover], b.foreground),
 		border: line,
 		input: line,
 		ring: b.ring,
-		'muted-foreground': readableMuted(b.muted, muted, b.foreground)
+		'muted-foreground': readableOn(b.muted, [muted, hover], b.foreground)
 	};
 	for (const hue of HUES) colors[hue] = b[hue];
 	Object.assign(colors, own);

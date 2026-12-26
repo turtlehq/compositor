@@ -4,7 +4,7 @@
  */
 
 /** Body copy in stretched flex-col surfaces — apply on `<text>`, not wrapping `box`. */
-export const SURFACE_BODY = 'text-zinc-400 text-xs leading-relaxed text-left w-full';
+export const SURFACE_BODY = 'text-muted-foreground text-xs leading-relaxed text-left w-full';
 
 /** Labels in fixed-width cells (e.g. icon grid). Caller adds size/color. */
 export const SURFACE_CAPTION = 'text-center w-full';

@@ -11,6 +11,6 @@
 
 <box class={['flex flex-row items-center justify-between px-1 pb-1', className]}>
   <PrevButton />
-  <text class="text-zinc-100 text-xs font-semibold">{title}</text>
+  <text class="text-foreground text-xs font-semibold">{title}</text>
   <NextButton />
 </box>

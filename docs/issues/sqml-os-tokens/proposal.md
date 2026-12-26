@@ -1,8 +1,7 @@
 # Proposal: colors and type from the OS
 
 **Part of:** Consolidation, step 1 ([product-direction.md](../../plans/product-direction.md))
-**Status:** Slices 1 and 2 are built (2026-12-26). Slice 3, the built-in components,
-is not started.
+**Status:** All three slices are built (2026-12-26).
 
 ## Using it
 
@@ -101,8 +100,15 @@ open (the test switched the app's own setting).
 
 ### Slice 3: the built-in components
 
-- Replace the fixed colors in `src/bits` with names. **Another session has been
-  working there**, so agree on timing first.
+- `src/bits` uses only names. The dark layer behind a dialog stays `bg-black/60`
+- What has no color in its class gets one: `<divider>` is `border`, `<icon>` is
+  `muted-foreground`, and typed text and its placeholder follow the theme. Selected
+  text in an input uses the accent. On the web, only `<divider>` needed this
+- Reds are moved toward the text color until they can be read on a panel, and a
+  hover color that can't be told from the background gets stronger (Vercel, Supabase)
+- Scrollbars keep their fixed gray, which shows on both light and dark
+- The showcase follows the system on its Bits tab. The other tabs have fixed colors
+  and stay dark
 
 ### Not now
 
@@ -138,6 +144,12 @@ open (the test switched the app's own setting).
 - [x] Existing examples look the same until they use the new names.
 - [ ] Checking the Omarchy file doesn't cost a frame. About 1 ms a second on a Mac;
   not measured on a slow machine.
+- [x] Every text in the built-in components has a contrast of at least 4.5 to 1 in
+  light, dark and all the Omarchy themes here, except what is faded on purpose:
+  disabled items and days outside the month.
+
+`test/bits-colors.test.mjs` opens every built-in component except the tooltip, in Qt, and
+measures the text. Icons, borders and the browser were checked by eye.
 
 `test/theme.test.mjs` covers the colors, the Qt side, and a switch between two files of
 the same size and time. The browser, the Mac window, the pictures of the examples and
@@ -159,3 +171,13 @@ hid it. Fixed in `src/tw.js`; see
 3. **Omarchy's theme.** Mapped as Matter's `SwbTheme` does, with two differences:
    borders are solid colors, not see-through ones, and text on `destructive` is black
    where that reads better.
+
+**An open popover or menu never came to rest.** After each layout it set its position
+again, which asked for another layout: about 150 a second in Qt for as long as it was
+open. Each one also restarted its fade, so a 150 ms fade took about two seconds. Now
+a position is only set when it changed, and a fade isn't restarted on the way.
+
+**Closing a part of the page with an open panel in it broke layout in Qt.** The panel's
+`<portal>` was forgotten only when it was removed by itself.
+
+**A `<divider>` with a class had no line in the browser.** The class replaced its style.

@@ -24,7 +24,7 @@
   </Trigger>
   <Portal>
     <Content class={className}>
-      <text class="text-zinc-100 text-xs">{text}</text>
+      <text class="text-popover-foreground text-xs">{text}</text>
     </Content>
   </Portal>
 </Root>

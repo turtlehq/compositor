@@ -69,7 +69,7 @@
   x={pos.x}
   y={pos.y}
   class={[
-    'absolute z-50 flex flex-col w-44 max-h-72 overflow-y-auto p-1 rounded-xl bg-zinc-900 border border-zinc-700 shadow-2xl gap-0.5 opacity-100',
+    'absolute z-50 flex flex-col w-44 max-h-72 overflow-y-auto p-1 rounded-xl bg-popover border border-border shadow-2xl gap-0.5 opacity-100',
     className,
   ]}>
   {#if children}
@@ -86,7 +86,7 @@
           data-disabled={item.disabled ? '' : undefined}
           tabindex={roving.activeId === item.id ? 0 : -1}
           disabled={Boolean(item.disabled)}
-          class="flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors duration-100 data-[highlighted]:bg-zinc-800 disabled:opacity-40"
+          class="flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors duration-100 data-[highlighted]:bg-accent disabled:opacity-40"
           onpointerenter={() => {
             if (!item.disabled) roving.activeId = item.id
           }}
@@ -101,12 +101,12 @@
           }}>
           <box class="flex items-center gap-2">
             {#if item.icon}
-              <icon name={item.icon} class="size-3.5 text-zinc-400" />
+              <icon name={item.icon} class="size-3.5 text-muted-foreground" />
             {/if}
-            <text class={['text-xs', item.danger ? 'text-red-400' : 'text-zinc-200']}>{item.label}</text>
+            <text class={['text-xs', item.danger ? 'text-destructive' : roving.activeId === item.id ? 'text-accent-foreground' : 'text-popover-foreground']}>{item.label}</text>
           </box>
           {#if item.shortcut}
-            <text class="text-zinc-500 text-xs font-mono">{item.shortcut}</text>
+            <text class="text-muted-foreground text-xs font-mono">{item.shortcut}</text>
           {/if}
         </button>
       {/if}

@@ -58,7 +58,7 @@
         'data-ending-style': p.endingStyle ? '' : undefined,
         tabindex: -1,
         class: [
-          'flex flex-col w-80 p-4 rounded-xl bg-zinc-900 border border-zinc-700 shadow-2xl gap-3',
+          'flex flex-col w-80 p-4 rounded-xl bg-popover border border-border shadow-2xl gap-3',
           DIALOG_CONTENT_MOTION,
           className,
         ],

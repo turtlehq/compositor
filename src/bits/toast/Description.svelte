@@ -2,7 +2,7 @@
   let { class: className = '', children = undefined } = $props()
 </script>
 
-<text class={['text-zinc-400 text-xs leading-relaxed', className]}>
+<text class={['text-muted-foreground text-xs leading-relaxed', className]}>
   {#if children}
     {@render children()}
   {/if}

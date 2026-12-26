@@ -6,6 +6,6 @@
   {#if children}
     {@render children()}
   {:else}
-    <text class="text-zinc-500 text-xs font-medium">{label}</text>
+    <text class="text-muted-foreground text-xs font-medium">{label}</text>
   {/if}
 </box>

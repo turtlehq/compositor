@@ -23,10 +23,15 @@ export function applyElementCssVars(element) {
 export function setElementCssVars(element, patch) {
 	if (!element) return;
 	if (!element.cssVars) element.cssVars = {};
+	let changed = false;
 	for (const [key, value] of Object.entries(patch)) {
-		if (value == null) delete element.cssVars[key];
-		else element.cssVars[key] = String(value);
+		const next = value == null ? undefined : String(value);
+		if (element.cssVars[key] === next) continue;
+		changed = true;
+		if (next === undefined) delete element.cssVars[key];
+		else element.cssVars[key] = next;
 	}
+	if (!changed) return;
 	applyElementCssVars(element);
 	scheduleLayout(element);
 }

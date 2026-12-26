@@ -18,7 +18,7 @@
       <Content class={className} aria-label={title || 'Dialog'} aria-description={description}>
         {#if title}
           <Title>
-            <text class="text-white text-sm font-semibold">{title}</text>
+            <text class="text-popover-foreground text-sm font-semibold">{title}</text>
             <Close />
           </Title>
         {/if}

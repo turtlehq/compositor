@@ -13,7 +13,7 @@
 <button
   type="button"
   aria-label="Previous month"
-  class={['flex items-center justify-center size-7 rounded-md hover:bg-zinc-800', className]}
+  class={['flex items-center justify-center size-7 rounded-md hover:bg-accent', className]}
   onclick={prev}>
-  <text class="text-zinc-300 text-sm">‹</text>
+  <text class="text-foreground text-sm">‹</text>
 </button>

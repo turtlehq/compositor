@@ -68,9 +68,9 @@
                   <button
                     {...props}
                     {@attach attachTrigger}
-                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 transition-colors duration-150">
-                    <icon name="sliders" class="size-3.5 text-zinc-300" />
-                    <text class="text-zinc-200 text-xs font-medium">Popover</text>
+                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border transition-colors duration-150">
+                    <icon name="sliders" class="size-3.5 text-foreground" />
+                    <text class="text-foreground text-xs font-medium">Popover</text>
                   </button>
                 {/snippet}
               </Popover.Trigger>
@@ -79,9 +79,9 @@
                 {#snippet child({ props })}
                   <button
                     {...props}
-                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 transition-colors duration-150">
-                    <icon name="layers" class="size-3.5 text-white" />
-                    <text class="text-white text-xs font-semibold">Dialog</text>
+                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primary/90 transition-colors duration-150">
+                    <icon name="layers" class="size-3.5 text-primary-foreground" />
+                    <text class="text-primary-foreground text-xs font-semibold">Dialog</text>
                   </button>
                 {/snippet}
               </Dialog.Trigger>
@@ -89,18 +89,18 @@
           </box>
 
           {#if subTab === 'controls'}
-            <box class="flex flex-col gap-2.5 p-3.5 rounded-xl bg-zinc-900 border border-zinc-800">
+            <box class="flex flex-col gap-2.5 p-3.5 rounded-xl bg-card border border-border">
               <box class="flex items-center justify-between gap-2">
                 <box class="flex flex-col gap-0.5">
-                  <text class="text-zinc-100 text-xs font-medium">Notifications</text>
-                  <text class="text-zinc-500 text-xs">Switch with data-[state] & keyboard</text>
+                  <text class="text-card-foreground text-xs font-medium">Notifications</text>
+                  <text class="text-muted-foreground text-xs">Switch with data-[state] & keyboard</text>
                 </box>
                 <box class="flex items-center gap-2">
                   <Toast.Publish
                     title="Settings saved"
                     description="Toast.Provider + Viewport via portal."
-                    class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700">
-                    <text class="text-zinc-300 text-xs">Toast</text>
+                    class="px-2 py-1 rounded-lg bg-secondary hover:bg-secondary/80 border border-border">
+                    <text class="text-foreground text-xs">Toast</text>
                   </Toast.Publish>
                   <Switch bind:checked={notifications} label="Notifications" />
                 </box>
@@ -111,18 +111,18 @@
               <box class="flex items-center justify-between">
                 <box class="flex items-center gap-2.5">
                   <Checkbox bind:checked={autoSave} label="Auto-save" />
-                  <text class="text-zinc-200 text-xs">Auto-save on edit ({autoSave ? 'on' : 'off'})</text>
+                  <text class="text-foreground text-xs">Auto-save on edit ({autoSave ? 'on' : 'off'})</text>
                 </box>
-                <text class="text-zinc-500 text-xs font-mono">{autoSave ? 'checked' : 'unchecked'}</text>
+                <text class="text-muted-foreground text-xs font-mono">{autoSave ? 'checked' : 'unchecked'}</text>
               </box>
 
               <divider />
 
               <box class="flex items-center justify-between gap-3">
-                <text class="text-zinc-200 text-xs font-medium">Volume</text>
+                <text class="text-foreground text-xs font-medium">Volume</text>
                 <box class="flex items-center gap-2.5">
                   <Slider bind:value={volume} min={0} max={100} label="Volume" />
-                  <text class="text-zinc-300 text-xs font-mono w-8 text-right">{volume}%</text>
+                  <text class="text-foreground text-xs font-mono w-8 text-right">{volume}%</text>
                 </box>
               </box>
             </box>
@@ -134,9 +134,9 @@
                     <button
                       {...props}
                       {@attach attachTrigger}
-                      class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700">
-                      <icon name="calendar" class="size-3.5 text-zinc-300" />
-                      <text class="text-zinc-200 text-xs font-medium">
+                      class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border">
+                      <icon name="calendar" class="size-3.5 text-foreground" />
+                      <text class="text-foreground text-xs font-medium">
                         {calendarValue ? formatPlain(calendarValue) : placeholderLabel}
                       </text>
                     </button>
@@ -151,7 +151,7 @@
                 <Calendar.Header />
                 <Calendar.Grid class="w-full max-w-xs" />
               </Calendar.Root>
-              <text class="text-zinc-500 text-xs font-mono">
+              <text class="text-muted-foreground text-xs font-mono">
                 Selected:
                 {calendarValue
                   ? `${calendarValue.year}-${String(calendarValue.month).padStart(2, '0')}-${String(calendarValue.day).padStart(2, '0')}`
@@ -165,8 +165,8 @@
                 placeholder="Filter commands (↑/↓ + Enter)…"
                 onSelect={(item) => (lastCommand = item.label)} />
               <box class="flex items-center justify-between px-1">
-                <text class="text-zinc-500 text-xs">Last selected:</text>
-                <text class="text-blue-400 text-xs font-mono">{lastCommand}</text>
+                <text class="text-muted-foreground text-xs">Last selected:</text>
+                <text class="text-primary text-xs font-mono">{lastCommand}</text>
               </box>
             </box>
           {:else}
@@ -178,9 +178,9 @@
                       <button
                         {...props}
                         {@attach attachTrigger}
-                        class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700">
-                        <text class="text-zinc-200 text-xs font-medium">Dropdown</text>
-                        <icon name="chevron-down" class="size-3 text-zinc-400" />
+                        class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary hover:bg-secondary/80 border border-border">
+                        <text class="text-foreground text-xs font-medium">Dropdown</text>
+                        <icon name="chevron-down" class="size-3 text-muted-foreground" />
                       </button>
                     {/snippet}
                   </DropdownMenu.Trigger>
@@ -191,36 +191,36 @@
                         <box
                           {...props}
                           {@attach attachTrigger}
-                          class="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800">
-                          <text class="text-zinc-400 text-xs">Hover me</text>
+                          class="px-2.5 py-1 rounded-lg bg-card border border-border">
+                          <text class="text-muted-foreground text-xs">Hover me</text>
                         </box>
                       {/snippet}
                     </Tooltip.Trigger>
                     <Tooltip.Portal>
                       <Tooltip.Content>
-                        <text class="text-zinc-100 text-xs">Hover or focus (Esc closes)</text>
+                        <text class="text-popover-foreground text-xs">Hover or focus (Esc closes)</text>
                       </Tooltip.Content>
                     </Tooltip.Portal>
                   </Tooltip.Root>
                 </box>
 
-                <text class="text-zinc-500 text-xs font-mono">Split: {splitSize}%</text>
+                <text class="text-muted-foreground text-xs font-mono">Split: {splitSize}%</text>
               </box>
 
-              <Splitter bind:size={splitSize} class="flex-1 rounded-xl border border-zinc-800 bg-zinc-900">
+              <Splitter bind:size={splitSize} class="flex-1 rounded-xl border border-border bg-card">
                 {#snippet first()}
                   <ContextMenu
                     items={menuItems}
                     onSelect={(item) => (lastCommand = item.label)}
                     class="flex flex-col flex-1 items-center justify-center p-3 gap-1">
-                    <text class="text-zinc-200 text-xs font-semibold">Left Pane</text>
-                    <text class="text-zinc-500 text-xs">Right-click for menu</text>
+                    <text class="text-foreground text-xs font-semibold">Left Pane</text>
+                    <text class="text-muted-foreground text-xs">Right-click for menu</text>
                   </ContextMenu>
                 {/snippet}
                 {#snippet second()}
-                  <box class="flex flex-col flex-1 items-center justify-center p-3 gap-1 bg-zinc-950/50">
-                    <text class="text-zinc-200 text-xs font-semibold">Right Pane</text>
-                    <text class="text-blue-400 text-xs font-mono">{lastCommand}</text>
+                  <box class="flex flex-col flex-1 items-center justify-center p-3 gap-1 bg-background/50">
+                    <text class="text-foreground text-xs font-semibold">Right Pane</text>
+                    <text class="text-primary text-xs font-mono">{lastCommand}</text>
                   </box>
                 {/snippet}
               </Splitter>
@@ -230,12 +230,12 @@
           <Popover.Portal>
             <Popover.Content class="w-52">
               {#snippet children({ close })}
-                <text class="text-white text-xs font-semibold">Floating Popover</text>
+                <text class="text-popover-foreground text-xs font-semibold">Floating Popover</text>
                 <text class={SURFACE_BODY}>Compound Trigger + spread props + attachTrigger.</text>
                 <button
-                  class="flex items-center justify-center py-1 rounded-md bg-zinc-800 hover:bg-zinc-700"
+                  class="flex items-center justify-center py-1 rounded-md bg-secondary hover:bg-secondary/80"
                   onclick={close}>
-                  <text class="text-zinc-200 text-xs">Close</text>
+                  <text class="text-foreground text-xs">Close</text>
                 </button>
               {/snippet}
             </Popover.Content>
@@ -254,7 +254,7 @@
             <Dialog.Overlay>
               <Dialog.Content>
                 <Dialog.Title>
-                  <text class="text-white text-sm font-semibold">Bits Dialog</text>
+                  <text class="text-popover-foreground text-sm font-semibold">Bits Dialog</text>
                   <Dialog.Close />
                 </Dialog.Title>
                 <Dialog.Description>
@@ -262,14 +262,14 @@
                 </Dialog.Description>
                 <box class="flex items-center justify-end gap-2">
                   <button
-                    class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700"
+                    class="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border"
                     onclick={() => (dialogOpen = false)}>
-                    <text class="text-zinc-300 text-xs font-medium">Cancel</text>
+                    <text class="text-foreground text-xs font-medium">Cancel</text>
                   </button>
                   <button
-                    class="px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-400"
+                    class="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90"
                     onclick={() => (dialogOpen = false)}>
-                    <text class="text-white text-xs font-semibold">Confirm</text>
+                    <text class="text-primary-foreground text-xs font-semibold">Confirm</text>
                   </button>
                 </box>
               </Dialog.Content>

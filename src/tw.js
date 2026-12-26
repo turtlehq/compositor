@@ -1531,8 +1531,10 @@ function applyInputStyles(element, next, layout, extra) {
 	const ph = element.placeholderItem;
 	if (!ti) return;
 
-	ti.color = extra.inputColor ?? '#f4f4f5';
-	if (ph) ph.color = extra.placeholderColor ?? '#71717a';
+	ti.color = extra.inputColor;
+	ti.selectionColor = extra.selectionColor;
+	ti.selectedTextColor = extra.selectedTextColor;
+	if (ph) ph.color = extra.placeholderColor;
 
 	const pLeft = layout.paddingLeft ?? 0;
 	const pRight = layout.paddingRight ?? 0;
@@ -2159,6 +2161,7 @@ function animateProp(element, key, value, duration, easing = 6, delay = 0) {
 		const seq = Qt.createQmlObject(
 			`import QtQuick
 			SequentialAnimation {
+				property var goal
 				property alias pause: p
 				property alias anim: a
 				PauseAnimation { id: p; duration: 0 }
@@ -2172,6 +2175,9 @@ function animateProp(element, key, value, duration, easing = 6, delay = 0) {
 		entry = seq;
 		element.twAnims.set(key, entry);
 	}
+	// Classes are often applied again on the way, which must not start it over.
+	if (entry.running && entry.goal === value) return;
+	entry.goal = value;
 	entry.pause.duration = delay;
 	entry.anim.easing.type = easing;
 	entry.anim.duration = duration;
@@ -2220,6 +2226,18 @@ function splitVariants(rawToken) {
 	const parts = rawToken.split(':');
 	if (parts.length === 1) return { variants: [], base: rawToken };
 	return { variants: parts.slice(0, -1), base: parts[parts.length - 1] };
+}
+
+/** Colors for what has none in its class: a line, an icon, and what is typed. */
+function parseDefaultColors(name, next, extra) {
+	if (name === 'divider') next.color ??= parseColor('border');
+	else if (name === 'icon') extra.iconStrokeColor ??= parseColor('muted-foreground');
+	else if (name === 'input' || name === 'textarea') {
+		extra.inputColor ??= parseColor('foreground');
+		extra.placeholderColor ??= parseColor('muted-foreground');
+		extra.selectionColor = parseColor('primary');
+		extra.selectedTextColor = parseColor('primary-foreground');
+	}
 }
 
 export function applyClasses(element, assign) {
@@ -2287,6 +2305,7 @@ export function applyClasses(element, assign) {
 		if (variants.length > 0 && !variants.every((v) => matchesVariant(v, state, element.attributes))) continue;
 		parseToken(base, element.name, next, layout, fx, trans, extra);
 	}
+	parseDefaultColors(element.name, next, extra);
 	if (themeKeys.size > 0) registerVarSubscriber(element, themeKeys, () => applyClasses(element, assign));
 	else if (element.twCleanupTheme) unregisterVarSubscriber(element);
 	if (themeKeys.size > 0 || hasDark) {

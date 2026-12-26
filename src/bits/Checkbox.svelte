@@ -34,9 +34,9 @@
 	{disabled}
 	class={[
 		'flex items-center justify-center size-4 rounded border transition-colors duration-150',
-		'data-[state=checked]:bg-emerald-500 data-[state=checked]:border-emerald-400',
-		'data-[state=indeterminate]:bg-blue-500 data-[state=indeterminate]:border-blue-400',
-		'data-[state=unchecked]:bg-zinc-950 data-[state=unchecked]:border-zinc-600',
+		'data-[state=checked]:bg-primary data-[state=checked]:border-primary',
+		'data-[state=indeterminate]:bg-primary data-[state=indeterminate]:border-primary',
+		'data-[state=unchecked]:bg-background data-[state=unchecked]:border-input',
 		'disabled:opacity-40',
 		className
 	]}
@@ -44,8 +44,8 @@
 	onkeydown={handleKeyDown}
 >
 	{#if indeterminate}
-		<text class="text-white text-xs font-bold">–</text>
+		<text class="text-primary-foreground text-xs font-bold">–</text>
 	{:else if checked}
-		<icon name="check" class="size-3 text-zinc-950" />
+		<icon name="check" class="size-3 text-primary-foreground" />
 	{/if}
 </button>

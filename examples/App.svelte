@@ -1,4 +1,5 @@
 <script>
+  import { setTheme } from '#platform'
   import Counter from './Counter.svelte'
   import FlexPlayground from './FlexPlayground.svelte'
   import Stopwatch from './Stopwatch.svelte'
@@ -18,26 +19,31 @@
   ]
 
   let active = $state('counter')
+
+  // Bits uses color names and follows the system. The others have fixed colors, for a dark page.
+  $effect.pre(() => {
+    setTheme({ scheme: active === 'bits' ? 'system' : 'dark' })
+  })
 </script>
 
-<box class="flex flex-col w-full h-full min-h-0 p-5 gap-4">
+<box class="flex flex-col w-full h-full min-h-0 p-5 gap-4 bg-background">
   <box class="flex items-start justify-between gap-3">
-    <box class="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-zinc-900 border border-zinc-800 flex-1 min-w-0">
+    <box class="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-muted border border-border flex-1 min-w-0">
       {#each tabs as tab (tab.id)}
         <button
           class={[
             'flex items-center justify-center px-3 py-1.5 rounded-md transition-colors duration-150',
-            active === tab.id ? 'bg-zinc-700' : 'bg-transparent hover:bg-zinc-800',
+            active === tab.id ? 'bg-background dark:bg-input' : 'bg-transparent hover:bg-background/50 dark:hover:bg-input/50',
           ]}
           onclick={() => active = tab.id}>
-          <text class={['text-xs font-medium', active === tab.id ? 'text-white' : 'text-zinc-400']}>
+          <text class={['text-xs font-medium', active === tab.id ? 'text-foreground' : 'text-muted-foreground']}>
             {tab.label}
           </text>
         </button>
       {/each}
     </box>
 
-    <text class="text-zinc-500 text-xs shrink-0 pt-1.5">svelte-qml</text>
+    <text class="text-muted-foreground text-xs shrink-0 pt-1.5">svelte-qml</text>
   </box>
 
   <divider />

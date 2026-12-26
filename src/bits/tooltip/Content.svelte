@@ -39,7 +39,7 @@
   x={pos.x}
   y={pos.y}
   class={[
-    'absolute px-2.5 py-1 rounded-md bg-zinc-950 border border-zinc-700 shadow-lg pointer-events-none max-w-xs',
+    'absolute px-2.5 py-1 rounded-md bg-popover border border-border shadow-lg pointer-events-none max-w-xs',
     className,
   ]}>
   {#if children}
