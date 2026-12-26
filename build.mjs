@@ -79,19 +79,17 @@ async function syncToVm(revFile) {
 	]);
 }
 
-async function emitHost(isWatch) {
+async function emitHost() {
 	const t0 = Date.now();
-	if (!isWatch) {
-		await writeFile(`${outDir}/Host.qml`, hostQml('app.mjs'));
-		await writeFile(`${outDir}/rev.txt`, 'Host.qml\n');
-		return;
-	}
+	// QV4 caches ES module URLs. Point rev.txt at a fresh r*/app.mjs copy on every
+	// build so Alt+R and the 150ms watcher actually load new JS (not only --watch).
 	const dir = `r${Date.now()}`;
 	const revFile = `${dir}/Host.qml`;
 	await mkdir(`${outDir}/${dir}`, { recursive: true });
 	await copyFile(`${outDir}/app.mjs`, `${outDir}/${dir}/app.mjs`);
 	await writeFile(`${outDir}/${revFile}`, hostQml('app.mjs'));
 	await pruneOldRevs();
+	await writeFile(`${outDir}/Host.qml`, hostQml('app.mjs'));
 	if (syncMode) {
 		await syncToVm(revFile);
 		console.log(`hot-reload: synced ${revFile} in ${Date.now() - t0}ms`);
@@ -151,7 +149,7 @@ const hotReload = {
 		b.onEnd((result) => {
 			if (result.errors.length > 0) return;
 			syncing = syncing
-				.then(() => emitHost(watchMode))
+				.then(() => emitHost())
 				.catch((err) => console.error('hot-reload error:', err.message));
 		});
 	}

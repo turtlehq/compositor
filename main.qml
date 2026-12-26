@@ -70,6 +70,29 @@ Window {
         return null
     }
 
+    function findByText(item, text) {
+        if (item.text !== undefined && item.text === text) return item
+        for (let i = 0; i < item.children.length; i++) {
+            const hit = findByText(item.children[i], text)
+            if (hit) return hit
+        }
+        return null
+    }
+
+    function clickTab(label) {
+        const textItem = findByText(stage, label)
+        if (!textItem || !textItem.parent) return false
+        const row = textItem.parent
+        for (let i = 0; i < row.children.length; i++) {
+            const c = row.children[i]
+            if (typeof c.clicked === "function") {
+                c.clicked({ button: 1, x: 8, y: 8, modifiers: 0 })
+                return true
+            }
+        }
+        return false
+    }
+
     function dump(item, depth) {
         const type = String(item).replace(/_QML.*|\(.*/, "")
         let line = "  ".repeat(depth) + type
@@ -117,7 +140,9 @@ Window {
     }
 
     Component.onCompleted: {
-        loadHost("Host.qml")
+        readRev(function(next) {
+            loadHost(next || "Host.qml")
+        })
         if (selftest) step.start()
     }
 
@@ -138,10 +163,11 @@ Window {
 
     function clickTarget(item) {
         if (!item) return
-        if (typeof item.clicked === "function") { item.clicked(null); return }
+        const mouse = { button: 1, x: 8, y: 8, modifiers: 0 }
+        if (typeof item.clicked === "function") { item.clicked(mouse); return }
         for (let i = 0; i < item.children.length; i++) {
             if (typeof item.children[i].clicked === "function") {
-                item.children[i].clicked(null)
+                item.children[i].clicked(mouse)
                 return
             }
         }
@@ -152,11 +178,33 @@ Window {
         interval: 100
         repeat: true
         onTriggered: {
-            console.log("SELFTEST after " + win.clicks + " clicks:")
-            win.dump(stage, 1)
-            if (win.clicks === 4) { Qt.quit(); return }
-            win.clickTarget(win.find(stage, "increment"))
-            win.clicks++
+            console.log("SELFTEST step " + win.clicks + ":")
+            if (win.clicks < 4) {
+                win.dump(stage, 1)
+                win.clickTarget(win.find(stage, "increment"))
+                win.clicks++
+                return
+            }
+            if (win.clicks === 4) {
+                if (!win.clickTab("Bits")) {
+                    step.running = false
+                    console.error("SELFTEST: could not click Bits tab")
+                    Qt.exit(2)
+                    return
+                }
+                win.clicks++
+                return
+            }
+            if (win.clicks === 5) {
+                step.running = false
+                const bitsOk = win.findByText(stage, "Notifications") !== null
+                console.log(bitsOk ? "SELFTEST: Bits tab OK" : "SELFTEST: Bits tab missing content")
+                win.dump(stage, 1)
+                if (bitsOk)
+                    Qt.quit()
+                else
+                    Qt.exit(2)
+            }
         }
     }
 }
