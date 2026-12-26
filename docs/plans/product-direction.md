@@ -61,8 +61,9 @@ Tested 2026-12-25 on a Mac with Qt 6.12.1 against a local HTTP server:
 | Test | Result |
 | --- | --- |
 | `{#await}`, loading and error states | Works today |
-| `await` in markup, refetching when state changes | Works with Svelte's `experimental.async` on; the build has it off |
-| `fetch`, `WebSocket`, `EventSource`, `AbortController` | Missing in Qt. `XMLHttpRequest` works |
+| `await` in markup, refetching when state changes | Works |
+| `fetch`, `AbortController` | Work, without streaming. [Cancelling has a limit](../issues/sqml-fetch/proposal.md#cancelling) |
+| `WebSocket`, `EventSource` | Missing in Qt |
 
 Full stack means a normal server, such as SvelteKit endpoints, with svelte-qml as
 its client. SvelteKit's own pages and router don't run in Qt.
