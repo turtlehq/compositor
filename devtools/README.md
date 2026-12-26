@@ -19,10 +19,13 @@ sessions started in this folder; it can start before the app does.
 | `inspect` | One element in full: the components it was created in, classes, attributes, requested layout, every size the layout engine tried, its parent's layout, the QML item, updates by attribute, warnings. |
 | `highlight` | Draws a labelled frame around an element in the window. |
 | `click` | Clicks an element with a real mouse event, so whatever is on top gets it, and says what that was. |
+| `type` | Types text and presses keys with real key events, in one element or wherever focus is. |
 | `screenshot` | A picture of the window, or of one element as it appears there. |
 
-Ids look like `2.14`: element 14 since the second load. They stop working after
-a reload, so call `tree` again.
+Ids look like `2.14`: element 14 since the second load. After a reload an old id
+still works if its element can be found again, by its file, tag, surrounding
+components, class and text; the answer then gives the new id. When that would be
+a guess, it says so instead. The app's own state still starts over.
 
 ## How it fits together
 
@@ -45,7 +48,7 @@ MCP client -- stdio --> mcp.mjs -- POST /call --> hub.mjs <-- POST /app (long po
 
 ## Not there yet
 
-- Typing, and picking an element in the window.
+- Picking an element in the window. Typing anything but ASCII.
 - Naming the rule that decided a size. `inspect` shows the inputs and results.
 - Phones. The app only calls out, so `adb reverse tcp:4320 tcp:4320` should be
   enough on Android, but nobody has tried it. `click` and `screenshot` also need

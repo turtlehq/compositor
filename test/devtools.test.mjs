@@ -21,8 +21,9 @@ function makeItem(parent) {
 	};
 }
 
-// Called with the point of each mouse click the agent sends.
+// Called with the point of each mouse click, and each key, the agent sends.
 let onMouse = () => {};
+let onKey = () => {};
 
 globalThis.Qt = {
 	matrix4x4: (...v) => v,
@@ -32,6 +33,8 @@ globalThis.Qt = {
 		setName() {},
 		setRole() {},
 		mouseMove() {},
+		keyClick: (code, modifiers) => onKey(code, modifiers),
+		keyClickChar: (character) => onKey(character),
 		mouseClick: (_item, x, y) => onMouse(x, y)
 	})
 };
@@ -42,7 +45,7 @@ const { outputFiles } = await build({
 			import renderer from './src/renderer.js';
 			import { track } from './devtools/agent/track.js';
 			export const tracked = track(renderer);
-			export { begin, run } from './devtools/agent/commands.js';
+			export { begin, describeNew, run } from './devtools/agent/commands.js';
 			export { setHolder } from './src/qt.js';`,
 		resolveDir: fileURLToPath(new URL('..', import.meta.url))
 	},
@@ -53,7 +56,7 @@ const { outputFiles } = await build({
 	mainFields: ['module', 'main'],
 	conditions: ['svelte-custom-renderer', 'production']
 });
-const { tracked: r, begin, run, setHolder } = await import(
+const { tracked: r, begin, describeNew, run, setHolder } = await import(
 	`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`
 );
 setHolder(makeItem(null));
@@ -164,11 +167,66 @@ test('devtools: click aims at the middle and says who got it', () => {
 	assert.throws(() => run('click', { id }), /hidden/);
 });
 
-test('devtools: an id from before a reload is refused', () => {
+test('devtools: an id from before a reload finds the same element again', () => {
 	mount();
 	const id = idOf('<box>');
-	mount();
+	const was = describeNew()[id];
+	assert.equal(describeNew(), undefined, 'each id is described once');
+
+	const { box } = mount();
 	assert.throws(() => run('inspect', { id }), /reloaded/);
+	r.setAttribute(box, 'class', 'flex w-20');
+	const again = run('inspect', { id, was });
+	assert.equal(again.formerId, id);
+	assert.equal(again.id, idOf('<box>'));
+	assert.match(run('tree', { id, was }), /is now:\n\d+\.\d+ <box>/);
+});
+
+test('devtools: an old id is refused when its element would be a guess', () => {
+	const add = (parent, label) => {
+		const text = r.createElement('text');
+		r.insert(text, r.createText(label), null);
+		r.insert(parent, text, null);
+	};
+	const first = mount();
+	add(first.box, 'Second');
+	const [id, twinId] = [idOf('Second'), idOf('Hello')];
+	const { [id]: was, [twinId]: wasTwin } = describeNew();
+
+	// Moved, but still the only one that looks like this.
+	const moved = mount();
+	add(moved.box, 'New');
+	add(moved.box, 'Second');
+	assert.match(run('tree', { id, was }), /"Second"/);
+	// Another one now looks the same, and the number of them changed.
+	add(moved.box, 'Hello');
+	assert.throws(() => run('tree', { id: twinId, was: wasTwin }), /was <text>.*cannot be told apart/s);
+	assert.throws(() => run('constructor'), /Unknown command/);
+});
+
+test('devtools: type sends text, then a key, to the element it is given', () => {
+	const { box } = mount();
+	const input = r.createElement('input');
+	r.insert(box, input, null);
+	input.textInput.forceActiveFocus = () => (input.textInput.activeFocus = true);
+	const keys = [];
+	onKey = (key, modifiers) => {
+		keys.push(modifiers ? [key, modifiers] : key);
+		if (typeof key === 'string') input.textInput.text += key;
+	};
+	const id = idOf('<input>');
+	assert.equal(run('type', { id, text: 'Hi\n', key: 'Ctrl+A' }).value, 'Hi');
+	assert.deepEqual(keys, ['H', 'i', 16777220, [65, 0x04000000]]);
+	keys.length = 0;
+	run('type', { key: 'Shift+Tab' });
+	assert.deepEqual(keys, [[16777218, 0x02000000]]);
+
+	assert.throws(() => run('type', { id, text: 'é' }), /ASCII/);
+	assert.throws(() => run('type', { id, key: 'Hyper+A' }), /Unknown modifier/);
+	assert.throws(() => run('type', { id, key: 'F99' }), /Unknown key/);
+	assert.equal(keys.length, 1, 'nothing is sent when the request is wrong');
+	input.textInput.activeFocus = false;
+	assert.match(run('type', { key: 'Escape' }).note, /No element had focus/);
 	assert.throws(() => run('constructor'), /Unknown command/);
 });
 
@@ -196,6 +254,22 @@ test('devtools hub: passes a call to the app and its answer back', () =>
 		await post('/app', {});
 		assert.equal((await next).status, 410);
 		assert.equal((await post('/app', { session: mine })).status, 410);
+	}));
+
+test('devtools hub: sends along what an id stood for, also after a reload', () =>
+	withHub({}, async ({ port, post }) => {
+		const { session: first } = await (await post('/app', {})).json();
+		const early = call('tree', {}, port);
+		const told = await (await post('/app', { session: first, seen: { '1.4': { kind: 'box' } } })).json();
+		post('/app', { session: first, results: [{ id: told.commands[0].id, value: '' }] }).catch(() => {});
+		await early;
+		const { session: second } = await (await post('/app', {})).json();
+		const poll = post('/app', { session: second });
+		const answer = call('inspect', { id: '1.4' }, port);
+		const { commands: [command] } = await (await poll).json();
+		assert.deepEqual(command.params, { id: '1.4', was: { kind: 'box' } });
+		post('/app', { session: second, results: [{ id: command.id, value: 'ok' }] }).catch(() => {});
+		assert.equal(await answer, 'ok');
 	}));
 
 test('devtools hub: says when no app is connected or it does not answer', () =>

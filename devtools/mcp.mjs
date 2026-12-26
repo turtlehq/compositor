@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { call } from './hub.mjs';
 
-const id = { type: 'string', description: 'An element id from tree, such as "1.12". Ids change when the app reloads.' };
+const id = { type: 'string', description: 'An element id from tree, such as "1.12". After a reload an old id still works if its element can be found again; the answer then gives its new id.' };
 
 export const tools = [
 	{
@@ -51,6 +51,20 @@ export const tools = [
 		annotations: { readOnlyHint: false }
 	},
 	{
+		name: 'type',
+		description:
+			'Send real key events: type text, then press a key if one is given. Goes to the element with that id, or else to whatever has focus. Says what the field holds afterwards and where focus went. To replace a value, press Ctrl+A first.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				id: { ...id, description: `The element to focus first. Default: leave focus where it is. ${id.description}` },
+				text: { type: 'string', description: 'Plain ASCII. A line break presses Enter.' },
+				key: { type: 'string', description: 'A key such as Enter, Escape, Tab, ArrowDown or a, with modifiers as in Shift+Tab or Ctrl+A.' }
+			}
+		},
+		annotations: { readOnlyHint: false }
+	},
+	{
 		name: 'screenshot',
 		description: 'A picture of the app window, or of one element as it appears there. It includes any highlight.',
 		inputSchema: {
@@ -71,12 +85,13 @@ async function runTool(name, args, ask) {
 	// QML can save a picture but not send one, so it goes through a file.
 	const path = join(tmpdir(), `svelte-qml-${process.pid}-${++shots}.png`);
 	try {
-		const taken = await ask(name, { id: args.id, path });
+		const taken = await ask(name, { ...args, path });
 		const data = await readFile(path, 'base64').catch(() => {
 			throw new Error('The app could not save the picture on this machine.');
 		});
 		const image = { type: 'image', data, mimeType: 'image/png' };
-		return taken?.note ? [image, { type: 'text', text: taken.note }] : [image];
+		const notes = [taken?.formerId && `${taken.formerId}, from before the reload, is now ${taken.id}.`, taken?.note].filter(Boolean);
+		return [image, ...notes.map((text) => ({ type: 'text', text }))];
 	} finally {
 		await rm(path, { force: true });
 	}

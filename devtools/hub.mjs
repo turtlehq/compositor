@@ -24,6 +24,9 @@ export function createHub({ holdMs = 20_000, appMs = 3_000, answerMs = 10_000 } 
 	let waiting = null; // the app's open request
 	const queue = []; // commands no request has picked up yet
 	const calls = new Map(); // call id -> { done, timer }
+	// What each element id stood for. A reload replaces everything in the app, so
+	// this is kept here to find the same element again afterwards.
+	const known = new Map();
 
 	function finish(id, status, body) {
 		const call = calls.get(id);
@@ -51,18 +54,24 @@ export function createHub({ holdMs = 20_000, appMs = 3_000, answerMs = 10_000 } 
 			clearTimeout(call.timer);
 			call.timer = setTimeout(() => finish(id, 504, { error: 'The app did not answer. It may have reloaded or be busy; try again.' }), answerMs);
 		}
+		for (const command of commands) {
+			const was = known.get(command.params?.id);
+			if (was) command.params = { ...command.params, was };
+		}
 		release(200, { session, commands });
 	}
 
 	async function onApp(req, res) {
-		const { session: from, results = [] } = await readJson(req);
+		const { session: from, results = [], seen = {} } = await readJson(req);
 		if (from == null) {
 			release(410, {});
 			session++;
+			for (const id of known.keys()) if (Number(id.split('.')[0]) < session - 5) known.delete(id);
 			// It has just started, so tell it its session before anything else.
 			return send(res, 200, { session, commands: [] });
 		}
 		if (from !== session) return send(res, 410, {});
+		for (const [id, was] of Object.entries(seen)) known.set(id, was);
 		for (const { id, value, error } of results) finish(id, error ? 422 : 200, error ? { error } : { value });
 		release(200, { session, commands: [] });
 		const mine = { res, timer: setTimeout(() => waiting === mine && release(200, { session, commands: [] }), holdMs) };

@@ -1,5 +1,6 @@
 // What the devtools can ask of the running app. Results are plain JSON.
-import { contains, scrollIntoView } from '../../src/platform.js';
+import { QT_KEYS } from '../../src/events.js';
+import { contains, focus, scrollIntoView } from '../../src/platform.js';
 import { getRoot, readItem, takeClicked } from './track.js';
 
 let stage = null;
@@ -7,12 +8,17 @@ let session = 0;
 let nextId = 1;
 let highlighted = null;
 const testers = {};
+// Elements given an id that the hub has not been told about yet.
+const unsaid = new Set();
+// The id a command was given, if that was from before a reload.
+let formerId = null;
 
-/** Ids are `<session>.<number>`, so one from before a reload can't match a new element. */
+/** Ids are `<session>.<number>`, so one from before a reload can't match a new element by accident. */
 export function begin(stageItem, sessionNumber) {
 	stage = stageItem;
 	session = sessionNumber;
 	nextId = 1;
+	unsaid.clear();
 }
 
 export function end() {
@@ -29,6 +35,7 @@ function idOf(node) {
 	if (record.session !== session) {
 		record.session = session;
 		record.id = `${session}.${nextId++}`;
+		unsaid.add(node);
 	}
 	return record.id;
 }
@@ -39,19 +46,76 @@ function mountedRoot() {
 	return root;
 }
 
-function resolve(id) {
-	const find = (node) => {
-		if (node.type === 'element' && node.devtools?.session === session && node.devtools.id === id) return node;
-		for (const child of node.children ?? []) {
-			const hit = find(child);
-			if (hit) return hit;
-		}
-		return null;
+function allElements() {
+	const out = [];
+	const visit = (node) => {
+		if (node.type === 'element') out.push(node);
+		for (const child of node.children ?? []) visit(child);
 	};
-	const node = find(mountedRoot());
+	visit(mountedRoot());
+	return out;
+}
+
+/**
+ * What an element is apart from its line, which moves with every edit: its
+ * tag, its file, and the components and blocks around it.
+ */
+function kindOf(node) {
+	const parts = [node.name, node.__svelte_meta?.loc.file];
+	for (let at = node.__svelte_meta?.parent; at; at = at.parent) parts.push(at.componentTag ?? at.type);
+	return parts.join(' < ');
+}
+
+const looksOf = (node) => `${node.attributes.class ?? ''}\n${textOf(node)}`;
+
+/** Describes the elements that got an id since the last call, by id, so `findAgain` can use it. */
+export function describeNew() {
+	if (unsaid.size === 0) return undefined;
+	const kinds = new Map();
+	for (const node of allElements()) {
+		const kind = kindOf(node);
+		if (!kinds.has(kind)) kinds.set(kind, []);
+		kinds.get(kind).push(node);
+	}
+	const out = {};
+	for (const [kind, nodes] of kinds) {
+		nodes.forEach((node, nth) => {
+			if (!unsaid.has(node)) return;
+			const looks = looksOf(node);
+			const loc = node.__svelte_meta?.loc;
+			out[node.devtools.id] = {
+				kind,
+				nth,
+				of: nodes.length,
+				looks,
+				alike: nodes.filter((other) => looksOf(other) === looks).length,
+				label: `<${node.name}>${loc ? ` at ${baseName(loc.file)}:${loc.line}` : ''}`
+			};
+		});
+	}
+	unsaid.clear();
+	return out;
+}
+
+/** The element that `was` describes, in the app as it is now, or null if that is a guess. */
+function findAgain(was) {
+	const same = allElements().filter((node) => kindOf(node) === was.kind);
+	const twins = same.filter((node) => looksOf(node) === was.looks);
+	if (was.alike === 1 && twins.length === 1) return twins[0];
+	return same.length === was.of ? same[was.nth] : null;
+}
+
+function resolve(id, was) {
+	const node = allElements().find((n) => n.devtools?.session === session && n.devtools.id === id);
 	if (node) return node;
-	const old = String(id).split('.')[0] !== String(session);
-	throw new Error(`No element ${id}. ${old ? 'The app has reloaded since' : 'It may have been removed'}; call tree again.`);
+	if (String(id).split('.')[0] === String(session)) throw new Error(`No element ${id}. It may have been removed; call tree again.`);
+	if (!was) throw new Error(`No element ${id}. The app has reloaded since; call tree again.`);
+	const again = findAgain(was);
+	if (!again) {
+		throw new Error(`${id} was ${was.label}. The app has reloaded since, and that element is not there now or cannot be told apart from others like it. Call tree again.`);
+	}
+	formerId = id;
+	return again;
 }
 
 const round = (n) => Math.round(n * 100) / 100;
@@ -106,7 +170,7 @@ function line(node, depth) {
 	return parts.join('  ');
 }
 
-function tree({ id, depth = Infinity, match, limit = 300 } = {}) {
+function tree({ id, was, depth = Infinity, match, limit = 300 } = {}) {
 	const lines = [];
 	let left = 0;
 	const wanted = match?.toLowerCase();
@@ -122,7 +186,7 @@ function tree({ id, depth = Infinity, match, limit = 300 } = {}) {
 		if (next > depth) return;
 		for (const child of node.children ?? []) visit(child, next);
 	};
-	visit(id ? resolve(id) : mountedRoot(), 0);
+	visit(id ? resolve(id, was) : mountedRoot(), 0);
 	if (left) lines.push(`... ${left} more. Pass id, depth or match to narrow it down.`);
 	return lines.join('\n') || (match ? `Nothing matches "${match}".` : 'The app has no elements.');
 }
@@ -171,14 +235,14 @@ function elementAbove(node) {
 	return parent;
 }
 
-function inspect({ id }) {
-	const node = resolve(id);
+function inspect({ id, was }) {
+	const node = resolve(id, was);
 	const { class: classes, ...attributes } = node.attributes;
 	if (node.textInput?.echoMode && 'value' in attributes) attributes.value = '(hidden)';
 	const above = elementAbove(node);
 	const scroll = node.scrollView;
 	return {
-		id,
+		id: idOf(node),
 		tag: node.name,
 		text: textOf(node) || undefined,
 		source: sourceOf(node),
@@ -214,8 +278,8 @@ function clearHighlight() {
 	highlighted = null;
 }
 
-function highlight({ id, seconds = 3 }) {
-	const node = resolve(id);
+function highlight({ id, was, seconds = 3 }) {
+	const node = resolve(id, was);
 	const box = boxOf(node);
 	if (!box) throw new Error(`<${node.name}> has no box of its own; highlight its parent.`);
 	clearHighlight();
@@ -256,7 +320,7 @@ function highlight({ id, seconds = 3 }) {
 	const note = !isShown(node)
 		? 'The element is hidden; the frame marks where it would be.'
 		: outside ? 'The element is outside the window, so the frame is too.' : undefined;
-	return { id, box, seconds, note };
+	return { id: idOf(node), box, seconds, note };
 }
 
 // QtTest sends events and takes pictures the way Qt's own test runner does.
@@ -295,8 +359,8 @@ function reveal(node) {
 	return seen;
 }
 
-function click({ id }) {
-	const node = resolve(id);
+function click({ id, was }) {
+	const node = resolve(id, was);
 	const seen = reveal(node);
 	const at = { x: round(seen.x + seen.width / 2), y: round(seen.y + seen.height / 2) };
 	takeClicked();
@@ -313,13 +377,63 @@ function click({ id }) {
 	// Clicking a button's label is clicking the button, but a button that
 	// leaves its click to something around it is covered or not enabled.
 	else if (got && !contains(node, got) && (node.mouseArea || !contains(got, node))) note = 'Another element got the click.';
-	return { id, at, receivedBy: got ? `${idOf(got)} <${got.name}>` : null, note };
+	return { id: idOf(node), at, receivedBy: got ? `${idOf(got)} <${got.name}>` : null, note };
 }
 
-function screenshot({ id, path }) {
+const keyCodes = { Space: 32 };
+for (const [code, name] of Object.entries(QT_KEYS)) keyCodes[name] ??= Number(code);
+const BACKTAB = 16777218;
+const MODIFIERS = { Shift: 0x02000000, Ctrl: 0x04000000, Alt: 0x08000000, Meta: 0x10000000 };
+
+/** "Enter", "a" or "Ctrl+Shift+Z" as Qt's key code and modifiers. */
+function parseKey(text) {
+	const names = text.split('+');
+	const name = names.pop();
+	let modifiers = 0;
+	for (const modifier of names) {
+		if (!(modifier in MODIFIERS)) throw new Error(`Unknown modifier ${modifier}. Use ${Object.keys(MODIFIERS).join(', ')}.`);
+		modifiers |= MODIFIERS[modifier];
+	}
+	let code = keyCodes[name];
+	if (code === undefined && /^[a-z0-9]$/i.test(name)) code = name.toUpperCase().charCodeAt(0);
+	if (code === undefined) throw new Error(`Unknown key ${name}. Use a letter, a digit, Space, ${Object.keys(keyCodes).filter((k) => k.length > 1 && k !== 'Space').join(', ')}.`);
+	if (name === 'Tab' && modifiers & MODIFIERS.Shift) code = BACKTAB;
+	return { code, modifiers };
+}
+
+const focusedElement = () => allElements().find((node) => (node.textInput ?? node.item)?.activeFocus);
+
+function type({ id, was, text = '', key }) {
+	// QtTest stops the whole app on a character it cannot make a key of.
+	if (/[^\n -~]/.test(text)) throw new Error('Only plain ASCII text can be typed.');
+	const pressed = key ? parseKey(key) : null;
+	if (id) {
+		const node = resolve(id, was);
+		if (node.disabled) throw new Error('The element is disabled.');
+		if (!isShown(node)) throw new Error('The element is hidden.');
+		focus(node);
+	}
+	const target = focusedElement();
+	const keyboard = tester('TestEvent');
+	for (const character of text) {
+		if (character === '\n') keyboard.keyClick(keyCodes.Enter, 0, -1);
+		else keyboard.keyClickChar(character, 0, -1);
+	}
+	if (pressed) keyboard.keyClick(pressed.code, pressed.modifiers, -1);
+
+	const now = focusedElement();
+	return {
+		id: target ? idOf(target) : undefined,
+		value: target?.textInput ? textOf(target) : undefined,
+		focusMovedTo: now !== target ? (now ? `${idOf(now)} <${now.name}>` : null) : undefined,
+		note: target ? undefined : 'No element had focus, so only listeners on the window got the keys.'
+	};
+}
+
+function screenshot({ id, was, path }) {
 	let page = stage;
 	while (page.parent) page = page.parent;
-	const node = id ? resolve(id) : null;
+	const node = id ? resolve(id, was) : null;
 	const area = node ? reveal(node) : null;
 	const camera = tester('TestResult');
 	let image = camera.grabImage(page);
@@ -339,12 +453,16 @@ function screenshot({ id, path }) {
 	const note = Qt.platform.pluginName === 'offscreen'
 		? 'Taken offscreen, where elements with shader effects (shadow-*, blur-*) are not painted at all. Use a real window to judge those.'
 		: undefined;
-	return { id, width: image.width, height: image.height, note };
+	return { id: node ? idOf(node) : undefined, width: image.width, height: image.height, note };
 }
 
-const commands = { tree, inspect, highlight, click, screenshot };
+const commands = { tree, inspect, highlight, click, type, screenshot };
 
 export function run(method, params) {
 	if (!Object.prototype.hasOwnProperty.call(commands, method)) throw new Error(`Unknown command ${method}.`);
-	return commands[method](params ?? {});
+	formerId = null;
+	const value = commands[method](params ?? {});
+	if (!formerId) return value;
+	// Say which element an old id was taken to mean.
+	return typeof value === 'string' ? `${formerId}, from before the reload, is now:\n${value}` : { formerId, ...value };
 }
