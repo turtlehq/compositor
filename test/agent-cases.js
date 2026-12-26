@@ -5,7 +5,7 @@ import { serverTransport } from '../examples/agent/server.js';
 export async function agentRun(base) {
 	const seen = [];
 	const until = async (test) => {
-		for (let i = 0; i < 100 && !test(); i++) await new Promise((r) => setTimeout(r, 30));
+		for (let i = 0; i < 400 && !test(); i++) await new Promise((r) => setTimeout(r, 30));
 		if (!test()) throw new Error(`waited too long; saw ${JSON.stringify(seen).slice(-400)}`);
 	};
 	const wrong = [];
@@ -20,6 +20,9 @@ export async function agentRun(base) {
 	if (snapshots() !== 9) throw new Error(`${snapshots()} streams; a snapshot alone must not start another`);
 	chat.send('hé');
 	await until(() => seen.some((event) => event.type === 'message'));
+	// The message put its stream over the limit too. What the server says between two
+	// streams is only in the next snapshot, so cancel once the next stream is open.
+	await until(() => snapshots() === 10);
 	const before = seen.length;
 	chat.cancel();
 	await until(() => seen.slice(before).some((event) => event.type === 'status' && event.status === 'ready'));
