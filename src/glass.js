@@ -63,17 +63,33 @@ export function giveFocus(item, ...reason) {
 	(panels.get(top.objectName) ?? host).takeKeys();
 }
 
-/** Put an element on glass, or take it off. */
-export function setGlass(element, on) {
-	if (Boolean(element.glass) === on) return;
+/**
+ * Put an element on glass (`glass`), only above other glass (`above`), or back in
+ * the page (null). `look` is what to draw there: { tint } or { color, radius, borderColor, borderWidth }.
+ */
+export function setGlass(element, kind, look = {}, mouse = true) {
+	if ((element.glass ? element.glassKind : null) !== kind) {
+		if (element.glass) setPlace(element, null);
+		if (kind) setPlace(element, kind);
+	}
+	const panel = element.glass;
+	if (!panel) return;
+	panel.mouse = mouse;
+	if (kind === 'glass') panel.tint = look.tint;
+	else Object.assign(element.glassBack, look);
+}
+
+function setPlace(element, kind) {
+	const on = kind !== null;
 	const from = bodyOf(element);
 	const inside = [...from.children];
 	if (on) {
 		const panel = Qt.createQmlObject(
-			'import SvelteQml.Glass\nGlassPanel { anchors.fill: parent; radius: parent.radius }',
+			`import SvelteQml.Glass\nGlassPanel { anchors.fill: parent; radius: parent.radius; glass: ${kind === 'glass'} }`,
 			element.item,
 			'svelte-qml:glass'
 		);
+		element.glassKind = kind;
 		element.glass = panel;
 		panels.set(panel.content.objectName, panel);
 		// What the stage has for the page: a press on nothing in particular, and the
@@ -101,10 +117,26 @@ export function setGlass(element, on) {
 			dispatchEvent(element, 'pointerdown', { ...mapPointToStage(element.item, x, y), x, y, button: 0 });
 		});
 		catcher.exited.connect(() => leaveHover?.());
+		// The element's own background would be in the page, below the glass.
+		if (kind === 'above') {
+			element.glassBack = Qt.createQmlObject(
+				`import QtQuick
+				Rectangle {
+					property alias borderColor: back.border.color
+					property alias borderWidth: back.border.width
+					id: back
+					objectName: "glass-back"
+					anchors.fill: parent
+					z: -1001
+				}`,
+				panel.content,
+				'svelte-qml:glass-back'
+			);
+		}
 	}
 	const panel = element.glass;
 	const to = on ? panel.content : element.item;
-	for (const item of inside) if (item.objectName !== 'glass-events') item.parent = to;
+	for (const item of inside) if (!/^glass-/.test(item.objectName)) item.parent = to;
 	for (const handler of [element.evHover, element.twHover, element.twTap]) {
 		if (handler?.parent) handler.parent = to;
 	}
@@ -115,7 +147,7 @@ export function setGlass(element, on) {
 export function releaseGlass(element) {
 	const panel = element.glass;
 	if (!panel) return;
-	element.glass = null;
+	element.glass = element.glassBack = null;
 	panels.delete(panel.content.objectName);
 	panel.destroy();
 }

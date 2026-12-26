@@ -20,7 +20,7 @@ Trellis-tracked product repo. Agent context: `.trellis/agents/AGENTS.md` (after 
 - `just local-dual` — web + `main.qml` only (no devtools)
 - `just local` / `just local-selftest` — no reload / headless selftest
 - `just test-qml-mounts` — offscreen QV4 mount smoke (full App tab tour + each demo entry)
-- `just glass` / `just test-glass` — the Mac plugin behind the `glass` class (`native/glass`), and its tests with real panels; `local` and `run` build it first
+- `just glass` / `just test-glass` — the Mac plugin behind the `glass` and `above-glass` classes (`native/glass`), and its tests with real panels; `local` and `run` build it first
 - `just dev` / `just vm-run` — QML window in the `vm-svelte-qml` VM
 
 Use one of `just run`, `local-dev`, or `dev` per checkout at a time: they share `dist/`.

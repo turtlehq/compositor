@@ -415,8 +415,8 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 		}
 		return;
 	}
-	if (token === 'glass') {
-		extra.glass = true;
+	if (token === 'glass' || token === 'above-glass') {
+		extra.glass = token === 'glass' ? 'glass' : 'above';
 		return;
 	}
 	const select = /^select-(text|all|none|auto)$/.exec(token);
@@ -912,8 +912,10 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 		}
 	}
 	if (token === 'scrollbar-none' || token === 'scrollbar-hide') { layout.scrollbars = false; return; }
-	if (token === 'pointer-events-none') { out.enabled = false; return; }
-	if (token === 'pointer-events-auto') { out.enabled = true; return; }
+	if (token === 'pointer-events-none' || token === 'pointer-events-auto') {
+		out.enabled = token === 'pointer-events-auto';
+		return;
+	}
 
 	// Font style, decoration, transform, overflow & wrapping
 	if (token === 'italic') { out['font.italic'] = true; return; }
@@ -2235,7 +2237,7 @@ function splitVariants(rawToken) {
 
 /** Colors for what has none in its class: a line, an icon, and what is typed. */
 function parseDefaultColors(name, next, extra) {
-	if (extra.glass) {
+	if (extra.glass === 'glass') {
 		next.color ??= parseColor('popover');
 		next['border.width'] ??= 1;
 		next['border.color'] ??= parseColor('border');
@@ -2248,6 +2250,15 @@ function parseDefaultColors(name, next, extra) {
 		extra.selectionColor = parseColor('primary');
 		extra.selectedTextColor = parseColor('primary-foreground');
 	}
+}
+
+// Glass takes on what is behind it, so text on it can get hard to read. Some of the
+// panel's own color in it prevents that. Any other background is mixed in as it is.
+const GLASS_TINT = 0.5;
+
+function glassLook(kind, { color = 'transparent', radius = 0, ...next }) {
+	if (kind === 'above') return { color, radius, borderColor: next['border.color'] ?? 'transparent', borderWidth: next['border.width'] ?? 0 };
+	return { tint: color === parseColor('popover') ? withAlpha(color, GLASS_TINT * 100) : color };
 }
 
 export function applyClasses(element, assign) {
@@ -2341,8 +2352,8 @@ export function applyClasses(element, assign) {
 	if (extra.sideBorders) layout.sideBorders = extra.sideBorders;
 	element.layout = layout;
 
-	const onGlass = Boolean(extra.glass) && hasGlass();
-	setGlass(element, onGlass);
+	const onGlass = hasGlass() && extra.glass ? extra.glass : null;
+	setGlass(element, onGlass, onGlass && glassLook(onGlass, next), next.enabled !== false);
 	if (onGlass) {
 		// The glass is the background, edge and shadow. The border keeps its room.
 		next.color = 'transparent';

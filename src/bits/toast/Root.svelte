@@ -24,7 +24,8 @@
     class={[
       'pointer-events-auto flex flex-col gap-1 w-full max-w-sm shrink-0 rounded-xl border px-3 py-2.5 shadow-2xl',
       'bg-popover data-[state=closed]:opacity-0',
-      toast.variant === 'destructive' ? 'border-destructive' : 'border-border',
+      // Glass has no border to color.
+      toast.variant === 'destructive' ? 'above-glass border-destructive' : 'glass border-border',
       className,
     ]}
     role="status"

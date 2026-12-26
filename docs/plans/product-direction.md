@@ -47,7 +47,8 @@ Two layers, with the app's own classes always winning:
 
 Liquid Glass: a `glass` class puts an app's toolbar or sidebar on Apple's own glass, through
 a C++ plugin on the Mac ([sqml-liquid-glass](../issues/sqml-liquid-glass/proposal.md)). The built-in menu,
-popover, dialog and toast come next.
+popover, dialog and toast use it by themselves. Its finishing touches wait: functionality comes
+first (Trent, 2026-12-26).
 The Omarchy tokens are one adapter among several and stay out of the
 pitch.
 

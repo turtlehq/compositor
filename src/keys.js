@@ -43,7 +43,8 @@ export function followFocus(root, stage) {
 				return list
 			}
 			function hear(item) { item.Keys.forwardTo = others(item).concat([listener]) }
-			function leave(item) { if (item) item.Keys.forwardTo = others(item) }
+			// An item on glass can be gone before this hears that it lost the focus.
+			function leave(item) { if (item && item.Keys) item.Keys.forwardTo = others(item) }
 		}`,
 		stage,
 		'svelte-qml:keys'

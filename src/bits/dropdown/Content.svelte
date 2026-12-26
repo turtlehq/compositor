@@ -69,7 +69,7 @@
   x={pos.x}
   y={pos.y}
   class={[
-    'absolute z-50 flex flex-col w-44 max-h-72 overflow-y-auto p-1 rounded-xl bg-popover border border-border shadow-2xl gap-0.5 opacity-100',
+    'absolute z-50 flex flex-col w-44 max-h-72 overflow-y-auto p-1 rounded-xl glass bg-popover border border-border shadow-2xl gap-0.5 opacity-100',
     className,
   ]}>
   {#if children}

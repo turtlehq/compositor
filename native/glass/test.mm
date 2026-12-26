@@ -7,6 +7,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QTimer>
 #include <QtQuickTest/quicktest.h>
 
 // Only the app in front has a key window. This has Qt think that ours is one.
@@ -24,7 +25,6 @@ class Mac : public QObject {
 public:
 	Q_INVOKABLE void prepare(QQuickWindow *window) {
 		m_page = (__bridge NSView *)reinterpret_cast<void *>(window->winId());
-		m_page.window.level = NSFloatingWindowLevel; // A covered window isn't drawn.
 		pretendKey(m_page.window);
 	}
 	// At a place in the page, wherever that is on a panel.
@@ -52,7 +52,18 @@ class Setup : public QObject {
 	Q_OBJECT
 
 public slots:
-	void applicationAvailable() { [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory]; }
+	void applicationAvailable() {
+		[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+		// A covered window isn't drawn, and the tests wait until it is.
+		auto *raise = new QTimer(this);
+		connect(raise, &QTimer::timeout, this, [raise] {
+			for (NSWindow *window in NSApp.windows) {
+				window.level = NSFloatingWindowLevel;
+				if (window.visible) raise->stop();
+			}
+		});
+		raise->start(20);
+	}
 	void qmlEngineAvailable(QQmlEngine *engine) { engine->rootContext()->setContextProperty("mac", new Mac); }
 };
 

@@ -12,7 +12,7 @@
   data-starting-style={p.startingStyle ? '' : undefined}
   data-ending-style={p.endingStyle ? '' : undefined}
   class={[
-    'flex w-full h-full items-center justify-center bg-black/60 cursor-default',
+    'flex w-full h-full items-center justify-center bg-black/60 cursor-default above-glass',
     DIALOG_OVERLAY_MOTION,
     className,
   ]}

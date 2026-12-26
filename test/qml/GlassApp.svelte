@@ -1,9 +1,11 @@
 <script>
-	import { Popover } from '../../src/bits/index.js';
+	import { Dialog, DropdownMenu, Popover, Tooltip } from '../../src/bits/index.js';
 	let log = $state('');
 	let on = $state(true);
 	let shown = $state(true);
 	let open = $state(false);
+	let dialog = $state(false);
+	let menu = $state(false);
 	let left = $state(40);
 	let typed = $state('');
 	const say = (what) => (log += what + ' ');
@@ -17,6 +19,26 @@
 	<button objectName="toggle" class="absolute right-2 bottom-2 w-10 h-8" onclick={() => (on = !on)}></button>
 	<button objectName="hide" class="absolute right-14 bottom-2 w-10 h-8" onclick={() => (shown = !shown)}></button>
 	<button objectName="move" class="absolute right-28 bottom-2 w-10 h-8" onclick={() => (left += 60)}></button>
+	<button objectName="ask" class="absolute right-42 bottom-2 w-10 h-8" onclick={() => (dialog = true)}></button>
+	<Dialog.Root bind:open={dialog}>
+		<Dialog.Portal>
+			<Dialog.Overlay>
+				<Dialog.Content>
+					<input objectName="dialogField" class="w-24 h-8 bg-muted" value="" oninput={(e) => (typed = e.target.value)} />
+					<button objectName="confirm" class="w-14 h-8" onclick={() => say('confirm')}></button>
+					<DropdownMenu.Root bind:open={menu}>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props, attachTrigger })}<button {...props} {@attach attachTrigger} objectName="menuTrigger" class="w-14 h-8"></button>{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Portal>
+							<DropdownMenu.Content items={[{ id: 'a', label: 'Copy' }, { id: 'b', label: 'Paste' }]} onSelect={(item) => say(item.label)} />
+						</DropdownMenu.Portal>
+					</DropdownMenu.Root>
+				</Dialog.Content>
+			</Dialog.Overlay>
+		</Dialog.Portal>
+	</Dialog.Root>
+	<box objectName="through" class="absolute left-4 top-32 w-20 h-10 above-glass bg-red-500 pointer-events-none"></box>
 	{#if shown}
 		<box x={left} y={60} objectName="bar" class={['absolute flex items-center w-80 h-12 px-3 gap-3 rounded-full', on && 'glass']} onpointerdown={() => say('bar')} onclick={() => say('barclick')}>
 			<button objectName="first" class="w-14 h-8 hover:bg-red-500" onclick={() => say('first')}></button>

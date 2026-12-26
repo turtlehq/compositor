@@ -7,11 +7,17 @@
 class Surface;
 
 // Apple's glass, over the page, in the place of this item. What goes on the glass
-// goes into `content`, which is the root of a small Qt window of its own.
+// goes into `content`, which is the root of a small Qt window of its own. With `glass`
+// off it is only that window, for what has to be above other glass.
 class GlassPanel : public QQuickItem {
 	Q_OBJECT
 	QML_ELEMENT
 	Q_PROPERTY(qreal radius MEMBER m_radius NOTIFY changed)
+	Q_PROPERTY(bool glass MEMBER m_glass NOTIFY changed)
+	// Mixed into the glass. Transparent leaves it clear.
+	Q_PROPERTY(QColor tint MEMBER m_tint NOTIFY changed)
+	// Off lets the mouse through to what is below.
+	Q_PROPERTY(bool mouse MEMBER m_mouse NOTIFY changed)
 	Q_PROPERTY(QQuickItem *content READ content CONSTANT)
 
 public:
@@ -20,6 +26,7 @@ public:
 
 	QQuickItem *content() const;
 	QQuickWindow *surface() const;
+	void *view() const { return m_view; }
 	// Send keys to what has the focus in `content`.
 	Q_INVOKABLE void takeKeys();
 	void sync();
@@ -36,9 +43,12 @@ private:
 	void moveTo(QQuickWindow *window);
 
 	qreal m_radius = 0;
+	bool m_glass = true;
+	bool m_mouse = true;
+	QColor m_tint = Qt::transparent;
 	QPointer<Surface> m_surface;
 	QPointer<QQuickWindow> m_window; // the page
-	void *m_view = nullptr; // NSGlassEffectView
+	void *m_view = nullptr; // NSGlassEffectView, or a plain one
 };
 
 // What the page has to know: whether there is glass here, and which item has the

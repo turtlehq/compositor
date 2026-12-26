@@ -1,7 +1,7 @@
 # Proposal: Liquid Glass on the Mac
 
 **Part of:** Consolidation, step 2 ([product-direction.md](../../plans/product-direction.md))
-**Status:** Step 1 is built (2026-12-26): the Mac plugin and the `glass` class. Steps 2 to 4 are not.
+**Status:** Step 1 is built (2026-12-26): the Mac plugin and the `glass` class. Step 2, the built-in panels, mostly is. Steps 3 and 4 are not.
 
 ## What is built
 
@@ -65,6 +65,8 @@ This needs C++, the first in svelte-qml for the Mac. As a QML plugin it can be l
 without it, or before macOS 26, a panel is drawn as it is today.
 
 ## What it breaks
+
+Found with the prototype. Steps 1 and 2 fixed all but the muted text and scrolling areas.
 
 - **Nothing Qt draws in the page can cover a glass panel.** The dark layer behind a dialog
   leaves a glass toolbar bright. Such a layer needs a surface of its own, above the
@@ -144,7 +146,13 @@ on a Mac that has it, and a `glass` class gives it to an app's own toolbar or si
 
 1. **Built.** The plugin and the `glass` class, with positions and keys working across surfaces,
    and full screen checked. Public Apple methods only.
-2. The built-in panels, the layer behind a dialog, text colors and the scroll edge for glass,
-   and reduced transparency.
+2. **Mostly built (2026-12-26).** The built-in menu, popover, date picker, dialog and toast are on
+   glass by themselves. An `above-glass` class puts an element over all glass without being glass;
+   a dialog's dark layer and tooltips use it, so a dialog covers a glass toolbar and blocks clicks on
+   it. Panels stack in Qt's order, and their content follows the opening scale.
+   Put aside, as functionality comes first: the scroll edge, reduced transparency, and stronger grey
+   text. Over strong colors grey text gets as low as 2.3 to 1 (4.5 is the usual minimum); black and
+   white text stays at 5.6 or more. Mixing in more of the panel's color helps only in dark mode and
+   only while the window is in front.
 3. Slider, switch and tabs with the lens knob, drawn by a shader in Qt.
 4. The iPhone.
