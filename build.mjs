@@ -24,6 +24,11 @@ const serveMode = process.argv.includes('--serve');
 // Put the devtools agent in the QML bundle. `pnpm devtools` sets this.
 const devtoolsMode = process.env.DEVTOOLS === '1';
 
+// Build another app than examples/App.svelte, into its own folder:
+//   APP=examples/agent/App.svelte OUT_DIR=dist/agent node build.mjs
+const outDir = process.env.OUT_DIR || 'dist';
+const appPath = process.env.APP ? resolve(process.env.APP) : null;
+
 const sshConfig = join(homedir(), '.local/state/vm/ssh_config');
 const vmDir = 'vm-svelte-qml:svelte-qml/';
 
@@ -46,12 +51,12 @@ QtObject {
 }
 
 async function pruneOldRevs() {
-	const entries = await readdir('dist');
+	const entries = await readdir(outDir);
 	const revs = entries
 		.filter((f) => /^r\d+$/.test(f))
 		.sort();
 	for (const old of revs.slice(0, -2)) {
-		await rm(`dist/${old}`, { recursive: true, force: true });
+		await rm(`${outDir}/${old}`, { recursive: true, force: true });
 	}
 }
 
@@ -66,7 +71,7 @@ async function syncToVm(revFile) {
 		'-e', ssh,
 		'main.qml', 'dist', vmDir
 	]);
-	await writeFile('dist/rev.txt', `${revFile}\n`);
+	await writeFile(`${outDir}/rev.txt`, `${revFile}\n`);
 	await execFileAsync('rsync', [
 		'-a',
 		'-e', ssh,
@@ -77,21 +82,21 @@ async function syncToVm(revFile) {
 async function emitHost(isWatch) {
 	const t0 = Date.now();
 	if (!isWatch) {
-		await writeFile('dist/Host.qml', hostQml('app.mjs'));
-		await writeFile('dist/rev.txt', 'Host.qml\n');
+		await writeFile(`${outDir}/Host.qml`, hostQml('app.mjs'));
+		await writeFile(`${outDir}/rev.txt`, 'Host.qml\n');
 		return;
 	}
 	const dir = `r${Date.now()}`;
 	const revFile = `${dir}/Host.qml`;
-	await mkdir(`dist/${dir}`, { recursive: true });
-	await copyFile('dist/app.mjs', `dist/${dir}/app.mjs`);
-	await writeFile(`dist/${revFile}`, hostQml('app.mjs'));
+	await mkdir(`${outDir}/${dir}`, { recursive: true });
+	await copyFile(`${outDir}/app.mjs`, `${outDir}/${dir}/app.mjs`);
+	await writeFile(`${outDir}/${revFile}`, hostQml('app.mjs'));
 	await pruneOldRevs();
 	if (syncMode) {
 		await syncToVm(revFile);
 		console.log(`hot-reload: synced ${revFile} in ${Date.now() - t0}ms`);
 	} else {
-		await writeFile('dist/rev.txt', `${revFile}\n`);
+		await writeFile(`${outDir}/rev.txt`, `${revFile}\n`);
 		console.log(`hot-reload: wrote ${revFile} in ${Date.now() - t0}ms`);
 	}
 }
@@ -101,6 +106,7 @@ function makeSveltePlugin(rendererPath, platformPath) {
 		name: 'svelte',
 		setup(b) {
 			b.onResolve({ filter: /^#platform$/ }, () => ({ path: platformPath }));
+			if (appPath) b.onResolve({ filter: /^\.\.\/examples\/App\.svelte$/ }, () => ({ path: appPath }));
 			b.onLoad({ filter: /\.svelte\.(js|ts)$/ }, async ({ path }) => {
 				let source = await readFile(path, 'utf8');
 				if (path.endsWith('.ts')) {
@@ -199,7 +205,7 @@ const weakBanner = `const { WeakMap, WeakSet } = (() => {
 
 const options = {
 	entryPoints: ['src/main.js'],
-	outfile: 'dist/app.mjs',
+	outfile: `${outDir}/app.mjs`,
 	bundle: true,
 	format: 'esm',
 	platform: 'neutral',
@@ -301,7 +307,7 @@ if (webMode) {
 
 	const webOptions = {
 		entryPoints: ['src/main-web.js'],
-		outfile: 'dist/web.mjs',
+		outfile: `${outDir}/web.mjs`,
 		bundle: true,
 		format: 'esm',
 		platform: 'browser',
