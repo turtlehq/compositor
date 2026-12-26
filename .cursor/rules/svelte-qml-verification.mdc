@@ -61,6 +61,16 @@ Run `just test-qml-mounts` yourself when Qt is available before deferring. After
 
 If `qmltestrunner` or Qt is missing on the reviewer host, document waiver explicitly, e.g. `qml mounts: waived — no qmltestrunner on host; verified on <machine>` and keep impl in queue until a Qt host confirms.
 
+## Looking at the running app
+
+The mount tests call `clicked()` on items directly, so they pass even when something covers the button. When a change touches dialogs, menus, popovers, focus, shadows, blur or transitions, the reviewer also checks it with the `svelte-qml-devtools` MCP tools:
+
+1. Run `pnpm devtools` if no devtools window is open. It opens a window, so not on a machine without a display.
+2. Use `tree` to find ids, then `click` and `type`. The answer to `click` says which element really got it.
+3. Take a `screenshot` for appearance. Offscreen Qt leaves out elements with shadows or blur, so use a real window.
+
+Add what you saw to `## Verification`, e.g. `- devtools: clicked Dialog, backdrop closes it, shadow shows`. It does not replace the QML mount line.
+
 ## Agent smoke (stop hook)
 
 `.agent/verify.json` runs the smoke on stop when UI globs match: unit tests, `just test-qml-mounts` and `just local-selftest`. It does not run Playwright.

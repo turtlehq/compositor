@@ -10,8 +10,9 @@ pnpm devtools examples/agent/App.svelte  # another app
 ```
 
 This opens a window that reloads on save. It builds into `dist/devtools`, so it
-can run next to `just local-dev`. `.mcp.json` registers the MCP server for
-sessions started in this folder; it can start before the app does.
+can run next to `just local-dev`. `.mcp.json` (Claude Code) and
+`.cursor/mcp.json` (Cursor) register the MCP server for sessions started in this
+folder; it can start before the app does.
 
 | Tool | Answers |
 | ---- | ------- |
