@@ -13,6 +13,7 @@
 // handles to adjust it, and a Copy button.
 
 import { getThemeToken } from './css-vars.js';
+import { selectionColor } from './theme/colors.js';
 import { onThemeChange } from './theme/theme.js';
 
 const TOOLS = `import QtQuick
@@ -188,7 +189,7 @@ export function enableSelection() {
 function makeTools() {
 	tools = Qt.createQmlObject(TOOLS, stage, 'svelte-qml:selection');
 	const color = () => {
-		tools.primary = getThemeToken('--color-primary');
+		tools.primary = selectionColor(getThemeToken('--color-primary'), getThemeToken('--color-blue'));
 		tools.primaryText = getThemeToken('--color-primary-foreground');
 		tools.menuColor = getThemeToken('--color-popover');
 		tools.menuText = getThemeToken('--color-popover-foreground');

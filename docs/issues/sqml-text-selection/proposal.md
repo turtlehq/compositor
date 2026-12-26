@@ -1,7 +1,7 @@
 # Proposal: select and copy text
 
 **Part of:** Consolidation, step 1 ([product-direction.md](../../plans/product-direction.md))
-**Status:** Both slices are built, and work on a Galaxy S8. Open: the highlight can't be seen on dark message bubbles there.
+**Status:** Both slices are built, and work on a Galaxy S8.
 
 ## Problem
 
@@ -75,7 +75,7 @@ selection in right-to-left text.
 - Copied text follows the order on screen, with a line break between texts
 - A selection survives text being added at the end, and clears if the selected part
   changes
-- The highlight is the theme's `primary` color at 35%
+- The highlight is the theme's `primary` color at 35%, or blue if that is a grey
 - The agent demo's messages become selectable
 
 ### Slice 2: phones
@@ -152,8 +152,10 @@ tap to clear, and Copy then Paste.
 - **Copy first gave nothing to paste.** Copying went through a `TextEdit`, which also
   puts HTML on the clipboard. Through a `TextInput` it copies plain text only, and
   pastes exactly what was selected. No test here can catch that: on a Mac both work.
-- **Open: the highlight nearly disappears on the dark message bubbles.** Android has no
-  accent color here, so `primary` is nearly black, and so is the highlight.
+- **The highlight nearly disappeared on the dark message bubbles.** Android has no
+  accent color here, so `primary` is nearly black, and so was the highlight. The
+  highlight and handles are now blue when `primary` is close to black, white or grey.
+  Not looked at on the phone since.
 With 400 messages, a mouse move while dragging takes about 1 ms, selecting all of
 them at once 200 ms, and each move after that 6 ms. Not tried on Linux.
 

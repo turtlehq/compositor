@@ -83,6 +83,21 @@ function visible(hover, surface, foreground) {
 	return color;
 }
 
+/** Whether a color is close to black, white or grey. */
+function isGrey(hex) {
+	const c = channels(hex);
+	return Math.max(...c) - Math.min(...c) < 32;
+}
+
+/**
+ * The color for selected text: `primary`, or a blue if that is close to black,
+ * white or grey. A near-black highlight can't be seen on a dark message bubble.
+ */
+export function selectionColor(primary, blue) {
+	const usable = [primary, blue].find((color) => toHex(color) === null || !isGrey(toHex(color)));
+	return usable ?? '#3b82f6';
+}
+
 /**
  * Every named color.
  *

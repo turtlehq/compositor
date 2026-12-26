@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync,
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { buildColors, COLOR_NAMES, contrast, parseOmarchy } from '../src/theme/colors.js';
+import { buildColors, COLOR_NAMES, contrast, parseOmarchy, selectionColor } from '../src/theme/colors.js';
 import { getTheme, onThemeChange, setSystemTheme, setTheme } from '../src/theme/theme.js';
 
 const run = promisify(execFile);
@@ -50,6 +50,20 @@ test('theme: every Omarchy theme here is read, and its text can be read', () => 
 	assert.equal(parseOmarchy('background = "#ffffff"\nforeground = "#111111" # ink').scheme, 'light');
 	assert.equal(parseOmarchy(''), null);
 	assert.equal(parseOmarchy('accent = "#ffffff"'), null);
+});
+
+test('theme: selected text is never highlighted in black, white or grey', () => {
+	const highlight = (colors) => selectionColor(colors.primary, colors.blue);
+	assert.equal(highlight(buildColors('light')), '#0066cc');
+	assert.equal(highlight(buildColors('dark')), '#80aee7');
+	assert.equal(highlight(buildColors('light', { accent: '#007aff' })), '#007aff', 'a real accent stays');
+	assert.equal(selectionColor('#e5e5e5', '#888888'), '#3b82f6');
+	for (const name of readdirSync(themes)) {
+		const found = parseOmarchy(readFileSync(`${themes}${name}/colors.toml`, 'utf8'));
+		const c = highlight(buildColors(found.scheme, found.base));
+		const rgb = [1, 3, 5].map((at) => parseInt(c.slice(at, at + 2), 16));
+		assert.ok(Math.max(...rgb) - Math.min(...rgb) >= 32, `${name}: ${c}`);
+	}
 });
 
 test('theme: the app has the last word, and mistakes are named', () => {

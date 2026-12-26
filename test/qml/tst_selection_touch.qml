@@ -86,6 +86,8 @@ Item {
             compare(copied(), "coach")
             verify(find("select-menu").visible)
             verify(find("select-start").visible && find("select-end").visible)
+            const knobs = find("select-end").children[1].color
+            verify(Math.max(knobs.r, knobs.g, knobs.b) - Math.min(knobs.r, knobs.g, knobs.b) > 0.12, "not grey: " + knobs)
             // Handles sit at the two ends of the word.
             const word = find("select-end").x - find("select-start").x
             verify(word > 25 && word < 70, word)
