@@ -52,7 +52,8 @@ pitch.
 
 Classes such as `pt-safe` and `pb-safe-or-4` leave room for the notch, the home
 bar, the keyboard and the Mac's window buttons
-([sqml-safe-areas](../issues/sqml-safe-areas/proposal.md)). Not yet tried on a phone.
+([sqml-safe-areas](../issues/sqml-safe-areas/proposal.md)). The keyboard works on a Galaxy S8;
+a phone with a notch is untested.
 
 ### Remote data and full stack
 

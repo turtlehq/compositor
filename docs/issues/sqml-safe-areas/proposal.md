@@ -48,7 +48,7 @@ Not now: `h-screen-safe`, scrolling a focused input into view above the keyboard
 - [x] In a browser, the same classes give the space CSS reports.
 - [x] An app that already leaves room gets no extra.
 - [x] Classes without `safe` behave as before; the smoke and browser tests pass.
-- [ ] The agent demo on the Galaxy S8 keeps its message box above the keyboard and
+- [x] The agent demo on the Galaxy S8 keeps its message box above the keyboard and
   clear of the edges. (Needs the phone.)
 - [ ] The same on an iPhone with a notch. (Needs the phone.)
 
@@ -59,3 +59,9 @@ Not now: `h-screen-safe`, scrolling a focused input into view above the keyboard
 every element of `test/qml/SafeAreaApp.svelte` in the same place; that was a
 one-off check, not a test. The agent demo was also pictured in a real Mac window
 with a pretend notch. The iOS keyboard code has not run on a phone in this form.
+
+Galaxy S8, Android 9: the message box sits just above the keyboard and returns when
+it closes, with no extra space. This phone keeps the status bar outside the app's
+window and shrinks the window for the keyboard, so it shows that nothing is added
+twice, not that a real notch is cleared. That still needs an iPhone, or an Android
+phone whose apps draw behind the system bars.
