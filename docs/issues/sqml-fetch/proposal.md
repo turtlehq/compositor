@@ -1,8 +1,9 @@
 # Proposal: `fetch` for svelte-qml
 
 **Part of:** Consolidation, step 1 ([product-direction.md](../../plans/product-direction.md))
-**Status:** Slices 1 and 2 are built (2026-12-25) and work on the Galaxy S8 over
-plain HTTP. **HTTPS does not work on Android yet.** Not tried on the iPhone.
+**Status:** Slices 1 and 2 are built (2026-12-25) and work on the Mac
+and the Galaxy S8. Not tried on the iPhone. **Before publishing an Android app,
+replace its OpenSSL** (see below).
 
 ## Problem
 
@@ -57,9 +58,13 @@ Measured 2026-12-25, Qt 6.12.1 on macOS, plain HTTP to a local server.
 
 Not measured: iOS, large downloads.
 
-**Android has no HTTPS.** On the Galaxy S8 every HTTPS request fails with "No
-functional TLS backend was found". Qt uses OpenSSL there and doesn't ship it, so
-the app has to include `libssl` and `libcrypto` built for Android.
+**HTTPS on Android** needs OpenSSL, which Qt uses there but doesn't ship. Without
+it every request fails with "No functional TLS backend was found".
+`mobile/CMakeLists.txt` adds KDAB's prebuilt files (about 4.7 MB unpacked, only
+for arm64). They are OpenSSL 3.1.8, and
+[3.1 has had no security fixes since March 2025](https://endoflife.date/openssl).
+KDAB had nothing newer on 2026-12-25. A published app should use 3.5, supported
+until April 2030; KDAB's `build_ssl.sh` could be adapted to build it.
 
 ### Cancelling
 
@@ -147,8 +152,9 @@ waiting.
 - [x] A Qt test loads data from a local server, shows loading and error states,
   and refetches when state changes. The old answer is ignored when `id` changes.
 - [x] Unmounting during a request causes no error and no late update.
-- [ ] An HTTPS request works on the Mac (done), the Galaxy S8 (fails, needs OpenSSL)
-  and the iPhone. A bad certificate is rejected (done on the Mac).
+- [ ] An HTTPS request works on the Mac (done), the Galaxy S8 (done) and the iPhone.
+  Expired, self-signed, wrong-host and untrusted certificates are rejected (done
+  on the Mac and the S8).
 - [x] A stream is read as it arrives, and cancelling it closes the connection. More
   than six cancelled at once don't hold up the next request.
 - [x] The agent demo runs against a real turtle-agent server, on the Mac and on the

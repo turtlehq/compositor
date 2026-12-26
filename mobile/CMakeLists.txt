@@ -33,6 +33,21 @@ if(ANDROID)
     endif()
     file(WRITE ${package}/AndroidManifest.xml "${resized}")
     set_target_properties(pocketagent PROPERTIES QT_ANDROID_PACKAGE_SOURCE_DIR ${package})
+
+    # HTTPS. Qt uses OpenSSL on Android but doesn't ship it, so take KDAB's build,
+    # pinned to one commit. This is OpenSSL 3.1.8, which has had no security fixes
+    # since March 2025: fine for trying things out, not for an app you publish.
+    set(openssl https://raw.githubusercontent.com/KDAB/android_openssl/b71f1470962019bd89534a2919f5925f93bc5779/ssl_3/arm64-v8a)
+    set(libcrypto_sha256 1e6c12ae0c2dadfe9d178d7f80f0ab248a1877a234066098bf5594e5205e5740)
+    set(libssl_sha256 01d2bd0baac626efd3309f35f99c4b826dd9b885a7e4d14d5b12b3603d3a407f)
+    if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
+        message(FATAL_ERROR "The OpenSSL files here are for arm64-v8a, not ${ANDROID_ABI}")
+    endif()
+    foreach(lib libcrypto libssl)
+        set(file ${CMAKE_CURRENT_BINARY_DIR}/openssl/${lib}_3.so)
+        file(DOWNLOAD ${openssl}/${lib}_3.so ${file} EXPECTED_HASH SHA256=${${lib}_sha256} TLS_VERIFY ON)
+        set_property(TARGET pocketagent APPEND PROPERTY QT_ANDROID_EXTRA_LIBS ${file})
+    endforeach()
 endif()
 if(IOS)
     set_target_properties(pocketagent PROPERTIES
