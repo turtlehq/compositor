@@ -20,7 +20,11 @@ const globals = {};
 export { globals as globalThis };
 
 export function queueMicrotask(fn) {
-	Promise.resolve().then(fn);
+	Promise.resolve().then(fn).catch((error) => {
+		// Qt drops an error thrown in a promise, and Svelte renders in one: without
+		// this, a component that fails to mount just doesn't appear.
+		console.error(`svelte-qml: ${error?.stack ? `${error}\n${error.stack}` : error}`);
+	});
 }
 
 let nextId = 1;

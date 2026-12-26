@@ -32,7 +32,7 @@ local-dev: build
 
 # The selftest below, on this machine and without a window.
 local-selftest: build
-    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QT_QPA_PLATFORM=offscreen {{qml}} main.qml -- --selftest
+    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen {{qml}} main.qml -- --selftest
 
 # Start the VM if it is currently stopped.
 ensure-vm:
@@ -53,7 +53,7 @@ check:
 # Headless: mount, click four times, print the item tree after each click.
 # (Without a terminal, Qt logs to the journal unless forced to stderr.)
 selftest: sync
-    {{ssh}} vm-{{vm}} 'cd svelte-qml && LANG=C.UTF-8 QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QT_QPA_PLATFORM=offscreen timeout 10 qml6 main.qml -- --selftest 2>&1'
+    {{ssh}} vm-{{vm}} 'cd svelte-qml && LANG=C.UTF-8 QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen timeout 10 qml6 main.qml -- --selftest 2>&1'
 
 # Open the window on the VM's desktop.
 run: sync

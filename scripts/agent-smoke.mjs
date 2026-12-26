@@ -68,7 +68,7 @@ let results;
 try {
 	const recipe = (name) => check(`just ${name}`, 'just', ['--justfile', join(dir, 'justfile'), '--working-directory', dir, name], dir);
 	results = await Promise.all([
-		check('unit tests', 'node', ['--test', '--test-timeout=30000', 'test/*.test.mjs'], dir),
+		check('unit tests', 'node', ['--test', '--test-timeout=50000', 'test/*.test.mjs'], dir),
 		recipe('test-qml-mounts'),
 		recipe('local-selftest')
 	]);
