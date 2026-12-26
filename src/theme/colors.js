@@ -24,6 +24,8 @@ export const COLOR_NAMES = [
 	...SURFACES,
 	...SURFACES.map((name) => `${name}-foreground`),
 	'border', 'input', 'ring',
+	'sidebar', 'sidebar-foreground', 'sidebar-primary', 'sidebar-primary-foreground',
+	'sidebar-accent', 'sidebar-accent-foreground', 'sidebar-border', 'sidebar-ring',
 	...HUES
 ];
 
@@ -137,6 +139,15 @@ export function buildColors(scheme, base = {}, own = {}) {
 		if (own[text]) continue;
 		colors[text] = name === 'primary' || name === 'destructive' ? onColor(colors[name]) : readable(colors[text] ?? colors.foreground, colors[name]);
 	}
+
+	// A sidebar follows the rest, so an app that only changes `primary` gets that here too.
+	colors.sidebar ??= colors.card;
+	colors['sidebar-accent'] ??= visible(colors.accent, colors.sidebar, colors.foreground);
+	for (const [name, like] of [['', 'foreground'], ['-accent', 'accent-foreground']]) {
+		colors[`sidebar${name}-foreground`] ??= readable(colors[like], colors[`sidebar${name}`]);
+	}
+	for (const name of ['primary', 'border', 'ring']) colors[`sidebar-${name}`] ??= colors[name];
+	colors['sidebar-primary-foreground'] ??= onColor(colors['sidebar-primary']);
 	return colors;
 }
 

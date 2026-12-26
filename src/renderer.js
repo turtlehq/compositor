@@ -12,7 +12,8 @@ import {
 	applyDeferredClasses,
 	bindElementHoverToMouseArea,
 	ensureScrollView,
-	reapplyContentColor
+	applyDataAttribute,
+	updateContent
 } from './tw.js';
 import { releaseScrollView } from './scroll-view.js';
 import { bodyOf, releaseGlass } from './glass.js';
@@ -532,7 +533,7 @@ export default createRenderer({
 			return;
 		}
 		if (name.startsWith('data-')) {
-			applyClasses(element, assign);
+			applyDataAttribute(element, assign);
 			return;
 		}
 		if (name === 'disabled') {
@@ -643,7 +644,7 @@ export default createRenderer({
 			return;
 		}
 		if (name.startsWith('data-')) {
-			applyClasses(element, assign);
+			applyDataAttribute(element, assign);
 			return;
 		}
 		if (name === 'disabled') {
@@ -692,7 +693,7 @@ export default createRenderer({
 		}
 		if (anchor) reorder(parent, nodes[nodes.length - 1]);
 		syncText(parent);
-		if (parent.type === 'element') reapplyContentColor(parent);
+		if (parent.twContent) updateContent({ children: nodes }, assign);
 		scheduleLayout(parent);
 	},
 	remove(node) {

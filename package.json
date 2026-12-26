@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",
-    "markdown-it": "^15.2.1"
+    "markdown-it": "^15.2.1",
+    "tailwind-merge": "2.6.2"
   }
 }

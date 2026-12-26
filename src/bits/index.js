@@ -13,6 +13,7 @@ export { mergeProps } from './merge-props.js';
 export * as DropdownMenu from './dropdown/index.js';
 export { default as DropdownMenuPanel } from './DropdownMenu.svelte';
 export { default as ContextMenu } from './ContextMenu.svelte';
+export * as Collapsible from './collapsible/index.js';
 export { default as Splitter } from './Splitter.svelte';
 export { default as Tabs } from './Tabs.svelte';
 export { default as Command } from './Command.svelte';

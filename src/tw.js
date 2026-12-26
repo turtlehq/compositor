@@ -998,13 +998,11 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 		return;
 	}
 	if (token.startsWith('translate-x-')) {
-		const n = parseSpacing(token.slice(12), neg);
-		if (n !== null) extra.translateX = n;
+		setTranslate(extra, 'translateX', token.slice(12), neg);
 		return;
 	}
 	if (token.startsWith('translate-y-')) {
-		const n = parseSpacing(token.slice(12), neg);
-		if (n !== null) extra.translateY = n;
+		setTranslate(extra, 'translateY', token.slice(12), neg);
 		return;
 	}
 	if (token.startsWith('justify-items-')) {
@@ -1111,23 +1109,19 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 			return;
 		}
 		case 'top': {
-			const n = parseSpacing(rest, neg);
-			if (n !== null) layout.top = n;
+			setInset(layout, 'top', rest, neg);
 			return;
 		}
 		case 'right': {
-			const n = parseSpacing(rest, neg);
-			if (n !== null) layout.right = n;
+			setInset(layout, 'right', rest, neg);
 			return;
 		}
 		case 'bottom': {
-			const n = parseSpacing(rest, neg);
-			if (n !== null) layout.bottom = n;
+			setInset(layout, 'bottom', rest, neg);
 			return;
 		}
 		case 'left': {
-			const n = parseSpacing(rest, neg);
-			if (n !== null) layout.left = n;
+			setInset(layout, 'left', rest, neg);
 			return;
 		}
 		case 'size': {
@@ -2009,13 +2003,26 @@ function syncTransforms(element) {
 	element.item.transform = list;
 }
 
-function findGroupAncestor(element) {
+// `group-hover:`, `group-data-[state=open]:`, and `group-hover/name:` for a `group/name`.
+const GROUP_VARIANT = /^group-(hover|active|focus|data-\[.+\])(?:\/([\w-]+))?$/;
+const groupVariant = (variant) => (variant.startsWith('group-') ? GROUP_VARIANT.exec(variant) : null);
+
+function findGroupAncestor(element, name = '') {
 	let p = element.parent;
 	while (p) {
-		if (p.isGroup) return p;
+		if (p.twGroups?.has(name)) return p;
 		p = p.parent;
 	}
 	return null;
+}
+
+function matchesGroup([, what, name], element) {
+	const group = findGroupAncestor(element, name);
+	if (!group) return false;
+	if (what === 'hover') return Boolean(group.twHover?.hovered);
+	if (what === 'active') return Boolean(group.mouseArea?.pressed || group.twTap?.pressed);
+	if (what === 'focus') return Boolean(group.textInput?.activeFocus || group.item.activeFocus);
+	return matchesVariant(what, null, group);
 }
 
 function notifyGroupDescendants(group, assign) {
@@ -2023,35 +2030,79 @@ function notifyGroupDescendants(group, assign) {
 		for (const child of node.children ?? []) {
 			if (child.type !== 'element') continue;
 			if (child.twHasGroup) applyClasses(child, assign);
-			if (!child.isGroup) walk(child);
+			walk(child);
 		}
 	};
 	walk(group);
 }
 
-function textChildHasColorClass(classAttr) {
-	const raw = flattenClass(classAttr);
-	if (!raw) return false;
-	for (const token of raw.trim().split(/\s+/)) {
-		const base = splitVariants(token).base;
-		if (!base.startsWith('text-')) continue;
-		const rest = base.slice(5);
-		if (rest in TEXT_SIZES || rest in TEXT_ALIGN) continue;
-		if (parseColor(rest) !== null) return true;
+// As in CSS, a `<text>` or `<icon>` takes the text color, size, weight and wrapping of what
+// it sits in, unless its own classes say otherwise. Only from its parent, not from further up.
+const inherits = (child) => child.type === 'element' && (child.name === 'text' || child.name === 'icon');
+
+function inheritFromParent(element, next, extra) {
+	const from = element.parent?.twContent;
+	if (!from) return;
+	if (element.name === 'icon') {
+		extra.iconStrokeColor ??= from.color;
+		return;
 	}
-	return false;
+	const own = { color: from.color, 'font.pixelSize': from.size, 'font.weight': from.weight, wrapMode: from.wrap };
+	if (next['font.pixelSize'] === undefined) extra.textLine ??= from.line;
+	for (const [key, value] of Object.entries(own)) if (value !== undefined) next[key] ??= value;
 }
 
-function applyContentColor(element, color) {
-	for (const child of element.children ?? []) {
-		if (child.type !== 'element' || child.name !== 'text') continue;
-		if (textChildHasColorClass(child.attributes.class)) continue;
-		if (!child.twInheritedColor) {
-			const current = readProp(child.item, 'color');
-			if (current.exists) child.twInheritedColor = current.value;
-		}
-		child.item.color = color;
+/** Note what the element's children inherit. True if that changed. */
+function setContent(element, next, extra) {
+	const content = { color: extra.contentColor, size: next['font.pixelSize'], line: extra.textLine, weight: next['font.weight'], wrap: next.wrapMode };
+	const was = element.twContent ?? {};
+	element.twContent = Object.values(content).some((value) => value !== undefined) ? content : undefined;
+	return Object.keys(content).some((key) => content[key] !== was[key]);
+}
+
+/** Read the classes of the children that inherit again. */
+export function updateContent(element, assign) {
+	for (const child of element.children ?? []) if (inherits(child)) applyClasses(child, assign);
+}
+
+/** 1 for `full`, 0.5 for `1/2`, null for anything else. */
+function parsePart(raw, neg) {
+	const m = raw === 'full' ? [1, 1] : /^(\d+)\/(\d+)$/.exec(raw)?.slice(1);
+	return m ? ((neg ? -1 : 1) * m[0]) / m[1] : null;
+}
+
+/** `left-1/2`, of the box around it: kept in `leftPart`. */
+function setInset(layout, side, raw, neg) {
+	const part = parsePart(raw, neg);
+	const n = part === null ? parseSpacing(raw, neg) : null;
+	if (part === null && n === null) return;
+	layout[side] = n;
+	layout[`${side}Part`] = part;
+}
+
+/** `translate-x-1/2`, of the element's own size: kept in `translateXPart`. */
+function setTranslate(extra, name, raw, neg) {
+	const part = parsePart(raw, neg);
+	const n = part === null ? parseSpacing(raw, neg) : 0;
+	if (n === null) return;
+	extra[name] = n;
+	extra[`${name}Part`] = part ?? 0;
+}
+
+/** Keep a move by part of the size right when the size changes, as it does at the first layout. */
+function followSize(element, parts) {
+	const moves = parts.x !== 0 || parts.y !== 0;
+	if (moves && !element.twParts) {
+		const again = (axis, size) => () => {
+			const part = element.twParts[axis];
+			if (part === 0) return;
+			element.twAnims?.get(`translate.${axis}`)?.stop();
+			element.twTranslate[axis] = part * element.item[size];
+		};
+		element.item.widthChanged?.connect(again('x', 'width'));
+		element.item.heightChanged?.connect(again('y', 'height'));
 	}
+	if (moves || element.twParts) element.twParts = parts;
 }
 
 function moveTo(element, axis, to, trans) {
@@ -2068,16 +2119,18 @@ function moveTo(element, axis, to, trans) {
 /** `trans` is the transition to use, or null to change at once. */
 function applyExtras(element, extra, next, trans) {
 	// Translate & skew transforms (combined cleanly in item.transform)
-	const tx = extra.translateX ?? 0;
-	const ty = extra.translateY ?? 0;
+	const parts = { x: extra.translateXPart ?? 0, y: extra.translateYPart ?? 0 };
+	const tx = (extra.translateX ?? 0) + parts.x * (element.item.width || 0);
+	const ty = (extra.translateY ?? 0) + parts.y * (element.item.height || 0);
 	let transformChanged = false;
-	if (tx !== 0 || ty !== 0 || element.twTranslate) {
+	if (tx !== 0 || ty !== 0 || parts.x !== 0 || parts.y !== 0 || element.twTranslate) {
 		if (!element.twTranslate) {
 			element.twTranslate = Qt.createQmlObject('import QtQuick\nTranslate {}', element.item, 'svelte-qml:translate');
 			transformChanged = true;
 		}
 		moveTo(element, 'x', tx, trans);
 		if (extra.animate !== 'bounce') moveTo(element, 'y', ty, trans);
+		followSize(element, parts);
 	}
 
 	const sx = extra.skewX ?? 0;
@@ -2158,17 +2211,6 @@ function applyExtras(element, extra, next, trans) {
 	if (element.iconPath && extra.iconStrokeColor) {
 		element.iconPath.strokeColor = extra.iconStrokeColor;
 	}
-	if (extra.contentColor) {
-		element.twContentColor = extra.contentColor;
-		applyContentColor(element, extra.contentColor);
-	} else if (element.twContentColor) {
-		element.twContentColor = undefined;
-	}
-}
-
-/** Re-apply `text-*` color from a button/box onto label `<text>` children (after mount order). */
-export function reapplyContentColor(element) {
-	if (element?.twContentColor) applyContentColor(element, element.twContentColor);
 }
 
 function animateProp(element, key, value, duration, easing = 6, delay = 0) {
@@ -2208,7 +2250,10 @@ function animateProp(element, key, value, duration, easing = 6, delay = 0) {
 	entry.restart();
 }
 
-function matchesVariant(variant, state, attrs) {
+function matchesVariant(variant, state, element) {
+	const attrs = element.attributes;
+	const group = groupVariant(variant);
+	if (group) return matchesGroup(group, element);
 	if (variant === 'hover') return state.hovered;
 	if (variant === 'active') return state.pressed;
 	if (variant === 'focus') return state.focused;
@@ -2216,9 +2261,6 @@ function matchesVariant(variant, state, attrs) {
 	if (variant === 'dark') return state.dark;
 	if (variant === 'motion-safe') return !state.reducedMotion;
 	if (variant === 'motion-reduce') return state.reducedMotion;
-	if (variant === 'group-hover') return state.groupHovered;
-	if (variant === 'group-active') return state.groupPressed;
-	if (variant === 'group-focus') return state.groupFocused;
 	if (variant in BREAKPOINTS) return state.vpWidth >= BREAKPOINTS[variant];
 	if (variant.startsWith('data-[') && variant.endsWith(']')) {
 		const expr = variant.slice(6, -1);
@@ -2289,12 +2331,14 @@ export function applyClasses(element, assign) {
 	const hasFocus = parsed.some((p) => p.variants.includes('focus'));
 	const hasDark = parsed.some((p) => p.variants.includes('dark'));
 	const hasMotion = parsed.some((p) => p.variants.some((v) => v === 'motion-safe' || v === 'motion-reduce'));
-	const hasGroup = parsed.some((p) => p.variants.some((v) => v === 'group-hover' || v === 'group-active' || v === 'group-focus'));
+	const hasGroup = parsed.some((p) => p.variants.some((v) => groupVariant(v) !== null));
 	const hasResponsive = parsed.some((p) => p.variants.some((v) => v in BREAKPOINTS));
 	const hasSafe = parsed.some((p) => parseSafeClass(p.base) !== null);
-	const isGroup = parsed.some((p) => p.variants.length === 0 && p.base === 'group');
+	const groups = parsed.filter((p) => p.variants.length === 0 && /^group(\/|$)/.test(p.base)).map((p) => p.base.slice(6));
+	const isGroup = groups.length > 0;
 
 	element.isGroup = isGroup;
+	element.twGroups = isGroup ? new Set(groups) : null;
 	element.twHasGroup = hasGroup;
 
 	const triggerSelfAndGroup = () => {
@@ -2324,7 +2368,6 @@ export function applyClasses(element, assign) {
 		element.twStopScheme = onSchemeChange(() => applyClasses(element, assign));
 	}
 
-	const group = hasGroup ? findGroupAncestor(element) : null;
 	const state = {
 		hovered: Boolean(element.twHover?.hovered),
 		pressed: Boolean(element.mouseArea?.pressed || element.twTap?.pressed),
@@ -2332,9 +2375,6 @@ export function applyClasses(element, assign) {
 		disabled: Boolean(element.disabled),
 		dark: getColorScheme() === 'dark',
 		reducedMotion: prefersReducedMotion(),
-		groupHovered: Boolean(group?.twHover?.hovered),
-		groupPressed: Boolean(group?.mouseArea?.pressed || group?.twTap?.pressed),
-		groupFocused: Boolean(group?.textInput?.activeFocus || group?.item.activeFocus),
 		vpWidth: getViewportWidth()
 	};
 
@@ -2346,9 +2386,10 @@ export function applyClasses(element, assign) {
 
 	themeKeys = new Set();
 	for (const { variants, base } of parsed) {
-		if (variants.length > 0 && !variants.every((v) => matchesVariant(v, state, element.attributes))) continue;
+		if (variants.length > 0 && !variants.every((v) => matchesVariant(v, state, element))) continue;
 		parseToken(base, element.name, next, layout, fx, trans, extra);
 	}
+	if (inherits(element)) inheritFromParent(element, next, extra);
 	parseDefaultColors(element.name, next, extra);
 	if (themeKeys.size > 0) registerVarSubscriber(element, themeKeys, () => applyClasses(element, assign));
 	else if (element.twCleanupTheme) unregisterVarSubscriber(element);
@@ -2439,7 +2480,14 @@ export function applyClasses(element, assign) {
 	applyEffects(element, fx, extra.mask);
 	applyExtras(element, extra, next, canAnimate ? trans : null);
 	element.twMounted = true;
+	if (!inherits(element) && setContent(element, next, extra)) updateContent(element, assign);
 	scheduleLayout(element);
+}
+
+/** A `data-` attribute changed: it can matter to what is inside a `group` too. */
+export function applyDataAttribute(element, assign) {
+	applyClasses(element, assign);
+	if (element.isGroup) notifyGroupDescendants(element, assign);
 }
 
 export function applyDeferredClasses(element, assign) {

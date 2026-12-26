@@ -40,6 +40,13 @@ export function getViewport() {
 	return { width: origin.width, height: origin.height };
 }
 
+/** Calls `fn` when the app's area changes size. Returns a function that stops it. */
+export function onViewportResize(fn) {
+	const listener = () => fn(getViewport().width);
+	window.addEventListener('resize', listener);
+	return () => window.removeEventListener('resize', listener);
+}
+
 export function contains(parent, child) {
 	if (!parent || !child || typeof parent.contains !== 'function') return false;
 	return parent.contains(child);

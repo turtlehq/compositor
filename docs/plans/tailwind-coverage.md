@@ -19,7 +19,9 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | Responsive (`sm:`, `md:`, `lg:`, `xl:`, `2xl:`) | supported | Viewport width breakpoints `640`–`1536` |
 | `focus:` / `disabled:` | supported | `activeFocusChanged` (`TextInput`/`TextEdit`/`Item`) + `disabled` attribute |
 | `motion-safe:` / `motion-reduce:` | supported | Follows the system in Qt 6.12 and later (`src/theme/motion.js`) |
-| `dark:` / `group-hover:` / `group-active:` / `group-focus:` | supported | `setColorScheme('dark' \| 'light')` + `group` ancestor state propagation |
+| `dark:` | supported | `setColorScheme('dark' \| 'light')` |
+| `group-hover:` / `group-active:` / `group-focus:` / `group-data-[…]:` | supported | From the nearest `group`; `group-hover/name:` from the nearest `group/name` |
+| Inherited text styles | partial | A `<text>` or `<icon>` takes `text-<color>`, size, weight and `whitespace-*` from its parent, but not from further up |
 | Arbitrary values (`[...]`) | partial | Spacing, sizing, colors, font-family, aspect-ratio, rotate |
 
 ## Layout
@@ -30,7 +32,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `display` | partial | `flex`, `grid`, `hidden` |
 | `overflow` | supported | `overflow-hidden`, `overflow-visible`, `overflow-auto/scroll`, `overflow-x/y-auto/scroll` (`Flickable`) |
 | `position` | supported | `relative`, `absolute` |
-| `top / right / bottom / left` | supported | `top-*`, `right-*`, `bottom-*`, `left-*`, `inset-*`, `inset-x/y-*` in `layout.js` |
+| `top / right / bottom / left` | supported | `top-*`, `right-*`, `bottom-*`, `left-*`, `inset-*`, `inset-x/y-*`, `left-1/2` and the like in `layout.js` |
 | `visibility` | supported | `visible`, `invisible` |
 | `z-index` | supported | `z-*` |
 | `object-fit` | supported | `object-fill/contain/cover/scale-down/none` → `Image.fillMode` |
@@ -116,7 +118,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `transition-timing-function` | supported | `ease-linear/in/out/in-out` → `Easing.*` |
 | `transition-delay` | supported | `delay-*` → `SequentialAnimation` + `PauseAnimation` |
 | `rotate`, `scale` | supported | `rotate-*`, `scale-*` |
-| `translate` | supported | `translate-x-*`, `translate-y-*` → `Translate` transform |
+| `translate` | supported | `translate-x-*`, `translate-y-*`, also `-full` and `-1/2` of the element → `Translate` transform |
 | `transform-origin` | supported | `origin-*` → `Item.transformOrigin` |
 | `animation` (`animate-spin/pulse/bounce/none`) | supported | `RotationAnimation` / `SequentialAnimation` |
 | `skew` | supported | `skew-x-*`, `skew-y-*` (`Matrix4x4` transform) |

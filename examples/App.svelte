@@ -8,6 +8,7 @@
   import Primitives from './Primitives.svelte'
   import Bits from './Bits.svelte'
   import Glass from './Glass.svelte'
+  import Sidebar from './Sidebar.svelte'
 
   const tabs = [
     { id: 'counter', label: 'Counter' },
@@ -18,13 +19,14 @@
     { id: 'primitives', label: 'Primitives' },
     { id: 'bits', label: 'Bits' },
     { id: 'glass', label: 'Glass' },
+    { id: 'sidebar', label: 'Sidebar' },
   ]
 
   let active = $state('counter')
 
-  // Bits and Glass use color names and follow the system. The others have fixed colors, for a dark page.
+  // These use color names and follow the system. The others have fixed colors, for a dark page.
   $effect.pre(() => {
-    setTheme({ scheme: active === 'bits' || active === 'glass' ? 'system' : 'dark' })
+    setTheme({ scheme: ['bits', 'glass', 'sidebar'].includes(active) ? 'system' : 'dark' })
   })
 </script>
 
@@ -67,6 +69,8 @@
       </box>
     {:else if active === 'glass'}
       <Glass />
+    {:else if active === 'sidebar'}
+      <Sidebar />
     {:else}
       <Bits />
     {/if}

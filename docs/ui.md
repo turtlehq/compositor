@@ -1,0 +1,59 @@
+# Styled components (`src/ui`)
+
+`src/bits` has the parts that do the work: opening, focus, keys. `src/ui` has components
+that also look right, with the names and props of [shadcn-svelte](https://shadcn-svelte.com).
+Both run in Qt and in the browser and take their colors from the system's theme.
+
+| Component | Notes |
+| --- | --- |
+| `Button` | `variant`: default, destructive, outline, secondary, ghost, link. `size`: default, sm, lg, icon, icon-sm, icon-lg. `buttonVariants()` gives the classes alone |
+| `Input` | `bind:value` |
+| `Separator`, `Skeleton` | |
+| `Sheet` | A dialog that slides in: `side` is left, right, top or bottom |
+| `Sidebar` | Below |
+
+`cn()` joins classes; a later one wins over an earlier one for the same thing. Every
+component passes its `class` through it, so `<Button class="h-7">` is 28 px high.
+
+## Differences from shadcn-svelte
+
+- Put text in `<text>` and icons in `<icon name="plus" class="size-4" />`. Loose text in a
+  button isn't drawn in Qt.
+- `[&>svg]:size-4`, `peer-*`, `has-*`, `focus-visible:` and `after:` do nothing in Qt.
+  Keyboard focus has a ring of its own there.
+- Sizes don't animate (see [motion.md](motion.md)): the sidebar's panel slides, and the
+  page beside it takes its new width at once.
+
+## Sidebar
+
+```svelte
+<Sidebar.Provider bind:open>
+  <Sidebar.Root collapsible="icon">
+    <Sidebar.Content>
+      <Sidebar.Group>
+        <Sidebar.GroupLabel><text>Today</text></Sidebar.GroupLabel>
+        <Sidebar.Menu>
+          <Sidebar.MenuItem>
+            <Sidebar.MenuButton isActive tooltip="Reading list" onclick={open}>
+              <icon name="message-square" class="size-4 shrink-0" />
+              <text class="truncate">Reading list</text>
+            </Sidebar.MenuButton>
+            <Sidebar.MenuAction showOnHover aria-label="Delete"><icon name="trash" class="size-3.5" /></Sidebar.MenuAction>
+          </Sidebar.MenuItem>
+        </Sidebar.Menu>
+      </Sidebar.Group>
+    </Sidebar.Content>
+  </Sidebar.Root>
+  <Sidebar.Inset><Sidebar.Trigger /> … </Sidebar.Inset>
+</Sidebar.Provider>
+```
+
+- `Root`: `collapsible` is offcanvas, icon or none; `variant` is sidebar, floating or inset;
+  `side` is left or right.
+- `Provider`: `width`, `iconWidth` and `mobileWidth` in pixels. Below `mobileBelow` (768) the
+  sidebar becomes a sheet over the page. `shortcut` is `b`, with Cmd or Ctrl.
+- Inside it, `useSidebar()` gives `open`, `isMobile`, `toggle()` and `setOpenMobile(false)`.
+  The sheet stays open after a choice, as in shadcn; call the last one to close it.
+- Whether it was open isn't remembered. Save it from `onOpenChange`.
+
+`examples/Sidebar.svelte` is a list of chats with search, folding groups and deleting.

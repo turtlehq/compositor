@@ -21,6 +21,7 @@ Trellis-tracked product repo. Agent context: `.trellis/agents/AGENTS.md` (after 
 - `just local` / `just local-selftest` — no reload / headless selftest
 - `just test-qml-mounts` — offscreen QV4 mount smoke (full App tab tour + each demo entry)
 - `src/markdown` — the `Markdown` component and its parser; `src/runs.js` is formatted text inside one `<text>`. Tests: `test/markdown.test.mjs`
+- `src/ui` — styled components with shadcn-svelte's names (Button, Input, Sheet, Sidebar…), made of `src/bits`: `docs/ui.md`. Tests: `test/sidebar.test.mjs`
 - `just glass` / `just test-glass` — the Mac plugin behind the `glass` and `above-glass` classes (`native/glass`), and its tests with real panels; `local` and `run` build it first
 - `just dev` / `just vm-run` — QML window in the `vm-svelte-qml` VM
 

@@ -21,20 +21,26 @@ export function bindRefAttach(get, set) {
 	};
 }
 
+const composed = new WeakMap(); // first callback -> next callback -> … -> { attach }
+
 /**
- * Chain Svelte {@attach} callbacks (each `(node) => void | (() => void)`).
+ * Chain Svelte {@attach} callbacks (each `(node) => void | (() => void)`). The same
+ * callbacks give the same function: Svelte detaches and attaches again for a new one,
+ * and a snippet that makes one each time would, for example, close its own tooltip.
  * @param {...((node: unknown) => void | (() => void))} attachFns
  */
 export function composeAttach(...attachFns) {
-	return (node) => {
-		const cleanups = [];
-		for (const fn of attachFns) {
-			if (!fn) continue;
-			const off = fn(node);
-			if (typeof off === 'function') cleanups.push(off);
-		}
+	const fns = attachFns.filter(Boolean);
+	let level = composed;
+	for (const fn of fns) {
+		if (!level.has(fn)) level.set(fn, new WeakMap());
+		level = level.get(fn);
+	}
+	level.attach ??= (node) => {
+		const cleanups = fns.map((fn) => fn(node)).filter((off) => typeof off === 'function');
 		return () => {
 			for (const off of cleanups) off();
 		};
 	};
+	return level.attach;
 }

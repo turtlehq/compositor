@@ -11,10 +11,10 @@ import {
 	setPointerCapture
 } from './events.js';
 import { giveFocus } from './glass.js';
-import { getViewportSize } from './layout.js';
+import { getViewportSize, onViewportResize } from './layout.js';
 import { holder } from './qt.js';
 
-export { onWindowKeyDown, onWindowPointerDown, setPointerCapture, releasePointerCapture };
+export { onViewportResize, onWindowKeyDown, onWindowPointerDown, setPointerCapture, releasePointerCapture };
 
 export function focus(node) {
 	if (!node) return;

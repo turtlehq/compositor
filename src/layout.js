@@ -334,13 +334,18 @@ function positionAbsoluteChild(child, boxW, boxH, start = { left: 0, top: 0 }) {
 	}
 	ch = clamp(ch, cs.minHeight, cs.maxHeight, boxH);
 
+	// `left-1/2` is of the box it is placed in.
+	const part = (side, size) => cs[side] ?? (cs[`${side}Part`] != null ? cs[`${side}Part`] * size : null);
+	const [left, right] = [part('left', boxW), part('right', boxW)];
+	const [top, bottom] = [part('top', boxH), part('bottom', boxH)];
+
 	let x = m.left;
-	if (cs.left != null) x = cs.left + m.left;
-	else if (cs.right != null) x = boxW - cs.right - cw - m.right;
+	if (left !== null) x = left + m.left;
+	else if (right !== null) x = boxW - right - cw - m.right;
 
 	let y = m.top;
-	if (cs.top != null) y = cs.top + m.top;
-	else if (cs.bottom != null) y = boxH - cs.bottom - ch - m.bottom;
+	if (top !== null) y = top + m.top;
+	else if (bottom !== null) y = boxH - bottom - ch - m.bottom;
 
 	// An x or y attribute wins over the classes, like the inline style on web.
 	const { x: ownX, y: ownY } = child.attributes;

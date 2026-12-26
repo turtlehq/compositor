@@ -84,6 +84,20 @@ export function buildDatePickerTriggerSpread(ctx, extra = {}) {
 	);
 }
 
+/** @param {OpenableSpreadCtx & { disabled?: boolean }} ctx @param {Record<string, unknown>} [extra] */
+export function buildCollapsibleTriggerSpread(ctx, extra = {}) {
+	return mergeProps(
+		{
+			type: 'button',
+			'aria-expanded': ctx.open,
+			'data-state': ctx.dataState,
+			disabled: Boolean(ctx.disabled),
+			onclick: () => ctx.toggleOpen(),
+		},
+		extra,
+	);
+}
+
 /** @param {TooltipSpreadCtx} ctx @param {Record<string, unknown>} [extra] */
 export function buildTooltipTriggerSpread(ctx, extra = {}) {
 	return mergeProps(
@@ -142,6 +156,7 @@ export const TRIGGER_SPREAD_BUILDERS = [
 	{ id: 'dialog-trigger', element: 'button', build: () => buildDialogTriggerSpread(mockDialogCtx()) },
 	{ id: 'dropdown-trigger', element: 'button', build: () => buildDropdownTriggerSpread(mockOpenableCtx()) },
 	{ id: 'popover-trigger', element: 'button', build: () => buildPopoverTriggerSpread(mockOpenableCtx()) },
+	{ id: 'collapsible-trigger', element: 'button', build: () => buildCollapsibleTriggerSpread(mockOpenableCtx()) },
 	{ id: 'tooltip-trigger', element: 'button', build: () => buildTooltipTriggerSpread(mockTooltipCtx()) },
 	{
 		id: 'dialog-close-child',

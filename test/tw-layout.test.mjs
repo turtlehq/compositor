@@ -210,6 +210,8 @@ globalThis.Qt = {
 };
 
 const {
+	applyDataAttribute,
+	updateContent,
 	applyClasses,
 	applyDeferredClasses,
 	bindElementHoverToMouseArea,
@@ -549,6 +551,56 @@ test('tw: group-hover/active/focus and dark: theme switching', () => {
 	assert.equal(card.item.color, '#ffffff');
 	setColorScheme('dark');
 	assert.equal(card.item.color, '#18181b');
+});
+
+test('tw: a text or icon takes the color, size and weight of its parent', () => {
+	const button = makeEl('button', 'text-white text-lg font-bold whitespace-nowrap data-[on=true]:text-red-500');
+	const plain = makeEl('text', '');
+	const own = makeEl('text', 'text-zinc-500 text-xs');
+	for (const child of [plain, own]) append(button, child);
+	updateContent(button, assign);
+	assert.deepEqual([plain.item.color, plain.item.font.pixelSize, plain.item.font.weight, plain.item.wrapMode], ['#ffffff', 18, 700, 0]);
+	assert.deepEqual([own.item.color, own.item.font.pixelSize, own.item.font.weight], ['#71717a', 12, 700]);
+
+	button.attributes['data-on'] = 'true';
+	applyClasses(button, assign);
+	assert.equal(plain.item.color, '#ef4444');
+	button.attributes.class = '';
+	applyClasses(button, assign);
+	assert.notEqual(plain.item.font.pixelSize, 18);
+});
+
+test('tw: named groups, and group-data-', () => {
+	const outer = makeEl('box', 'group');
+	const inner = makeEl('box', 'group/item');
+	const label = makeEl('text', 'opacity-50 group-hover/item:opacity-100 group-data-[state=open]:text-white');
+	append(outer, inner);
+	append(inner, label);
+	outer.twHover.hovered = true;
+	outer.twHover.hoveredChanged.emit();
+	assert.equal(label.item.opacity, 0.5);
+	inner.twHover.hovered = true;
+	inner.twHover.hoveredChanged.emit();
+	assert.equal(label.item.opacity, 1);
+
+	outer.attributes['data-state'] = 'open';
+	applyDataAttribute(outer, assign);
+	assert.equal(label.item.color, '#ffffff');
+});
+
+test('tw: translate by a part of the element, and place by a part of the box', () => {
+	const root = { type: 'fragment', item: createMockItem('Rectangle', { width: 200, height: 100 }), children: [] };
+	const page = makeEl('box', 'relative w-full h-full');
+	const box = makeEl('box', 'absolute left-1/2 top-1/2 w-10 h-5 -translate-x-1/2 translate-y-full');
+	append(page, box);
+	append(root, page);
+	registerRoot(root);
+	flushLayout();
+	box.item.widthChanged.emit();
+	box.item.heightChanged.emit();
+	assert.deepEqual([box.item.x, box.item.y], [100, 50]);
+	assert.deepEqual([box.twTranslate.x, box.twTranslate.y], [-20, 20]);
+	unregisterRoot(root);
 });
 
 test('tw: per-corner radii, outline, skew + translate, text-shadow, drop-shadow, sepia, object-position, logical sizing', () => {
