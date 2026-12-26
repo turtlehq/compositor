@@ -18,6 +18,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 | `hover:` / `active:` | supported | `HoverHandler` / `TapHandler` / `MouseArea` |
 | Responsive (`sm:`, `md:`, `lg:`, `xl:`, `2xl:`) | supported | Viewport width breakpoints `640`–`1536` |
 | `focus:` / `disabled:` | supported | `activeFocusChanged` (`TextInput`/`TextEdit`/`Item`) + `disabled` attribute |
+| `motion-safe:` / `motion-reduce:` | supported | Follows the system in Qt 6.12 and later (`src/theme/motion.js`) |
 | `dark:` / `group-hover:` / `group-active:` / `group-focus:` | supported | `setColorScheme('dark' \| 'light')` + `group` ancestor state propagation |
 | Arbitrary values (`[...]`) | partial | Spacing, sizing, colors, font-family, aspect-ratio, rotate |
 
@@ -111,7 +112,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 
 | Property | Status | Notes |
 | --- | --- | --- |
-| `transition-property`, `transition-duration` | supported | `NumberAnimation` / `ColorAnimation` |
+| `transition-property`, `transition-duration` | supported | `NumberAnimation` / `ColorAnimation`: colors, opacity, scale, rotation and translate, not sizes |
 | `transition-timing-function` | supported | `ease-linear/in/out/in-out` → `Easing.*` |
 | `transition-delay` | supported | `delay-*` → `SequentialAnimation` + `PauseAnimation` |
 | `rotate`, `scale` | supported | `rotate-*`, `scale-*` |

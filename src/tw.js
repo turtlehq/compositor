@@ -15,6 +15,7 @@ import {
 } from './layout.js';
 import { getThemeToken, registerVarSubscriber, resolveVar, unregisterVarSubscriber } from './css-vars.js';
 import { COLOR_NAMES } from './theme/colors.js';
+import { onMotionChange, prefersReducedMotion } from './theme/motion.js';
 import { getTheme, onThemeChange, setTheme } from './theme/theme.js';
 import { enableSelection } from './selection.js';
 import { onSafeAreaChange, parseSafeClass, safeSpace } from './safe-area.js';
@@ -397,11 +398,11 @@ const BREAKPOINTS = {
 
 const COLOR_TRANS_PROPS = new Set(['color', 'border.color']);
 const TRANS_PROP_SETS = {
-	transition: ['color', 'border.color', 'opacity', 'scale', 'rotation'],
+	transition: ['color', 'border.color', 'opacity', 'scale', 'rotation', 'translate.x', 'translate.y'],
 	'transition-colors': ['color', 'border.color'],
-	'transition-transform': ['scale', 'rotation'],
+	'transition-transform': ['scale', 'rotation', 'translate.x', 'translate.y'],
 	'transition-opacity': ['opacity'],
-	'transition-all': ['color', 'border.color', 'opacity', 'scale', 'rotation', 'radius']
+	'transition-all': ['color', 'border.color', 'opacity', 'scale', 'rotation', 'translate.x', 'translate.y', 'radius']
 };
 
 function parseToken(token, elementName, out, layout, fx, trans, extra) {
@@ -2050,7 +2051,19 @@ function applyContentColor(element, color) {
 	}
 }
 
-function applyExtras(element, extra, next) {
+function moveTo(element, axis, to, trans) {
+	const key = `translate.${axis}`;
+	const anim = element.twAnims?.get(key);
+	if (trans?.props.has(key) && (anim?.running || element.twTranslate[axis] !== to)) {
+		animateProp(element, key, to, trans.duration, trans.easing, trans.delay);
+	} else {
+		anim?.stop();
+		element.twTranslate[axis] = to;
+	}
+}
+
+/** `trans` is the transition to use, or null to change at once. */
+function applyExtras(element, extra, next, trans) {
 	// Translate & skew transforms (combined cleanly in item.transform)
 	const tx = extra.translateX ?? 0;
 	const ty = extra.translateY ?? 0;
@@ -2060,8 +2073,8 @@ function applyExtras(element, extra, next) {
 			element.twTranslate = Qt.createQmlObject('import QtQuick\nTranslate {}', element.item, 'svelte-qml:translate');
 			transformChanged = true;
 		}
-		element.twTranslate.x = tx;
-		if (extra.animate !== 'bounce') element.twTranslate.y = ty;
+		moveTo(element, 'x', tx, trans);
+		if (extra.animate !== 'bounce') moveTo(element, 'y', ty, trans);
 	}
 
 	const sx = extra.skewX ?? 0;
@@ -2158,7 +2171,7 @@ export function reapplyContentColor(element) {
 function animateProp(element, key, value, duration, easing = 6, delay = 0) {
 	const path = key.split('.');
 	let target = element.item;
-	for (const part of path.slice(0, -1)) target = target[part];
+	for (const part of path.slice(0, -1)) target = part === 'translate' ? element.twTranslate : target[part];
 	const prop = path[path.length - 1];
 
 	if (!element.twAnims) element.twAnims = new Map();
@@ -2198,6 +2211,8 @@ function matchesVariant(variant, state, attrs) {
 	if (variant === 'focus') return state.focused;
 	if (variant === 'disabled') return state.disabled;
 	if (variant === 'dark') return state.dark;
+	if (variant === 'motion-safe') return !state.reducedMotion;
+	if (variant === 'motion-reduce') return state.reducedMotion;
 	if (variant === 'group-hover') return state.groupHovered;
 	if (variant === 'group-active') return state.groupPressed;
 	if (variant === 'group-focus') return state.groupFocused;
@@ -2270,6 +2285,7 @@ export function applyClasses(element, assign) {
 	const hasActive = parsed.some((p) => p.variants.includes('active'));
 	const hasFocus = parsed.some((p) => p.variants.includes('focus'));
 	const hasDark = parsed.some((p) => p.variants.includes('dark'));
+	const hasMotion = parsed.some((p) => p.variants.some((v) => v === 'motion-safe' || v === 'motion-reduce'));
 	const hasGroup = parsed.some((p) => p.variants.some((v) => v === 'group-hover' || v === 'group-active' || v === 'group-focus'));
 	const hasResponsive = parsed.some((p) => p.variants.some((v) => v in BREAKPOINTS));
 	const hasSafe = parsed.some((p) => parseSafeClass(p.base) !== null);
@@ -2298,6 +2314,9 @@ export function applyClasses(element, assign) {
 	if (hasSafe && !element.twCleanupSafe) {
 		element.twCleanupSafe = onSafeAreaChange(() => applyClasses(element, assign));
 	}
+	if (hasMotion && !element.twStopMotion) {
+		element.twStopMotion = onMotionChange(() => applyClasses(element, assign));
+	}
 	if (hasDark && !element.twStopScheme) {
 		element.twStopScheme = onSchemeChange(() => applyClasses(element, assign));
 	}
@@ -2309,6 +2328,7 @@ export function applyClasses(element, assign) {
 		focused: Boolean(element.textInput?.activeFocus || element.item.activeFocus),
 		disabled: Boolean(element.disabled),
 		dark: getColorScheme() === 'dark',
+		reducedMotion: prefersReducedMotion(),
 		groupHovered: Boolean(group?.twHover?.hovered),
 		groupPressed: Boolean(group?.mouseArea?.pressed || group?.twTap?.pressed),
 		groupFocused: Boolean(group?.textInput?.activeFocus || group?.item.activeFocus),
@@ -2329,9 +2349,10 @@ export function applyClasses(element, assign) {
 	parseDefaultColors(element.name, next, extra);
 	if (themeKeys.size > 0) registerVarSubscriber(element, themeKeys, () => applyClasses(element, assign));
 	else if (element.twCleanupTheme) unregisterVarSubscriber(element);
-	if (themeKeys.size > 0 || hasDark) {
+	if (themeKeys.size > 0 || hasDark || hasMotion) {
 		element.twCleanupTheme ??= () => {
 			element.twStopScheme?.();
+			element.twStopMotion?.();
 			unregisterVarSubscriber(element);
 		};
 	}
@@ -2413,7 +2434,7 @@ export function applyClasses(element, assign) {
 		element.twCleanupDpr = onDevicePixelRatioChange(() => applyClasses(element, assign));
 	}
 	applyEffects(element, fx, extra.mask);
-	applyExtras(element, extra, next);
+	applyExtras(element, extra, next, canAnimate ? trans : null);
 	element.twMounted = true;
 	scheduleLayout(element);
 }

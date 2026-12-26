@@ -1,5 +1,6 @@
 // Follows the system's light or dark mode and colors, in Qt.
 import { parseOmarchy } from './colors.js';
+import { setReducedMotion } from './motion.js';
 import { setSystemTheme } from './theme.js';
 
 // The theme file is read through a text item. XMLHttpRequest refuses local files
@@ -8,7 +9,7 @@ import { setSystemTheme } from './theme.js';
 // there, because a missing one makes the text item log a warning.
 //
 // A host can give `stage` a `systemTheme` property to stand in for the system:
-// `{ scheme: 'light', accent: '#ff0000', omarchy: 'file:///…/colors.toml' }`.
+// `{ scheme: 'light', accent: '#ff0000', omarchy: 'file:///…/colors.toml', reducedMotion: true }`.
 const PROBE = `import QtQuick
 import QtCore
 Item {
@@ -17,6 +18,8 @@ Item {
 	readonly property var pretend: parent ? parent.systemTheme : undefined
 	readonly property int scheme: Application.styleHints.colorScheme
 	readonly property color accent: palette.accent
+	// Qt has this since 6.12. 1 is Qt.ReducedMotion.
+	readonly property bool reducedMotion: pretend ? Boolean(pretend.reducedMotion) : Application.styleHints.accessibility?.motionPreference === 1
 	readonly property string omarchy: pretend ? (pretend.omarchy ?? "") : Qt.platform.os === "linux"
 		? StandardPaths.writableLocation(StandardPaths.HomeLocation) + "/.local/state/omarchy/current/theme/colors.toml" : ""
 	property alias watching: timer.running
@@ -73,7 +76,10 @@ export function watchSystem(stage) {
 	const onSystem = () => {
 		if (lastText === null) readQt();
 	};
+	const readMotion = () => setReducedMotion(probe.reducedMotion);
 	read();
+	readMotion();
+	probe.reducedMotionChanged.connect(readMotion);
 	probe.tick.connect(readOmarchy);
 	// The scheme's signal comes before the new accent, so listen to both.
 	probe.schemeChanged.connect(onSystem);

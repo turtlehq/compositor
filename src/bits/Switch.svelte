@@ -42,7 +42,7 @@
 	<box
 		data-state={checked ? 'checked' : 'unchecked'}
 		class={[
-			'size-4 rounded-full transition-transform duration-150 data-[state=checked]:translate-x-5',
+			'size-4 rounded-full motion-safe:transition-transform motion-safe:duration-150 data-[state=checked]:translate-x-5',
 			'data-[state=checked]:bg-primary-foreground data-[state=unchecked]:bg-background dark:data-[state=unchecked]:bg-foreground'
 		]}
 	/>

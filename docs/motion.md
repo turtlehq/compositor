@@ -1,6 +1,6 @@
 # Motion guide
 
-**Status:** Draft, 2026-12-26. Nothing here is built because of this guide yet.
+**Status:** Draft, 2026-12-26. Sliding and reduced motion (section 6) are built.
 
 For anyone, person or agent, who adds or changes movement in svelte-qml. The rules
 hold in Qt and in the browser. Where the two differ, it says so.
@@ -107,8 +107,17 @@ Some people get sick from movement, and turn it off for the whole system. Then:
 - What follows a finger still follows it, but settles without a bounce.
 - Color changes can stay.
 
-Qt has this setting since 6.12 as `Qt.styleHints.accessibility.motionPreference` (0 means
-no preference). Browsers have `prefers-reduced-motion`. **We use neither yet.**
+Use Tailwind's classes; they work in Qt and in the browser:
+
+- `motion-safe:transition-transform motion-safe:duration-150` slides only if the person
+  hasn't asked for less. Put it on both: in a browser, `duration-150` alone animates
+  everything.
+- `motion-reduce:…` applies only if they have.
+
+As in Tailwind, nothing is reduced without them, so write them wherever something moves.
+The switch, dialogs and popovers have them. In Qt this follows
+`Qt.styleHints.accessibility.motionPreference`, which needs Qt 6.12. Before that, motion
+is never reduced.
 
 ## 7. What to animate
 
@@ -120,20 +129,17 @@ What `transition-*` does today:
 
 | Property | Browser | Qt |
 | --- | --- | --- |
-| Color, border color, opacity, `scale`, `rotate` | Animates | Animates |
-| `translate-x`, `translate-y` | Animates | **Jumps** |
+| Color, border color, opacity, `scale`, `rotate`, `translate-x`, `translate-y` | Animates | Animates |
 | `width`, `height` | Animates with `transition-all` | Jumps |
 | `ease-linear`, `ease-in`, `ease-out`, `ease-in-out` | Yes | Yes, with Qt's own, slightly different curves |
 | `ease-[cubic-bezier(…)]` | Yes | Ignored. Qt can do it (`easing.bezierCurve`) |
 
 ## Where we stand
 
-Read from the code on 2026-12-26, apart from the first, which was measured.
+Read from the code on 2026-12-26.
 
 | Today | Guide |
 | --- | --- |
-| `translate` jumps in Qt, so the switch's knob does too | Should slide |
-| Nothing looks at the reduced-motion setting | Section 6 |
 | No built-in component answers a press. Only the examples use `active:scale-95` | 97% on press |
 | Popovers and the date picker grow from their center | From the trigger. The side is already known (`data-side`) |
 | Dialogs and popovers take 150 ms both ways | Leaving faster. `Presence` has one fixed time for leaving |
@@ -141,8 +147,7 @@ Read from the code on 2026-12-26, apart from the first, which was measured.
 | Menus and tooltips don't animate at all | Fine for menus. They are used often |
 | Scrolling follows the finger, resists, coasts and can be caught | As it should be |
 
-**Suggested order:** `translate`, then reduced motion, because everything after it depends
-on both. Then presses and popover origins, together with the Omarchy and Apple looks.
+**Suggested next:** presses and popover origins, together with the Omarchy and Apple looks.
 
 ## Before you call it done
 
