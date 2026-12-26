@@ -123,7 +123,8 @@ function makeSveltePlugin(rendererPath, platformPath) {
 				const { js, warnings } = compileModule(source, {
 					filename: path,
 					generate: 'client',
-					dev: devtoolsMode
+					dev: devtoolsMode,
+					experimental: { async: true }
 				});
 				return {
 					contents: js.code,
@@ -138,7 +139,7 @@ function makeSveltePlugin(rendererPath, platformPath) {
 					generate: 'client',
 					dev: devtoolsMode,
 					css: 'external',
-					experimental: { customRenderer: rendererPath }
+					experimental: { customRenderer: rendererPath, async: true }
 				});
 				return {
 					contents: js.code,
@@ -223,6 +224,11 @@ const options = {
 	// async functions into generators, which V4 does run.
 	target: 'es2016',
 	banner: { js: weakBanner },
+	// Libraries look for these on globalThis. As plain names the inject below
+	// supplies them, and leaves them out of apps that never use them.
+	define: Object.fromEntries(
+		['fetch', 'Headers', 'Response', 'AbortController', 'AbortSignal'].map((name) => [`globalThis.${name}`, name])
+	),
 	inject: ['src/globals.js', 'src/proxy.js'],
 	plugins: [svelte, hotReload],
 	logLevel: 'info'

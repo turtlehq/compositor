@@ -1,7 +1,7 @@
 # Proposal: `fetch` for svelte-qml
 
 **Part of:** Consolidation, step 1 ([product-direction.md](../../plans/product-direction.md))
-**Status:** Scoping. Open questions below need an answer before building.
+**Status:** Slice 1 is built (2026-12-25). Not tried on a phone. Slice 2 has not started.
 
 ## Problem
 
@@ -38,7 +38,13 @@ Measured 2026-12-25, Qt 6.12.1 on macOS, plain HTTP to a local server.
 | GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS | Work | No limits on method |
 | `ArrayBuffer` body, binary response | Work | `arrayBuffer()` is possible |
 | `Uint8Array` body | Sent as the text `0,255,128` | Convert to an `ArrayBuffer` first |
-| `abort()` | Closes the connection | Real cancellation. It also fires a final state change, which we must ignore |
+| `abort()` | The app gets no answer, but **the connection stays open** until the server is done | See [Cancelling](#cancelling). It also fires a final state change, which we must ignore |
+| DELETE with a body | The body is dropped | Throw |
+| `send(undefined)` | Sends the text `undefined` | Call `send()` |
+| No `Content-Type` set | Binary data is labelled `text/plain` | Always set one |
+| `response` when the body is empty | Throws | Return an empty `ArrayBuffer` |
+| Line break in a header value | Sent as it is | Refuse it, as a browser does |
+| HTTPS | Works; expired, self-signed, wrong-host and untrusted certificates all fail | Nothing to do |
 | Connection refused or dropped | Status 0, no reason | Reject with a `TypeError` that names the URL |
 | Redirects | Always followed; `responseURL` is right | `redirect: 'manual'` and `'error'` can't be honored |
 | Cookies | Stored and sent automatically | `credentials: 'omit'` can't be honored. A `Cookie` header we set is dropped |
@@ -48,7 +54,27 @@ Measured 2026-12-25, Qt 6.12.1 on macOS, plain HTTP to a local server.
 | Buffer while streaming | Always holds everything so far | Long streams use more and more memory |
 | Async generators | Syntax error in the engine | Don't rely on `for await` over a response |
 
-Not measured: HTTPS, Android, iOS, large downloads.
+Not measured: Android, iOS, large downloads.
+
+### Cancelling
+
+An earlier version of this table said `abort()` closes the connection. It does
+not, in tests or in an ordinary app. Qt disconnects the request's own internal
+signals before deleting it, so the network code never hears about it
+([QTBUG-73438](https://bugreports.qt.io/browse/QTBUG-73438) looks like the same
+bug). `QNetworkReply::abort()` called from C++ does close it.
+
+- **HTTP/1.1:** Qt opens six connections per server. Six cancelled requests that
+  the server is still working on hold up every new one to that server. They free
+  up as the server answers; one that never answers holds its place until the app
+  quits.
+- **HTTP/2:** new requests are not held up (eight cancelled, the next took 0.1 s).
+- **Either way** the server isn't told, so cancelling does not stop its work.
+
+A request made inside a QML `WorkerScript` does close at once when the worker is
+destroyed. That needs no C++, but costs a worker per request and one more file
+in the build. Slice 2 needs it, or a C++ fix: a chat's stop button has to stop
+the model.
 
 ## Scope
 
@@ -65,6 +91,8 @@ Not measured: HTTPS, Android, iOS, large downloads.
 
 ### Slice 2: streaming
 
+- Cancelling that closes the connection (see [Cancelling](#cancelling)). First,
+  because it decides how requests are made
 - `response.body.getReader()` and a streaming `TextDecoder`
 - A small server-sent events reader, then move `examples/agent/server.js` onto it
 - Keep that example's periodic reconnect, because of the growing buffer
@@ -80,31 +108,29 @@ Not measured: HTTPS, Android, iOS, large downloads.
 
 | File | Change |
 | --- | --- |
-| `src/net/abort.js`, `src/net/fetch.js` | New |
+| `src/net/abort.js`, `src/net/fetch.js`, `src/net/url.js` | New |
 | `src/globals.js` | Export the new names, so the build injects them into Qt bundles only |
-| `src/qt.js` | Also put `fetch` on the stand-in `globalThis`, for libraries that look there |
+| `src/qt.js` | Keep the list of open requests |
+| `src/platform.js`, `src/platform-web.js` | `setBaseUrl()`; does nothing in a browser |
 | `src/main.js` | Abort open requests in `stop()` |
-| `build.mjs` | Turn on Svelte's `experimental.async`, if agreed below |
+| `build.mjs` | Turn on Svelte's `experimental.async`; make `globalThis.fetch` and the others mean ours in Qt bundles, for libraries that look there |
 
 ## Done when
 
-- One set of tests passes against both our `fetch` and Node's: methods, bodies,
-  headers, errors, abort before and during a request, timeout.
-- A Qt test loads data from a local server, shows loading and error states, and
-  refetches when state changes. A changed `id` cancels the old request.
-- Unmounting during a request causes no error and no late update.
-- An HTTPS request works on the Mac, the Galaxy S8 and the iPhone. A bad
-  certificate is rejected.
-- An app that never uses `fetch` doesn't grow by more than 1 KB.
+- [x] One set of tests passes against both our `fetch` and Node's
+  (`test/fetch-cases.js`).
+- [x] A Qt test loads data from a local server, shows loading and error states,
+  and refetches when state changes. The old answer is ignored when `id` changes.
+- [x] Unmounting during a request causes no error and no late update.
+- [ ] An HTTPS request works on the Mac (done), the Galaxy S8 and the iPhone. A bad
+  certificate is rejected (done on the Mac).
+- [x] An app that never uses `fetch` doesn't grow by more than 1 KB (469 bytes).
 
-## Open questions
+## Decided
 
-1. **Relative URLs.** A browser resolves `/api/items` against the page. Qt has no
-   page. *Suggested:* a base URL set once when the app starts; without one, a
-   relative URL throws.
-2. **`await` in markup.** It needs Svelte's experimental flag, which also marks
-   `{#await}` as deprecated. *Suggested:* turn it on. It worked in Qt; the browser
-   build hasn't been tried with it.
-3. **Sign-in.** Cookies are shared by the whole app and can't be turned off per
-   request. *Suggested:* recommend bearer tokens. Safe token storage on each OS is
-   separate work.
+1. **Relative URLs.** `setBaseUrl()` from `#platform`, called once when the app
+   starts. Without it a relative URL throws.
+2. **`await` in markup.** On, for Qt and the browser. Both were tried. Svelte
+   marks `{#await}` as deprecated with it; it still works.
+3. **Sign-in.** Use bearer tokens. Cookies are shared by the whole app and can't
+   be turned off per request. Safe token storage on each OS is separate work.

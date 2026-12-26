@@ -130,3 +130,6 @@ export function getFocusableDescendants(root) {
 	walk(root);
 	return out;
 }
+
+/** Where relative fetch URLs point. Call it once, when the app starts. */
+export { setBaseUrl } from './net/url.js';

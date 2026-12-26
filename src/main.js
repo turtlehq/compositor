@@ -1,6 +1,6 @@
 import { mount, unmount } from 'svelte';
 import renderer from './renderer.js';
-import { setHolder, clearAllTimers } from './qt.js';
+import { setHolder, clearAllTimers, cancelAllRequests } from './qt.js';
 import { registerRoot, unregisterRoot } from './layout.js';
 import { refreshAllHovers } from './tw.js';
 import { setOverlay, clearOverlay } from './overlay.js';
@@ -72,6 +72,7 @@ export function stop() {
 	resetA11yBridge();
 	unregisterRoot(root);
 	clearAllTimers();
+	cancelAllRequests();
 	unmount(app);
 	if (stageCatcher) stageCatcher.destroy();
 	for (const container of [stage, parking]) {

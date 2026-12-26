@@ -9,3 +9,5 @@ export {
 	requestAnimationFrame,
 	cancelAnimationFrame
 } from './qt.js';
+export { AbortController, AbortSignal } from './net/abort.js';
+export { fetch, Headers, Response } from './net/fetch.js';

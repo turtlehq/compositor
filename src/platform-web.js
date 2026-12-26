@@ -79,3 +79,6 @@ export function getFocusableDescendants(root) {
 		)
 	);
 }
+
+/** In a browser, relative URLs already resolve against the page. */
+export function setBaseUrl() {}

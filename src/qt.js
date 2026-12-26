@@ -66,6 +66,13 @@ export function setInterval(fn, ms = 0, ...args) {
 
 export { clear as clearTimeout, clear as clearInterval };
 
+// What cancels each request in flight; see net/fetch.js.
+export const openRequests = new Set();
+
+export function cancelAllRequests() {
+	for (const cancel of [...openRequests]) cancel();
+}
+
 export function requestAnimationFrame(fn) {
 	return timer(() => fn(Date.now()), 16, false, []);
 }
