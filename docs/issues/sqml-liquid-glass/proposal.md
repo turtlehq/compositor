@@ -57,11 +57,50 @@ without it, or before macOS 26, a panel is drawn as it is today.
 Not tried: iPhone (`UIGlassEffect`), panels that merge as they meet, reduced transparency,
 VoiceOver, dragging a panel between displays, and a graphics chip slower than an M1 Max's.
 
+## What Apple's guide changes
+
+From [Adopting Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass)
+and its [slider](https://developer.apple.com/tutorials/videos/com.apple.TechnologyOverviews/adoption-guide-slider.mp4)
+and [segmented control](https://developer.apple.com/tutorials/videos/com.apple.TechnologyOverviews/adoption-guide-segmented-control.mp4)
+videos:
+
+- **Glass is one layer for controls and navigation, above the content.** Use it sparingly and
+  don't put glass on glass. So a control inside a glass panel stays plain, and cards and lists
+  in the page never get glass.
+- **Text over scrolling content is kept readable by a scroll edge effect,** which hides
+  content as it passes under a bar. A glass toolbar needs that as well as stronger text.
+- **People can reduce transparency or motion, or pick a look for the glass.** Apple's own
+  controls follow that. Ours have to be checked.
+- **Shapes are rounder and nest:** a corner inside a panel follows the panel's corner.
+- **Slider, switch and segmented control:** the knob is plain at rest. While held it grows,
+  turns into a clear lens that magnifies the track or label under it, and stretches as it moves.
+
+**`NSGlassEffectView` can't make that knob.** Its regular and clear styles, with
+and without `effectIsInteractive`, all blur a track drawn by Qt instead of magnifying it. Draw it
+in Qt with a shader. That needs no native code, so it isn't tied to the Mac.
+
+## qt-liquid-glass
+
+[fsalinas26/qt-liquid-glass](https://github.com/fsalinas26/qt-liquid-glass) (at `7f2b311`) puts the same Apple
+class in Qt apps. Read, not run. It is for `QWidget`, and the glass always goes behind what
+Qt draws, so it covers our sidebar and not our panels.
+
+Don't depend on it or copy from it: many of its styles use Apple's private methods, which the
+App Store doesn't allow, and its README says MIT but it has no license file. Worth knowing from it:
+
+- Qt rebuilds the window's style when it leaves full screen, which drops a transparent
+  title bar. It has to be set again, along with the window's size.
+- The window has to be made see-through before Qt creates the native window.
+- Before macOS 26, `NSVisualEffectView` can stand in for a sidebar's glass.
+
 ## Proposed
 
 An app shouldn't have to ask for glass. The built-in menu, popover, dialog and toast use it
 on a Mac that has it, and a `glass` class gives it to an app's own toolbar or sidebar.
 
-1. The plugin and the `glass` class, with positions and keys working across surfaces.
-2. The built-in panels, the layer behind a dialog, and text colors for glass.
-3. The iPhone.
+1. The plugin and the `glass` class, with positions and keys working across surfaces,
+   and full screen checked. Public Apple methods only.
+2. The built-in panels, the layer behind a dialog, text colors and the scroll edge for glass,
+   and reduced transparency.
+3. Slider, switch and tabs with the lens knob, drawn in Qt.
+4. The iPhone.
