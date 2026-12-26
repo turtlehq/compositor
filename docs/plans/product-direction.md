@@ -45,8 +45,10 @@ Two layers, with the app's own classes always winning:
   Apple, Material, Windows. Behavior too, such as a sheet on a phone where the
   desktop shows a dialog.
 
-Liquid Glass needs a native Apple view behind our content. Untested, so try it
-early. The Omarchy tokens are one adapter among several and stay out of the
+Liquid Glass works: a prototype put our menu, popover, dialog and toast on Apple's own
+glass ([sqml-liquid-glass](../issues/sqml-liquid-glass/proposal.md)). It needs a C++ plugin on
+the Mac, and some work on keys and layering.
+The Omarchy tokens are one adapter among several and stay out of the
 pitch.
 
 ### Dead zones
@@ -75,8 +77,8 @@ its client. SvelteKit's own pages and router don't run in Qt.
 1. Foundations: [`fetch`](../issues/sqml-fetch/proposal.md), safe areas, OS
    tokens, [text selection](../issues/sqml-text-selection/proposal.md), and the
    `$state` array bug.
-2. Button, input, switch, dialog and menu in the Omarchy and Apple looks, plus a
-   Liquid Glass test.
+2. Button, input, switch, dialog and menu in the Omarchy and Apple looks, with
+   Liquid Glass on the Mac.
 3. Agent, as the first real app with remote data.
 4. Music, then Today, then the compositor's bars.
 
