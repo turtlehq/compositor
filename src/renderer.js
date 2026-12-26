@@ -7,12 +7,19 @@
 // their parent item; comments are anchors Svelte needs and are never drawn.
 import { createRenderer } from 'svelte/renderer';
 import { holder } from './qt.js';
-import { applyClasses, applyDeferredClasses, ensureScrollView } from './tw.js';
+import {
+	applyClasses,
+	applyDeferredClasses,
+	bindElementHoverToMouseArea,
+	ensureScrollView,
+	reapplyContentColor
+} from './tw.js';
 import { releaseScrollView } from './scroll-view.js';
 import { registerPortal, scheduleLayout, unregisterPortal } from './layout.js';
 import { getAdapter } from './registry.js';
 import { getOverlay } from './overlay.js';
 import { resolveIcon } from './icons/registry.js';
+import { mayPassthroughToQmlItem, shouldWarnStoredOnlyAttrs } from './renderer-qml-passthrough.js';
 import {
 	addNodeListener,
 	dispatchEvent,
@@ -24,7 +31,16 @@ import {
 	removeNodeListener,
 	setActiveNode
 } from './events.js';
-import { applyA11yAttribute, attachKeysForwarder, getA11yBridge, isA11yAttribute, ROLE_MAP } from './a11y.js';
+import {
+	applyA11yAttribute,
+	attachKeysForwarder,
+	getA11yBridge,
+	isA11yAttribute,
+	notifyIdLabelSourceChanged,
+	registerElementId,
+	ROLE_MAP,
+	unregisterA11yElement
+} from './a11y.js';
 
 const components = new Map();
 
@@ -75,7 +91,8 @@ function syncText(element) {
 	let text = '';
 	for (const child of element.children) if (child.type === 'text') text += child.data;
 	element.item.text = text;
-	if (!element.a11y?.name) autoA11yName(element, text);
+	if (!element.a11y?.name && !element.attributes?.['aria-labelledby']) autoA11yName(element, text);
+	if (element.a11y?.domId) notifyIdLabelSourceChanged(element.a11y.domId);
 }
 
 function autoA11yName(element, text) {
@@ -174,19 +191,20 @@ function detach(node) {
 		if (getActiveNode() === node) setActiveNode(null);
 		if (parent.name === 'svg' && node.name === 'path') {
 			syncSvgPaths(parent);
-			scheduleLayout();
+			scheduleLayout(parent);
 			return;
 		}
 		node.item.parent = holder();
 	}
 	syncText(parent);
-	scheduleLayout();
+	scheduleLayout(parent);
 }
 
 // Stop everything a destroyed subtree still runs. Svelte removes only the top
 // node, and removed items stay parked, so descendants must be stopped here too.
 function teardown(node) {
 	if (node.type !== 'element') return;
+	unregisterA11yElement(node);
 	if (node.twFx && node.item.layer) {
 		node.item.layer.effect = null;
 		node.item.layer.enabled = false;
@@ -422,7 +440,7 @@ export default createRenderer({
 	setText(node, text) {
 		node.data = text;
 		if (node.parent) syncText(node.parent);
-		scheduleLayout();
+		scheduleLayout(node);
 	},
 	getAttribute(element, name) {
 		return element.attributes[name] ?? null;
@@ -433,7 +451,11 @@ export default createRenderer({
 			applyClasses(element, assign);
 			return;
 		}
-		if (name === 'style' || name === 'id') return;
+		if (name === 'style') return;
+		if (name === 'id') {
+			registerElementId(element, value);
+			return;
+		}
 		if (name === 'tabindex') {
 			const idx = Number(value);
 			if ('activeFocusOnTab' in element.item) {
@@ -488,6 +510,8 @@ export default createRenderer({
 				return;
 			}
 		}
+		// bits-ui spreads `type: 'button'` onto <button>; QML rectangles have no type property.
+		if (name === 'type' && element.name === 'button') return;
 		// ── <icon> attributes ─────────────────────────────────────
 		if (element.name === 'icon') {
 			if (name === 'name' || name === 'pack') {
@@ -528,13 +552,23 @@ export default createRenderer({
 				return;
 			}
 		}
+		if (!mayPassthroughToQmlItem(element.name, name)) {
+			if (shouldWarnStoredOnlyAttrs()) {
+				console.warn(`svelte-qml: setAttribute stored-only <${element.name} ${name}>`);
+			}
+			return;
+		}
 		const prop = element.name === 'image' && name === 'src' ? 'source' : name;
 		if (value === 'parent' && !element.item.parent) return;
 		assign(element, prop, value);
-		scheduleLayout();
+		scheduleLayout(element);
 	},
 	removeAttribute(element, name) {
 		delete element.attributes[name];
+		if (name === 'id') {
+			registerElementId(element, null);
+			return;
+		}
 		if (name === 'class') {
 			applyClasses(element, assign);
 			return;
@@ -569,7 +603,7 @@ export default createRenderer({
 			if (name === 'placeholder') { element.placeholderItem.text = ''; return; }
 			if (name === 'type' && element.name === 'input') { element.textInput.echoMode = 0; return; }
 		}
-		scheduleLayout();
+		scheduleLayout(element);
 	},
 	hasAttribute(element, name) {
 		return name in element.attributes;
@@ -598,7 +632,8 @@ export default createRenderer({
 		}
 		if (anchor) reorder(parent, nodes[nodes.length - 1]);
 		syncText(parent);
-		scheduleLayout();
+		if (parent.type === 'element') reapplyContentColor(parent);
+		scheduleLayout(parent);
 	},
 	remove(node) {
 		if (!node.parent) return;
@@ -641,13 +676,9 @@ export default createRenderer({
 				ma.pressedChanged.connect(() => {
 					if (element.twOnPressChange) element.twOnPressChange();
 				});
-				// Hover styles can get stuck when a HoverHandler coexists with a
-				// MouseArea on the same item. Keep hover in sync via MouseArea.
 				if (element._twHoverOnChange) {
-					ma.hoverEnabled = true;
-					const hoverSignal = ma.containsMouseChanged ?? ma.hoveredChanged;
-					if (hoverSignal?.connect) hoverSignal.connect(element._twHoverOnChange);
-					element.twHover = { get hovered() { return Boolean(ma.containsMouse); } };
+					bindElementHoverToMouseArea(element);
+					queueMicrotask(() => element._twHoverOnChange?.());
 				}
 				const mouseInit = (mouse) => {
 					const lx = mouse?.x ?? 0;

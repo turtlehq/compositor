@@ -115,12 +115,15 @@ export function getFocusableDescendants(root) {
 			if (child.type !== 'element') continue;
 			if (child.disabled || child.item?.visible === false) continue;
 			const ti = child.attributes?.tabindex;
+			const tiNum = ti !== undefined && ti !== null ? Number(ti) : null;
+			const role = child.attributes?.role;
 			const isFocusable =
 				child.name === 'input' ||
 				child.name === 'textarea' ||
 				child.name === 'button' ||
-				(ti !== undefined && Number(ti) >= 0);
-			if (isFocusable && Number(ti ?? 0) >= 0) out.push(child);
+				role === 'button' ||
+				(tiNum !== null && Number.isFinite(tiNum) && tiNum >= 0);
+			if (isFocusable && (tiNum === null ? true : tiNum >= 0)) out.push(child);
 			walk(child);
 		}
 	};

@@ -5,7 +5,17 @@
 // transitions. Tracks previous values so removed classes cleanly reset, and
 // lazily attaches HoverHandler / TapHandler / viewport resize listeners when
 // variant prefixes (hover:, active:, sm:, md:, lg:) are present.
-import { getDevicePixelRatio, getViewportWidth, onDevicePixelRatioChange, onViewportResize, scheduleLayout } from './layout.js';
+import {
+	getDevicePixelRatio,
+	getViewportWidth,
+	onDevicePixelRatioChange,
+	onViewportResize,
+	scheduleLayout
+} from './layout.js';
+import { resolveVar } from './css-vars.js';
+import { BLUR_SIGMA, MULTI_EFFECT_SHADOW, blurForCssSigma } from './fx-tokens.js';
+
+export { blurForCssSigma } from './fx-tokens.js';
 import { configureScrollView, createScrollView } from './scroll-view.js';
 
 export { bindFlickableWheel, configureScrollView, createScrollView } from './scroll-view.js';
@@ -150,6 +160,21 @@ const RADII = {
 	'2xl': 16,
 	'3xl': 24,
 	full: 9999
+};
+
+// Tailwind default max-width scale (rem × 16).
+const MAX_WIDTHS = {
+	xs: 320,
+	sm: 384,
+	md: 448,
+	lg: 512,
+	xl: 576,
+	'2xl': 672,
+	'3xl': 768,
+	'4xl': 896,
+	'5xl': 1024,
+	'6xl': 1152,
+	'7xl': 1280,
 };
 
 const FONT_WEIGHTS = {
@@ -364,46 +389,7 @@ const ALIGN_CONTENT = {
 	stretch: 'stretch'
 };
 
-const SHADOWS = {
-	none: { shadowEnabled: false },
-	sm: { shadowEnabled: true, shadowBlur: 0.25, shadowVerticalOffset: 1, shadowOpacity: 0.25, shadowColor: '#000000' },
-	'': { shadowEnabled: true, shadowBlur: 0.4, shadowVerticalOffset: 2, shadowOpacity: 0.35, shadowColor: '#000000' },
-	md: { shadowEnabled: true, shadowBlur: 0.55, shadowVerticalOffset: 4, shadowOpacity: 0.4, shadowColor: '#000000' },
-	lg: { shadowEnabled: true, shadowBlur: 0.75, shadowVerticalOffset: 8, shadowOpacity: 0.45, shadowColor: '#000000' },
-	xl: { shadowEnabled: true, shadowBlur: 1.0, shadowVerticalOffset: 12, shadowOpacity: 0.5, shadowColor: '#000000' },
-	'2xl': { shadowEnabled: true, shadowBlur: 1.0, shadowVerticalOffset: 18, shadowOpacity: 0.55, shadowColor: '#000000' }
-};
-
-// Tailwind CSS filter: blur(sigma) values in logical CSS pixels.
-const BLUR_SIGMA = {
-	none: 0,
-	sm: 4,
-	'': 8,
-	md: 12,
-	lg: 16,
-	xl: 24,
-	'2xl': 40,
-	'3xl': 64
-};
-
-// Convert CSS Gaussian standard deviation (sigma, logical px) into QtQuick.Effects.MultiEffect
-// parameters: 6*sigma spans the ±3*sigma kernel diameter, scaled by devicePixelRatio because
-// MultiEffect's blurMax operates in physical source-texture pixels.
-export function blurForCssSigma(sigmaPx, dpr = getDevicePixelRatio()) {
-	if (!sigmaPx || sigmaPx <= 0) return null;
-	const diameter = sigmaPx * 6 * Math.max(1, dpr);
-	if (diameter <= 32) {
-		return { blur: Number((diameter / 32).toFixed(3)), blurMax: 32 };
-	}
-	if (diameter <= 64) {
-		return { blur: Number((diameter / 64).toFixed(3)), blurMax: 64 };
-	}
-	return {
-		blur: 1.0,
-		blurMax: 64,
-		blurMultiplier: Number(Math.min(1.0, (diameter - 64) / 64).toFixed(3))
-	};
-}
+const SHADOWS = MULTI_EFFECT_SHADOW;
 
 const BREAKPOINTS = {
 	sm: 640,
@@ -431,6 +417,7 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 
 	// Flexbox, Grid & positioning bare tokens
 	if (token === 'flex') { layout.display = 'flex'; return; }
+	if (token === 'inline-flex') { layout.display = 'flex'; return; }
 	if (token === 'grid') { layout.display = 'grid'; return; }
 	if (token === 'flex-row') { layout.flexDirection = 'row'; return; }
 	if (token === 'flex-col') { layout.flexDirection = 'column'; return; }
@@ -447,6 +434,18 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 	if (token === 'shrink-0') { layout.flexShrink = 0; return; }
 	if (token === 'absolute') { layout.position = 'absolute'; return; }
 	if (token === 'relative') { layout.position = 'relative'; return; }
+	if (token === 'z-0') { out.z = 0; return; }
+	if (token === 'z-auto') { out.z = 0; return; }
+	if (token.startsWith('z-')) {
+		const rest = token.slice(2);
+		if (/^\d+$/.test(rest)) {
+			out.z = Number(rest);
+			return;
+		}
+		const n = parseArbitraryNumber(rest);
+		if (n !== null) out.z = n;
+		return;
+	}
 
 	// Order
 	if (token === 'order-first') { layout.order = -9999; return; }
@@ -948,6 +947,7 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 	if (token.startsWith('max-w-')) {
 		const rest = token.slice(6);
 		if (rest === 'full') { layout.maxWidth = 'full'; return; }
+		if (rest in MAX_WIDTHS) { layout.maxWidth = MAX_WIDTHS[rest]; return; }
 		const n = parseSpacing(rest, neg);
 		if (n !== null) layout.maxWidth = n;
 		return;
@@ -1068,6 +1068,10 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 			return;
 		}
 		case 'w': {
+			if (rest === 'bits-anchor') {
+				layout.widthVar = '--bits-anchor-width';
+				return;
+			}
 			if (rest === 'full') { layout.width = 'full'; return; }
 			if (rest === 'auto') { layout.width = null; return; }
 			const frac = parseFraction(rest);
@@ -1290,6 +1294,9 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 				if (elementName === 'text') out.color = c;
 				else if (elementName === 'icon') extra.iconStrokeColor = c;
 				else if (elementName === 'input' || elementName === 'textarea') extra.inputColor = c;
+				else if (elementName === 'button' || elementName === 'box' || elementName === 'view') {
+					extra.contentColor = c;
+				}
 			}
 			return;
 		}
@@ -1413,19 +1420,45 @@ function readProp(item, key) {
 	return { exists: true, value: target[leaf] };
 }
 
-function ensureHoverHandler(element, onChange) {
-	if (element.twHover) return;
-	element._twHoverOnChange = onChange;
-	// Prefer MouseArea when present — a HoverHandler can miss leave events when
-	// a MouseArea covers the same item (common for clickable list items).
-	if (element.mouseArea) {
-		const ma = element.mouseArea;
-		ma.hoverEnabled = true;
-		element.twHover = { get hovered() { return Boolean(ma.containsMouse); } };
+function isStandaloneHoverHandler(twHover) {
+	return Boolean(twHover?.hoveredChanged?.connect);
+}
+
+function destroyStandaloneHoverHandler(element) {
+	const h = element.twHover;
+	if (!isStandaloneHoverHandler(h)) return;
+	if (typeof h.destroy === 'function') h.destroy();
+	if (element.twHover === h) element.twHover = null;
+}
+
+/** Reconcile tailwind `hover:` with a lazy MouseArea (onclick / pointer events). */
+export function bindElementHoverToMouseArea(element) {
+	const onChange = element._twHoverOnChange;
+	if (!onChange || !element.mouseArea) return;
+	destroyStandaloneHoverHandler(element);
+	const ma = element.mouseArea;
+	ma.hoverEnabled = true;
+	if (!element._twHoverMouseBound) {
+		element._twHoverMouseBound = true;
 		const sig = ma.containsMouseChanged ?? ma.hoveredChanged;
 		if (sig?.connect) sig.connect(onChange);
+	}
+	element.twHover = {
+		get hovered() {
+			return Boolean(element.mouseArea?.containsMouse);
+		}
+	};
+}
+
+function ensureHoverHandler(element, onChange) {
+	element._twHoverOnChange = onChange;
+	if (element.mouseArea) {
+		bindElementHoverToMouseArea(element);
 		return;
 	}
+	if (isStandaloneHoverHandler(element.twHover)) return;
+	destroyStandaloneHoverHandler(element);
+	element.twHover = null;
 	const handler = Qt.createQmlObject('import QtQuick\nHoverHandler {}', element.item, 'svelte-qml:hover');
 	element.twHover = handler;
 	handler.hoveredChanged.connect(onChange);
@@ -1451,12 +1484,28 @@ function ensureFocusHandler(element, onChange) {
 
 // The only place a Flickable is created (scroll-view.js builds it). QML rejects
 // undeclared properties, so anything stored on it is declared in that QML.
+function refreshHoverInSubtree(node) {
+	if (node.type === 'element' && node._twHoverOnChange) {
+		node._twHoverOnChange();
+	}
+	for (const child of node.children ?? []) refreshHoverInSubtree(child);
+}
+
+/** Re-read hover/active state for the whole tree (scroll, layout, overlays). */
+export function refreshAllHovers(root) {
+	if (root) refreshHoverInSubtree(root);
+}
+
 export function ensureScrollView(element) {
 	if (element.scrollView) return;
 	const fl = createScrollView(element.item, { fill: true });
 	element.scrollView = fl;
 	// A <scroll> with no class never reaches applyClasses, so set it up now.
 	configureScrollView(fl, element.layout ?? {});
+	// Flickable scroll moves items under the cursor without a leave event.
+	const onScroll = () => refreshHoverInSubtree(element);
+	if (fl.contentYChanged?.connect) fl.contentYChanged.connect(onScroll);
+	if (fl.contentXChanged?.connect) fl.contentXChanged.connect(onScroll);
 	// Reparent any already-attached child elements into Flickable.contentItem.
 	for (const child of element.children) {
 		if (child.type === 'element' && child.item) {
@@ -1514,9 +1563,37 @@ function buildMaskQml(mask) {
 	return `maskEnabled: true; maskSource: ShaderEffectSource { hideSource: true; sourceItem: Rectangle { width: 64; height: 64; gradient: Gradient { orientation: ${horiz ? 'Gradient.Horizontal' : 'Gradient.Vertical'}; ${stops} } } }`;
 }
 
+function clearLayerFx(element, item) {
+	if (!element.twFx && !item.layer?.enabled) return;
+	const prev = element.twFx;
+	item.layer.effect = null;
+	item.layer.enabled = false;
+	element.twFx = null;
+	element.twFxSpec = '';
+	if (prev) prev.destroy();
+}
+
+function isFloatingPanel(element) {
+	if (element.layout?.position === 'absolute') return true;
+	const { x, y } = element.attributes ?? {};
+	return typeof x === 'number' && typeof y === 'number';
+}
+
 function applyEffects(element, fx, mask) {
 	const item = element.item;
 	if (!item.layer) return;
+
+	// MultiEffect box shadows on absolutely positioned portal panels sample the
+	// rectangle through an offscreen layer; on Qt 6 the fill often disappears
+	// so only border and shadow show and content underneath bleeds through.
+	if (
+		isFloatingPanel(element) &&
+		Object.keys(fx).length > 0 &&
+		Object.keys(fx).every((k) => k.startsWith('shadow'))
+	) {
+		clearLayerFx(element, item);
+		return;
+	}
 
 	const keys = Object.keys(fx).sort();
 	const maskSpec = mask ? `mask:${mask.dir}:${mask.from}` : '';
@@ -1524,12 +1601,7 @@ function applyEffects(element, fx, mask) {
 	if (spec === (element.twFxSpec ?? '')) return;
 
 	if (!spec) {
-		const prev = element.twFx;
-		item.layer.effect = null;
-		item.layer.enabled = false;
-		element.twFx = null;
-		element.twFxSpec = '';
-		if (prev) prev.destroy();
+		clearLayerFx(element, item);
 		return;
 	}
 
@@ -1932,6 +2004,31 @@ function notifyGroupDescendants(group, assign) {
 	walk(group);
 }
 
+function textChildHasColorClass(classAttr) {
+	const raw = flattenClass(classAttr);
+	if (!raw) return false;
+	for (const token of raw.trim().split(/\s+/)) {
+		const base = splitVariants(token).base;
+		if (!base.startsWith('text-')) continue;
+		const rest = base.slice(5);
+		if (rest in TEXT_SIZES || rest in TEXT_ALIGN) continue;
+		if (parseColor(rest) !== null) return true;
+	}
+	return false;
+}
+
+function applyContentColor(element, color) {
+	for (const child of element.children ?? []) {
+		if (child.type !== 'element' || child.name !== 'text') continue;
+		if (textChildHasColorClass(child.attributes.class)) continue;
+		if (!child.twInheritedColor) {
+			const current = readProp(child.item, 'color');
+			if (current.exists) child.twInheritedColor = current.value;
+		}
+		child.item.color = color;
+	}
+}
+
 function applyExtras(element, extra, next) {
 	// Translate & skew transforms (combined cleanly in item.transform)
 	const tx = extra.translateX ?? 0;
@@ -2024,6 +2121,17 @@ function applyExtras(element, extra, next) {
 	if (element.iconPath && extra.iconStrokeColor) {
 		element.iconPath.strokeColor = extra.iconStrokeColor;
 	}
+	if (extra.contentColor) {
+		element.twContentColor = extra.contentColor;
+		applyContentColor(element, extra.contentColor);
+	} else if (element.twContentColor) {
+		element.twContentColor = undefined;
+	}
+}
+
+/** Re-apply `text-*` color from a button/box onto label `<text>` children (after mount order). */
+export function reapplyContentColor(element) {
+	if (element?.twContentColor) applyContentColor(element, element.twContentColor);
 }
 
 function animateProp(element, key, value, duration, easing = 6, delay = 0) {
@@ -2167,6 +2275,14 @@ export function applyClasses(element, assign) {
 		layout.scrollX = true;
 		layout.scrollY = true;
 	}
+	if (layout.widthVar) {
+		const raw = resolveVar(element, layout.widthVar);
+		const n = typeof raw === 'string' ? parseFloat(raw) : Number(raw);
+		if (Number.isFinite(n) && n > 0) {
+			next.width = n;
+			layout.width = n;
+		}
+	}
 	if (next['border.width'] !== undefined) layout.borderWidth = next['border.width'];
 	if (extra.sideBorders) layout.sideBorders = extra.sideBorders;
 	element.layout = layout;
@@ -2222,7 +2338,7 @@ export function applyClasses(element, assign) {
 	applyEffects(element, fx, extra.mask);
 	applyExtras(element, extra, next);
 	element.twMounted = true;
-	scheduleLayout();
+	scheduleLayout(element);
 }
 
 export function applyDeferredClasses(element, assign) {

@@ -75,7 +75,7 @@ function splitterTree() {
 	});
 	const tab = col({ ...flex1, minHeight: 0 }, [toolbar, group]);
 	const shell = col({ ...full, minHeight: 0 }, [tab]);
-	return { shell, tab, group, firstWrap, secondWrap };
+	return { shell, tab, toolbar, group, firstWrap, secondWrap };
 }
 
 test('flex parity: Tasks composer sits at bottom of tab column (560×460)', () => {
@@ -133,6 +133,46 @@ test('flex parity: Bits splitter group fills tab height (560×400)', () => {
 	assert.ok(group.item.height >= 300, `group height ${group.item.height}`);
 	assert.ok(firstWrap.item.height >= 120, `first pane height ${firstWrap.item.height}`);
 	assert.ok(secondWrap.item.height >= 120, `second pane height ${secondWrap.item.height}`);
+
+	view.done();
+});
+
+/** Bits tab mounts Toast.Viewport portal as sibling of the main column (always on). */
+test('flex parity: toast viewport portal does not participate in tab flex', () => {
+	const { tab, group, toolbar } = splitterTree();
+	const inner = col({ width: 'full', height: 'full', justifyContent: 'flex-end' }, []);
+	const portal = el({}, [inner], { implicitWidth: 560, implicitHeight: 460 });
+	portal.isPortal = true;
+	const shell = col({ ...full, minHeight: 0 }, [tab, portal]);
+
+	const view = render(shell, 560, 400);
+
+	assert.ok(toolbar.item.y <= 4, `toolbar y ${toolbar.item.y} should stay at top`);
+	assert.ok(group.item.height >= 300, `splitter group height ${group.item.height}`);
+
+	view.done();
+});
+
+/** Tooltip.Portal mounts inside the menus toolbar row while hover is open. */
+test('flex parity: tooltip portal in toolbar row does not collapse menus layout', () => {
+	const dup = el({ flexShrink: 0 }, [text(72, 28)]);
+	const hover = el({ flexShrink: 0 }, [text(56, 28)]);
+	const tip = el({ position: 'absolute' }, [text(160, 20)], { implicitWidth: 160, implicitHeight: 20 });
+	const tipPortal = el({}, [tip], { implicitWidth: 560, implicitHeight: 460 });
+	tipPortal.isPortal = true;
+	const toolbar = row({ display: 'flex', flexDirection: 'row', gap: 8 }, [dup, hover, tipPortal]);
+	const splitLabel = text(72, 16);
+	const header = row({ justifyContent: 'space-between' }, [toolbar, splitLabel]);
+	const group = row({ display: 'flex', flexDirection: 'row', ...flex1 }, [el({ width: 168 }, [text(80, 40)]), el({ width: 8 }), el({ ...flex1 }, [text(80, 40)])], {
+		clip: true
+	});
+	const tab = col({ ...flex1, minHeight: 0 }, [header, group]);
+
+	const view = render(tab, 560, 400);
+
+	assert.ok(dup.item.y <= 8, `dropdown row y ${dup.item.y}`);
+	assert.ok(group.item.height >= 300, `splitter group height ${group.item.height}`);
+	assert.ok(header.item.y <= 4, `menus header y ${header.item.y}`);
 
 	view.done();
 });

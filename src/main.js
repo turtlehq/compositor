@@ -2,6 +2,7 @@ import { mount, unmount } from 'svelte';
 import renderer from './renderer.js';
 import { setHolder, clearAllTimers } from './qt.js';
 import { registerRoot, unregisterRoot } from './layout.js';
+import { refreshAllHovers } from './tw.js';
 import { setOverlay, clearOverlay } from './overlay.js';
 import { clearEventState, dispatchEvent, setEventStage } from './events.js';
 import { followFocus } from './keys.js';
@@ -35,18 +36,24 @@ export function start(stage, parking) {
 		Item {
 			anchors.fill: parent
 			z: -1000
+			HoverHandler {
+				onHoveredChanged: if (!hovered) stagePointerExited()
+			}
 			TapHandler {
 				gesturePolicy: TapHandler.ReleaseWithinBounds
 				onPressedChanged: if (pressed) stagePointerDown(point.position.x, point.position.y)
 			}
 			signal stagePointerDown(real px, real py)
+			signal stagePointerExited()
 		}`,
 		stage,
 		'svelte-qml:stage-events'
 	);
 	stageCatcher.stagePointerDown.connect((px, py) => {
+		refreshAllHovers(root);
 		dispatchEvent(root, 'pointerdown', { clientX: px, clientY: py, x: px, y: py, button: 0 });
 	});
+	stageCatcher.stagePointerExited.connect(() => refreshAllHovers(root));
 	const stopKeys = followFocus(root, stage);
 
 	const app = mount(App, { target: root, renderer });

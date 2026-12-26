@@ -172,7 +172,8 @@ test('a11y: role and aria-* map to Qt Accessible.* properties', () => {
 	applyA11yAttribute(btn, 'aria-valuenow', 42);
 
 	assert.equal(btn.a11y.qtRole, ROLE_MAP.switch);
-	assert.equal(btn.a11y.name, 'Dark Mode');
+	assert.equal(btn.a11y.label, 'Dark Mode');
+	assert.equal(btn.a11y.resolvedName, 'Dark Mode');
 	assert.equal(btn.a11y.checked, true);
 	assert.equal(btn.a11y['aria-valuenow'], 42);
 	assert.ok(a11yCalls.some(([k, , v]) => k === 'role' && v === 44));
@@ -225,6 +226,60 @@ test('layout: registered <portal> lays out centered Dialog backdrop against stag
 	assert.equal(backdrop.item.height, 460);
 	assert.equal(modal.item.x, 120);
 	assert.equal(modal.item.y, 130);
+
+	unregisterPortal(portal);
+	unregisterRoot(root);
+});
+
+test('layout: registered <portal> stacks toast viewport bottom-end with max width cards', () => {
+	const stage = { width: 560, height: 460, widthChanged: makeSignal(), heightChanged: makeSignal() };
+	const root = { type: 'fragment', item: stage, children: [] };
+	const portal = makeNode('portal');
+	const viewport = makeNode('box', portal);
+	viewport.layout = {
+		display: 'flex',
+		flexDirection: 'column',
+		justifyContent: 'flex-end',
+		alignItems: 'flex-end',
+		width: 'full',
+		height: 'full',
+		paddingTop: 16,
+		paddingRight: 16,
+		paddingBottom: 16,
+		paddingLeft: 16,
+		gap: 8,
+	};
+	const card = makeNode('box', viewport);
+	card.layout = { width: 'full', maxWidth: 384 };
+
+	registerRoot(root);
+	registerPortal(portal);
+	flushLayout();
+
+	assert.equal(viewport.item.width, 560);
+	assert.equal(viewport.item.height, 460);
+	assert.equal(viewport.item.x, 0);
+	assert.equal(viewport.item.y, 0);
+	assert.ok(card.item.y > 300, `toast card should sit low in the viewport (y=${card.item.y})`);
+	assert.ok(card.item.x + card.item.width <= 560, 'toast card should align to the end edge');
+
+	unregisterPortal(portal);
+	unregisterRoot(root);
+});
+
+test('layout: portal absolute child honors bottom/right offsets', () => {
+	const stage = { width: 400, height: 300, widthChanged: makeSignal(), heightChanged: makeSignal() };
+	const root = { type: 'fragment', item: stage, children: [] };
+	const portal = makeNode('portal');
+	const panel = makeNode('box', portal);
+	panel.layout = { position: 'absolute', bottom: 12, right: 12, width: 120, height: 48 };
+
+	registerRoot(root);
+	registerPortal(portal);
+	flushLayout();
+
+	assert.equal(panel.item.x, 400 - 12 - 120);
+	assert.equal(panel.item.y, 300 - 12 - 48);
 
 	unregisterPortal(portal);
 	unregisterRoot(root);

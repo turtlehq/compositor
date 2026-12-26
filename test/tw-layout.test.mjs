@@ -120,7 +120,10 @@ globalThis.Qt = {
 				_qml: qml,
 				hovered: false,
 				cursorShape: 0,
-				hoveredChanged: makeSignal()
+				hoveredChanged: makeSignal(),
+				destroy() {
+					this._destroyed = true;
+				}
 			};
 		}
 		if (qml.includes('TapHandler')) {
@@ -206,7 +209,14 @@ globalThis.Qt = {
 	}
 };
 
-const { applyClasses, applyDeferredClasses, blurForCssSigma, getColorScheme, setColorScheme } = await import('../src/tw.js');
+const {
+	applyClasses,
+	applyDeferredClasses,
+	bindElementHoverToMouseArea,
+	blurForCssSigma,
+	getColorScheme,
+	setColorScheme
+} = await import('../src/tw.js');
 const { registerRoot, unregisterRoot, flushLayout, setDevicePixelRatio } = await import('../src/layout.js');
 const { registerElement, getAdapter, hasElement } = await import('../src/registry.js');
 const { setOverlay, getOverlay, clearOverlay } = await import('../src/overlay.js');
@@ -275,6 +285,17 @@ test('tw: full 22-family color palette + alpha + arbitrary hex', () => {
 	assert.equal(txt.item.color, '#fb7185');
 });
 
+test('tw: max-w-sm scale and button text-* color inherits to <text> labels', () => {
+	const card = makeEl('box', 'w-full max-w-sm');
+	assert.equal(card.layout.maxWidth, 384);
+
+	const btn = makeEl('button');
+	const label = makeEl('text', 'text-xs');
+	append(btn, label);
+	setClass(btn, 'text-zinc-400');
+	assert.equal(label.item.color, '#a1a1aa');
+});
+
 test('tw: font families, sizes, weights, and typography utilities', () => {
 	const t = makeEl('text', 'font-mono text-6xl font-bold uppercase tracking-wider leading-relaxed align-middle tabular-nums overline');
 	assert.equal(t.item.font.family, 'monospace');
@@ -337,7 +358,8 @@ test('tw: blur calibration (6*sigma * DPR), arbitrary blur, grayscale, and shado
 	setClass(el, 'blur-[14px] grayscale shadow-2xl');
 	assert.match(el.item.layer.effect._qml, /blurEnabled: true/);
 	assert.match(el.item.layer.effect._qml, /saturation: -1/);
-	assert.match(el.item.layer.effect._qml, /shadowVerticalOffset: 18/);
+	assert.match(el.item.layer.effect._qml, /shadowVerticalOffset: 14/);
+	assert.match(el.item.layer.effect._qml, /shadowOpacity: 0\.25/);
 
 	setClass(el, 'blur-none grayscale-0 shadow-none');
 	assert.equal(el.item.layer.enabled, false);
@@ -369,6 +391,27 @@ test('tw: transforms, origin, easing, object-fit, pointer-events, cursor, and br
 	assert.equal(btn.twAnims.get('color').anim.duration, 200);
 	assert.equal(btn.twAnims.get('color').pause.duration, 75);
 	assert.equal(btn.item.color, '#60a5fa');
+});
+
+test('tw: MouseArea hover replaces standalone HoverHandler', async () => {
+	const btn = makeEl('button', 'bg-blue-500 hover:bg-blue-400');
+	const orphan = btn.twHover;
+	assert.ok(orphan.hoveredChanged);
+	btn.item.color = '#3b82f6';
+	orphan.hovered = true;
+	orphan.hoveredChanged.emit();
+	assert.equal(btn.item.color, '#60a5fa');
+
+	btn.mouseArea = {
+		containsMouse: false,
+		hoverEnabled: false,
+		containsMouseChanged: makeSignal()
+	};
+	bindElementHoverToMouseArea(btn);
+	assert.ok(orphan._destroyed);
+	assert.equal(btn.twHover.hoveredChanged, undefined);
+	btn._twHoverOnChange();
+	assert.equal(btn.item.color, '#3b82f6');
 });
 
 test('tw: input text/placeholder/padding forwarding, focus:, and disabled: variants', () => {

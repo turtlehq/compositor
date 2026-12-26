@@ -74,6 +74,8 @@ export function releasePointerCapture(node, pointerId = 1) {
 export function getFocusableDescendants(root) {
 	if (!root || typeof root.querySelectorAll !== 'function') return [];
 	return Array.from(
-		root.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])')
+		root.querySelectorAll(
+			'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [role="button"]:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])'
+		)
 	);
 }

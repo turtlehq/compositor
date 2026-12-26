@@ -103,6 +103,11 @@ export function registerRoot(root) {
 	scheduleLayout();
 }
 
+/** Walk mounted app roots (for global hover refresh, etc.). */
+export function forEachLayoutRoot(fn) {
+	for (const root of roots.keys()) fn(root);
+}
+
 export function unregisterRoot(root) {
 	const entry = roots.get(root);
 	if (!entry) return;
@@ -116,16 +121,37 @@ export function unregisterRoot(root) {
 	roots.delete(root);
 }
 
-export function scheduleLayout() {
+/** Lay out again soon. Pass the node that changed, or nothing if anything may have. */
+export function scheduleLayout(node) {
+	if (node) invalidate(node);
+	else epoch++;
 	if (scheduled) return;
 	scheduled = true;
 	queueMicrotask(() => {
 		scheduled = false;
-		flushLayout();
+		runLayout();
 	});
 }
 
+/** Lay out now, trusting nothing kept from before. */
 export function flushLayout() {
+	epoch++;
+	layoutRoots();
+	for (const fn of layoutFlushListeners) fn();
+}
+
+function runLayout() {
+	pass++;
+	inPass = true;
+	try {
+		layoutRoots();
+	} finally {
+		inPass = false;
+	}
+	for (const fn of layoutFlushListeners) fn();
+}
+
+function layoutRoots() {
 	let stageW = lastViewportWidth;
 	let stageH = lastViewportHeight;
 	for (const root of roots.keys()) {
@@ -153,14 +179,17 @@ export function flushLayout() {
 		}
 		for (const child of portal.children) {
 			if (isFloatingPortalChild(child)) layoutFloatingPortalChild(child, stageW, stageH);
+			else if (isAbsoluteChild(child)) positionAbsoluteChild(child, stageW, stageH, { left: 0, top: 0 });
 			else layoutSubtree(child, stageW, stageH, true);
 		}
 	}
-	for (const fn of layoutFlushListeners) fn();
 }
 
 function isFlowChild(node) {
 	if (node.type !== 'element') return false;
+	// Portals paint on the stage overlay; they must not steal flex space from
+	// their logical parent (Toast viewport, Tooltip content, Dialog, and so on).
+	if (node.isPortal) return false;
 	const style = node.layout;
 	if (style?.position === 'absolute') return false;
 	if (style?.visible === false || node.item.visible === false) return false;
@@ -216,6 +245,16 @@ function layoutFloatingPortalChild(node, stageW, stageH) {
 
 // Give a measured element its final size and lay out what is inside it.
 function layoutBox(node, w, h) {
+	const laid = node.laid;
+	if (laid && laid.epoch === epoch && laid.w === w && laid.h === h) return;
+	const outer = unsettled;
+	unsettled = !SETTLED_TAGS.has(node.name);
+	placeBox(node, w, h);
+	node.laid = unsettled || !inPass ? null : { w, h, epoch };
+	unsettled ||= outer;
+}
+
+function placeBox(node, w, h) {
 	const display = node.layout?.display;
 	if (display === 'grid') {
 		layoutGrid(node, Math.round(w), Math.round(h));
@@ -272,6 +311,50 @@ function resolveDim(spec, avail) {
 	return null;
 }
 
+function positionAbsoluteChild(child, boxW, boxH, start = { left: 0, top: 0 }) {
+	const cs = child.layout ?? {};
+	const m = margins(child);
+	const wSpec = explicitDim(child, 'width');
+	const hSpec = explicitDim(child, 'height');
+	const measured = measure(child, boxW, boxH);
+
+	let cw;
+	if (wSpec == null && cs.left != null && cs.right != null) {
+		cw = Math.max(0, boxW - cs.left - cs.right - m.left - m.right);
+	} else {
+		cw = measured.width;
+	}
+	cw = clamp(cw, cs.minWidth, cs.maxWidth, boxW);
+
+	let ch;
+	if (hSpec == null && cs.top != null && cs.bottom != null) {
+		ch = Math.max(0, boxH - cs.top - cs.bottom - m.top - m.bottom);
+	} else {
+		ch = measured.height;
+	}
+	ch = clamp(ch, cs.minHeight, cs.maxHeight, boxH);
+
+	let x = m.left;
+	if (cs.left != null) x = cs.left + m.left;
+	else if (cs.right != null) x = boxW - cs.right - cw - m.right;
+
+	let y = m.top;
+	if (cs.top != null) y = cs.top + m.top;
+	else if (cs.bottom != null) y = boxH - cs.bottom - ch - m.bottom;
+
+	// An x or y attribute wins over the classes, like the inline style on web.
+	const { x: ownX, y: ownY } = child.attributes;
+	if (typeof ownX === 'number') x = ownX + m.left;
+	if (typeof ownY === 'number') y = ownY + m.top;
+
+	child.item.x = Math.round(start.left + x);
+	child.item.y = Math.round(start.top + y);
+	const rw = Math.round(cw);
+	const rh = Math.round(ch);
+
+	layoutBox(child, rw, rh);
+}
+
 function layoutAbsoluteChildren(node, outerW, outerH) {
 	// Placed against the inside of the border.
 	const b = borders(node);
@@ -280,47 +363,7 @@ function layoutAbsoluteChildren(node, outerW, outerH) {
 	const start = node.scrollView ? { left: 0, top: 0 } : b;
 	for (const child of node.children) {
 		if (!isAbsoluteChild(child)) continue;
-		const cs = child.layout ?? {};
-		const m = margins(child);
-		const wSpec = explicitDim(child, 'width');
-		const hSpec = explicitDim(child, 'height');
-		const measured = measure(child, boxW, boxH);
-
-		let cw;
-		if (wSpec == null && cs.left != null && cs.right != null) {
-			cw = Math.max(0, boxW - cs.left - cs.right - m.left - m.right);
-		} else {
-			cw = measured.width;
-		}
-		cw = clamp(cw, cs.minWidth, cs.maxWidth, boxW);
-
-		let ch;
-		if (hSpec == null && cs.top != null && cs.bottom != null) {
-			ch = Math.max(0, boxH - cs.top - cs.bottom - m.top - m.bottom);
-		} else {
-			ch = measured.height;
-		}
-		ch = clamp(ch, cs.minHeight, cs.maxHeight, boxH);
-
-		let x = m.left;
-		if (cs.left != null) x = cs.left + m.left;
-		else if (cs.right != null) x = boxW - cs.right - cw - m.right;
-
-		let y = m.top;
-		if (cs.top != null) y = cs.top + m.top;
-		else if (cs.bottom != null) y = boxH - cs.bottom - ch - m.bottom;
-
-		// An x or y attribute wins over the classes, like the inline style on web.
-		const { x: ownX, y: ownY } = child.attributes;
-		if (typeof ownX === 'number') x = ownX + m.left;
-		if (typeof ownY === 'number') y = ownY + m.top;
-
-		child.item.x = Math.round(start.left + x);
-		child.item.y = Math.round(start.top + y);
-		const rw = Math.round(cw);
-		const rh = Math.round(ch);
-
-		layoutBox(child, rw, rh);
+		positionAbsoluteChild(child, boxW, boxH, start);
 	}
 }
 
@@ -455,7 +498,76 @@ function placeGrid(node, cols, colW, colGap, rowGap, gridRows, innerH, mode) {
 // `mode` is only set while finding a content height (see autoMinHeight):
 // 'content' ignores the node's own height, 'nested' is its descendants. Neither
 // may fall back to item.height, which is this engine's own previous output.
+//
+// Measurements are kept until something under the node changes (`invalidate`),
+// so a word added to one message doesn't re-measure the others.
+let pass = 0;
+let inPass = false;
+let epoch = 0; // Bumped to distrust everything kept so far.
+let unsettled = false; // Whether what was just measured can resize by itself.
+
+// Their size only changes through this renderer. Images, inputs and raw QML
+// types can change on their own, so those hold for a single pass.
+const SETTLED_TAGS = new Set(['box', 'view', 'button', 'scroll', 'text', 'icon', 'divider']);
+
+const SIZED_BY_LAYOUT = new Set(['box', 'view', 'button', 'scroll', 'text']);
+
+/** Forget what is known about a node, everything in it and everything around it. */
+function invalidate(node) {
+	forget(node);
+	for (let n = node.parent; n; n = n.parent) n.kept = n.laid = n.ownHeight = null;
+}
+
+function forget(node) {
+	node.kept = node.laid = node.ownHeight = null;
+	if (node.children) for (const child of node.children) forget(child);
+}
+
+/** Whether the height on offer can only matter to this node by being too small. */
+function takesOwnHeight(node) {
+	if (node.ownHeight != null) return node.ownHeight;
+	const s = node.layout ?? {};
+	const fixed = (v) => v == null || typeof v === 'number';
+	const column = s.display === 'flex' && (s.flexDirection === 'column' || s.flexDirection === 'column-reverse');
+	let own = fixed(explicitDim(node, 'height')) && fixed(s.minHeight) && fixed(s.maxHeight);
+	for (const child of node.children) {
+		if (!own) break;
+		if (child.type !== 'element') continue;
+		if (column && (child.layout?.flexGrow || child.layout?.flexBasis != null)) own = false;
+		else own = takesOwnHeight(child);
+	}
+	node.ownHeight = own;
+	return own;
+}
+
 function measure(node, availW, availH, mode = null) {
+	if (!inPass) return measureNow(node, availW, availH, mode);
+	// More room than it needs changes nothing, so a growing chat doesn't
+	// re-measure the messages that are done.
+	if (availH != null && takesOwnHeight(node)) {
+		const natural = measure(node, availW, null, mode);
+		if (natural.height <= availH) return natural;
+	}
+	if (!node.kept || node.keptEpoch !== epoch || node.kept.length > 24) {
+		node.kept = [];
+		node.keptEpoch = epoch;
+	}
+	for (const k of node.kept) {
+		if (k.availW === availW && k.availH === availH && k.mode === mode && (!k.unsettled || k.pass === pass)) {
+			unsettled ||= k.unsettled;
+			return { width: k.width, height: k.height };
+		}
+	}
+	const outer = unsettled;
+	unsettled = !SETTLED_TAGS.has(node.name);
+	const { width, height } = measureNow(node, availW, availH, mode);
+	node.kept = node.kept.filter((k) => !k.unsettled || k.pass === pass);
+	node.kept.push({ availW, availH, mode, width, height, unsettled, pass });
+	unsettled ||= outer;
+	return { width, height };
+}
+
+function measureNow(node, availW, availH, mode) {
 	const s = node.layout ?? {};
 	const childMode = mode && 'nested';
 	const wSpec = explicitDim(node, 'width');
@@ -589,7 +701,10 @@ function measure(node, availW, availH, mode = null) {
 
 	// Leaf (Text, Image, empty box, raw QML type)
 	const item = node.item;
-	const intrinsicW = item.implicitWidth > 0 ? item.implicitWidth : (item.width || 0);
+	// An empty box has no size of its own. Its item's size is only what the last
+	// layout gave it, which would make the result depend on what came before.
+	const sized = !SIZED_BY_LAYOUT.has(node.name);
+	const intrinsicW = item.implicitWidth > 0 ? item.implicitWidth : (sized && item.width) || 0;
 
 	if (node.name === 'text' && item.wrapMode) {
 		// Take the natural width, or wrap at the space there is. Rounded up,
@@ -597,11 +712,15 @@ function measure(node, availW, availH, mode = null) {
 		const fit = Math.ceil(availW != null ? Math.min(intrinsicW, availW) : intrinsicW);
 		if (w === null) w = clamp(fit, s.minWidth, s.maxWidth, availW);
 		// Qt works out the wrapped height as soon as the width is set.
-		if (h === null) item.width = Math.ceil(w);
+		if (h === null && item.width !== Math.ceil(w)) {
+			item.width = Math.ceil(w);
+			// This may not be its final width, so it has to be placed again.
+			for (let n = node; n; n = n.parent) n.laid = null;
+		}
 	}
 
 	// Its 1px would otherwise only exist as item.height, and be lost once squeezed.
-	const ownH = node.name === 'divider' ? 1 : mode ? 0 : item.height || 0;
+	const ownH = node.name === 'divider' ? 1 : mode || !sized ? 0 : item.height || 0;
 	const intrinsicH = item.implicitHeight > 0 ? item.implicitHeight : ownH;
 
 	if (w === null) w = clamp(intrinsicW, s.minWidth, s.maxWidth, availW);
@@ -912,7 +1031,11 @@ function layoutFlex(node, boxW, boxH) {
 		const m = margins(child);
 		const mainMargin = isRow ? m.left + m.right : m.top + m.bottom;
 		const crossMargin = isRow ? m.top + m.bottom : m.left + m.right;
-		const measured = measure(child, innerW, innerH);
+		// Along an axis that scrolls there is no limit to fit into, or a column
+		// taller than the view would be measured as squeezed to it. Percentage
+		// heights still resolve against the view.
+		const unbounded = !isRow && s.scrollY && typeof explicitDim(child, 'height') !== 'string';
+		const measured = measure(child, innerW, unbounded ? null : innerH);
 
 		const grow = cs.flexGrow ?? 0;
 		const shrink = cs.flexShrink ?? 1;

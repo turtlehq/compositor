@@ -1,6 +1,6 @@
 # Spike: Svelte 5 components rendered as Qt Quick items through a custom
-# renderer (Svelte's experimental customRenderer). Runs in a window on this
-# machine (`just local-dev`) or in the vm-svelte-qml VM (`just dev`).
+# renderer (Svelte's experimental customRenderer). Local default: `just run`
+# (devtools + web + QML showcase). VM desktop: `just dev` / `just vm-run`.
 
 vm := "svelte-qml"
 ssh := "ssh -F " + env_var("HOME") / ".local/state/vm/ssh_config"
@@ -30,6 +30,118 @@ local-dev: build
     trap 'kill $! 2>/dev/null' EXIT
     QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml
 
+# Default local session: devtools hub + inspector window, web preview, main.qml showcase.
+# One checkout only — multiple watchers; shares dist/ like local-dev.
+run: build build-web
+    node devtools/run.mjs --web --showcase
+
+# Devtools hub + inspector only (same as `pnpm devtools`).
+devtools:
+    node devtools/run.mjs
+
+# Web + main.qml parity without devtools (lighter than `run`).
+local-dual: build build-web
+    #!/usr/bin/env bash
+    set -uo pipefail
+    node build.mjs --watch &
+    pid_qml=$!
+    node build.mjs --web --watch --serve &
+    pid_web=$!
+    cleanup() {
+        kill "$pid_qml" "$pid_web" 2>/dev/null || true
+        wait "$pid_qml" "$pid_web" 2>/dev/null || true
+    }
+    trap cleanup EXIT INT TERM
+    echo "web preview: http://127.0.0.1:4173/web.html"
+    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml
+    cleanup
+
+# Build the pocket agent for Android and open it on the connected phone.
+# Needs Qt for Android 6.12.1 in ~/Qt, NDK 30 and Android platform 37.
+android *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}"
+    export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 21)}"
+    ndk=$(ls -d "$ANDROID_SDK_ROOT"/ndk/30.* | tail -1)
+    APP=examples/agent/App.svelte OUT_DIR=dist/agent node build.mjs
+    ~/Qt/6.12.1/android_arm64_v8a/bin/qt-cmake -S mobile -B dist/android -G Ninja \
+        -DQT_HOST_PATH=/opt/homebrew -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ndk" -DCMAKE_BUILD_TYPE=Release
+    cmake --build dist/android --target apk
+    # A throwaway key: fine for your own phone, not for a store.
+    key=dist/debug.keystore
+    [ -f $key ] || "$JAVA_HOME/bin/keytool" -genkeypair -keystore $key -storepass android -keypass android \
+        -alias debug -keyalg RSA -validity 10000 -dname "CN=Android Debug"
+    apk=dist/pocketagent.apk
+    "$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | tail -1)/apksigner" sign --ks $key --ks-pass pass:android \
+        --out $apk dist/android/android-build/pocketagent.apk
+    adb install -r $apk
+    adb shell am start -S -n dev.svelteqml.pocketagent/org.qtproject.qt.android.bindings.QtActivity -e args "'{{args}}'"
+
+# Build the pocket agent for iPhone and open it on the connected one.
+# Needs Xcode and Qt for iOS 6.12.1 in ~/Qt. A free Apple account is enough, but
+# its apps stop opening after 7 days; run this again.
+ios *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export DEVELOPER_DIR="${DEVELOPER_DIR:-$(ls -d /Applications/Xcode*.app | head -1)/Contents/Developer}"
+    team="${IOS_TEAM:-$(defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier | sed -nE 's/.*teamID = "?([A-Z0-9]+)"?;/\1/p' | head -1)}"
+    id="${IOS_BUNDLE_ID:-dev.svelteqml.pocketagent}"
+    phone="${IOS_DEVICE:-$(idevice_id -l | head -1)}"
+    APP=examples/agent/App.svelte OUT_DIR=dist/agent node build.mjs
+    ~/Qt/6.12.1/ios/bin/qt-cmake -S mobile -B dist/ios -G Xcode -DQT_HOST_PATH=/opt/homebrew -DIOS_BUNDLE_ID="$id" \
+        -DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="$team" -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_STYLE=Automatic
+    xcodebuild -project dist/ios/PocketAgent.xcodeproj -scheme pocketagent -configuration Release \
+        -destination "generic/platform=iOS" -allowProvisioningUpdates -quiet build
+    app=$(find dist/ios -path '*Release-iphoneos/pocketagent.app' -maxdepth 4 | head -1)
+    if xcrun devicectl device install app --device "$phone" "$app"; then
+        xcrun devicectl device process launch --terminate-existing --device "$phone" "$id" {{args}}
+    else
+        echo "Xcode can't reach the phone; installing over USB instead."
+        uvx pymobiledevice3 apps install "$app"
+        echo "Installed. Open Pocket agent on the phone."
+    fi
+
+# Connect the installed phone app to a turtle-agent server running on this machine.
+# USB only: the phone reaches 127.0.0.1:4318 through adb, and pairs with a
+# one-time code. Set XDG_STATE_HOME if the server was started with one.
+android-connect:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    token=$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/turtle-agent/token")
+    code=$(curl -sf -X POST -H @- http://127.0.0.1:4318/api/auth/code <<< "Authorization: Bearer $token" | sed -E 's/.*"code":"([^"]+)".*/\1/')
+    adb reverse tcp:4318 tcp:4318
+    adb shell am start -S -n dev.svelteqml.pocketagent/org.qtproject.qt.android.bindings.QtActivity -e args "'--pair $code'"
+
+# Touch scrolling, with simulated fingers and no window.
+test-touch:
+    APP=test/qml/TouchApp.svelte OUT_DIR=dist/touch node build.mjs
+    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen qmltestrunner -input test/qml/tst_touch.qml
+
+# Demo showcase mounts under QV4 (catches spread / mount throws Web tests miss).
+test-qml-mounts:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    APP=examples/App.svelte OUT_DIR=dist/mount-app node build.mjs
+    APP=examples/Counter.svelte OUT_DIR=dist/mount-counter node build.mjs
+    APP=examples/FlexPlayground.svelte OUT_DIR=dist/mount-flex node build.mjs
+    APP=examples/Stopwatch.svelte OUT_DIR=dist/mount-stopwatch node build.mjs
+    APP=examples/EffectsGrid.svelte OUT_DIR=dist/mount-effects node build.mjs
+    APP=examples/Bits.svelte OUT_DIR=dist/mount-bits node build.mjs
+    APP=examples/Tasks.svelte OUT_DIR=dist/mount-tasks node build.mjs
+    APP=examples/Primitives.svelte OUT_DIR=dist/mount-primitives node build.mjs
+    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen \
+        qmltestrunner -input test/qml/tst_demo_mounts.qml
+
+# Pocket agent chat: a scripted conversation in a phone-sized window.
+agent *args:
+    APP=examples/agent/App.svelte OUT_DIR=dist/agent node build.mjs
+    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} examples/agent/main.qml -- {{args}}
+
+# The same chat in the browser, at /examples/agent/web.html
+agent-web:
+    APP=examples/agent/App.svelte OUT_DIR=dist/agent PORT=4174 node build.mjs --web --watch --serve
+
 # The selftest below, on this machine and without a window.
 local-selftest: build
     QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen {{qml}} main.qml -- --selftest
@@ -56,11 +168,11 @@ selftest: sync
     {{ssh}} vm-{{vm}} 'cd svelte-qml && LANG=C.UTF-8 QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen timeout 10 qml6 main.qml -- --selftest 2>&1'
 
 # Open the window on the VM's desktop.
-run: sync
+vm-run: sync
     {{ssh}} vm-{{vm}} 'cd svelte-qml; pkill -f "^qml6 main.qml"; LANG=C.UTF-8 WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/$(id -u) QT_QPA_PLATFORM=wayland QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 setsid qml6 main.qml >/tmp/svelte-qml.log 2>&1 < /dev/null & echo started'
 
 # Hot reload: launch the window once on the VM, then watch & live-swap on save.
-dev: run
+dev: vm-run
     node build.mjs --watch --sync
 
 # Build the same Svelte components for the browser using renderer-web.js.

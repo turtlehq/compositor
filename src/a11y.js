@@ -23,8 +23,18 @@ export const ROLE_MAP = {
 	tooltip: 13,
 	separator: 21,
 	textbox: 42,
-	region: 20
+	region: 20,
+	heading: 54,
+	grid: 58,
+	row: 55,
+	columnheader: 56,
+	gridcell: 57,
 };
+
+/** @type {Map<string, object>} */
+const idRegistry = new Map();
+/** @type {Map<string, Set<object>>} */
+const labelWatchers = new Map();
 
 let bridge = null;
 let bridgeFailed = false;
@@ -66,6 +76,8 @@ export function getA11yBridge() {
 export function resetA11yBridge() {
 	bridge = null;
 	bridgeFailed = false;
+	idRegistry.clear();
+	labelWatchers.clear();
 }
 
 export function attachKeysForwarder(item, forwardee) {
@@ -81,12 +93,114 @@ function asBool(v) {
 	return v === true || v === 'true';
 }
 
+function parseIdList(value) {
+	if (value == null || value === false) return [];
+	return String(value).split(/\s+/).filter(Boolean);
+}
+
+/** @param {object} element */
+export function collectSubtreeText(element) {
+	if (!element || element.type !== 'element') return '';
+	let text = '';
+	const walk = (node) => {
+		if (node.type === 'text') text += node.data;
+		for (const child of node.children ?? []) walk(child);
+	};
+	walk(element);
+	return text.trim();
+}
+
+function resolveNameFromIds(idString) {
+	return parseIdList(idString)
+		.map((id) => collectSubtreeText(idRegistry.get(id)))
+		.filter(Boolean)
+		.join(' ');
+}
+
+function updateLabelWatchers(element) {
+	const prev = element._watchedLabelIds ?? [];
+	for (const id of prev) {
+		labelWatchers.get(id)?.delete(element);
+	}
+	const ids = [
+		...parseIdList(element.attributes?.['aria-labelledby']),
+		...parseIdList(element.attributes?.['aria-describedby']),
+	];
+	element._watchedLabelIds = ids;
+	for (const id of ids) {
+		if (!labelWatchers.has(id)) labelWatchers.set(id, new Set());
+		labelWatchers.get(id).add(element);
+	}
+}
+
+/** @param {object} element */
+export function resolveAccessibleNameAndDescription(element) {
+	if (!element?.a11y) element.a11y = {};
+	const item = element.item;
+	const b = getBridge();
+
+	const labelledby = element.attributes?.['aria-labelledby'];
+	const describedby = element.attributes?.['aria-describedby'];
+	const explicitLabel = element.attributes?.['aria-label'];
+	const explicitDesc = element.attributes?.['aria-description'];
+
+	let name = '';
+	if (labelledby) name = resolveNameFromIds(labelledby);
+	else if (explicitLabel != null && explicitLabel !== false) name = String(explicitLabel);
+
+	let description = '';
+	if (describedby) description = resolveNameFromIds(describedby);
+	else if (explicitDesc != null && explicitDesc !== false) description = String(explicitDesc);
+
+	element.a11y.resolvedName = name;
+	element.a11y.resolvedDescription = description;
+
+	if (b && item) {
+		if (name) b.setName(item, name);
+		if (description) b.setDesc(item, description);
+	}
+}
+
+/** @param {string} id */
+export function notifyIdLabelSourceChanged(id) {
+	const watchers = labelWatchers.get(id);
+	if (!watchers) return;
+	for (const el of watchers) resolveAccessibleNameAndDescription(el);
+}
+
+/** @param {object} element @param {string | null | undefined} id */
+export function registerElementId(element, id) {
+	if (!element.a11y) element.a11y = {};
+	const prev = element.a11y.domId;
+	if (prev && idRegistry.get(prev) === element) idRegistry.delete(prev);
+	const next = id != null && id !== false && String(id) ? String(id) : null;
+	element.a11y.domId = next;
+	if (next) idRegistry.set(next, element);
+	if (prev && prev !== next) notifyIdLabelSourceChanged(prev);
+	if (next) notifyIdLabelSourceChanged(next);
+}
+
+/** @param {object} element */
+export function unregisterA11yElement(element) {
+	if (!element?.a11y) return;
+	if (element.a11y.domId && idRegistry.get(element.a11y.domId) === element) {
+		const id = element.a11y.domId;
+		idRegistry.delete(id);
+		notifyIdLabelSourceChanged(id);
+	}
+	const watched = element._watchedLabelIds ?? [];
+	for (const id of watched) labelWatchers.get(id)?.delete(element);
+}
+
 export function isA11yAttribute(name) {
 	return name === 'role' || name.startsWith('aria-');
 }
 
 export function applyA11yAttribute(element, name, value) {
 	if (!element.a11y) element.a11y = {};
+	if (!element.attributes) element.attributes = {};
+	if (value == null || value === false) delete element.attributes[name];
+	else element.attributes[name] = value;
 	const item = element.item;
 	const b = getBridge();
 
@@ -99,16 +213,38 @@ export function applyA11yAttribute(element, name, value) {
 	}
 
 	if (name === 'aria-label') {
-		const str = value == null ? '' : String(value);
-		element.a11y.name = str;
-		if (b && item) b.setName(item, str);
+		element.a11y.label = value == null ? null : String(value);
+		resolveAccessibleNameAndDescription(element);
 		return;
 	}
 
 	if (name === 'aria-description') {
-		const str = value == null ? '' : String(value);
-		element.a11y.description = str;
-		if (b && item) b.setDesc(item, str);
+		element.a11y.description = value == null ? null : String(value);
+		resolveAccessibleNameAndDescription(element);
+		return;
+	}
+
+	if (name === 'aria-labelledby') {
+		element.a11y.labelledby = value == null ? null : String(value);
+		updateLabelWatchers(element);
+		resolveAccessibleNameAndDescription(element);
+		return;
+	}
+
+	if (name === 'aria-describedby') {
+		element.a11y.describedby = value == null ? null : String(value);
+		updateLabelWatchers(element);
+		resolveAccessibleNameAndDescription(element);
+		return;
+	}
+
+	if (name === 'aria-level') {
+		element.a11y.level = value != null ? Number(value) : null;
+		return;
+	}
+
+	if (name === 'aria-haspopup') {
+		element.a11y.haspopup = value == null ? null : String(value);
 		return;
 	}
 

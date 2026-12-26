@@ -43,6 +43,7 @@ const { outputFiles } = await build({
 		contents: `
 			export { default as renderer } from './src/renderer.js';
 			export { setHolder } from './src/qt.js';
+			export { flushLayout, registerRoot, unregisterRoot } from './src/layout.js';
 			export { LIBRARY_WHEEL_STEP, Phase } from './src/scroll-physics.js';`,
 		resolveDir: fileURLToPath(new URL('..', import.meta.url))
 	},
@@ -53,7 +54,7 @@ const { outputFiles } = await build({
 	mainFields: ['module', 'main'],
 	conditions: ['svelte-custom-renderer', 'production']
 });
-const { renderer, setHolder, LIBRARY_WHEEL_STEP, Phase } = await import(
+const { renderer, setHolder, flushLayout, registerRoot, unregisterRoot, LIBRARY_WHEEL_STEP, Phase } = await import(
 	`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`
 );
 setHolder(makeItem('Item', null));
@@ -132,4 +133,44 @@ test('scroll: overflow-y-auto scrolls only vertically; overflow-scroll keeps its
 	assert.equal(always._sqOverflowY, 2);
 	const bare = element('box', 'h-32 overflow-y-auto scrollbar-none').scrollView;
 	assert.equal(bare._sqBars, false);
+});
+
+test('scroll: a flex column taller than the view keeps its full height', () => {
+	const root = renderer.createFragment();
+	root.item = Object.assign(makeItem('Item', null), { width: 300, height: 200 });
+	const scroll = element('scroll', 'flex flex-col h-[200px] w-[300px]');
+	const message = element('box', 'flex flex-col shrink-0');
+	for (let i = 0; i < 3; i++) renderer.insert(message, element('box', 'h-[150px]'), null);
+	renderer.insert(scroll, message, null);
+	renderer.insert(root, scroll, null);
+	registerRoot(root);
+	flushLayout();
+	assert.equal(message.item.height, 450);
+	assert.equal(scroll.scrollView.contentHeight, 450);
+	unregisterRoot(root);
+});
+
+test('layout: nesting does not multiply how often text is measured', async () => {
+	const reads = async (depth) => {
+		const root = renderer.createFragment();
+		root.item = Object.assign(makeItem('Item', null), { width: 300, height: 200 });
+		let parent = root;
+		for (let i = 0; i < depth; i++) {
+			const box = element('box', 'flex flex-col');
+			renderer.insert(parent, box, null);
+			parent = box;
+		}
+		const text = element('text', 'text-base');
+		let count = 0;
+		Object.defineProperty(text.item, 'implicitWidth', { get: () => (count++, 40) });
+		renderer.insert(parent, text, null);
+		registerRoot(root);
+		count = 0;
+		await new Promise((done) => setTimeout(done, 0));
+		unregisterRoot(root);
+		return count;
+	};
+	const shallow = await reads(2);
+	const deep = await reads(8);
+	assert.ok(shallow > 0 && deep <= shallow * 4, `${shallow} reads at depth 2, ${deep} at depth 8`);
 });

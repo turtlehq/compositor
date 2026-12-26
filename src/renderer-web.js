@@ -248,6 +248,10 @@ const webRenderer = createRenderer({
 			const cls = flattenClass(value);
 			if (el.namespaceURI === SVG_NS) el.setAttribute('class', cls);
 			else el.className = cls;
+			// Portal children default to pointer-events:auto in attach(); honor Tailwind
+			// pointer-events-* so toast viewport shells stay click-through.
+			if (/\bpointer-events-none\b/.test(cls)) el.style.pointerEvents = 'none';
+			else if (/\bpointer-events-auto\b/.test(cls)) el.style.pointerEvents = 'auto';
 			return;
 		}
 		if (name === 'value' && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
