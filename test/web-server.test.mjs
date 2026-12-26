@@ -1,10 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { utimesSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
 import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const PORT = 4199;
+const project = fileURLToPath(new URL('..', import.meta.url));
+
+// The server runs in its own folder and on a free port: the project's dist/ and
+// web.html are what an open preview reloads from, and two test runs can overlap.
+function serverFolder() {
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), 'svelte-qml-web-')));
+	for (const name of ['src', 'examples', 'node_modules', 'package.json']) symlinkSync(join(project, name), join(dir, name));
+	copyFileSync(join(project, 'web.html'), join(dir, 'web.html'));
+	return dir;
+}
+
+function freePort() {
+	return new Promise((resolve, reject) => {
+		const probe = http.createServer().once('error', reject);
+		probe.listen(0, '127.0.0.1', () => {
+			const { port } = probe.address();
+			probe.close(() => resolve(port));
+		});
+	});
+}
+
+const PORT = await freePort();
+
+// The server answers before the first build has finished.
+async function getBuilt(path) {
+	const deadline = Date.now() + 5000;
+	for (;;) {
+		const res = await get(path);
+		if (res.status !== 404 || Date.now() > deadline) return res;
+		await new Promise((r) => setTimeout(r, 50));
+	}
+}
 
 function get(path) {
 	return new Promise((resolve, reject) => {
@@ -19,7 +53,9 @@ function get(path) {
 }
 
 test('web dev server: serves web.html & web.mjs with no-store and pushes SSE reload', async () => {
-	const child = spawn(process.execPath, ['build.mjs', '--web', '--watch', '--serve'], {
+	const dir = serverFolder();
+	const child = spawn(process.execPath, [join(project, 'build.mjs'), '--web', '--watch', '--serve'], {
+		cwd: dir,
 		env: { ...process.env, PORT: String(PORT) },
 		stdio: ['ignore', 'pipe', 'pipe']
 	});
@@ -48,7 +84,7 @@ test('web dev server: serves web.html & web.mjs with no-store and pushes SSE rel
 		assert.match(html.body, /EventSource\('\/__reload'\)/);
 		assert.doesNotMatch(html.body, /border:\s*none/);
 
-		const js = await get('/dist/web.mjs');
+		const js = await getBuilt('/dist/web.mjs');
 		assert.equal(js.status, 200);
 		assert.match(js.headers['content-type'], /javascript/);
 		assert.equal(js.headers['cache-control'], 'no-store');
@@ -75,7 +111,7 @@ test('web dev server: serves web.html & web.mjs with no-store and pushes SSE rel
 				});
 				setTimeout(() => {
 					const now = new Date();
-					utimesSync('web.html', now, now);
+					utimesSync(join(dir, 'web.html'), now, now);
 				}, 100);
 			});
 			req.on('error', (err) => {
@@ -86,7 +122,12 @@ test('web dev server: serves web.html & web.mjs with no-store and pushes SSE rel
 			});
 		});
 	} finally {
-		child.kill('SIGTERM');
-		await new Promise((r) => child.once('exit', r));
+		// A server that already exited sends no second 'exit' to wait for.
+		if (child.exitCode === null && child.signalCode === null) {
+			const exited = new Promise((r) => child.once('exit', r));
+			child.kill('SIGTERM');
+			await exited;
+		}
+		rmSync(dir, { recursive: true, force: true });
 	}
 });
