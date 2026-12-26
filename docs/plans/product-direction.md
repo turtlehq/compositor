@@ -38,8 +38,8 @@ under "Order of work".
 Two layers, with the app's own classes always winning:
 
 - **Tokens:** colors, radius, fonts, spacing and motion, read from the OS.
-  `src/css-vars.js` already has live tokens, but only fixed dark defaults feed
-  them. Matter's `SwbOmarchySync` (C++) already reads Omarchy's.
+  Not built; scoped in [sqml-os-tokens](../issues/sqml-os-tokens/proposal.md).
+  Omarchy's colors can be read without C++.
 - **Recipes:** how each component is drawn and behaves per platform: Omarchy,
   Apple, Material, Windows. Behavior too, such as a sheet on a phone where the
   desktop shows a dialog.
