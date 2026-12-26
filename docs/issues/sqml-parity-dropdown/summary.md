@@ -54,6 +54,7 @@ Bits **Menus & Split** tab uses `DropdownMenu` inside `<portal>` with `resolveFl
 | `test:dropdown-qml-portal-layout` | Same file, layout mock — portal child with `absolute` + `attributes.x/y` keeps coords after `flushLayout`; `width`/`height` > 0 |
 | `test:floating-solver-regression` | `node --test test/phase-1b.test.mjs` — existing `floating:` test still green |
 | `test:unit` | `pnpm check` (full suite) |
+| `test:qml-mounts` | `just test-qml-mounts` — full demo mount matrix + App tab tour under QV4 ([testing.md](../../testing.md), [ADR-0002](../../adr/0002-spread-attribute-integrity.md)) |
 | `manual:bits-dropdown` | Web (`just web`) + QML (`just dev`): Bits → Menus & Split → Dropdown opens, shows items, select row updates `lastCommand`, page not blank; dismiss via outside click or item select |
 
 ## Implementation notes (Executor)

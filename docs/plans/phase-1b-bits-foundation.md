@@ -178,7 +178,7 @@ Standalone apps get full standard `role` + `aria-*` from Layer 0. In **TurtleOS 
 
 ### 5.1 Phase 1B Build Requirements
 1. **`.svelte.js` / `.svelte.ts` module compilation:** Add an esbuild loader matching `/\.svelte\.(js|ts)$/` calling Svelte's `compileModule(source, { filename, generate: 'client' })` so `bits` state machines (e.g. `DialogState.svelte.ts`) compile identically for QML and Web.
-2. **Spread-attribute & event parity:** `bits-ui` v1's `{#snippet child({ props })}` relies on spreading a merged object (`<button {...props}>`, `<box {...props}>`) containing `id`, `role`, `aria-*`, `data-*`, `tabindex`, `class`, `onclick`, `onkeydown`, and `{@attach}`. Both `renderer.js` and `renderer-web.js` must pass an explicit spread-parity test suite.
+2. **Spread-attribute & event parity:** `bits-ui` v1's `{#snippet child({ props })}` relies on spreading a merged object (`<button {...props}>`, `<box {...props}>`) containing `id`, `role`, `aria-*`, `data-*`, `tabindex`, `class`, `onclick`, `onkeydown`, and `{@attach}`. Both `renderer.js` and `renderer-web.js` must pass an explicit spread-parity test suite. **QML assign safety and mount gates:** [ADR-0002](../adr/0002-spread-attribute-integrity.md), [testing.md](../testing.md), `src/bits/spread-contract.js`.
 
 ### 5.2 Svelte 5 Feature Matrix
 

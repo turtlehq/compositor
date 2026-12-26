@@ -9,16 +9,25 @@ Trellis-tracked product repo. Agent context: `.trellis/agents/AGENTS.md` (after 
 - `docs/plans/` — captured plans
 - `docs/devlog/` — shipped narrative
 - `docs/artifacts/` — design mocks
+- `docs/testing.md` — test gates, QML mount matrix, spread-attribute integrity ([ADR-0002](docs/adr/0002-spread-attribute-integrity.md))
 
 ## Commands
 
 `just install`, then:
 
-- `just local-dev` — a window on this machine, reloading on save (macOS: `brew install qt`)
-- `just local` / `just local-selftest` — the same without reload / without a window
-- `just dev` / `just run` — the window in the `vm-svelte-qml` VM
+- `just run` — **default local dev**: devtools hub + inspector window, browser tab at `http://127.0.0.1:4173/web.html` (auto-open), and `main.qml` showcase; all hot reload. Set `SVELTE_QML_NO_BROWSER=1` or pass `--no-open` to skip the browser.
+- `just local-dev` — single QML window on this machine (`brew install qt`)
+- `just local-dual` — web + `main.qml` only (no devtools)
+- `just local` / `just local-selftest` — no reload / headless selftest
+- `just test-qml-mounts` — offscreen QV4 mount smoke (full App tab tour + each demo entry)
+- `just dev` / `just vm-run` — QML window in the `vm-svelte-qml` VM
 
-Use one of `local-dev` and `dev` per checkout at a time: both write `dist/`.
+Use one of `just run`, `local-dev`, or `dev` per checkout at a time: they share `dist/`.
+
+## Agent pipeline (dual Web + QML)
+
+- `.cursor/rules/svelte-qml-verification.mdc` — verification ladder, spread touches, tab discipline
+- `.agent/verify.json` — stop-hook smoke: `pnpm run agent:smoke` after UI edits
 
 ## Web preview in the VM
 

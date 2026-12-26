@@ -11,6 +11,13 @@ File-tracked wedges (no local `.trellis/`). Run `trellis issue check` from desk 
 | 3 | `sqml-parity-flex` | **Review PASS** (2026-12-24) |
 | 4 | `sqml-parity-controls` | **Review PASS** (2026-12-24) — `docs/issues/sqml-parity-controls/summary.md` |
 | 5 | `sqml-parity-scroll` | **Review PASS** (2026-12-24) |
+| 6 | `sqml-parity-surface-copy` | **Review PASS** (2026-12-25) — `docs/issues/sqml-parity-surface-copy/summary.md` |
+
+## Slice 6 evidence (surface copy)
+
+- `pnpm check` 147/147; `test/surface-layout-contract.test.mjs` 4/4; `just test-qml-mounts` 24/24; `pnpm test:e2e` 1 passed.
+- ADR [0003](../adr/0003-dual-target-surface-layout.md) Accepted.
+- Human (optional): Bits dialog/popover + Primitives portal visual on `just web` / `just local-dev`.
 
 ## Slice 5 evidence (scroll)
 
@@ -39,10 +46,12 @@ File-tracked wedges (no local `.trellis/`). Run `trellis issue check` from desk 
 
 ## Ship gate (lab)
 
-**Epic sequence complete** (slices 1–5 Review PASS). Automated: `pnpm check` (60), `pnpm test:e2e` (dropdown).
+**Epic sequence complete** (slices 1–6 Review PASS). Automated gate: `pnpm check`, `just test-qml-mounts`, `pnpm test:e2e`. Human before commit: QML/Web smoke on Bits + Primitives (slice 6 manual rows).
 
 **Human before commit:** QML smoke on `just dev` — P1 portal/scroll, Bits (dropdown, slider, FX), Tasks flex/scroll. Web parity on `just web` if VM port-forward wedge is up.
 
 **Commit scope:** parity impl under `lab/sandbox/svelte-qml/` (renderer, tw, scroll-physics, bits, examples flex fixes, tests, e2e, `docs/issues/sqml-parity-*`). Exclude unrelated dirty paths (peer VM/web forward work).
 
 **Follow-up (not blocking ship):** native Matter scroll adapter (`docs/plans/architecture-roadmap.md` §2.2); portal backdrop z-stack only if still broken.
+
+**Wave 2 (bits-ui API):** [sqml-parity-bits-api-epic.md](sqml-parity-bits-api-epic.md) · graph **TRL-125** (spike **TRL-126** transitions first).

@@ -9,6 +9,9 @@ Scaffolding for this repository. **Active work** lives in Trellis-VCS (`trellis 
 | `docs/plans/` | Captured IDE plans (`trellis plan capture`) |
 | `docs/devlog/` | Shipped narrative and milestones |
 | `docs/artifacts/` | Design deliverables (`*_design.md`, mocks) |
+| [`docs/testing.md`](testing.md) | Test commands, QML mount matrix, spread-attribute integrity |
 | `rug/` | Scratch scripts and captures (gitignored) |
+
+**Spread / bits mount safety:** [ADR-0002](adr/0002-spread-attribute-integrity.md) · [plan](plans/spread-attribute-integrity.md) · [devlog 2026-12-25](devlog/2026-12-25-spread-attribute-integrity.md).
 
 See Cursor rule `trellis-documentation` and repo `.trellis/agents/AGENTS.md` when Trellis is initialized.

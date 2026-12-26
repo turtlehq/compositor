@@ -1,0 +1,79 @@
+# Testing
+
+How we catch regressions on **Node (mock renderer)**, **QV4 (real Qt JS engine)**, and **Web**.
+
+## Quick reference
+
+| Gate | Command | What it covers |
+| ---- | ------- | -------------- |
+| Unit + mock renderer | `just test` / `pnpm test` | Layout, Tailwind, scroll, spread contract, passthrough allowlist, portal, phase-1b behaviors |
+| Bundle | `pnpm check` | `just test` + `node build.mjs` |
+| QML mount matrix | `just test-qml-mounts` | Every demo entry + full `App.svelte` tab tour under offscreen QV4 (`qmltestrunner`) |
+| QML headless smoke | `just local-selftest` | Counter increments, then Bits tab landmark (`main.qml --selftest`) |
+| QML touch | `just test-touch` | Scroll + touch on `test/qml/TouchApp.svelte` |
+| Web e2e | `pnpm test:e2e` | Bits dropdown in Chromium (DOM only) |
+
+`just selftest` on the VM is the same Counter + Bits hop as `local-selftest`, synced via `just sync`.
+
+## Spread-attribute integrity (bits + QML)
+
+**Problem:** `bits-ui` spreads DOM-shaped props (`type: 'button'`, `aria-*`, …) onto `<button>` / `<box>`. On QML those tags are `QQuickRectangle` items. Assigning unknown keys to the QML item used to **throw at mount** and blank whole tabs.
+
+**Invariant ([ADR-0002](adr/0002-spread-attribute-integrity.md)):** `setAttribute` always records keys on `element.attributes` (Tailwind, a11y, tests). It only calls `assign(element.item, …)` for explicit mappings or the passthrough allowlist.
+
+| Artifact | Role |
+| -------- | ---- |
+| [`src/renderer-qml-passthrough.js`](../src/renderer-qml-passthrough.js) | `mayPassthroughToQmlItem`, exported `QML_PASSTHROUGH_ATTRS`, `--warn-stored-attrs` helper |
+| [`src/renderer.js`](../src/renderer.js) | `setAttribute` implements the invariant |
+| [`src/bits/spread-contract.js`](../src/bits/spread-contract.js) | Canonical trigger spread builders; register new spreads here |
+| [`test/spread-parity.test.mjs`](../test/spread-parity.test.mjs) | Manual spread key checks on QML renderer |
+| [`test/bits-spread-contract.test.mjs`](../test/bits-spread-contract.test.mjs) | Every `TRIGGER_SPREAD_BUILDERS` entry applied without throw |
+| [`test/qml/tst_demo_mounts.qml`](../test/qml/tst_demo_mounts.qml) | Integration mount under real V4 |
+
+**When you add `{#snippet child({ props })}` or new spread keys:**
+
+1. Add a builder in `spread-contract.js` and wire the component to import it.
+2. Register in `TRIGGER_SPREAD_BUILDERS`.
+3. Run `just test` and `just test-qml-mounts`.
+4. If the showcase changes, update landmarks in `tst_demo_mounts.qml` (`MountAppShell` tab/landmark arrays).
+
+**Debug:** run QML with `--warn-stored-attrs` to log `svelte-qml: setAttribute stored-only <tag attr>` for keys blocked from passthrough.
+
+Implementation phases and history: [plans/spread-attribute-integrity.md](plans/spread-attribute-integrity.md).
+
+## QML mount matrix detail
+
+`just test-qml-mounts` builds eight bundles under `dist/mount-*` and runs:
+
+| TestCase | Entry | Landmark(s) |
+| -------- | ----- | ----------- |
+| `MountAppShell` | `examples/App.svelte` | Per-tab: Increment, flex-row, Start, Add, LIVE, Open portal, Notifications |
+| `MountCounter` | `Counter.svelte` | Increment |
+| `MountFlex` | `FlexPlayground.svelte` | flex-row |
+| `MountStopwatch` | `Stopwatch.svelte` | Start, PAUSED |
+| `MountEffects` | `EffectsGrid.svelte` | LIVE |
+| `MountBits` | `Bits.svelte` | Notifications, Dialog |
+| `MountTasks` | `Tasks.svelte` | Add, seeded task title |
+| `MountPrimitives` | `Primitives.svelte` | Open portal, Typography scale |
+
+Requires `qmltestrunner` (Qt Test; often ships with Qt 6). macOS Homebrew Qt includes it when the `qttools` component is installed.
+
+## What Web tests do not catch
+
+DOM accepts attributes QML items reject. Spread and **mount** failures are QML-specific; rely on `test-qml-mounts` and `local-selftest`, not Web e2e alone.
+
+## Manual: QML AT-SPI (accessibility)
+
+Automated gates: `node --test test/a11y-parity.test.mjs`, web `pnpm test:e2e` (dialog `getByRole`). **Qt screen readers** are not exercised in CI.
+
+On a Linux host with AT-SPI (Orca) or macOS VoiceOver with Qt accessibility enabled:
+
+1. **Dialog:** `just local-dev` → Bits tab → open **Dialog**. Spoken name should be **Bits Dialog** (from `aria-labelledby` → title text). Tab should stay inside the dialog; Close should be reachable.
+2. **Dropdown menu:** Menus & Split → **Dropdown** → arrow through items (one roving focus); choose an item; menu should dismiss.
+3. **Calendar:** Calendar tab → inline grid: only **one** day is in the tab order; arrow keys move the active day without adding 42 tab stops.
+
+**Waiver:** Reviewer without AT on the host documents `manual:qml-at-spi waived — <host>` in the issue Verification block. `aria-haspopup` on QML triggers is stored on `element.a11y` only until Qt exposes a bridge mapping (see `src/a11y.js`).
+
+## Trellis agents
+
+Pipeline and stop-hook gates: `.cursor/rules/svelte-qml-verification.mdc`, `pnpm run agent:smoke` (see `.agent/verify.json`). The smoke runs the unit tests, the mount matrix and `local-selftest` in a temporary folder.

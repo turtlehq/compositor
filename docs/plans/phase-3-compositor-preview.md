@@ -179,7 +179,7 @@ Mounted outside the compositor slice in the Web entry point so production QML ne
    - Scrub volume and swap Omarchy themes live in the Dev Drawer; verify instant `--*` updates across bars, borders, and frames.
 2. **Headless & Live QML (`vm-svelte-qml`):**
    - Pass `just test` (unit tests for `windows` store, `moveNode`, and `CompositorServices` fallback mocks).
-   - Pass `just selftest` and launch live under `qml6` via `just run` with mock `<surface>` items.
+   - Pass `just selftest` and launch live under `qml6` via `just vm-run` with mock `<surface>` items.
 3. **Real Wayland Integration (`lab/sandbox/turtle-comp`):**
    - Swap the `surface` adapter to real `ShellSurfaceItem` and wire `fromQml` to live Quickshell services (`Pipewire`, `UPower`, `SystemClock`, `SwbTheme`).
    - Run `turtle-comp`'s existing `just selftest` and verify real `kitty`/`foot` clients spawn, drag, resize, group, and retain focus.

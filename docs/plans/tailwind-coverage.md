@@ -96,7 +96,7 @@ Living reference of Tailwind CSS v4 utility coverage in `svelte-qml`. The **Web*
 
 | Property | Status | Notes |
 | --- | --- | --- |
-| `box-shadow` | supported | `shadow-none`–`shadow-2xl` via `MultiEffect` |
+| `box-shadow` | supported | `shadow-none`–`shadow-2xl` via `MultiEffect`; tuned in `src/fx-tokens.js` on QML, Tailwind itself on Web |
 | `opacity` | supported | `opacity-0`–`opacity-100` |
 | `blur` | supported | `blur-none`–`blur-3xl` calibrated to Tailwind CSS |
 | `brightness`, `contrast`, `saturate` | supported | Via `MultiEffect` |
