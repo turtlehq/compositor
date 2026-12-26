@@ -95,9 +95,11 @@ its client. SvelteKit's own pages and router don't run in Qt.
 
 1. Foundations: [`fetch`](../issues/sqml-fetch/proposal.md), safe areas, OS
    tokens, [text selection](../issues/sqml-text-selection/proposal.md), and the
-   `$state` array bug.
+   `$state` array bug. **Done 2026-12-26**
+   ([log](../devlog/2026-12-26-foundations-and-motion.md)).
 2. Button, input, switch, dialog and menu in the Omarchy and Apple looks, with
    Liquid Glass on the Mac. Movement follows the [motion guide](../motion.md) (draft).
+   **Next.** Glass, presses, popovers and closing are in. The two looks start with a mockup.
 3. Agent, as the first real app with remote data.
 4. Music, then Today, then the compositor's bars.
 
