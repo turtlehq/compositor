@@ -72,7 +72,8 @@ its client. SvelteKit's own pages and router don't run in Qt.
 ### Order
 
 1. Foundations: [`fetch`](../issues/sqml-fetch/proposal.md), safe areas, OS
-   tokens, text selection, and the `$state` array bug.
+   tokens, [text selection](../issues/sqml-text-selection/proposal.md), and the
+   `$state` array bug.
 2. Button, input, switch, dialog and menu in the Omarchy and Apple looks, plus a
    Liquid Glass test.
 3. Agent, as the first real app with remote data.

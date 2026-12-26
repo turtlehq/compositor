@@ -1,0 +1,129 @@
+# Proposal: select and copy text
+
+**Part of:** Consolidation, step 1 ([product-direction.md](../../plans/product-direction.md))
+**Status:** Scoping. Nothing is built. Open questions below need an answer first.
+
+## Problem
+
+In Qt, `<text>` can't be selected or copied. A chat reply that can't be copied is
+the clearest case, and the first real app is a chat. The same markup in a browser
+already allows it.
+
+## Goal
+
+```svelte
+<scroll class="select-text">
+  <text>…</text>
+  <text class="select-none">12:41</text>
+</scroll>
+```
+
+Drag across several texts, press Cmd+C or Ctrl+C, and get what was highlighted. On
+a phone, press and hold to select, and swipe to scroll as before.
+
+## How
+
+Three ways were possible:
+
+| Way | Problem |
+| --- | --- |
+| Draw selectable text with Qt's `TextEdit` | It has no line height, `truncate` or `line-clamp`. Line height can be had through rich text, but that means escaping every string. Each takes 1.5 to 3 times as long to create. A selection stays inside one text |
+| Lay a see-through `TextEdit` over each `<text>` | The same creation cost, and its lines fall in different places |
+| **Keep `<text>` as it is, and make a hidden `TextEdit` when a selection starts** | We draw the highlight and handle the drag ourselves |
+
+**Suggested: the third.** Text nobody selects costs nothing and looks the same as
+before. The hidden `TextEdit` only answers "which letter is here?" and "where is
+this letter?". A selection can cross texts, as in a browser.
+
+It depends on both types breaking lines in the same places, so that was tested first.
+
+## What Qt does
+
+Measured 2026-12-26, Qt 6.12.1, macOS, in a window and offscreen, with throwaway
+code outside the library.
+
+| Question | Result |
+| --- | --- |
+| Do `Text` and `TextEdit` break lines alike? | Yes with normal wrapping: 700 cases of size, weight, letter spacing and width, with emoji, Japanese, Hebrew and Arabic. `TextEdit` adds one empty line after a final newline, which is harmless |
+| And with `break-all`? | Mostly. 21 or 22 of 700 cases differed by up to 19 px, all with emoji or right-to-left text. That may be the measurement |
+| Cost of starting a selection | About 11 ms for a 6,700 character text |
+| Drag across three texts of different sizes | Works. The highlight lines up, and the right text is copied, with blank lines and a joined emoji intact |
+| Does the message box keep its focus? | Yes |
+| Cmd+C while the message box has focus | The box swallows it. Handling it in the box first works, and text selected in the box itself still wins |
+| Dragging over clickable text | Selects, and doesn't click. A plain click still clicks |
+| Touch: swipe | Scrolls, selects nothing |
+| Touch: hold half a second, then drag | Selects, and doesn't scroll |
+| Touch: hold on clickable text | Scrolls. Its click area takes the touch, so nothing is selected |
+| A text that grows while selected | Setting the text again drops a `TextEdit`'s own selection. We keep start and end ourselves, so a streaming reply can stay selected. Not yet tried |
+
+Not measured: a real phone, Linux (including its middle-click paste), and touch
+selection in right-to-left text.
+
+## Scope
+
+### Slice 1: mouse and keyboard
+
+- `select-text` and `select-none`, passed down to everything inside, with the
+  nearest one winning. `select-all` selects the whole text on one click
+- Drag, double click for a word, triple click for a paragraph, Shift+click to extend
+- Cmd+C or Ctrl+C, also while an input has focus and nothing selected in it
+- Click elsewhere or press Escape to clear
+- Text inside a `<button>` is never selectable
+- Dragging past the edge of a `<scroll>` scrolls it
+- Copied text follows the order on screen, with a line break between texts
+- A selection survives text being added at the end, and clears if the selected part
+  changes
+- The highlight is `#3b82f6` at 40%, or the theme's color once
+  [OS tokens](../sqml-os-tokens/proposal.md) are in
+- The agent demo's messages become selectable
+
+### Slice 2: phones
+
+- Hold to select a word, then drag to extend
+- A small Copy button by the selection
+- Two handles to adjust it
+
+### Not now
+
+- Links and rich text inside `<text>`, and Markdown
+- Right-click menu, "select all" for a whole page
+- Linux's middle-click paste
+
+## Where it goes
+
+| File | Change |
+| --- | --- |
+| `src/selection.js` | New: start and end, hit testing, highlight, copying |
+| `src/tw.js` | The `select-*` classes |
+| `src/renderer.js` | Inputs pass on a copy they have no use for |
+| `src/main.js` | Start and stop it |
+| `src/scroll-view.js` | Slice 2: touch scrolling waits while a selection is being made |
+
+The OS tokens work is changing `src/tw.js` and `src/main.js` now, so building
+starts after that is committed.
+
+## Done when
+
+- [ ] In the agent demo, dragging across two messages and copying gives exactly the
+  highlighted text, in Qt and in a browser.
+- [ ] The message box still has focus afterwards.
+- [ ] A streaming reply keeps its selection.
+- [ ] Buttons, sliders and scrollbars work as before inside a `select-text` area.
+- [ ] Apps without `select-text` behave and perform as before.
+- [ ] Slice 2: on the Galaxy S8, hold selects, swipe scrolls, and Copy works.
+
+## Open questions
+
+1. **Is text selectable by default?** *Suggested:* no, only inside `select-text`.
+   Native apps, Flutter and React Native all work that way, and a drag in an
+   existing app can't start selecting by surprise. The cost: a browser selects
+   everything by default, so the two differ until an app says `select-text` or
+   `select-none`.
+2. **Mouse and keyboard first, or phones too?** *Suggested:* slice 1 first. Phones
+   need handles and a Copy button that have to be designed.
+
+## Found on the way
+
+`break-words` and `line-clamp-*` cut ordinary words in half in Qt ("wor" / "ds").
+`src/tw.js` sets wrap mode 3, which breaks anywhere. Mode 4 breaks a word only when
+it can't fit. `line-clamp` needs mode 4 too. Small fix, once `src/tw.js` is free.
