@@ -14,7 +14,11 @@ Window {
     readonly property string folder: "../" + Qt.application.arguments[Qt.application.arguments.length - 1] + "/"
     property string current: ""
 
-    Item { id: stage; anchors.fill: parent }
+    Item {
+        anchors.fill: parent
+        Item { id: stage; anchors.fill: parent }
+        Item { id: pickOverlay; anchors.fill: parent; z: 10000001 }
+    }
     Item { id: parking; visible: false }
     Loader { id: host }
 
@@ -32,7 +36,12 @@ Window {
                 if (!next || next === win.current) return
                 win.current = next
                 host.source = ""
-                host.setSource(Qt.resolvedUrl(win.folder + next), { stage: stage, parking: parking })
+                host.setSource(Qt.resolvedUrl(win.folder + next), {
+                    stage: stage,
+                    parking: parking,
+                    pickOverlay: pickOverlay,
+                    devtoolsWindow: win
+                })
             }
             xhr.open("GET", Qt.resolvedUrl(win.folder + "rev.txt"))
             xhr.send()

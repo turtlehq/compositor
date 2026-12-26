@@ -2,6 +2,7 @@
 // always calls out, so it works from a phone, and long polling needs nothing
 // beyond the XMLHttpRequest every QML app has.
 import { begin, describeNew, end, run } from './commands.js';
+import { onSessionBegan } from './pick.js';
 
 /* global DEVTOOLS_URL */
 
@@ -31,6 +32,7 @@ export function connect(stage) {
 			if (session !== mine.session) {
 				mine.session = session;
 				begin(stage, session);
+				onSessionBegan();
 			}
 			for (const { id, method, params } of commands) {
 				try {

@@ -33,16 +33,25 @@ const sshConfig = join(homedir(), '.local/state/vm/ssh_config');
 const vmDir = 'vm-svelte-qml:svelte-qml/';
 
 function hostQml(moduleFile) {
+	const devtools = devtoolsMode;
+	const extraProps = devtools
+		? `
+    required property Item pickOverlay
+    required property var devtoolsWindow`
+		: '';
+	const startCall = devtools
+		? 'App.start(stage, parking, pickOverlay, devtoolsWindow)'
+		: 'App.start(stage, parking)';
 	return `import QtQuick
 import "./${moduleFile}" as App
 
 QtObject {
     required property Item stage
-    required property Item parking
+    required property Item parking${extraProps}
 
     Component.onCompleted: {
         const t0 = Date.now()
-        App.start(stage, parking)
+        ${startCall}
         console.log("SELFTEST mounted in " + (Date.now() - t0) + " ms")
     }
     Component.onDestruction: App.stop()

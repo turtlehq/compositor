@@ -72,12 +72,24 @@ export const tools = [
 			properties: { id: { ...id, description: `Only this element. Default: the whole window. ${id.description}` } }
 		},
 		annotations: { readOnlyHint: true }
+	},
+	{
+		name: 'selected',
+		description:
+			'What the person picked in the devtools window: id, tag, classes, source, where it is used, and its box. Call this when someone says "this", "the selected one", or "make it wider" without naming an id.',
+		inputSchema: { type: 'object', properties: {} },
+		annotations: { readOnlyHint: true }
 	}
 ];
 
 let shots = 0;
 
 async function runTool(name, args, ask) {
+	if (name === 'selected') {
+		const body = await ask('selected', args);
+		const payload = body?.value == null ? body : body.value;
+		return [{ type: 'text', text: JSON.stringify(payload, null, 2) }];
+	}
 	if (name !== 'screenshot') {
 		const value = await ask(name, args);
 		return [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }];

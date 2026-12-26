@@ -7,6 +7,7 @@ let stage = null;
 let session = 0;
 let nextId = 1;
 let highlighted = null;
+const pickEndHooks = new Set();
 const testers = {};
 // Elements given an id that the hub has not been told about yet.
 const unsaid = new Set();
@@ -23,11 +24,25 @@ export function begin(stageItem, sessionNumber) {
 
 export function end() {
 	clearHighlight();
+	for (const hook of pickEndHooks) hook();
 	for (const type of Object.keys(testers)) {
 		testers[type].destroy();
 		delete testers[type];
 	}
 	stage = null;
+}
+
+export function getStage() {
+	return stage;
+}
+
+export function isShown(node) {
+	return node.item?.visible !== false;
+}
+
+/** @param {() => void} fn */
+export function onPickEnd(fn) {
+	pickEndHooks.add(fn);
 }
 
 function idOf(node) {
@@ -121,7 +136,7 @@ function resolve(id, was) {
 const round = (n) => Math.round(n * 100) / 100;
 
 /** Where the element is in the window, or null for a <path>, which has no box. */
-function boxOf(node) {
+export function boxOf(node) {
 	const item = node.item;
 	if (typeof item?.mapToItem !== 'function') return null;
 	const p = item.mapToItem(stage, 0, 0);
@@ -141,6 +156,79 @@ function sourceOf(node) {
 	return loc ? place(loc) : null;
 }
 
+export function sourceLoc(node) {
+	const loc = node.__svelte_meta?.loc;
+	return loc ? { file: loc.file, line: loc.line, column: loc.column == null ? 1 : loc.column + 1 } : null;
+}
+
+/** Where the component around it was used, innermost first. */
+export function usedAtList(node) {
+	const out = [];
+	for (let at = node.__svelte_meta?.parent; at; at = at.parent) {
+		if (at.type !== 'component' || !at.loc) continue;
+		out.push({
+			component: at.componentTag ?? 'component',
+			file: at.loc.file,
+			line: at.loc.line,
+			column: at.loc.column == null ? 1 : at.loc.column + 1
+		});
+	}
+	return out;
+}
+
+function itemZ(node) {
+	return Number(node.item?.z) || 0;
+}
+
+function pointInBox(px, py, box) {
+	return px >= box.x && py >= box.y && px <= box.x + box.width && py <= box.y + box.height;
+}
+
+/** Deepest visible element at a point in stage coordinates. */
+export function elementAt(px, py) {
+	const candidates = [];
+	for (const node of allElements()) {
+		if (!isShown(node)) continue;
+		let seen = boxOf(node);
+		if (!seen || seen.width <= 0 || seen.height <= 0) continue;
+		if (!pointInBox(px, py, seen)) continue;
+		for (let above = node.parent; above; above = above.parent) {
+			if (above.type === 'element' && !isShown(above)) {
+				seen = null;
+				break;
+			}
+			if (above.scrollView) {
+				seen = overlap(seen, boxOf(above));
+				if (!seen || seen.width <= 0 || seen.height <= 0) break;
+			}
+		}
+		if (!seen || !pointInBox(px, py, seen)) continue;
+		const area = seen.width * seen.height;
+		candidates.push({ node, z: itemZ(node), area });
+	}
+	if (candidates.length === 0) return null;
+	const maxZ = Math.max(...candidates.map((c) => c.z));
+	const top = candidates.filter((c) => c.z === maxZ);
+	top.sort((a, b) => a.area - b.area);
+	return top[0].node;
+}
+
+export function selectionJson(node) {
+	const { class: classes, ...rest } = node.attributes;
+	return {
+		id: idOf(node),
+		tag: node.name,
+		text: textOf(node) || undefined,
+		class: classes == null ? undefined : plain(classes),
+		source: sourceLoc(node) ?? undefined,
+		usedAt: usedAtList(node),
+		box: boxOf(node) ?? undefined,
+		selectedAt: new Date().toISOString()
+	};
+}
+
+export { idOf };
+
 /** The components and blocks the element was created in, innermost first. */
 function createdIn(node) {
 	const out = [];
@@ -151,8 +239,6 @@ function createdIn(node) {
 }
 
 const totalUpdates = (node) => Object.values(node.devtools?.updates ?? {}).reduce((a, b) => a + b, 0);
-
-const isShown = (node) => node.item?.visible !== false;
 
 function line(node, depth) {
 	const parts = [`${'  '.repeat(depth)}${idOf(node)} <${node.name}>`];
@@ -271,7 +357,7 @@ function inspect({ id, was }) {
 	};
 }
 
-function clearHighlight() {
+export function clearHighlight() {
 	if (!highlighted) return;
 	clearTimeout(highlighted.timer);
 	highlighted.frame.destroy();
@@ -457,6 +543,10 @@ function screenshot({ id, was, path }) {
 }
 
 const commands = { tree, inspect, highlight, click, type, screenshot };
+
+export function registerCommand(name, fn) {
+	commands[name] = fn;
+}
 
 export function run(method, params) {
 	if (!Object.prototype.hasOwnProperty.call(commands, method)) throw new Error(`Unknown command ${method}.`);
