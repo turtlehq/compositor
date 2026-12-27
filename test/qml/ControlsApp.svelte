@@ -2,7 +2,7 @@
   // Every small component from src/bits, without a look. tst_controls.qml and
   // e2e/controls.spec.ts both press the same things on it.
   import {
-    Accordion, AspectRatio, Avatar, Button, Checkbox, Input, Label, Meter, Progress, RadioGroup, Separator, Switch,
+    Accordion, AspectRatio, Avatar, Button, Checkbox, Collapsible, Input, Label, Meter, Progress, RadioGroup, Separator, Switch,
     Tabs, Textarea, Toggle, ToggleGroup,
   } from '../../src/bits/index.js'
 
@@ -18,6 +18,8 @@
   let early = $state(false)
   let open = $state('')
   let many = $state(['x'])
+  let more = $state(false)
+  let told = $state('')
   let name = $state('')
   let note = $state('')
   let clicks = $state(0)
@@ -33,7 +35,7 @@
   let state = $derived(
     [
       `wifi=${wifi}`, `agree=${agree}`, `some=${some}`, `days=${days.join('+')}`, `plan=${plan}`, `bold=${bold}`,
-      `align=${align}`, `marks=${marks.join('+')}`, `tab=${tab}`, `open=${open}`, `many=${many.join('+')}`,
+      `align=${align}`, `marks=${marks.join('+')}`, `tab=${tab}`, `open=${open}`, `many=${many.join("+")}`, `more=${more}`, `told=${told}`,
       `name=${name}`, `note=${note}`, `clicks=${clicks}`, `good=${good}`, `bad=${bad}`,
       `refs=${[wifiRef, labelRef, boldRef].filter(Boolean).length}`,
     ].join(' '),
@@ -106,6 +108,11 @@
       <Accordion.Item value={id}><Accordion.Trigger objectName={`item-${id}`} class="flex">{@render key(id)}</Accordion.Trigger></Accordion.Item>
     {/each}
   </Accordion.Root>
+  <Collapsible.Root bind:open={more} onOpenChange={(open) => (told += open ? 'o' : 'c')} onOpenChangeComplete={() => (told += '!')} class="flex flex-col">
+    <Collapsible.Trigger objectName="more" class="flex">{@render key('More')}</Collapsible.Trigger>
+    <Collapsible.Content objectName="more-body">{@render key('The rest')}</Collapsible.Content>
+  </Collapsible.Root>
+  <Collapsible.Root disabled><Collapsible.Trigger objectName="fixed" class="flex">{@render key('Fixed')}</Collapsible.Trigger><Collapsible.Content objectName="fixed-body">{@render key('No')}</Collapsible.Content></Collapsible.Root>
   <Textarea.Root bind:value={note} objectName="note" class="h-10 w-40" />
   <Separator.Root objectName="line" class="h-px w-full bg-border" />
   <Progress.Root value={loading} objectName="progress" class="h-1 w-40 bg-muted data-[indeterminate]:w-20" />

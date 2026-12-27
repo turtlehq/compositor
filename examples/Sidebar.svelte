@@ -46,10 +46,10 @@
         <Collapsible.Root open class="flex flex-col w-full">
           <Sidebar.Group class="py-1">
             <Collapsible.Trigger>
-              {#snippet child({ props, open, attach })}
+              {#snippet child({ props, open })}
                 <Sidebar.GroupLabel>
                   {#snippet child({ props: label })}
-                    <button {...label} {...props} {@attach attach} class={[label.class, 'justify-between hover:bg-sidebar-accent']}>
+                    <button {...label} {...props} class={[label.class, 'justify-between hover:bg-sidebar-accent']}>
                       <text>{day}</text>
                       <icon name={open ? 'chevron-down' : 'chevron-right'} class="size-3.5" />
                     </button>

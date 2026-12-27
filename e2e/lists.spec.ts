@@ -87,7 +87,7 @@ test('combobox', async ({ page }) => {
 	const input = page.getByRole('combobox', { name: 'Search fruit' });
 	await input.click();
 	await page.keyboard.type('ap');
-	await marked(page, 'pick-apple');
+	await marked(page, 'pick-apple'); await expect(at(page, 'pick-line')).toHaveAttribute('data-separator-root', '');
 	await expect(at(page, 'pick-banana')).toHaveCount(0);
 	await page.keyboard.press('ArrowDown');
 	await marked(page, 'pick-apricot');

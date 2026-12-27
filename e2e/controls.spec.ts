@@ -64,6 +64,15 @@ test('radios, toggles and tabs follow the arrow keys', async ({ page }) => {
 	await says(page, 'tab=zero');
 });
 
+test('a collapsible', async ({ page }) => {
+	const more = at(page, 'more');
+	await expect(at(page, 'more-body')).toHaveCount(0);
+	await more.click(); await expect(at(page, 'more-body')).toBeVisible(); await says(page, 'told=o!');
+	await expect(more).toHaveAttribute('aria-controls', (await at(page, 'more-body').getAttribute('id'))!);
+	await more.press('Enter'); await expect(at(page, 'more-body')).toHaveCount(0); await says(page, 'told=o!c!');
+	await expect(at(page, 'fixed')).toBeDisabled();
+});
+
 test('accordion, text and pictures', async ({ page }) => {
 	await at(page, 'item-p').click();
 	await expect(at(page, 'body-p')).toBeVisible();

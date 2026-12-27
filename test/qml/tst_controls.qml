@@ -102,6 +102,12 @@ Item {
             keyClick(Qt.Key_Home); says("tab=zero"); focused("tab-zero")
             keyClick(Qt.Key_Right); says("tab=one")
         }
+        function test_collapsible() {
+            verify(!find("more-body")); click("more"); tryVerify(() => find("more-body")); says("more=true"); says("told=o!")
+            start("more"); keyClick(Qt.Key_Return); tryVerify(() => !find("more-body")); says("told=o!c!")
+            keyClick(Qt.Key_Space); tryVerify(() => find("more-body"))
+            click("fixed"); wait(50); verify(!find("fixed-body"))
+        }
         function test_accordions() {
             verify(!find("body-p"))
             click("item-p"); says("open=p"); tryVerify(() => find("body-p"))

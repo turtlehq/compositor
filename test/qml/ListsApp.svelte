@@ -85,6 +85,7 @@
           {:else}
             <box objectName="none">{@render word('Nothing')}</box>
           {/each}
+          <Combobox.Separator objectName="pick-line" class="h-px w-full bg-border" />
         </Combobox.Viewport>
       </Combobox.Content>
     </Combobox.Portal>

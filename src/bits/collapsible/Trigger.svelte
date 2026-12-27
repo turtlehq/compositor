@@ -1,24 +1,31 @@
 <script>
-  import { getCollapsibleContext } from './context.svelte.js'
-  import { buildCollapsibleTriggerSpread } from '../spread-contract.js'
-  import { bindRefAttach } from '../bind-ref.js'
+  import Part from '../Part.svelte'
+  import { flag } from '../context.js'
+  import { mergeProps } from '../merge-props.js'
+  import { collapsibleContext } from './context.js'
 
-  let { ref = $bindable(null), child = undefined, children = undefined, ...rest } = $props()
+  let { ref = $bindable(null), disabled = false, child = undefined, children = undefined, ...rest } = $props()
 
-  const ctx = getCollapsibleContext()
+  const root = collapsibleContext.get()
+  let isDisabled = $derived(Boolean(disabled || root.disabled))
 
-  const attachRef = bindRefAttach(
-    () => ref,
-    (v) => (ref = v),
+  let own = $derived(
+    mergeProps(
+      {
+        type: 'button',
+        'aria-expanded': root.open,
+        'aria-controls': root.contentId,
+        'data-state': root.open ? 'open' : 'closed',
+        'data-disabled': flag(isDisabled),
+        'data-collapsible-trigger': '',
+        disabled: isDisabled,
+        onclick: () => {
+          if (!isDisabled) root.toggle()
+        },
+      },
+      rest,
+    ),
   )
-
-  let own = $derived(buildCollapsibleTriggerSpread(ctx, rest))
 </script>
 
-{#if child}
-  {@render child({ props: own, open: ctx.open, attachRef, attach: attachRef })}
-{:else}
-  <button {@attach attachRef} {...own}>
-    {@render children?.()}
-  </button>
-{/if}
+<Part as="button" bind:ref props={own} told={{ open: root.open }} {child} {children} />

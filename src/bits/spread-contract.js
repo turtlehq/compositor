@@ -7,36 +7,6 @@
  */
 import { mergeProps } from './merge-props.js';
 
-/**
- * @typedef {object} OpenableSpreadCtx
- * @property {boolean} open
- * @property {'open' | 'closed'} dataState
- * @property {() => void} toggleOpen
- */
-
-/** @param {OpenableSpreadCtx & { disabled?: boolean }} ctx @param {Record<string, unknown>} [extra] */
-export function buildCollapsibleTriggerSpread(ctx, extra = {}) {
-	return mergeProps(
-		{
-			type: 'button',
-			'aria-expanded': ctx.open,
-			'data-state': ctx.dataState,
-			disabled: Boolean(ctx.disabled),
-			onclick: () => ctx.toggleOpen(),
-		},
-		extra,
-	);
-}
-
-export function mockOpenableCtx(overrides = {}) {
-	return {
-		open: false,
-		dataState: 'closed',
-		toggleOpen() {},
-		...overrides,
-	};
-}
-
 /** @param {Record<string, unknown>} [extra] */
 export function buildPaginationPageSpread(extra = {}) {
 	return mergeProps(
@@ -64,7 +34,6 @@ export function buildToolbarButtonSpread(extra = {}) {
 
 /** Registered spreads exercised by bits-spread-contract.test.mjs */
 export const TRIGGER_SPREAD_BUILDERS = [
-	{ id: 'collapsible-trigger', element: 'button', build: () => buildCollapsibleTriggerSpread(mockOpenableCtx()) },
 	{ id: 'pagination-page', element: 'button', build: () => buildPaginationPageSpread() },
 	{ id: 'toolbar-button', element: 'button', build: () => buildToolbarButtonSpread() },
 ];
