@@ -19,12 +19,26 @@ export function setHolder(item) {
 const globals = {};
 export { globals as globalThis };
 
+// Qt runs each promise callback as an event of its own, and may draw a frame or handle a press
+// between two of them. New elements were then seen, and pressed, where they are before layout.
+// So these run together, with the ones they queue, as in a browser.
+let queued = [];
+
+function runQueued() {
+	for (let i = 0; i < queued.length; i++) {
+		try {
+			queued[i]();
+		} catch (error) {
+			// Qt drops an error thrown in a promise, and Svelte renders in one: without
+			// this, a component that fails to mount just doesn't appear.
+			console.error(`svelte-qml: ${error?.stack ? `${error}\n${error.stack}` : error}`);
+		}
+	}
+	queued = [];
+}
+
 export function queueMicrotask(fn) {
-	Promise.resolve().then(fn).catch((error) => {
-		// Qt drops an error thrown in a promise, and Svelte renders in one: without
-		// this, a component that fails to mount just doesn't appear.
-		console.error(`svelte-qml: ${error?.stack ? `${error}\n${error.stack}` : error}`);
-	});
+	if (queued.push(fn) === 1) Promise.resolve().then(runQueued);
 }
 
 let nextId = 1;
