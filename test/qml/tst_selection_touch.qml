@@ -124,13 +124,14 @@ Item {
         }
         // One long drag that passes the end of a text, then the edge of the view.
         function test_handleKeepsTheFinger() {
+            // Scrolling goes 2 px a frame here: 4 s, or more on a busy machine.
             hold(at("title", 25, 12)); lift()
             press(knob("select-end")); move(Qt.point(300, 410))
-            tryVerify(() => view().contentY >= view()._sqMaxY - 1, 5000)
+            tryVerify(() => view().contentY >= view()._sqMaxY - 1, 20000)
             const down = copied()
             verify(down.endsWith("The very end."), down)
             move(Qt.point(100, 5))
-            tryVerify(() => view().contentY <= 1, 5000)
+            tryVerify(() => view().contentY <= 1, 20000)
             wait(50)
             lift()
             verify(copied().length < 40, "the drag was still held: " + copied())
@@ -158,7 +159,7 @@ Item {
         function test_edgeScrolls() {
             hold(at("title", 25, 12))
             move(Qt.point(100, 410))
-            tryVerify(() => view().contentY >= view()._sqMaxY - 1, 5000)
+            tryVerify(() => view().contentY >= view()._sqMaxY - 1, 20000)
             lift()
             verify(copied().endsWith("The very end."), copied())
             verify(!find("select-start").visible, "the first handle is out of sight")

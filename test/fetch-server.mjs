@@ -21,17 +21,17 @@ export async function startServer() {
 			res.flushHeaders();
 			const times = Number(searchParams.get('n') ?? 1000);
 			let sent = 0;
-			const timer = setInterval(() => {
+			// One timer after the other: on a busy machine two would mix their halves.
+			let timer = setTimeout(function send() {
 				const event = Buffer.from(`data: 🐢 ${sent}\n\n`);
 				res.write(event.subarray(0, 8));
-				setTimeout(() => {
-					if (res.destroyed) return;
+				timer = setTimeout(() => {
 					res.write(event.subarray(8));
 					if (++sent === times) res.end();
+					else timer = setTimeout(send, 40);
 				}, 20);
-				if (sent + 1 >= times) clearInterval(timer);
 			}, 60);
-			return void res.on('close', () => clearInterval(timer));
+			return void res.on('close', () => clearTimeout(timer));
 		}
 		// As turtle-agent's server/chat/routes.ts.
 		if (pathname.startsWith('/api/')) {
