@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { homedir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HELPER, keepLastAssignments } from './tail-calls.mjs';
 
 const execFileAsync = promisify(execFile);
 const renderer = fileURLToPath(new URL('./src/renderer.js', import.meta.url));
@@ -166,6 +167,19 @@ const attachments = {
 	}
 };
 
+// Before `hotReload`, which hands the file to a running app.
+const tailCalls = {
+	name: 'tail-calls',
+	setup(b) {
+		b.onEnd(async (result) => {
+			if (result.errors.length > 0) return;
+			const file = b.initialOptions.outfile;
+			const { code } = keepLastAssignments(await readFile(file, 'utf8'));
+			await writeFile(file, code);
+		});
+	}
+};
+
 let syncing = Promise.resolve();
 const hotReload = {
 	name: 'hot-reload',
@@ -237,14 +251,14 @@ const options = {
 	// functions and no class private fields, so lower both. es2016 turns
 	// async functions into generators, which V4 does run.
 	target: 'es2016',
-	banner: { js: weakBanner },
+	banner: { js: `${weakBanner}\n${HELPER}` },
 	// Libraries look for these on globalThis. As plain names the inject below
 	// supplies them, and leaves them out of apps that never use them.
 	define: Object.fromEntries(
 		['fetch', 'Headers', 'Response', 'AbortController', 'AbortSignal', 'TextDecoder'].map((name) => [`globalThis.${name}`, name])
 	),
 	inject: ['src/globals.js', 'src/proxy.js'],
-	plugins: [svelte, attachments, hotReload],
+	plugins: [svelte, attachments, tailCalls, hotReload],
 	logLevel: 'info'
 };
 

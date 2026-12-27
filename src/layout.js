@@ -268,7 +268,11 @@ function placeBox(node, w, h) {
 		const leafH = Math.ceil(h);
 		node.item.width = leafW;
 		node.item.height = leafH;
-		for (const child of node.children) layoutSubtree(child, leafW, leafH, false);
+		// A box with nothing but absolute children comes here too.
+		layoutAbsoluteChildren(node, leafW, leafH);
+		for (const child of node.children) {
+			if (!isAbsoluteChild(child)) layoutSubtree(child, leafW, leafH, false);
+		}
 	}
 }
 
@@ -316,7 +320,8 @@ function positionAbsoluteChild(child, boxW, boxH, start = { left: 0, top: 0 }) {
 	const m = margins(child);
 	const wSpec = explicitDim(child, 'width');
 	const hSpec = explicitDim(child, 'height');
-	const measured = measure(child, boxW, boxH);
+	// Without a height of its own it is as tall as its content, also in a box that is lower.
+	const measured = measure(child, boxW, hSpec == null ? null : boxH);
 
 	let cw;
 	if (wSpec == null && cs.left != null && cs.right != null) {
@@ -1263,7 +1268,8 @@ function layoutSubtree(node, availW, availH, isRootChild) {
 		return;
 	}
 
-	if (isBlock(node)) {
+	const onlyAbsolute = BLOCK_TAGS.has(node.name) && !s?.display && node.children.some(isAbsoluteChild);
+	if (isBlock(node) || onlyAbsolute) {
 		const size = measure(node, availW, availH);
 		const m = margins(node);
 		if (isRootChild && (m.left || m.top)) {

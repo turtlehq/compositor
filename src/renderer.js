@@ -825,9 +825,20 @@ export default createRenderer({
 		if (HOVER_EVENTS.has(baseType)) {
 			if (!element.evHover) {
 				element.evHover = Qt.createQmlObject('import QtQuick\nHoverHandler {}', bodyOf(element), 'svelte-qml:ev-hover');
+				// Qt tells the item that the pointer came to first, and then the one it left.
+				// Browsers do it the other way around, so the news of an arrival waits.
+				let told = false;
 				element.evHover.hoveredChanged.connect(() => {
-					const t = element.evHover.hovered ? 'pointerenter' : 'pointerleave';
-					dispatchEvent(element, t, {});
+					if (element.evHover.hovered) {
+						queueMicrotask(() => {
+							if (told || !element.item || !element.evHover?.hovered) return;
+							told = true;
+							dispatchEvent(element, 'pointerenter', {});
+						});
+					} else if (told) {
+						told = false;
+						dispatchEvent(element, 'pointerleave', {});
+					}
 				});
 			}
 			return;

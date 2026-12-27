@@ -151,3 +151,25 @@ test('flex: a column with a max-height is only as tall as its flex-1 child needs
 	assert.equal(long.item.height, 100);
 	assert.equal(long.children[0].item.height, 100);
 });
+
+test('absolute: a column keeps the height of its content in a box that is lower', () => {
+	const rows = () => Array.from({ length: 3 }, () => box({ height: 20 }));
+	const panel = box({ position: 'absolute', left: 0, top: 0, display: 'flex', flexDirection: 'column', width: 100 }, rows());
+	const filled = box({ position: 'absolute', left: 0, top: 0, bottom: 0, display: 'flex', flexDirection: 'column', width: 100 }, rows());
+	render(box({ width: 300, height: 400 }, [box({ display: 'flex', position: 'relative', width: 200, height: 30 }, [panel, filled])]), 300, 400);
+	assert.equal(panel.item.height, 60);
+	assert.equal(filled.item.height, 30);
+});
+
+test('absolute: placed and sized the same in a box that has nothing else in it', () => {
+	const panel = box({ position: 'absolute', right: 5, top: 7, display: 'flex', flexDirection: 'column', width: 100 }, [box({ height: 20 }), box({ height: 20 })]);
+	render(box({ width: 300, height: 400 }, [box({ position: 'relative', width: 200, height: 30 }, [panel])]), 300, 400);
+	assert.deepEqual(rect(panel), [95, 7, 100, 40]);
+});
+
+test('absolute: a page with nothing else in it still has its own size', () => {
+	const page = box({ width: 'full', height: 'full' }, [box({ position: 'absolute', left: 5, top: 7, width: 10, height: 10 })]);
+	render(page, 300, 400);
+	assert.deepEqual(rect(page), [0, 0, 300, 400]);
+	assert.deepEqual(rect(page.children[0]), [5, 7, 10, 10]);
+});
