@@ -17,7 +17,7 @@ Window {
     Item {
         anchors.fill: parent
         Item { id: stage; anchors.fill: parent }
-        Item { id: pickOverlay; anchors.fill: parent; z: 10000001 }
+        Item { id: pickOverlay; anchors.fill: parent; z: 10000001; enabled: false; visible: false }
     }
     Item { id: parking; visible: false }
     Loader { id: host }

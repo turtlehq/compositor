@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { call, createHub } from '../devtools/hub.mjs';
@@ -99,21 +100,28 @@ test('devtools picker: pickMode toggles without throwing', () => {
 	const overlay = Object.assign(makeItem(null), { width: 400, height: 300 });
 	const saved = globalThis.Qt.createQmlObject;
 	globalThis.Qt.createQmlObject = (qml, parent) => {
-		if (qml.includes('Shortcut')) return { destroy() {} };
-		if (qml.includes('pick-input')) {
+		if (qml.includes('Shortcut')) {
+			assert.match(qml, /property var pick/);
+			return { destroy() {}, pick: null };
+		}
+		if (qml.includes('pick-input') || qml.includes('id: input')) {
+			assert.match(qml, /property var pick/);
 			const item = makeItem(parent);
 			item.pick = { onHover() {}, onPickClick() {}, onOverlayKey: () => false };
 			return item;
 		}
-		if (qml.includes('pick-bridge')) return Object.assign(makeItem(parent), { hub: { hubOpen() {} } });
-		if (qml.includes('pick-card')) {
+		if (qml.includes('pick-bridge') || qml.includes('id: bridge')) return Object.assign(makeItem(parent), { hub: { hubOpen() {} } });
+		if (qml.includes('pick-card') || qml.includes('id: card')) {
+			assert.doesNotMatch(qml, /\boverlay\./);
+			assert.match(qml, /property var bridge/);
 			return {
 				visible: false,
 				destroy() {},
 				set tagLine(_v) {},
 				set classLine(_v) {},
 				set writtenText(_v) {},
-				set usedText(_v) {}
+				set usedText(_v) {},
+				set bridge(_v) {}
 			};
 		}
 		if (qml.includes('pick-frame')) return Object.assign(makeItem(parent), { follow() {}, set target(_v) {}, set label(_v) {} });
@@ -126,12 +134,24 @@ test('devtools picker: pickMode toggles without throwing', () => {
 	});
 	initPick(overlay, shell);
 	assert.equal(getPickMode(), false);
+	assert.equal(overlay.enabled, false, 'idle overlay must not eat app clicks');
+	assert.equal(overlay.visible, false);
 	assert.deepEqual(setPickMode(true), { picking: true });
 	assert.equal(getPickMode(), true);
+	assert.equal(overlay.enabled, true);
 	assert.doesNotThrow(() => run('pickMode', { enabled: false }));
 	assert.equal(getSelection(), null);
+	assert.equal(overlay.enabled, false);
 	globalThis.Qt.createQmlObject = saved;
 	teardownPick();
+});
+
+test('devtools picker: QML snippets declare the JS properties they assign', () => {
+	const src = readFileSync(new URL('../devtools/agent/pick.js', import.meta.url), 'utf8');
+	const shell = readFileSync(new URL('../devtools/main.qml', import.meta.url), 'utf8');
+	assert.match(src, /Shortcut \{[\s\S]*property var pick/);
+	assert.doesNotMatch(src, /overlay\.width/);
+	assert.match(shell, /id: pickOverlay; anchors.fill: parent; z: 10000001; enabled: false; visible: false/);
 });
 
 test('devtools picker: selectionJson shape', () => {

@@ -234,19 +234,35 @@ function onOverlayKey(key, modifiers) {
 	return false;
 }
 
+function hideOverlay() {
+	if (!overlay) return;
+	overlay.enabled = false;
+	overlay.visible = false;
+}
+
+function destroyOverlayChildren() {
+	if (!overlay?.children) return;
+	const children = [];
+	for (let i = 0; i < overlay.children.length; i++) children.push(overlay.children[i]);
+	for (const child of children) child.destroy();
+}
+
 function buildOverlay() {
 	if (!overlay) return;
+	// The overlay sits above the app. Leave it off until picking starts, even if
+	// a later createQmlObject throws.
+	hideOverlay();
 	ui = Qt.createQmlObject(
 		`import QtQuick
-		import QtQuick.Controls.Basic
 		Rectangle {
 			id: card
 			property string tagLine: ""
 			property string classLine: ""
 			property string writtenText: ""
 			property string usedText: ""
-			width: Math.min(overlay.width - 16, Math.max(tagText.implicitWidth, writtenRow.implicitWidth, usedRow.implicitWidth) + 20)
-			height: tagText.height + classText.height + writtenRow.height + usedRow.height + 20
+			property var bridge
+			width: Math.min(parent.width - 16, Math.max(tagText.implicitWidth, writtenHit.implicitWidth, usedHit.implicitWidth) + 20)
+			height: tagText.height + classText.height + writtenHit.height + usedHit.height + 20
 			z: 2000002
 			radius: 6
 			color: "#27272a"
@@ -257,19 +273,29 @@ function buildOverlay() {
 				spacing: 4
 				Text { id: tagText; text: card.tagLine; color: "#fafafa"; font.pixelSize: 12; font.bold: true }
 				Text { id: classText; text: card.classLine; color: "#a1a1aa"; font.pixelSize: 11; visible: text !== "" }
-				Row {
-					id: writtenRow
-					spacing: 6
-					Text { text: "Written at:"; color: "#71717a"; font.pixelSize: 11 }
-					Text { id: writtenBtn; text: card.writtenText; color: "#60a5fa"; font.pixelSize: 11 }
-					MouseArea { anchors.fill: parent; onClicked: bridge.openWritten() }
+				Item {
+					id: writtenHit
+					implicitWidth: writtenRow.implicitWidth
+					implicitHeight: writtenRow.implicitHeight
+					Row {
+						id: writtenRow
+						spacing: 6
+						Text { text: "Written at:"; color: "#71717a"; font.pixelSize: 11 }
+						Text { id: writtenBtn; text: card.writtenText; color: "#60a5fa"; font.pixelSize: 11 }
+					}
+					MouseArea { anchors.fill: parent; onClicked: card.bridge && card.bridge.openWritten() }
 				}
-				Row {
-					id: usedRow
-					spacing: 6
-					Text { text: "Used at:"; color: "#71717a"; font.pixelSize: 11 }
-					Text { id: usedBtn; text: card.usedText; color: "#60a5fa"; font.pixelSize: 11 }
-					MouseArea { anchors.fill: parent; onClicked: bridge.openUsed() }
+				Item {
+					id: usedHit
+					implicitWidth: usedRow.implicitWidth
+					implicitHeight: usedRow.implicitHeight
+					Row {
+						id: usedRow
+						spacing: 6
+						Text { text: "Used at:"; color: "#71717a"; font.pixelSize: 11 }
+						Text { id: usedBtn; text: card.usedText; color: "#60a5fa"; font.pixelSize: 11 }
+					}
+					MouseArea { anchors.fill: parent; onClicked: card.bridge && card.bridge.openUsed() }
 				}
 			}
 		}`,
@@ -290,10 +316,12 @@ function buildOverlay() {
 		'svelte-qml:pick-bridge'
 	);
 	bridge.hub = { hubOpen };
+	ui.bridge = bridge;
 
 	const input = Qt.createQmlObject(
 		`import QtQuick
 		Item {
+			id: input
 			anchors.fill: parent
 			property var pick
 			Keys.enabled: parent.enabled
@@ -302,11 +330,11 @@ function buildOverlay() {
 				anchors.fill: parent
 				hoverEnabled: true
 				acceptedButtons: Qt.LeftButton
-				onPositionChanged: (mouse) => pick.onHover(mouse.x, mouse.y)
-				onClicked: (mouse) => pick.onPickClick(mouse.x, mouse.y)
+				onPositionChanged: (mouse) => input.pick && input.pick.onHover(mouse.x, mouse.y)
+				onClicked: (mouse) => input.pick && input.pick.onPickClick(mouse.x, mouse.y)
 			}
 			Keys.onPressed: (event) => {
-				if (pick.onOverlayKey(event.key, event.modifiers)) event.accepted = true
+				if (input.pick && input.pick.onOverlayKey(event.key, event.modifiers)) event.accepted = true
 			}
 		}`,
 		overlay,
@@ -318,16 +346,17 @@ function buildOverlay() {
 		shortcut = Qt.createQmlObject(
 			`import QtQuick
 			Shortcut {
+				id: shortcut
+				property var pick
 				sequences: ["Ctrl+Shift+C", "Meta+Shift+C"]
-				onActivated: pick.toggle()
+				onActivated: if (shortcut.pick) shortcut.pick.toggle()
 			}`,
 			shell,
 			'svelte-qml:pick-shortcut'
 		);
 		shortcut.pick = { toggle: togglePickMode };
 	}
-	overlay.enabled = false;
-	overlay.visible = false;
+	hideOverlay();
 }
 
 export function initPick(pickOverlay, devtoolsWindow, onChange) {
@@ -335,7 +364,12 @@ export function initPick(pickOverlay, devtoolsWindow, onChange) {
 	shell = devtoolsWindow ?? null;
 	overlay = pickOverlay ?? null;
 	if (onChange) onSelectionChange = onChange;
-	if (overlay) buildOverlay();
+	try {
+		if (overlay) buildOverlay();
+	} catch (error) {
+		hideOverlay();
+		throw error;
+	}
 	setWindowTitle();
 }
 
@@ -346,8 +380,9 @@ export function teardownPick() {
 	selected = null;
 	hoverFrame = null;
 	selectFrame = null;
-	if (ui) ui.destroy();
 	if (shortcut) shortcut.destroy();
+	destroyOverlayChildren();
+	hideOverlay();
 	ui = null;
 	shortcut = null;
 	overlay = null;

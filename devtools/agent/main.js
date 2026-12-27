@@ -7,7 +7,15 @@ export function start(stage, parking, pickOverlay, devtoolsWindow) {
 	disconnect();
 	teardownPick();
 	const app = startApp(stage, parking);
-	initPick(pickOverlay, devtoolsWindow);
+	try {
+		initPick(pickOverlay, devtoolsWindow);
+	} catch (error) {
+		console.error(`svelte-qml: picker failed: ${error}`);
+		if (pickOverlay) {
+			pickOverlay.enabled = false;
+			pickOverlay.visible = false;
+		}
+	}
 	connect(stage);
 	return app;
 }
