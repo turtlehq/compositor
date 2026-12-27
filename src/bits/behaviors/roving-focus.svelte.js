@@ -30,12 +30,16 @@ export class RovingFocus {
 	 * @param {boolean | (() => boolean)} [opts.loop]
 	 * @param {boolean} [opts.typeahead] letters go to the item that starts with them
 	 * @param {(id: string) => void} [opts.onActivate] an item was reached by key
+	 * @param {boolean} [opts.auto] the first item is active from the start. A menu begins with none
+	 * @param {boolean} [opts.moveFocus] false where the focus stays in a text field, as in a combobox
 	 */
 	constructor(opts = {}) {
 		this.orientation = opts.orientation ?? 'horizontal';
 		this.loop = opts.loop ?? true;
 		this.typeahead = opts.typeahead ?? true;
 		this.onActivate = opts.onActivate ?? null;
+		this.auto = opts.auto ?? true;
+		this.moveFocus = opts.moveFocus ?? true;
 		this.items = [];
 		this._typeBuffer = '';
 		this._typeTimer = null;
@@ -44,7 +48,7 @@ export class RovingFocus {
 	register(id, getNode, opts = {}) {
 		const entry = { id, getNode, disabled: () => Boolean(opts.disabled?.()), label: () => String(opts.label?.() ?? id) };
 		this.items.push(entry);
-		if (this.activeId === null && !entry.disabled()) {
+		if (this.auto && this.activeId === null && !entry.disabled()) {
 			this.activeId = id;
 		}
 		return () => {
@@ -65,7 +69,7 @@ export class RovingFocus {
 			return () => {
 				off();
 				untrack(() => {
-					if (this.activeId === id) this.activeId = this.getEnabled()[0]?.id ?? null;
+					if (this.activeId === id) this.activeId = (this.auto && this.getEnabled()[0]?.id) || null;
 				});
 			};
 		};
@@ -83,7 +87,7 @@ export class RovingFocus {
 		this.activeId = entry.id;
 		const node = entry.getNode?.();
 		if (node) {
-			focus(node);
+			if (this.moveFocus) focus(node);
 			scrollIntoView(node);
 		}
 		if (this.onActivate) this.onActivate(entry.id);
@@ -97,7 +101,7 @@ export class RovingFocus {
 		const loop = read(this.loop);
 		const isNext = (ev.key === 'ArrowRight' && orientation !== 'vertical') || (ev.key === 'ArrowDown' && orientation !== 'horizontal');
 		const isPrev = (ev.key === 'ArrowLeft' && orientation !== 'vertical') || (ev.key === 'ArrowUp' && orientation !== 'horizontal');
-		const curIdx = Math.max(0, enabled.findIndex((i) => i.id === this.activeId));
+		const curIdx = enabled.findIndex((i) => i.id === this.activeId);
 
 		if (isNext) {
 			ev.preventDefault();
@@ -107,7 +111,8 @@ export class RovingFocus {
 		}
 		if (isPrev) {
 			ev.preventDefault();
-			const prev = curIdx - 1 >= 0 ? curIdx - 1 : (loop ? enabled.length - 1 : curIdx);
+			const last = enabled.length - 1;
+			const prev = curIdx > 0 ? curIdx - 1 : (loop || curIdx < 0 ? last : 0);
 			this.focusItem(enabled[prev]);
 			return true;
 		}
@@ -121,17 +126,26 @@ export class RovingFocus {
 			this.focusItem(enabled[enabled.length - 1]);
 			return true;
 		}
-		// Single-character typeahead
-		if (this.typeahead && ev.key && ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-			this._typeBuffer += ev.key.toLowerCase();
-			clearTimeout(this._typeTimer);
-			this._typeTimer = setTimeout(() => { this._typeBuffer = ''; }, 450);
-			const match = enabled.find((i) => i.label().toLowerCase().startsWith(this._typeBuffer));
-			if (match) {
-				this.focusItem(match);
-				return true;
-			}
-		}
+		if (this.typeahead && ev.key?.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) return this.typeTo(ev, enabled);
 		return false;
+	}
+
+	/** Letters go to the item that starts with them; the same one again, to the next such item. */
+	typeTo(ev, enabled) {
+		// A space is part of a name only once one was begun. Otherwise it presses the item.
+		if (ev.key === ' ') {
+			if (!this._typeBuffer) return false;
+			ev.preventDefault();
+		}
+		this._typeBuffer += ev.key.toLowerCase();
+		clearTimeout(this._typeTimer);
+		this._typeTimer = setTimeout(() => { this._typeBuffer = ''; }, 450);
+		const again = this._typeBuffer.length > 1 && [...this._typeBuffer].every((c) => c === this._typeBuffer[0]);
+		const from = again ? enabled.findIndex((i) => i.id === this.activeId) + 1 : 0;
+		const starts = (i) => i.label().trim().toLowerCase().startsWith(again ? this._typeBuffer[0] : this._typeBuffer);
+		const match = [...enabled.slice(from), ...enabled.slice(0, from)].find(starts);
+		if (!match) return ev.key === ' ';
+		this.focusItem(match);
+		return true;
 	}
 }

@@ -38,6 +38,56 @@ export function getRect(node) {
 	};
 }
 
+/** How big a node is, before any scaling, such as while a panel grows. */
+export function getSize(node) {
+	const el = dom(node);
+	return el?.offsetWidth === undefined ? getRect(node) : { width: el.offsetWidth, height: el.offsetHeight };
+}
+
+/** Where a pointer event was, on the same scale as `getRect`. */
+export function pointOf(ev) {
+	const origin = appOrigin();
+	return { x: (ev.clientX ?? 0) - origin.x, y: (ev.clientY ?? 0) - origin.y };
+}
+
+/** Calls `fn` when `node` changes size, or something moves on the page. */
+export function onMoved(node, fn) {
+	const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(fn) : null;
+	if (sizes) sizes.observe(dom(node));
+	window.addEventListener('resize', fn);
+	window.addEventListener('scroll', fn, true);
+	return () => {
+		sizes?.disconnect();
+		window.removeEventListener('resize', fn);
+		window.removeEventListener('scroll', fn, true);
+	};
+}
+
+export function textOf(node) {
+	return dom(node)?.textContent?.trim() ?? '';
+}
+
+/** How far down a node is scrolled, and how far it can go. */
+export function getScroll(node) {
+	const el = dom(node);
+	return { y: el?.scrollTop ?? 0, max: Math.max(0, (el?.scrollHeight ?? 0) - (el?.clientHeight ?? 0)) };
+}
+
+export function setScroll(node, y) {
+	const el = dom(node);
+	if (el) el.scrollTop = y;
+}
+
+export function onScroll(node, fn) {
+	const el = dom(node);
+	el.addEventListener('scroll', fn);
+	const off = onMoved(node, fn);
+	return () => {
+		el.removeEventListener('scroll', fn);
+		off();
+	};
+}
+
 export function getViewport() {
 	const origin = appOrigin();
 	return { width: origin.width, height: origin.height };

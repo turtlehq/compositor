@@ -43,20 +43,6 @@ export function buildDialogTriggerSpread(ctx, extra = {}) {
 }
 
 /** @param {OpenableSpreadCtx} ctx @param {Record<string, unknown>} [extra] */
-export function buildDropdownTriggerSpread(ctx, extra = {}) {
-	return mergeProps(
-		{
-			type: 'button',
-			'aria-haspopup': 'menu',
-			'aria-expanded': ctx.open,
-			'data-state': ctx.dataState,
-			onclick: () => ctx.toggleOpen(),
-		},
-		extra,
-	);
-}
-
-/** @param {OpenableSpreadCtx} ctx @param {Record<string, unknown>} [extra] */
 export function buildPopoverTriggerSpread(ctx, extra = {}) {
 	return mergeProps(
 		{
@@ -154,7 +140,6 @@ export function mockTooltipCtx(overrides = {}) {
 /** Registered spreads exercised by bits-spread-contract.test.mjs */
 export const TRIGGER_SPREAD_BUILDERS = [
 	{ id: 'dialog-trigger', element: 'button', build: () => buildDialogTriggerSpread(mockDialogCtx()) },
-	{ id: 'dropdown-trigger', element: 'button', build: () => buildDropdownTriggerSpread(mockOpenableCtx()) },
 	{ id: 'popover-trigger', element: 'button', build: () => buildPopoverTriggerSpread(mockOpenableCtx()) },
 	{ id: 'collapsible-trigger', element: 'button', build: () => buildCollapsibleTriggerSpread(mockOpenableCtx()) },
 	{ id: 'tooltip-trigger', element: 'button', build: () => buildTooltipTriggerSpread(mockTooltipCtx()) },

@@ -11,6 +11,7 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `Separator`, `Skeleton` | |
 | `Switch`, `Checkbox` | `bind:checked`; `Checkbox` also has `bind:indeterminate` |
 | `Tabs` | `Root`, `List`, `Trigger`, `Content` |
+| `DropdownMenu`, `ContextMenu`, `Menubar` | `Root`, `Trigger`, `Content`, `Item` (`variant="destructive"`), `CheckboxItem`, `RadioGroup`, `RadioItem`, `Sub`, `SubTrigger`, `SubContent`, `Label`, `Separator`, `Shortcut` |
 | `Sheet` | A dialog that slides in: `side` is left, right, top or bottom |
 | `Sidebar` | Below |
 
@@ -67,16 +68,20 @@ look of their own.
 
 | State | Components |
 | --- | --- |
-| Like Bits UI | Accordion, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Input, Label, Meter, Progress, Radio group, Separator, Switch, Tabs, Textarea, Toggle, Toggle group |
-| Made of parts, but with a look, or parts missing | Calendar, Date picker, Dialog, Dropdown menu, Popover, Tooltip |
-| One simple piece | Command, Context menu, Slider |
-| Missing | Alert dialog, Combobox, Date field, Date range field, Date range picker, Link preview, Menubar, Navigation menu, Pagination, PIN input, Range calendar, Rating group, Scroll area, Select, Time field, Time range field, Toolbar |
+| Like Bits UI | Accordion, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Context menu, Dropdown menu, Input, Label, Menubar, Meter, Progress, Radio group, Separator, Switch, Tabs, Textarea, Toggle, Toggle group |
+| Made of parts, but with a look, or parts missing | Calendar, Date picker, Dialog, Popover, Tooltip |
+| One simple piece | Command, Slider |
+| Missing | Alert dialog, Combobox, Date field, Date range field, Date range picker, Link preview, Navigation menu, Pagination, PIN input, Range calendar, Rating group, Scroll area, Select, Time field, Time range field, Toolbar |
 
 - **`child` needs only `props`:** `{#snippet child({ props })}<box {...props} />{/snippet}`.
   In the second and third rows a trigger still needs `{@attach attachTrigger}` too.
 - **Not there:** `name` and `form`, as there are no forms to send in Qt, and
   `hiddenUntilFound`. An accordion opens at once, as sizes don't animate in Qt.
+- **Menus and other panels** go in a `Portal`; a submenu brings its own. The size of what
+  opened one is in `--bits-anchor-width`, for `w-[var(--bits-anchor-width)]`.
+  `forceMount`, `trapFocus`, `preventScroll`, `sticky`, `strategy`, `hideWhenDetached`,
+  `collisionBoundary`, `arrowPadding`, `onFocusOutside` and `dir` do nothing.
 - **Writing one:** start from `src/bits/Part.svelte` and `context.js`. Pass attachments with
   `withAttachment`: Qt's engine drops symbols from `Object.assign` and `{ ...props, [key]: fn }`.
 - **Tests:** `test/qml/ControlsApp.svelte` is one page for `test/controls.test.mjs` (Qt) and
-  `e2e/controls.spec.ts` (browser).
+  `e2e/controls.spec.ts` (browser). `MenusApp.svelte` is the same for the menus.

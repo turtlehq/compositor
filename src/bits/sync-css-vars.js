@@ -2,6 +2,7 @@
  * bits-ui `--bits-*` and other per-element CSS variables on renderer nodes.
  * @see docs/issues/sqml-parity-bits-styling/summary.md
  */
+import { varsChanged } from '../css-vars.js';
 import { scheduleLayout } from '../layout.js';
 
 export function applyElementCssVars(element) {
@@ -23,15 +24,16 @@ export function applyElementCssVars(element) {
 export function setElementCssVars(element, patch) {
 	if (!element) return;
 	if (!element.cssVars) element.cssVars = {};
-	let changed = false;
+	const changed = [];
 	for (const [key, value] of Object.entries(patch)) {
 		const next = value == null ? undefined : String(value);
 		if (element.cssVars[key] === next) continue;
-		changed = true;
+		changed.push(key);
 		if (next === undefined) delete element.cssVars[key];
 		else element.cssVars[key] = next;
 	}
-	if (!changed) return;
+	if (!changed.length) return;
 	applyElementCssVars(element);
+	varsChanged(changed);
 	scheduleLayout(element);
 }

@@ -66,7 +66,7 @@ function qmlType(name) {
 const TRANSPARENT_RECT_TAGS = new Set(['box', 'label', 'button', 'view', 'input', 'textarea', 'svg', 'scroll']);
 const POINTER_EVENTS = new Set([
 	'click', 'dblclick', 'doubleclick', 'contextmenu',
-	'pointerdown', 'pointermove', 'pointerup', 'press', 'release'
+	'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'press', 'release'
 ]);
 const HOVER_EVENTS = new Set(['pointerenter', 'pointerleave', 'mouseenter', 'mouseleave']);
 const KEY_EVENTS = new Set(['keydown', 'keyup']);
@@ -805,6 +805,7 @@ export default createRenderer({
 					if (!ma.containsMouse) return;
 					for (const type of ['click', 'dblclick', 'doubleclick']) dispatchEvent(element, type, init);
 				});
+				ma.canceled?.connect(() => dispatchEvent(element, 'pointercancel', {}));
 				ma.positionChanged.connect((mouse) => {
 					const init = mouseInit(mouse);
 					dispatchEvent(element, 'pointermove', init);

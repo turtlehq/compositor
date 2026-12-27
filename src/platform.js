@@ -12,9 +12,9 @@ import {
 	setPointerCapture
 } from './events.js';
 import { giveFocus } from './glass.js';
-import { getViewportSize, onViewportResize } from './layout.js';
+import { getViewportSize, onLayoutFlush, onViewportResize } from './layout.js';
 import { holder } from './qt.js';
-import { elementById } from './a11y.js';
+import { collectSubtreeText, elementById } from './a11y.js';
 import { opens } from './runs.js';
 
 export { onViewportResize, onWindowKeyDown, onWindowPointerDown, setPointerCapture, releasePointerCapture };
@@ -51,6 +51,48 @@ export function getRect(node) {
 		y: clientY,
 		width: item.width || 0,
 		height: item.height || 0
+	};
+}
+
+/** How big a node is, before any scaling, such as while a panel grows. */
+export function getSize(node) {
+	return { width: node?.item?.width || 0, height: node?.item?.height || 0 };
+}
+
+/** Where a pointer event was, on the same scale as `getRect`. */
+export function pointOf(ev) {
+	return { x: ev.clientX ?? 0, y: ev.clientY ?? 0 };
+}
+
+/** Calls `fn` when `node` changes size, or something moves on the page. */
+export function onMoved(node, fn) {
+	return onLayoutFlush(fn);
+}
+
+export function textOf(node) {
+	return collectSubtreeText(node);
+}
+
+/** How far down a node is scrolled, and how far it can go. */
+export function getScroll(node) {
+	const view = node?.scrollView;
+	return { y: view?.contentY || 0, max: Math.max(0, (view?.contentHeight || 0) - (view?.height || 0)) };
+}
+
+export function setScroll(node, y) {
+	if (node?.scrollView) node.scrollView.contentY = Math.max(0, Math.min(getScroll(node).max, y));
+}
+
+export function onScroll(node, fn) {
+	const view = node?.scrollView;
+	view?.contentYChanged.connect(fn);
+	const off = onLayoutFlush(fn);
+	return () => {
+		// The view can be gone before this.
+		try {
+			view?.contentYChanged.disconnect(fn);
+		} catch {}
+		off();
 	};
 }
 

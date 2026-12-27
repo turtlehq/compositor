@@ -1,5 +1,6 @@
 <script>
-	import { Dialog, DropdownMenu, Popover, Tooltip } from '../../src/bits/index.js';
+	import { Dialog, Popover, Tooltip } from '../../src/bits/index.js';
+	import { DropdownMenu } from '../../src/ui/index.js';
 	let log = $state('');
 	let on = $state(true);
 	let shown = $state(true);
@@ -28,11 +29,11 @@
 					<button objectName="confirm" class="w-14 h-8" onclick={() => say('confirm')}></button>
 					<DropdownMenu.Root bind:open={menu}>
 						<DropdownMenu.Trigger>
-							{#snippet child({ props, attachTrigger })}<button {...props} {@attach attachTrigger} objectName="menuTrigger" class="w-14 h-8"></button>{/snippet}
+							{#snippet child({ props })}<button {...props} objectName="menuTrigger" class="w-14 h-8"></button>{/snippet}
 						</DropdownMenu.Trigger>
-						<DropdownMenu.Portal>
-							<DropdownMenu.Content items={[{ id: 'a', label: 'Copy' }, { id: 'b', label: 'Paste' }]} onSelect={(item) => say(item.label)} />
-						</DropdownMenu.Portal>
+						<DropdownMenu.Content>
+							{#each ['Copy', 'Paste'] as label (label)}<DropdownMenu.Item onSelect={() => say(label)}><text>{label}</text></DropdownMenu.Item>{/each}
+						</DropdownMenu.Content>
 					</DropdownMenu.Root>
 				</Dialog.Content>
 			</Dialog.Overlay>

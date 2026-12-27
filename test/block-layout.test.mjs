@@ -126,3 +126,12 @@ test('border: a scroll area sits inside it and still scrolls to the end', () => 
 	assert.deepEqual([item.item.x, item.item.y], [8, 8]);
 	assert.equal(contentHeight, 216);
 });
+
+test('block: flex buttons get a line each and keep their own width, inline-flex ones share it', () => {
+	const flex = [0, 1].map(() => el('button', { display: 'flex', height: 20 }, [text(40, 16)]));
+	const inline = [0, 1].map(() => el('button', { display: 'flex', inline: true, height: 20 }, [text(40, 16)]));
+	render(box({}, [...flex, ...inline]), 200, 300);
+	assert.deepEqual(flex.map(rect), [[0, 0, 40, 20], [0, 20, 40, 20]]);
+	assert.deepEqual(inline.map((b) => b.item.x), [0, 40]);
+	assert.equal(inline[0].item.y, inline[1].item.y);
+});

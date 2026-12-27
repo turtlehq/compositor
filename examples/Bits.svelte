@@ -1,9 +1,7 @@
 <script>
   import {
     Command,
-    ContextMenu,
     Dialog,
-    DropdownMenu,
     Popover,
     Slider,
     Splitter,
@@ -12,12 +10,13 @@
     Calendar,
     DatePicker,
   } from '../src/bits/index.js'
-  import { Checkbox, Switch, Tabs } from '../src/ui/index.js'
+  import { Checkbox, ContextMenu, DropdownMenu, Switch, Tabs } from '../src/ui/index.js'
   import { formatPlain } from '../src/bits/calendar/date-math.js'
   import { SURFACE_BODY } from '../src/bits/surface-layout.js'
 
   let dialogOpen = $state(false)
   let popoverOpen = $state(false)
+  let pinned = $state(true)
   let menuOpen = $state(false)
 
   let notifications = $state(true)
@@ -178,10 +177,9 @@
               <box class="flex items-center justify-between">
                 <box class="flex items-center gap-2">
                   <DropdownMenu.Trigger>
-                    {#snippet child({ props, attachTrigger })}
+                    {#snippet child({ props })}
                       <button
                         {...props}
-                        {@attach attachTrigger}
                         class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary hover:bg-secondary/80 border border-border transition duration-150 motion-safe:active:scale-[0.97]">
                         <text class="text-foreground text-xs font-medium">Dropdown</text>
                         <icon name="chevron-down" class="size-3 text-muted-foreground" />
@@ -213,13 +211,25 @@
 
               <Splitter bind:size={splitSize} class="flex-1 rounded-xl border border-border bg-card">
                 {#snippet first()}
-                  <ContextMenu
-                    items={menuItems}
-                    onSelect={(item) => (lastCommand = item.label)}
-                    class="flex flex-col flex-1 items-center justify-center p-3 gap-1">
-                    <text class="text-foreground text-xs font-semibold">Left Pane</text>
-                    <text class="text-muted-foreground text-xs">Right-click for menu</text>
-                  </ContextMenu>
+                  <ContextMenu.Root>
+                    <ContextMenu.Trigger class="flex flex-col flex-1 items-center justify-center p-3 gap-1">
+                      <text class="text-foreground text-xs font-semibold">Left Pane</text>
+                      <text class="text-muted-foreground text-xs">Right-click for menu</text>
+                    </ContextMenu.Trigger>
+                    <ContextMenu.Content>
+                      {#each menuItems as item (item.id)}
+                        {#if item.separator}
+                          <ContextMenu.Separator />
+                        {:else}
+                          <ContextMenu.Item disabled={item.disabled} variant={item.danger ? 'destructive' : 'default'} onSelect={() => (lastCommand = item.label)}>
+                            {#if item.icon}<icon name={item.icon} class="size-3.5" />{/if}
+                            <text>{item.label}</text>
+                            {#if item.shortcut}<ContextMenu.Shortcut><text>{item.shortcut}</text></ContextMenu.Shortcut>{/if}
+                          </ContextMenu.Item>
+                        {/if}
+                      {/each}
+                    </ContextMenu.Content>
+                  </ContextMenu.Root>
                 {/snippet}
                 {#snippet second()}
                   <box class="flex flex-col flex-1 items-center justify-center p-3 gap-1 bg-background/50">
@@ -245,14 +255,31 @@
             </Popover.Content>
           </Popover.Portal>
 
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content onSelect={(item) => (lastCommand = item.label)}>
-              <DropdownMenu.Item id="dup" label="Duplicate" icon="copy" shortcut="⌘D" />
-              <DropdownMenu.Item id="rename" label="Rename" icon="edit" shortcut="F2" />
-              <DropdownMenu.Separator />
-              <DropdownMenu.Item id="delete" label="Delete" icon="trash" danger shortcut="⌫" />
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
+          <DropdownMenu.Content>
+            <DropdownMenu.Item onSelect={() => (lastCommand = 'Duplicate')}>
+              <icon name="copy" class="size-3.5" /><text>Duplicate</text>
+              <DropdownMenu.Shortcut><text>⌘D</text></DropdownMenu.Shortcut>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={() => (lastCommand = 'Rename')}>
+              <icon name="edit" class="size-3.5" /><text>Rename</text>
+              <DropdownMenu.Shortcut><text>F2</text></DropdownMenu.Shortcut>
+            </DropdownMenu.Item>
+            <DropdownMenu.Sub>
+              <DropdownMenu.SubTrigger><icon name="folder" class="size-3.5" /><text>Move to</text></DropdownMenu.SubTrigger>
+              <DropdownMenu.SubContent>
+                {#each ['Inbox', 'Archive'] as place (place)}
+                  <DropdownMenu.Item onSelect={() => (lastCommand = `Move to ${place}`)}><text>{place}</text></DropdownMenu.Item>
+                {/each}
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Sub>
+            <DropdownMenu.Separator />
+            <DropdownMenu.CheckboxItem bind:checked={pinned}><text>Pinned</text></DropdownMenu.CheckboxItem>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item variant="destructive" onSelect={() => (lastCommand = 'Delete')}>
+              <icon name="trash" class="size-3.5" /><text>Delete</text>
+              <DropdownMenu.Shortcut><text>⌫</text></DropdownMenu.Shortcut>
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
 
           <Dialog.Portal>
             <Dialog.Overlay>

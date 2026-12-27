@@ -760,6 +760,12 @@ function aboveBaseline(child, height) {
 	return height / 2 + 4;
 }
 
+// `flex` and `grid` put a button or a label on a line of its own, as in CSS.
+function isInline({ name, layout }) {
+	const own = layout?.display === 'flex' || layout?.display === 'grid';
+	return INLINE_TAGS.has(name) && (!own || Boolean(layout.inline));
+}
+
 // `innerH` is only given when the box has a height of its own. As in CSS, just
 // children with a percentage height look at it; the rest may overflow.
 function blockLines(node, innerW, innerH, mode) {
@@ -767,7 +773,7 @@ function blockLines(node, innerW, innerH, mode) {
 	let line = null;
 	for (const child of blockFlowChildren(node)) {
 		const m = margins(child);
-		const inline = INLINE_TAGS.has(child.name);
+		const inline = isInline(child);
 		const room = innerW != null ? Math.max(0, innerW - m.left - m.right) : null;
 		const hSpec = explicitDim(child, 'height');
 		const size = measure(child, room, hSpec === null || typeof hSpec === 'number' ? null : innerH, mode);
@@ -814,7 +820,8 @@ function layoutBlock(node, boxW, boxH) {
 		let x = start.left + (centered ? Math.max(0, innerW - line.width) / 2 : 0);
 		for (const { child, m, room, w, h, outerW, above } of line.items) {
 			const cs = child.layout ?? {};
-			const fills = !line.inline && explicitDim(child, 'width') === null;
+			// A button there is still no wider than what is in it.
+			const fills = !line.inline && child.name !== 'button' && explicitDim(child, 'width') === null;
 			child.item.x = Math.round(x + m.left);
 			child.item.y = Math.round(y + line.above - above + m.top);
 			layoutBox(child, fills ? clamp(room, cs.minWidth, cs.maxWidth, room) : w, h);

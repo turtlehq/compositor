@@ -106,16 +106,21 @@ function flushDirtyVars() {
  * for all subscribed elements referencing any changed variable.
  */
 export function setThemeTokens(patch) {
-	let anyChanged = false;
+	const changed = [];
 	for (const [k, v] of Object.entries(patch)) {
 		const key = k.startsWith('--') ? k : `--${k}`;
 		if (themeTokens[key] !== v) {
 			themeTokens[key] = v;
-			dirtyKeys.add(key);
-			anyChanged = true;
+			changed.push(key);
 		}
 	}
-	if (anyChanged && !flushScheduled) {
+	varsChanged(changed);
+}
+
+/** Have the elements that use these variables in a class look again. */
+export function varsChanged(keys) {
+	for (const key of keys) dirtyKeys.add(key);
+	if (dirtyKeys.size > 0 && !flushScheduled) {
 		flushScheduled = true;
 		queueMicrotask(flushDirtyVars);
 	}

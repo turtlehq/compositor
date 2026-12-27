@@ -1,9 +1,9 @@
 <script>
 	// Every built-in component with its panel open, for looking at colors.
 	import {
-		Calendar, Command, DatePicker, Dialog, DropdownMenu, Popover, Slider, Splitter, Toast
+		Calendar, Command, DatePicker, Dialog, Popover, Slider, Splitter, Toast
 	} from '../../src/bits/index.js';
-	import { Checkbox, Switch, Tabs } from '../../src/ui/index.js';
+	import { Checkbox, DropdownMenu, Switch, Tabs } from '../../src/ui/index.js';
 	import { SURFACE_BODY } from '../../src/bits/surface-layout.js';
 	import ToastRoot from '../../src/bits/toast/Root.svelte';
 
@@ -55,16 +55,16 @@
 		<box class="flex gap-40">
 			<DropdownMenu.Root bind:open={menuOpen}>
 				<DropdownMenu.Trigger>
-					{#snippet child({ props, attachTrigger })}<button {...props} {@attach attachTrigger} class="flex"><text class="text-foreground text-xs">Menu</text></button>{/snippet}
+					{#snippet child({ props })}<button {...props} class="flex"><text class="text-foreground text-xs">Menu</text></button>{/snippet}
 				</DropdownMenu.Trigger>
-				<DropdownMenu.Portal>
-					<DropdownMenu.Content>
-						<DropdownMenu.Item id="copy" label="Duplicate" icon="copy" shortcut="⌘D" />
-						<DropdownMenu.Item id="off" label="Disabled" icon="edit" disabled />
-						<DropdownMenu.Separator />
-						<DropdownMenu.Item id="delete" label="Delete" icon="trash" danger shortcut="⌫" />
-					</DropdownMenu.Content>
-				</DropdownMenu.Portal>
+				<DropdownMenu.Content>
+					<DropdownMenu.Label><text>Actions</text></DropdownMenu.Label>
+					<DropdownMenu.Item><icon name="copy" class="size-3.5" /><text>Duplicate</text><DropdownMenu.Shortcut><text>⌘D</text></DropdownMenu.Shortcut></DropdownMenu.Item>
+					<DropdownMenu.Item disabled><text>Disabled</text></DropdownMenu.Item>
+					<DropdownMenu.CheckboxItem checked><text>Checked</text></DropdownMenu.CheckboxItem>
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item variant="destructive"><icon name="trash" class="size-3.5" /><text>Delete</text></DropdownMenu.Item>
+				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 			<Popover.Root bind:open={popoverOpen}>
 				<Popover.Trigger>

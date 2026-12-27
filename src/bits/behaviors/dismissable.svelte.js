@@ -22,8 +22,8 @@ function ensureGlobalListeners() {
 			if (ev.key !== 'Escape' || stack.length === 0) return;
 			const top = stack[stack.length - 1];
 			if (top.escapeKeydownBehavior === 'ignore') return;
-			ev.preventDefault();
 			top.onDismiss(ev);
+			ev.preventDefault();
 		});
 	}
 	if (!unsubPtr) {
@@ -35,6 +35,7 @@ function ensureGlobalListeners() {
 			if (content && isInside(content, ev)) return;
 			const trigger = top.getTrigger?.();
 			if (trigger && isInside(trigger, ev)) return;
+			if (top.getInside?.().some((node) => node && isInside(node, ev))) return;
 			top.onDismiss(ev);
 		});
 	}
@@ -50,13 +51,15 @@ function maybeCleanupListeners() {
 }
 
 /**
- * Register a dismissable layer on the global LIFO stack.
+ * Register a dismissable layer on the global LIFO stack. A press in one of `getInside()`
+ * doesn't dismiss it: a submenu gives the menus it came from.
  * Returns a teardown function.
  */
 export function registerDismissableLayer(opts) {
 	const entry = {
 		getContent: opts.getContent,
 		getTrigger: opts.getTrigger,
+		getInside: opts.getInside,
 		onDismiss: opts.onDismiss,
 		escapeKeydownBehavior: opts.escapeKeydownBehavior ?? 'close',
 		interactOutsideBehavior: opts.interactOutsideBehavior ?? 'close'

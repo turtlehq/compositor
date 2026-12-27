@@ -11,8 +11,10 @@ export class Presence {
 	_timer = null;
 	_startTimer = null;
 
-	constructor(initial = false, exitMs = 150) {
+	/** @param {(open: boolean) => void} [onComplete] after it has arrived or gone */
+	constructor(initial = false, exitMs = 150, onComplete = undefined) {
 		this.exitMs = exitMs;
+		this.onComplete = onComplete;
 		this.mounted = Boolean(initial);
 		this.state = initial ? 'open' : 'closed';
 	}
@@ -27,6 +29,7 @@ export class Presence {
 			this.startingStyle = true;
 			this._startTimer = setTimeout(() => {
 				this.startingStyle = false;
+				this.onComplete?.(true);
 			}, 20);
 		} else {
 			this.startingStyle = false;
@@ -35,11 +38,13 @@ export class Presence {
 			if (this.exitMs <= 0) {
 				this.mounted = false;
 				this.endingStyle = false;
+				this.onComplete?.(false);
 			} else {
 				this.endingStyle = true;
 				this._timer = setTimeout(() => {
 					this.mounted = false;
 					this.endingStyle = false;
+					this.onComplete?.(false);
 				}, this.exitMs);
 			}
 		}

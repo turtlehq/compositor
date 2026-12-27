@@ -435,7 +435,7 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 
 	// Flexbox, Grid & positioning bare tokens
 	if (token === 'flex') { layout.display = 'flex'; return; }
-	if (token === 'inline-flex') { layout.display = 'flex'; return; }
+	if (token === 'inline-flex') { layout.display = 'flex'; layout.inline = true; return; }
 	if (token === 'grid') { layout.display = 'grid'; return; }
 	if (token === 'flex-row') { layout.flexDirection = 'row'; return; }
 	if (token === 'flex-col') { layout.flexDirection = 'column'; return; }
@@ -1089,6 +1089,7 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 		case 'w': {
 			if (rest === 'bits-anchor') {
 				layout.widthVar = '--bits-anchor-width';
+				themeKeys.add(layout.widthVar);
 				return;
 			}
 			if (rest === 'full') { layout.width = 'full'; return; }
@@ -2321,6 +2322,16 @@ function glassLook(kind, { color = 'transparent', radius = 0, ...next }) {
 	return { tint: color === parseColor('popover') ? withAlpha(color, GLASS_TINT * 100) : color };
 }
 
+/** `min-w-[var(--bits-select-anchor-width)]` with the number in it. Null until there is one. */
+function withSize(base, element) {
+	const at = base.indexOf('[var(--bits-');
+	if (at < 0) return base;
+	const name = base.slice(at + 5, -2);
+	themeKeys.add(name);
+	const size = parseFloat(resolveVar(element, name));
+	return size > 0 ? `${base.slice(0, at)}[${size}px]` : null;
+}
+
 export function applyClasses(element, assign) {
 	const raw = flattenClass(element.attributes.class);
 	const tokens = raw ? raw.trim().split(/\s+/) : [];
@@ -2387,7 +2398,8 @@ export function applyClasses(element, assign) {
 	themeKeys = new Set();
 	for (const { variants, base } of parsed) {
 		if (variants.length > 0 && !variants.every((v) => matchesVariant(v, state, element))) continue;
-		parseToken(base, element.name, next, layout, fx, trans, extra);
+		const token = withSize(base, element);
+		if (token) parseToken(token, element.name, next, layout, fx, trans, extra);
 	}
 	if (inherits(element)) inheritFromParent(element, next, extra);
 	parseDefaultColors(element.name, next, extra);
