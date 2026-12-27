@@ -1436,6 +1436,17 @@ function readProp(item, key) {
 	return { exists: true, value: target[leaf] };
 }
 
+/** Qt throws if a destroyed item is touched. Teardown can race a resize. */
+function qmlAlive(obj) {
+	if (obj == null) return false;
+	try {
+		String(obj);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 function isStandaloneHoverHandler(twHover) {
 	return Boolean(twHover?.hoveredChanged?.connect);
 }
@@ -1453,6 +1464,7 @@ export function bindElementHoverToMouseArea(element) {
 	if (!onChange || !element.mouseArea) return;
 	destroyStandaloneHoverHandler(element);
 	const ma = element.mouseArea;
+	if (!qmlAlive(ma)) return;
 	ma.hoverEnabled = true;
 	if (!element._twHoverMouseBound) {
 		element._twHoverMouseBound = true;
@@ -1687,12 +1699,59 @@ function applyGradient(element, grad) {
 	if (prev) prev.destroy();
 }
 
-const SIDE_ANCHORS = {
-	t: 'anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right',
-	b: 'anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right',
-	l: 'anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom',
-	r: 'anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom'
+// A side border is a stroke, not a square bar, so it can follow the box radius.
+// The path is inset by half the stroke, matching a CSS border drawn inside the box.
+// Corners are quarter-circle cubics. Shape does not draw PathAngleArc, and PathArc
+// can pick the other center and bulge the corner off the rounded box.
+const SIDE_BORDER_K = 0.5522847498;
+const SIDE_BORDER_PATH = {
+	l: `
+		PathMove { x: stroke.rtl > stroke.inset ? stroke.rtl : stroke.inset; y: stroke.rtl > stroke.inset ? stroke.inset : 0 }
+		PathCubic { x: stroke.rtl > stroke.inset ? stroke.inset : stroke.inset; y: stroke.rtl > stroke.inset ? stroke.rtl : 0; control1X: stroke.rtl > stroke.inset ? stroke.rtl - ${SIDE_BORDER_K} * (stroke.rtl - stroke.inset) : stroke.inset; control1Y: stroke.rtl > stroke.inset ? stroke.inset : 0; control2X: stroke.inset; control2Y: stroke.rtl > stroke.inset ? stroke.rtl - ${SIDE_BORDER_K} * (stroke.rtl - stroke.inset) : 0 }
+		PathLine { x: stroke.inset; y: stroke.rbl > stroke.inset ? stroke.height - stroke.rbl : stroke.height }
+		PathCubic { x: stroke.rbl > stroke.inset ? stroke.rbl : stroke.inset; y: stroke.rbl > stroke.inset ? stroke.height - stroke.inset : stroke.height; control1X: stroke.inset; control1Y: stroke.rbl > stroke.inset ? stroke.height - stroke.rbl + ${SIDE_BORDER_K} * (stroke.rbl - stroke.inset) : stroke.height; control2X: stroke.rbl > stroke.inset ? stroke.rbl - ${SIDE_BORDER_K} * (stroke.rbl - stroke.inset) : stroke.inset; control2Y: stroke.rbl > stroke.inset ? stroke.height - stroke.inset : stroke.height }`,
+	r: `
+		PathMove { x: stroke.rtr > stroke.inset ? stroke.width - stroke.rtr : stroke.width - stroke.inset; y: stroke.rtr > stroke.inset ? stroke.inset : 0 }
+		PathCubic { x: stroke.width - stroke.inset; y: stroke.rtr > stroke.inset ? stroke.rtr : 0; control1X: stroke.rtr > stroke.inset ? stroke.width - stroke.rtr + ${SIDE_BORDER_K} * (stroke.rtr - stroke.inset) : stroke.width - stroke.inset; control1Y: stroke.rtr > stroke.inset ? stroke.inset : 0; control2X: stroke.width - stroke.inset; control2Y: stroke.rtr > stroke.inset ? stroke.rtr - ${SIDE_BORDER_K} * (stroke.rtr - stroke.inset) : 0 }
+		PathLine { x: stroke.width - stroke.inset; y: stroke.rbr > stroke.inset ? stroke.height - stroke.rbr : stroke.height }
+		PathCubic { x: stroke.rbr > stroke.inset ? stroke.width - stroke.rbr : stroke.width - stroke.inset; y: stroke.rbr > stroke.inset ? stroke.height - stroke.inset : stroke.height; control1X: stroke.width - stroke.inset; control1Y: stroke.rbr > stroke.inset ? stroke.height - stroke.rbr + ${SIDE_BORDER_K} * (stroke.rbr - stroke.inset) : stroke.height; control2X: stroke.rbr > stroke.inset ? stroke.width - stroke.rbr + ${SIDE_BORDER_K} * (stroke.rbr - stroke.inset) : stroke.width - stroke.inset; control2Y: stroke.rbr > stroke.inset ? stroke.height - stroke.inset : stroke.height }`,
+	t: `
+		PathMove { x: stroke.rtl > stroke.inset ? stroke.inset : 0; y: stroke.rtl > stroke.inset ? stroke.rtl : stroke.inset }
+		PathCubic { x: stroke.rtl > stroke.inset ? stroke.rtl : 0; y: stroke.inset; control1X: stroke.inset; control1Y: stroke.rtl > stroke.inset ? stroke.rtl - ${SIDE_BORDER_K} * (stroke.rtl - stroke.inset) : stroke.inset; control2X: stroke.rtl > stroke.inset ? stroke.rtl - ${SIDE_BORDER_K} * (stroke.rtl - stroke.inset) : 0; control2Y: stroke.inset }
+		PathLine { x: stroke.rtr > stroke.inset ? stroke.width - stroke.rtr : stroke.width; y: stroke.inset }
+		PathCubic { x: stroke.rtr > stroke.inset ? stroke.width - stroke.inset : stroke.width; y: stroke.rtr > stroke.inset ? stroke.rtr : stroke.inset; control1X: stroke.rtr > stroke.inset ? stroke.width - stroke.rtr + ${SIDE_BORDER_K} * (stroke.rtr - stroke.inset) : stroke.width; control1Y: stroke.inset; control2X: stroke.rtr > stroke.inset ? stroke.width - stroke.inset : stroke.width; control2Y: stroke.rtr > stroke.inset ? stroke.rtr - ${SIDE_BORDER_K} * (stroke.rtr - stroke.inset) : stroke.inset }`,
+	b: `
+		PathMove { x: stroke.rbl > stroke.inset ? stroke.inset : 0; y: stroke.rbl > stroke.inset ? stroke.height - stroke.rbl : stroke.height - stroke.inset }
+		PathCubic { x: stroke.rbl > stroke.inset ? stroke.rbl : 0; y: stroke.height - stroke.inset; control1X: stroke.inset; control1Y: stroke.rbl > stroke.inset ? stroke.height - stroke.rbl + ${SIDE_BORDER_K} * (stroke.rbl - stroke.inset) : stroke.height - stroke.inset; control2X: stroke.rbl > stroke.inset ? stroke.rbl - ${SIDE_BORDER_K} * (stroke.rbl - stroke.inset) : 0; control2Y: stroke.height - stroke.inset }
+		PathLine { x: stroke.rbr > stroke.inset ? stroke.width - stroke.rbr : stroke.width; y: stroke.height - stroke.inset }
+		PathCubic { x: stroke.rbr > stroke.inset ? stroke.width - stroke.inset : stroke.width; y: stroke.rbr > stroke.inset ? stroke.height - stroke.rbr : stroke.height - stroke.inset; control1X: stroke.rbr > stroke.inset ? stroke.width - stroke.rbr + ${SIDE_BORDER_K} * (stroke.rbr - stroke.inset) : stroke.width; control1Y: stroke.height - stroke.inset; control2X: stroke.rbr > stroke.inset ? stroke.width - stroke.inset : stroke.width; control2Y: stroke.rbr > stroke.inset ? stroke.height - stroke.rbr + ${SIDE_BORDER_K} * (stroke.rbr - stroke.inset) : stroke.height - stroke.inset }`
 };
+
+function sideBorderQml(side) {
+	return `import QtQuick
+		import QtQuick.Shapes
+		Shape {
+			id: stroke
+			anchors.fill: parent
+			z: 99
+			property real strokeWidth: 0
+			property color strokeColor: "#27272a"
+			readonly property real inset: strokeWidth / 2
+			function corner(value) { return Math.min(Math.max(value, 0), width / 2, height / 2) }
+			readonly property real rtl: corner(parent.topLeftRadius)
+			readonly property real rtr: corner(parent.topRightRadius)
+			readonly property real rbl: corner(parent.bottomLeftRadius)
+			readonly property real rbr: corner(parent.bottomRightRadius)
+			ShapePath {
+				strokeWidth: stroke.strokeWidth
+				strokeColor: stroke.strokeColor
+				fillColor: "transparent"
+				capStyle: ShapePath.FlatCap
+				joinStyle: ShapePath.RoundJoin
+				${SIDE_BORDER_PATH[side]}
+			}
+		}`;
+}
 
 function applySideBorders(element, sides, color) {
 	if (!sides && !element.twSideBorders) return;
@@ -1703,16 +1762,11 @@ function applySideBorders(element, sides, color) {
 		let bar = element.twSideBorders[side];
 		if (w > 0) {
 			if (!bar) {
-				bar = Qt.createQmlObject(
-					`import QtQuick\nRectangle { ${SIDE_ANCHORS[side]}; z: 99 }`,
-					element.item,
-					`svelte-qml:border-${side}`
-				);
+				bar = Qt.createQmlObject(sideBorderQml(side), element.item, `svelte-qml:border-${side}`);
 				element.twSideBorders[side] = bar;
 			}
-			if (side === 't' || side === 'b') bar.height = w;
-			else bar.width = w;
-			bar.color = borderColor;
+			bar.strokeWidth = w;
+			bar.strokeColor = borderColor;
 			bar.visible = true;
 		} else if (bar) {
 			bar.visible = false;
@@ -2333,6 +2387,7 @@ function withSize(base, element) {
 }
 
 export function applyClasses(element, assign) {
+	if (!qmlAlive(element.item)) return;
 	const raw = flattenClass(element.attributes.class);
 	const tokens = raw ? raw.trim().split(/\s+/) : [];
 

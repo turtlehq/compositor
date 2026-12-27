@@ -184,6 +184,9 @@ globalThis.Qt = {
 		if (qml.includes('PathRectangle')) {
 			return { _qml: qml, strokeColor: '', strokeWidth: 0, dashPattern: [], visible: true, destroy() { this._destroyed = true; } };
 		}
+		if (qml.includes('PathCubic')) {
+			return { _qml: qml, strokeColor: '', strokeWidth: 0, visible: true, destroy() { this._destroyed = true; } };
+		}
 		if (qml.includes('Matrix4x4')) {
 			return { _qml: qml, matrix: null };
 		}
@@ -469,9 +472,11 @@ test('tw: linear gradients, per-side borders, rings, and keyframed animations', 
 	assert.match(el.item.gradient._qml, /#8b5cf6/);
 	assert.match(el.item.gradient._qml, /#ec4899/);
 
-	assert.equal(el.twSideBorders.l.width, 4);
-	assert.equal(el.twSideBorders.l.color, '#34d399');
+	assert.equal(el.twSideBorders.l.strokeWidth, 4);
+	assert.equal(el.twSideBorders.l.strokeColor, '#34d399');
 	assert.equal(el.twSideBorders.l.visible, true);
+	assert.match(el.twSideBorders.l._qml, /PathCubic/);
+	assert.match(el.twSideBorders.l._qml, /parent\.topLeftRadius/);
 
 	assert.equal(el.twRing.border.width, 2);
 	assert.equal(el.twRing.border.color, '#8022d3ee');
