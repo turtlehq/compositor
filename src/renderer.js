@@ -222,8 +222,8 @@ function syncSvgPaths(svgEl) {
 }
 
 function attach(parent, node) {
-	if (parent?.name === 'svg' && node.type === 'element' && node.name === 'path') {
-		syncSvgPaths(parent);
+	if (node.type === 'element' && node.name === 'path') {
+		if (parent?.name === 'svg') syncSvgPaths(parent);
 		return;
 	}
 	// Portal elements mount to the root overlay, not their logical parent.
@@ -259,9 +259,11 @@ function detach(node) {
 		if (node.isPortal) unregisterPortal(node);
 		releasePointerCapture(node);
 		if (getActiveNode() === node) setActiveNode(null);
-		if (parent.name === 'svg' && node.name === 'path') {
-			syncSvgPaths(parent);
-			scheduleLayout(parent);
+		if (node.name === 'path') {
+			if (parent?.name === 'svg') {
+				syncSvgPaths(parent);
+				scheduleLayout(parent);
+			}
 			return;
 		}
 		node.item.parent = holder();

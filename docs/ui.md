@@ -21,6 +21,12 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `Avatar` | `Root` (`bind:loadingStatus`), `Image`, `Fallback` |
 | `Alert` | `Root` (`variant`: default, destructive), `Title`, `Description`. `alertVariants()` gives the classes alone |
 | `Card` | `Root`, `Header`, `Title`, `Description`, `Action`, `Content`, `Footer` |
+| `Carousel` | `Root` (`orientation`, `opts`, `setApi`), `Content`, `Item`, `Previous`, `Next` |
+| `Chart` | `Container` (`config`), `Tooltip`, `BarChart`, `LineChart`, `AreaChart` (`data`, `xKey`, `series`, `width`, `height`) |
+| `DataTable` | `DataTable` (`data`, `columns`, `filterPlaceholder`, `enableSelection`, `bind:selected`, `pageSize`), `FlexRender`, `createSvelteTable`, `renderSnippet` |
+| `Drawer` | `Root` (`bind:open`, `direction`), `Trigger`, `Portal`, `Overlay`, `Content` (drag handle to dismiss on `top`/`bottom`), `Header`, `Footer`, `Title`, `Description`, `Close` |
+| `Form` | `createForm({ initialValues, validate, onSubmit })`, `Field`, `Control`, `Label`, `Description`, `FieldErrors`, `Fieldset`, `Legend`, `Button` |
+| `NativeSelect` | `Root` (`bind:value`, `placeholder`), `Option` (`value`, `label`, `disabled`), `OptGroup` (`label`, `disabled`) |
 | `Breadcrumb` | `Root`, `List`, `Item`, `Link`, `Page`, `Separator`, `Ellipsis` |
 | `Table` | `Root`, `Header`, `Body`, `Footer`, `Row`, `Head`, `Cell`, `Caption` |
 | `Kbd` | `Root`, `Group` |
@@ -71,10 +77,13 @@ component passes its `class` through it, so `<Button class="h-7">` is 28 px high
   last pane takes `flex-1`.
 - Sizes don't animate (see [motion.md](motion.md)): the sidebar's panel slides, and the
   page beside it takes its new width at once. `Accordion` and `Collapsible` open at once.
-- Deferred or omitted web-specific components: `Drawer` (`Sheet` covers slide-in panels),
-  `Carousel`, `DataTable` (TanStack Table recipe), `Chart` (LayerChart dependency), `Form`
-  (Superforms/Formsnap; Qt has no HTML forms — use `Field`), and `NativeSelect` (Qt has no
-  native `<select>` — use `Select`).
+- All 56 components in shadcn-svelte's `registry:ui` catalog are present. The 6 non-DOM ones
+  are built in-tree with zero web-only dependencies: `Drawer` adds pointer-capture drag-to-dismiss
+  over `Dialog`; `Carousel` slides without Embla; `DataTable` is a lightweight helper over
+  `Table` without TanStack Table; `Chart` draws with `<box>` bars and `<svg>`/`<path>` without
+  LayerChart; `Form` uses `createForm()` without Superforms/Formsnap (Qt has no HTML `<form>`);
+  and `NativeSelect` wraps `Select` with declarative `Option`/`OptGroup` children (Qt has no
+  HTML `<select>`).
 
 ## Combobox
 
