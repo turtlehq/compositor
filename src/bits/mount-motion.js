@@ -24,9 +24,11 @@ const FROM_TRIGGER = [
 	'data-[side=left]:origin-right data-[side=left]:data-[align=start]:origin-top-right data-[side=left]:data-[align=end]:origin-bottom-right'
 ].join(' ');
 
-/** Anchored popover panel */
+/** Anchored popover panel. `transition`, not `transition-all`: in a browser the
+ * latter also animates `left`/`top`, so the first place would slide in from the
+ * placeholder. */
 export const POPOVER_CONTENT_MOTION =
-	`${FROM_TRIGGER} transition-all duration-150 data-[ending-style]:duration-100 data-[starting-style]:opacity-0 motion-safe:data-[starting-style]:scale-95 data-[state=closed]:opacity-0 data-[ending-style]:opacity-0 motion-safe:data-[ending-style]:scale-95`;
+	`${FROM_TRIGGER} transition duration-150 data-[ending-style]:duration-100 data-[starting-style]:opacity-0 motion-safe:data-[starting-style]:scale-95 data-[state=closed]:opacity-0 data-[ending-style]:opacity-0 motion-safe:data-[ending-style]:scale-95`;
 
 /** A toast only fades, and only on its way out. */
 export const TOAST_MOTION = 'transition-opacity duration-100 opacity-100 data-[state=closed]:opacity-0';

@@ -25,6 +25,8 @@ test('sync-css-vars: merges and applies to DOM style', () => {
 test('mount-motion: popover content motion includes exit attrs', () => {
 	assert.match(POPOVER_CONTENT_MOTION, /data-\[ending-style\]/);
 	assert.match(POPOVER_CONTENT_MOTION, /data-\[starting-style\]/);
+	assert.match(POPOVER_CONTENT_MOTION, /(?:^|\s)transition(?:\s|$)/);
+	assert.doesNotMatch(POPOVER_CONTENT_MOTION, /transition-all/);
 });
 
 test('tw.js: w-bits-anchor width var hook', () => {

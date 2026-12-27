@@ -94,6 +94,7 @@ export function bindFloatingPosition(getAnchor, getContent, getOpts, setPos) {
 		last = key;
 		setPos(pos);
 	};
+	reposition();
 	queueMicrotask(reposition);
 	const timer = setTimeout(reposition, 16);
 	const offMoved = onMoved(getContent(), reposition);
