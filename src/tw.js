@@ -315,6 +315,8 @@ const CURSORS = {
 };
 
 function parseFraction(raw) {
+	const pct = /^\[(\d+(?:\.\d+)?)%\]$/.exec(raw);
+	if (pct) return { pct: Number(pct[1]) / 100 };
 	const m = /^(\d+)\/(\d+)$/.exec(raw);
 	if (!m) return null;
 	const num = Number(m[1]);

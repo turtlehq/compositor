@@ -1048,3 +1048,21 @@ test('fromQml: throws on null object or missing signal', () => {
 	assert.throws(() => fromQml({}, 'missing'), /not a connectable signal/);
 	assert.throws(() => fromQml({ barChanged: 'not a signal' }, 'bar'), /not a connectable signal/);
 });
+
+test('layout: arbitrary percentage widths (w-[60%], w-[0%])', () => {
+	const stage = createMockItem('Rectangle', { width: 200, height: 20 });
+	const root = { type: 'fragment', item: stage, children: [] };
+	const row = makeEl('box', 'flex flex-row w-full h-full');
+	const a = makeEl('box', 'w-[60%] h-full');
+	const b = makeEl('box', 'w-[0%] h-full');
+	append(row, a, b);
+	append(root, row);
+
+	registerRoot(root);
+	flushLayout();
+
+	assert.deepEqual(a.layout.width, { pct: 0.6 });
+	assert.deepEqual(b.layout.width, { pct: 0 });
+	assert.equal(a.item.width, 120);
+	assert.equal(b.item.width, 0);
+});
