@@ -106,15 +106,23 @@ its client. SvelteKit's own pages and router don't run in Qt.
 
 ### Order
 
+Tracked in Trellis under TRL-139. All of Bits UI comes first (Trent, 2026-12-26), because
+shadcn-svelte's components need it.
+
 1. Foundations: [`fetch`](../issues/sqml-fetch/proposal.md), safe areas, OS
    tokens, [text selection](../issues/sqml-text-selection/proposal.md), and the
    `$state` array bug. **Done 2026-12-26**
    ([log](../devlog/2026-12-26-foundations-and-motion.md)).
-2. Button, input, switch, dialog and menu in the Omarchy and Apple looks, with
-   Liquid Glass on the Mac. Movement follows the [motion guide](../motion.md) (draft).
-   **Next.** Glass, presses, popovers and closing are in. The two looks start with a mockup.
-3. Agent, as the first real app with remote data.
-4. Music, then Today, then the compositor's bars.
+2. All 43 Bits UI components, in its shape (TRL-140). **In progress**; what is done is
+   listed in [ui.md](../ui.md#the-parts-in-srcbits).
+3. shadcn-svelte's components on top of them (TRL-141).
+4. Agent, as the first real app with remote data, starting with chat history (TRL-142).
+5. The Omarchy and Apple looks, starting with a mockup (TRL-143). Movement follows the
+   [motion guide](../motion.md) (draft). Glass, presses, popovers and closing are in.
+6. The rich text editor, on `prose-qml` (TRL-144).
+7. Music, then Today, then the compositor's bars.
+
+A public release as an experiment (TRL-145) waits for a license.
 
 **Main risk:** every component times every platform look has to be checked. Do two
 looks first, and add Material and Windows only if the design holds.

@@ -44,3 +44,13 @@ export function composeAttach(...attachFns) {
 	};
 	return level.attach;
 }
+
+/**
+ * Props that bring an attachment along, under a key from `createAttachmentKey()`.
+ * Not `{ ...props, [key]: fn }` or `Object.assign`: Qt's engine drops symbols from both.
+ */
+export function withAttachment(props, key, fn) {
+	const out = { ...props };
+	if (fn) out[key] = fn;
+	return out;
+}

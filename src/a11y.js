@@ -13,6 +13,10 @@ export const ROLE_MAP = {
 	tablist: 60,
 	tab: 37,
 	tabpanel: 16,
+	group: 20,
+	radiogroup: 20,
+	progressbar: 48,
+	meter: 48,
 	switch: 44,
 	checkbox: 44,
 	radio: 45,
@@ -35,6 +39,9 @@ export const ROLE_MAP = {
 const idRegistry = new Map();
 /** @type {Map<string, Set<object>>} */
 const labelWatchers = new Map();
+
+/** @type {Map<string, object>} from an id to the <label for> it */
+const labels = new Map();
 
 let bridge = null;
 let bridgeFailed = false;
@@ -78,6 +85,7 @@ export function resetA11yBridge() {
 	bridgeFailed = false;
 	idRegistry.clear();
 	labelWatchers.clear();
+	labels.clear();
 }
 
 export function attachKeysForwarder(item, forwardee) {
@@ -147,6 +155,7 @@ export function resolveAccessibleNameAndDescription(element) {
 	let name = '';
 	if (labelledby) name = resolveNameFromIds(labelledby);
 	else if (explicitLabel != null && explicitLabel !== false) name = String(explicitLabel);
+	else if (labels.has(element.a11y.domId)) name = collectSubtreeText(labels.get(element.a11y.domId));
 
 	let description = '';
 	if (describedby) description = resolveNameFromIds(describedby);
@@ -168,6 +177,25 @@ export function notifyIdLabelSourceChanged(id) {
 	for (const el of watchers) resolveAccessibleNameAndDescription(el);
 }
 
+/** @param {string} id */
+export const elementById = (id) => idRegistry.get(id);
+
+/** `<label for>`: gives the element with that id its name. */
+export function registerLabelFor(label, id) {
+	if (labels.get(label._labelFor) === label) labels.delete(label._labelFor);
+	label._labelFor = id ? String(id) : null;
+	if (!id) return;
+	labels.set(label._labelFor, label);
+	// Its text comes after its attributes.
+	queueMicrotask(() => nameLabelled(label));
+}
+
+/** A <label> has a new text, or a new element to name. */
+export function nameLabelled(label) {
+	const target = elementById(label._labelFor);
+	if (target) resolveAccessibleNameAndDescription(target);
+}
+
 /** @param {object} element @param {string | null | undefined} id */
 export function registerElementId(element, id) {
 	if (!element.a11y) element.a11y = {};
@@ -176,12 +204,14 @@ export function registerElementId(element, id) {
 	const next = id != null && id !== false && String(id) ? String(id) : null;
 	element.a11y.domId = next;
 	if (next) idRegistry.set(next, element);
+	if (labels.has(next)) resolveAccessibleNameAndDescription(element);
 	if (prev && prev !== next) notifyIdLabelSourceChanged(prev);
 	if (next) notifyIdLabelSourceChanged(next);
 }
 
 /** @param {object} element */
 export function unregisterA11yElement(element) {
+	if (element?._labelFor) registerLabelFor(element, null);
 	if (!element?.a11y) return;
 	if (element.a11y.domId && idRegistry.get(element.a11y.domId) === element) {
 		const id = element.a11y.domId;

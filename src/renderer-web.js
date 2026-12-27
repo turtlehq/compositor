@@ -18,6 +18,7 @@ const TAG_MAP = {
 	button: 'button',
 	input: 'input',
 	textarea: 'textarea',
+	label: 'label',
 	divider: 'hr',
 	image: 'img'
 };
@@ -303,7 +304,10 @@ const webRenderer = createRenderer({
 				return;
 			}
 		}
-		if (value == null || value === false) {
+		// These say true or false in words, and false is not the same as missing.
+		if (typeof value === 'boolean' && name.startsWith('aria-')) {
+			el.setAttribute(name, String(value));
+		} else if (value == null || value === false) {
 			el.removeAttribute(name);
 		} else {
 			el.setAttribute(name, value === true ? '' : String(value));

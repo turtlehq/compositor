@@ -513,9 +513,9 @@ let unsettled = false; // Whether what was just measured can resize by itself.
 
 // Their size only changes through this renderer. Images, inputs and raw QML
 // types can change on their own, so those hold for a single pass.
-const SETTLED_TAGS = new Set(['box', 'view', 'button', 'scroll', 'text', 'icon', 'divider']);
+const SETTLED_TAGS = new Set(['box', 'label', 'view', 'button', 'scroll', 'text', 'icon', 'divider']);
 
-const SIZED_BY_LAYOUT = new Set(['box', 'view', 'button', 'scroll', 'text']);
+const SIZED_BY_LAYOUT = new Set(['box', 'label', 'view', 'button', 'scroll', 'text']);
 
 /** Forget what is known about a node, everything in it and everything around it. */
 function invalidate(node) {
@@ -734,9 +734,9 @@ function measureNow(node, availW, availH, mode) {
 	return { width: w, height: h };
 }
 
-const BLOCK_TAGS = new Set(['box', 'view', 'button', 'scroll']);
+const BLOCK_TAGS = new Set(['box', 'label', 'view', 'button', 'scroll']);
 // Children that share a line inside a block; anything else takes a full line.
-const INLINE_TAGS = new Set(['text', 'button', 'icon', 'image', 'input', 'textarea', 'svg']);
+const INLINE_TAGS = new Set(['text', 'label', 'button', 'icon', 'image', 'input', 'textarea', 'svg']);
 
 // Children placed by an explicit x or y stay where they were put.
 function blockFlowChildren(node) {

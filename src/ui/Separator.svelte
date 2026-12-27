@@ -1,13 +1,12 @@
 <script>
-  import Part from './Part.svelte'
+  import { Root } from '../bits/separator/index.js'
+  import { cn } from './cn.js'
 
-  let { ref = $bindable(null), orientation = 'horizontal', decorative = false, ...rest } = $props()
+  let { ref = $bindable(null), orientation = 'horizontal', class: className = '', ...rest } = $props()
 </script>
 
-<Part
+<Root
   bind:ref
-  role={decorative ? undefined : 'separator'}
-  aria-orientation={decorative ? undefined : orientation}
-  data-orientation={orientation}
-  base={['shrink-0 bg-border', orientation === 'vertical' ? 'w-px self-stretch' : 'h-px w-full']}
-  {...rest} />
+  {orientation}
+  {...rest}
+  class={cn('shrink-0 bg-border', orientation === 'vertical' ? 'w-px self-stretch' : 'h-px w-full', className)} />

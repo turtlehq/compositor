@@ -1,6 +1,5 @@
 <script>
   import {
-    Checkbox,
     Command,
     ContextMenu,
     Dialog,
@@ -8,13 +7,12 @@
     Popover,
     Slider,
     Splitter,
-    Switch,
-    Tabs,
     Tooltip,
     Toast,
     Calendar,
     DatePicker,
   } from '../src/bits/index.js'
+  import { Checkbox, Switch, Tabs } from '../src/ui/index.js'
   import { formatPlain } from '../src/bits/calendar/date-math.js'
   import { SURFACE_BODY } from '../src/bits/surface-layout.js'
 
@@ -60,7 +58,13 @@
       <DropdownMenu.Root bind:open={menuOpen}>
         <box class="flex flex-col flex-1 min-h-0 gap-3">
           <box class="flex items-center justify-between">
-            <Tabs items={subTabs} bind:value={subTab} />
+            <Tabs.Root bind:value={subTab}>
+              <Tabs.List>
+                {#each subTabs as tab (tab.id)}
+                  <Tabs.Trigger value={tab.id}><text>{tab.label}</text></Tabs.Trigger>
+                {/each}
+              </Tabs.List>
+            </Tabs.Root>
 
             <box class="flex items-center gap-2">
               <Popover.Trigger>
@@ -102,7 +106,7 @@
                     class="px-2 py-1 rounded-lg bg-secondary hover:bg-secondary/80 border border-border transition duration-150 motion-safe:active:scale-[0.97]">
                     <text class="text-foreground text-xs">Toast</text>
                   </Toast.Publish>
-                  <Switch bind:checked={notifications} label="Notifications" />
+                  <Switch bind:checked={notifications} aria-label="Notifications" />
                 </box>
               </box>
 
@@ -110,7 +114,7 @@
 
               <box class="flex items-center justify-between">
                 <box class="flex items-center gap-2.5">
-                  <Checkbox bind:checked={autoSave} label="Auto-save" />
+                  <Checkbox bind:checked={autoSave} aria-label="Auto-save" />
                   <text class="text-foreground text-xs">Auto-save on edit ({autoSave ? 'on' : 'off'})</text>
                 </box>
                 <text class="text-muted-foreground text-xs font-mono">{autoSave ? 'checked' : 'unchecked'}</text>

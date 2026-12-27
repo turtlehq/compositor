@@ -1,6 +1,6 @@
 # Proposal: Liquid Glass on the Mac
 
-**Part of:** Consolidation, step 2 ([product-direction.md](../../plans/product-direction.md))
+**Part of:** Consolidation, the Apple look ([product-direction.md](../../plans/product-direction.md))
 **Status:** Step 1 is built (2026-12-26): the Mac plugin and the `glass` class. Step 2, the built-in panels, mostly is. Steps 3 and 4 are not.
 
 ## What is built

@@ -21,6 +21,8 @@ export function mergeProps(...parts) {
 				out[key] = value;
 			}
 		}
+		// Attachments, which props carry under symbols.
+		for (const key of Object.getOwnPropertySymbols(part)) out[key] = part[key];
 	}
 	return out;
 }

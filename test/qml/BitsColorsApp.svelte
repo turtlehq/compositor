@@ -1,8 +1,9 @@
 <script>
 	// Every built-in component with its panel open, for looking at colors.
 	import {
-		Calendar, Checkbox, Command, DatePicker, Dialog, DropdownMenu, Popover, Slider, Splitter, Switch, Tabs, Toast
+		Calendar, Command, DatePicker, Dialog, DropdownMenu, Popover, Slider, Splitter, Toast
 	} from '../../src/bits/index.js';
+	import { Checkbox, Switch, Tabs } from '../../src/ui/index.js';
 	import { SURFACE_BODY } from '../../src/bits/surface-layout.js';
 	import ToastRoot from '../../src/bits/toast/Root.svelte';
 
@@ -25,7 +26,7 @@
 <Toast.Provider duration={0}>
 	<box class="relative flex flex-col w-full h-full bg-background p-4 gap-3">
 		<box class="flex items-center gap-3">
-			<Tabs items={tabs} value="a" />
+			<Tabs.Root value="a"><Tabs.List>{#each tabs as tab (tab.id)}<Tabs.Trigger value={tab.id} disabled={tab.disabled}><text>{tab.label}</text></Tabs.Trigger>{/each}</Tabs.List></Tabs.Root>
 			<Switch checked={true} />
 			<Switch checked={false} />
 			<Checkbox checked={true} />

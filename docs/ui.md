@@ -9,6 +9,8 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `Button` | `variant`: default, destructive, outline, secondary, ghost, link. `size`: default, sm, lg, icon, icon-sm, icon-lg. `buttonVariants()` gives the classes alone |
 | `Input` | `bind:value` |
 | `Separator`, `Skeleton` | |
+| `Switch`, `Checkbox` | `bind:checked`; `Checkbox` also has `bind:indeterminate` |
+| `Tabs` | `Root`, `List`, `Trigger`, `Content` |
 | `Sheet` | A dialog that slides in: `side` is left, right, top or bottom |
 | `Sidebar` | Below |
 
@@ -57,3 +59,24 @@ component passes its `class` through it, so `<Button class="h-7">` is 28 px high
 - Whether it was open isn't remembered. Save it from `onOpenChange`.
 
 `examples/Sidebar.svelte` is a list of chats with search, folding groups and deleting.
+
+## The parts in `src/bits`
+
+They have the names, props and `data-` attributes of [Bits UI](https://bits-ui.com), and no
+look of their own.
+
+| State | Components |
+| --- | --- |
+| Like Bits UI | Accordion, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Input, Label, Meter, Progress, Radio group, Separator, Switch, Tabs, Textarea, Toggle, Toggle group |
+| Made of parts, but with a look, or parts missing | Calendar, Date picker, Dialog, Dropdown menu, Popover, Tooltip |
+| One simple piece | Command, Context menu, Slider |
+| Missing | Alert dialog, Combobox, Date field, Date range field, Date range picker, Link preview, Menubar, Navigation menu, Pagination, PIN input, Range calendar, Rating group, Scroll area, Select, Time field, Time range field, Toolbar |
+
+- **`child` needs only `props`:** `{#snippet child({ props })}<box {...props} />{/snippet}`.
+  In the second and third rows a trigger still needs `{@attach attachTrigger}` too.
+- **Not there:** `name` and `form`, as there are no forms to send in Qt, and
+  `hiddenUntilFound`. An accordion opens at once, as sizes don't animate in Qt.
+- **Writing one:** start from `src/bits/Part.svelte` and `context.js`. Pass attachments with
+  `withAttachment`: Qt's engine drops symbols from `Object.assign` and `{ ...props, [key]: fn }`.
+- **Tests:** `test/qml/ControlsApp.svelte` is one page for `test/controls.test.mjs` (Qt) and
+  `e2e/controls.spec.ts` (browser).

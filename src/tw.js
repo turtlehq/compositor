@@ -1309,7 +1309,7 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 				if (elementName === 'text') out.color = c;
 				else if (elementName === 'icon') extra.iconStrokeColor = c;
 				else if (elementName === 'input' || elementName === 'textarea') extra.inputColor = c;
-				else if (elementName === 'button' || elementName === 'box' || elementName === 'view') {
+				else if (elementName === 'button' || elementName === 'box' || elementName === 'label' || elementName === 'view') {
 					extra.contentColor = c;
 				}
 			}
@@ -2454,8 +2454,9 @@ export function applyClasses(element, assign) {
 		const current = readProp(element.item, key);
 		if (!current.exists) continue;
 		if (!element.twDefaults.has(key)) {
-			// Qt gives a color as a live reference, which would follow the new one.
-			element.twDefaults.set(key, /color$/i.test(key) ? String(current.value) : current.value);
+			// Qt gives a color as a live reference, which would follow the new one. And `visible`
+			// is false in anything that isn't shown yet, so a part that starts `hidden` would stay so.
+			element.twDefaults.set(key, key === 'visible' ? true : /color$/i.test(key) ? String(current.value) : current.value);
 		}
 		if (value === 'parent') {
 			element.twDeferred.set(key, value);

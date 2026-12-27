@@ -42,8 +42,10 @@ import {
 	attachKeysForwarder,
 	getA11yBridge,
 	isA11yAttribute,
+	nameLabelled,
 	notifyIdLabelSourceChanged,
 	registerElementId,
+	registerLabelFor,
 	ROLE_MAP,
 	unregisterA11yElement
 } from './a11y.js';
@@ -55,13 +57,13 @@ const components = new Map();
 // Semantic primitives (`<box>`, `<button>`, `<divider>`, `<image>`, `<text>`)
 // map to Qt Quick items so the same Svelte source targets both QML and Web.
 function qmlType(name) {
-	if (name === 'box' || name === 'button' || name === 'divider' || name === 'view' || name === 'input' || name === 'textarea' || name === 'svg' || name === 'scroll') return 'Rectangle';
+	if (name === 'box' || name === 'label' || name === 'button' || name === 'divider' || name === 'view' || name === 'input' || name === 'textarea' || name === 'svg' || name === 'scroll') return 'Rectangle';
 	if (name === 'image') return 'Image';
 	if (name === 'text') return 'Text';
 	return name.replace(/(^|-)([a-z])/g, (_, __, c) => c.toUpperCase());
 }
 
-const TRANSPARENT_RECT_TAGS = new Set(['box', 'button', 'view', 'input', 'textarea', 'svg', 'scroll']);
+const TRANSPARENT_RECT_TAGS = new Set(['box', 'label', 'button', 'view', 'input', 'textarea', 'svg', 'scroll']);
 const POINTER_EVENTS = new Set([
 	'click', 'dblclick', 'doubleclick', 'contextmenu',
 	'pointerdown', 'pointermove', 'pointerup', 'press', 'release'
@@ -148,7 +150,11 @@ function syncText(element) {
 
 function nameText(element, text) {
 	if (!element.a11y?.name && !element.attributes?.['aria-labelledby']) autoA11yName(element, text);
-	if (element.a11y?.domId) notifyIdLabelSourceChanged(element.a11y.domId);
+	// What it is inside may be what names something: a dialog's title, a <label>.
+	for (let at = element; at; at = at.parent) {
+		if (at.a11y?.domId) notifyIdLabelSourceChanged(at.a11y.domId);
+		if (at._labelFor) nameLabelled(at);
+	}
 }
 
 function autoA11yName(element, text) {
@@ -517,6 +523,10 @@ export default createRenderer({
 			registerElementId(element, value);
 			return;
 		}
+		if (name === 'for') {
+			registerLabelFor(element, value);
+			return;
+		}
 		if (name === 'tabindex') {
 			const idx = Number(value);
 			if ('activeFocusOnTab' in element.item) {
@@ -628,6 +638,10 @@ export default createRenderer({
 		delete element.attributes[name];
 		if (name === 'id') {
 			registerElementId(element, null);
+			return;
+		}
+		if (name === 'for') {
+			registerLabelFor(element, null);
 			return;
 		}
 		if (name === 'class') {

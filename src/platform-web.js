@@ -8,12 +8,15 @@ function appOrigin() {
 	return { x: r.left, y: r.top, width: r.width, height: r.height };
 }
 
+// Attachments and refs get the renderer's node, events and `activeElement` a DOM element.
+const dom = (node) => (node?.type === 'element' ? node.item : node);
+
 export function focus(node, opts) {
-	node?.focus?.(opts);
+	dom(node)?.focus?.(opts);
 }
 
 export function blur(node) {
-	node?.blur?.();
+	dom(node)?.blur?.();
 }
 
 export function getActiveNode() {
@@ -21,7 +24,7 @@ export function getActiveNode() {
 }
 
 export function getRect(node) {
-	const el = node?.item ?? node;
+	const el = dom(node);
 	if (!el || typeof el.getBoundingClientRect !== 'function') {
 		return { x: 0, y: 0, width: 0, height: 0 };
 	}
@@ -48,12 +51,14 @@ export function onViewportResize(fn) {
 }
 
 export function contains(parent, child) {
-	if (!parent || !child || typeof parent.contains !== 'function') return false;
-	return parent.contains(child);
+	const around = dom(parent);
+	const inner = dom(child);
+	if (!around || !inner || typeof around.contains !== 'function') return false;
+	return around.contains(inner);
 }
 
 export function scrollIntoView(node, opts) {
-	node?.scrollIntoView?.(opts ?? { block: 'nearest', inline: 'nearest' });
+	dom(node)?.scrollIntoView?.(opts ?? { block: 'nearest', inline: 'nearest' });
 }
 
 export function onWindowKeyDown(fn, opts) {
@@ -68,20 +73,21 @@ export function onWindowPointerDown(fn, opts) {
 
 export function setPointerCapture(node, pointerId = 1) {
 	try {
-		node?.setPointerCapture?.(pointerId);
+		dom(node)?.setPointerCapture?.(pointerId);
 	} catch {}
 }
 
 export function releasePointerCapture(node, pointerId = 1) {
 	try {
-		node?.releasePointerCapture?.(pointerId);
+		dom(node)?.releasePointerCapture?.(pointerId);
 	} catch {}
 }
 
 export function getFocusableDescendants(root) {
-	if (!root || typeof root.querySelectorAll !== 'function') return [];
+	const around = dom(root);
+	if (typeof around?.querySelectorAll !== 'function') return [];
 	return Array.from(
-		root.querySelectorAll(
+		around.querySelectorAll(
 			'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [role="button"]:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])'
 		)
 	);
@@ -95,4 +101,22 @@ export { getTheme, onThemeChange, setTheme } from './theme/theme.js';
 /** Put text on the clipboard. */
 export function copyText(text) {
 	return navigator.clipboard.writeText(text);
+}
+
+/** Does what pressing a label for `id` does. Here a <label> does it by itself. */
+export function pressLabel() {}
+
+/** Calls `done` with whether a picture could be loaded. Returns a function that stops it. */
+export function loadImage(src, done) {
+	const image = new Image();
+	image.onload = () => done(true);
+	image.onerror = () => done(false);
+	image.src = src;
+	return () => {
+		image.onload = image.onerror = null;
+	};
+}
+
+export function openUrl(href) {
+	window.open(href, '_blank', 'noopener');
 }

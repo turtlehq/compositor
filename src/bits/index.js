@@ -1,5 +1,20 @@
-export { default as Switch } from './Switch.svelte';
-export { default as Checkbox } from './Checkbox.svelte';
+// Made of parts, with Bits UI's names and props, and no look of their own. `src/ui` has that.
+export * as Accordion from './accordion/index.js';
+export * as AspectRatio from './aspect-ratio/index.js';
+export * as Avatar from './avatar/index.js';
+export * as Button from './button/index.js';
+export * as Checkbox from './checkbox/index.js';
+export * as Input from './input/index.js';
+export * as Label from './label/index.js';
+export * as Meter from './meter/index.js';
+export * as Progress from './progress/index.js';
+export * as RadioGroup from './radio-group/index.js';
+export * as Separator from './separator/index.js';
+export * as Switch from './switch/index.js';
+export * as Tabs from './tabs/index.js';
+export * as Textarea from './textarea/index.js';
+export * as Toggle from './toggle/index.js';
+export * as ToggleGroup from './toggle-group/index.js';
 export { default as Slider } from './Slider.svelte';
 /** Compound API (bits-ui shape): `Dialog.Root`, `Dialog.Trigger`, … */
 export * as Dialog from './dialog/index.js';
@@ -15,7 +30,6 @@ export { default as DropdownMenuPanel } from './DropdownMenu.svelte';
 export { default as ContextMenu } from './ContextMenu.svelte';
 export * as Collapsible from './collapsible/index.js';
 export { default as Splitter } from './Splitter.svelte';
-export { default as Tabs } from './Tabs.svelte';
 export { default as Command } from './Command.svelte';
 export * as Toast from './toast/index.js';
 export * as Calendar from './calendar/index.js';

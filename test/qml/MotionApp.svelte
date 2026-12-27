@@ -1,5 +1,6 @@
 <script>
-  import { Calendar, Dialog, Popover, Switch, Toast } from '../../src/bits/index.js'
+  import { Calendar, Dialog, Popover, Toast } from '../../src/bits/index.js'
+  import { Switch } from '../../src/ui/index.js'
   let on = $state(false)
   let open = $state(false)
   let shown = $state(true)

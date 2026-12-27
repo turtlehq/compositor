@@ -12,7 +12,7 @@ const missing = spawnSync('qmltestrunner', ['-help']).error;
 
 // In a browser, a duration without a transition- class animates everything.
 test('motion: the switch only slides if both classes are motion-safe', () => {
-	const source = readFileSync(`${cwd}src/bits/Switch.svelte`, 'utf8');
+	const source = readFileSync(`${cwd}src/ui/Switch.svelte`, 'utf8');
 	assert.match(source, /motion-safe:transition-transform motion-safe:duration-150/);
 });
 

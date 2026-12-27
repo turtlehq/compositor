@@ -152,6 +152,20 @@ function makeSveltePlugin(rendererPath, platformPath) {
 
 const svelte = makeSveltePlugin(renderer, platformQml);
 
+// Svelte knows an attachment in spread props by its symbol's `description`, which Qt's
+// engine doesn't have: `{...props}` would drop it without a word.
+const attachments = {
+	name: 'attachments',
+	setup(b) {
+		b.onLoad({ filter: /svelte[\\/]src[\\/]internal[\\/]client[\\/]dom[\\/]elements[\\/]attributes\.js$/ }, async ({ path }) => {
+			const source = await readFile(path, 'utf8');
+			const contents = source.replace('symbol.description === ATTACHMENT_KEY', 'symbol.toString() === `Symbol(${ATTACHMENT_KEY})`');
+			if (contents === source) throw new Error('Svelte finds attachments in another way now: see `attachments` in build.mjs');
+			return { contents };
+		});
+	}
+};
+
 let syncing = Promise.resolve();
 const hotReload = {
 	name: 'hot-reload',
@@ -230,7 +244,7 @@ const options = {
 		['fetch', 'Headers', 'Response', 'AbortController', 'AbortSignal', 'TextDecoder'].map((name) => [`globalThis.${name}`, name])
 	),
 	inject: ['src/globals.js', 'src/proxy.js'],
-	plugins: [svelte, hotReload],
+	plugins: [svelte, attachments, hotReload],
 	logLevel: 'info'
 };
 

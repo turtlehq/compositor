@@ -1,6 +1,7 @@
 // Cross-platform runtime contract — QML implementation (Phase 1B §3.2).
 // Layer 2 libraries import `#platform` and never branch on QML vs Web.
 import {
+	dispatchEvent,
 	getActiveNode as _getActiveNode,
 	getEventStage,
 	mapPointToStage,
@@ -13,6 +14,8 @@ import {
 import { giveFocus } from './glass.js';
 import { getViewportSize, onViewportResize } from './layout.js';
 import { holder } from './qt.js';
+import { elementById } from './a11y.js';
+import { opens } from './runs.js';
 
 export { onViewportResize, onWindowKeyDown, onWindowPointerDown, setPointerCapture, releasePointerCapture };
 
@@ -146,4 +149,38 @@ export function copyText(text) {
 	field.selectAll();
 	field.copy();
 	field.destroy();
+}
+
+/** Does what pressing a label for `id` does: focuses a field, clicks anything else. */
+export function pressLabel(id) {
+	const target = elementById(id);
+	if (!target || target.disabled) return;
+	focus(target);
+	if (!target.textInput) dispatchEvent(target, 'click', { button: 0, buttons: 0 });
+}
+
+/** Calls `done` with whether a picture could be loaded. Returns a function that stops it. */
+export function loadImage(src, done) {
+	const image = Qt.createQmlObject('import QtQuick\nImage { visible: false; asynchronous: true }', holder(), 'svelte-qml:image');
+	let over = false;
+	const stop = () => {
+		if (over) return;
+		over = true;
+		image.destroy();
+	};
+	const check = () => {
+		const { status } = image; // 1 is Ready, 3 is Error
+		if (over || (status !== 1 && status !== 3)) return;
+		stop();
+		done(status === 1);
+	};
+	image.statusChanged.connect(check);
+	image.source = src;
+	check();
+	return stop;
+}
+
+/** Opens a web page or an email in the app the system has for it. */
+export function openUrl(href) {
+	if (opens(href)) Qt.openUrlExternally(href);
 }

@@ -1,22 +1,8 @@
 <script>
-  import { bindRefAttach } from '../bits/bind-ref.js'
+  import { Root } from '../bits/button/index.js'
   import { buttonVariants } from './button-variants.js'
 
-  let {
-    ref = $bindable(null),
-    variant = 'default',
-    size = 'default',
-    class: className = '',
-    children = undefined,
-    ...rest
-  } = $props()
-
-  const attachRef = bindRefAttach(
-    () => ref,
-    (v) => (ref = v),
-  )
+  let { ref = $bindable(null), variant = 'default', size = 'default', class: className = '', ...rest } = $props()
 </script>
 
-<button {@attach attachRef} type="button" {...rest} class={buttonVariants({ variant, size, class: className })}>
-  {@render children?.()}
-</button>
+<Root bind:ref {...rest} class={buttonVariants({ variant, size, class: className })} />
