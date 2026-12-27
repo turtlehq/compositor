@@ -2,16 +2,21 @@
 import assert from 'node:assert/strict';
 import {
 	computeReflowTransform,
+	computeTabFlipDeltas,
 	easeLayout,
 	easeOutExpo,
 	easeTab,
+	GHOST_CLEANUP_GRACE_MS,
 	LAYOUT_DURATION_MS,
 	programmaticScrollBehavior,
 	reflowTransformStyle,
 	resolveEffectiveMotion,
+	RETIRE_DURATION_MS,
 	shouldAnimateLayout,
 	shouldAnimateTab,
-	TAB_DURATION_MS
+	TAB_DURATION_MS,
+	TAB_EXIT_DURATION_MS,
+	TAB_FLIP_THRESHOLD_PX
 } from './motion.ts';
 
 assert.equal(resolveEffectiveMotion('none'), 'none');
@@ -19,9 +24,13 @@ assert.equal(resolveEffectiveMotion('reduced'), 'reduced');
 assert.equal(programmaticScrollBehavior('full'), 'smooth');
 assert.equal(programmaticScrollBehavior('reduced'), 'instant');
 
-// Duration constants match Turtle brand scale.css
+// Duration constants match Turtle brand scale.css & mock parity (TRL-20)
 assert.equal(LAYOUT_DURATION_MS, 280);
 assert.equal(TAB_DURATION_MS, 170);
+assert.equal(RETIRE_DURATION_MS, 150);
+assert.equal(TAB_EXIT_DURATION_MS, 136);
+assert.equal(TAB_FLIP_THRESHOLD_PX, 1);
+assert.equal(GHOST_CLEANUP_GRACE_MS, 80);
 
 // Easing curves: endpoints + monotonic rise
 assert.equal(easeOutExpo(0), 0);
@@ -61,5 +70,30 @@ assert.deepEqual(atHalf, { tx: 50, ty: 0, clipRight: 100, clipBottom: 0, active:
 const at1 = computeReflowTransform(from, to, 1);
 assert.deepEqual(at1, { tx: 0, ty: 0, clipRight: 0, clipBottom: 0, active: false });
 assert.equal(reflowTransformStyle(at1), '');
+
+// Sibling tab FLIP deltas (TRL-20)
+const prevLefts = new Map([
+	['a', 10],
+	['b', 110],
+	['c', 210],
+	['removed', 310]
+]);
+const nextLefts = new Map([
+	['a', 10.4], // sub-pixel delta (< 1px) → skipped
+	['b', 60], // shifted left by 50px → dx = +50
+	['c', 260], // shifted right by 50px → dx = -50
+	['new', 360] // newly added → skipped
+]);
+const flipDeltas = computeTabFlipDeltas(prevLefts, nextLefts);
+assert.equal(flipDeltas.size, 2);
+assert.equal(flipDeltas.get('b'), 50);
+assert.equal(flipDeltas.get('c'), -50);
+assert.equal(flipDeltas.has('a'), false);
+assert.equal(flipDeltas.has('new'), false);
+assert.equal(flipDeltas.has('removed'), false);
+
+// Custom threshold respects exact boundary
+const tightDeltas = computeTabFlipDeltas(prevLefts, nextLefts, 0.25);
+assert.equal(tightDeltas.has('a'), true);
 
 console.log('motion smoke: ok');

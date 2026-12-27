@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { mount, onMount, unmount, untrack, type Snippet } from 'svelte';
+	import { mount, onMount, tick, unmount, untrack, type Snippet } from 'svelte';
 	import type {
 		Id,
 		KeyboardControls,
@@ -54,8 +54,11 @@
 	import {
 		computeReflowTransform,
 		easeOutExpo,
+		GHOST_CLEANUP_GRACE_MS,
 		LAYOUT_DURATION_MS,
+		type MotionCause,
 		reflowTransformStyle,
+		RETIRE_DURATION_MS,
 		shouldAnimateLayout
 	} from './motion.ts';
 
@@ -1200,6 +1203,59 @@
 		pointerDrag?.active ? new Set<Id>(pointerDrag.tabIds) : new Set<Id>()
 	);
 
+	type RetiringGhost = {
+		key: number;
+		rect: Rect;
+		tabs: { title: string; active: boolean }[];
+		leaving: boolean;
+	};
+
+	let retiringGhosts = $state<RetiringGhost[]>([]);
+	let retiringGhostSeq = 0;
+	const retiringGhostTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+	function removeRetiringGhost(key: number) {
+		const timer = retiringGhostTimers.get(key);
+		if (timer) {
+			clearTimeout(timer);
+			retiringGhostTimers.delete(key);
+		}
+		if (retiringGhosts.some((g) => g.key === key)) {
+			retiringGhosts = retiringGhosts.filter((g) => g.key !== key);
+		}
+	}
+
+	function snapshotRetiringCandidates(): Map<Id, Omit<RetiringGhost, 'key' | 'leaving'>> {
+		const map = new Map<Id, Omit<RetiringGhost, 'key' | 'leaving'>>();
+		for (const pane of solved.paneList) {
+			map.set(pane.id, {
+				rect: { x: pane.x, y: pane.y, w: pane.w, h: pane.h },
+				tabs: pane.config.tabs.map((tid, idx) => ({
+					title: views.get(tid)?.title ?? tid,
+					active: idx === pane.config.activeTabIndex
+				}))
+			});
+		}
+		return map;
+	}
+
+	function spawnRetiringGhost(cand: Omit<RetiringGhost, 'key' | 'leaving'>) {
+		if (cand.rect.w <= 0 || cand.rect.h <= 0) return;
+		const key = ++retiringGhostSeq;
+		retiringGhosts = [...retiringGhosts, { key, ...cand, leaving: false }];
+		requestAnimationFrame(() => {
+			requestAnimationFrame(() => {
+				retiringGhosts = retiringGhosts.map((g) =>
+					g.key === key ? { ...g, leaving: true } : g
+				);
+			});
+		});
+		const timer = setTimeout(() => {
+			removeRetiringGhost(key);
+		}, RETIRE_DURATION_MS + GHOST_CLEANUP_GRACE_MS);
+		retiringGhostTimers.set(key, timer);
+	}
+
 	function cleanupMotionAndDrag() {
 		if (reflowRaf) {
 			cancelAnimationFrame(reflowRaf);
@@ -1211,6 +1267,8 @@
 		}
 		for (const timer of shakeTimers.values()) clearTimeout(timer);
 		shakeTimers.clear();
+		for (const timer of retiringGhostTimers.values()) clearTimeout(timer);
+		retiringGhostTimers.clear();
 		if (pointerCleanup) {
 			pointerCleanup();
 			pointerCleanup = null;
@@ -1669,11 +1727,39 @@
 		}
 	}
 
+	async function commitWithRetiringDiff(
+		action: () => void,
+		cause: MotionCause
+	) {
+		if (!shouldAnimateLayout(motion, cause) || !hasMeasuredStage) {
+			action();
+			return;
+		}
+		const before = snapshotRects();
+		const candidates = snapshotRetiringCandidates();
+		action();
+		await tick();
+		const survivingIds = new Set(solved.paneList.map((p) => p.id));
+		let removedAny = false;
+		for (const [paneId, cand] of candidates) {
+			if (!survivingIds.has(paneId)) {
+				spawnRetiringGhost(cand);
+				removedAny = true;
+			}
+		}
+		if (removedAny) {
+			startReflowAnimation(before, 'pointer');
+		}
+	}
+
+	function handleFlatCloseTab(viewId: Id, cause: MotionCause = 'pointer') {
+		if (!onCloseTab) return;
+		void commitWithRetiringDiff(() => onCloseTab(viewId), cause);
+	}
+
 	function executeCloseGroup(tabGroup: TabGroupConfig) {
 		if (!onCloseGroup) return;
-		const before = snapshotRects();
-		onCloseGroup(tabGroup);
-		startReflowAnimation(before, 'pointer');
+		void commitWithRetiringDiff(() => onCloseGroup(tabGroup), 'pointer');
 	}
 
 	function requestCloseGroup(tabGroup: TabGroupConfig) {
@@ -2008,6 +2094,38 @@
 				data-hl-has-hover={hoveredPaneId !== null ? 'true' : undefined}
 				onpointerleave={() => (hoveredPaneId = null)}
 			>
+				<!-- Layer 0: Chrome-only retiring pane fade-out ghosts (TRL-20, behind #pane-layer / #view-layer) -->
+				{#if retiringGhosts.length > 0}
+					<div class="{baseClass}__ghost-layer" aria-hidden="true" inert>
+						{#each retiringGhosts as ghost (ghost.key)}
+							<div
+								class="{baseClass}__retiring-ghost"
+								data-leaving={ghost.leaving ? 'true' : undefined}
+								style={rectToStyle(ghost.rect)}
+								ontransitionend={(event) => {
+									if (event.target === event.currentTarget && event.propertyName === 'opacity') {
+										removeRetiringGhost(ghost.key);
+									}
+								}}
+							>
+								{#if !hideTabBar}
+									<div class="{baseClass}__retiring-tabs">
+										{#each ghost.tabs as gtab, gi (gi)}
+											<span
+												class="{baseClass}__retiring-tab"
+												data-active={gtab.active ? 'true' : undefined}
+											>
+												{gtab.title}
+											</span>
+										{/each}
+									</div>
+								{/if}
+								<div class="{baseClass}__retiring-body"></div>
+							</div>
+						{/each}
+					</div>
+				{/if}
+
 				<!-- Layer 1: Flat keyed pane chrome (L2 cards, tab bars, L3 content backdrops) -->
 				<div class="{baseClass}__pane-layer">
 					{#if tabMaximized && internalConfig.maximizedView}
@@ -2083,7 +2201,7 @@
 								{onRenameTab}
 								{toolbarStart}
 								{toolbarEnd}
-								{onCloseTab}
+								onCloseTab={onCloseTab ? handleFlatCloseTab : undefined}
 								onActivate={activateGroup}
 								onCycleTab={handleCycleTab}
 								{paneFocused}

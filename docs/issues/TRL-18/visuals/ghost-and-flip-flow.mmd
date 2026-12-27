@@ -1,0 +1,33 @@
+sequenceDiagram
+    participant U as User (Pointer / Keyboard)
+    participant TG as TabGroup.svelte
+    participant HL as HorizonLayout.svelte
+    participant H as Host (onCloseTab / onCloseGroup)
+    participant GL as .horizon-layout__ghost-layer (z:0)
+    participant VP as .tabs-viewport (z:4)
+
+    U->>TG: Pointer click × / middle-click
+    Note over TG,HL: If cause === keyboard or motion !== 'full': skip snapshots
+    TG->>TG: Snapshot tab rects + closing tab metadata (vp-relative)
+    TG->>HL: handleFlatCloseTab(viewId, 'pointer')
+    HL->>HL: Snapshot solved.paneList rects + chrome-only pane header metadata
+    HL->>H: Invoke host onCloseTab / onCloseGroup
+    H-->>HL: Mutate config (or cancel / refuse)
+    HL->>HL: After Svelte tick(), diff solved.paneList vs snapshot
+    alt Pane actually removed
+        HL->>GL: Spawn retiring chrome-only ghost (inert, aria-hidden, 150ms scale 1→0.96)
+        HL->>HL: startReflowAnimation(before, 'pointer') (Translate+Clip, 280ms Out Expo)
+        GL-->>GL: Remove ghost on transitionend or 230ms timeout
+    else Pane kept (host refused)
+        HL-->>HL: Discard snapshot (zero ghost, zero reflow)
+    end
+    TG->>TG: Diff config.tabs vs pending snapshot
+    alt Tab actually removed (multi-tab pane)
+        TG->>VP: Spawn closing tab clone (136ms scale 1→0.86; --hl-tab-active-bg if active)
+        TG->>TG: FLIP remaining siblings translateX(dx→0) (|dx|≥1px, 170ms Snappy)
+        TG->>TG: schedulePillSync(false) tracks final active offsetLeft/offsetWidth
+        VP-->>VP: Remove clone on transitionend or 216ms timeout
+    else Tab kept
+        TG-->>TG: Discard snapshot
+    end
+

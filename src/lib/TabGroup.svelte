@@ -1,7 +1,15 @@
 <script lang="ts">
 	import type { Id, KeyboardControl, Motion, TabGroupConfig, View } from './types.ts';
-	import { programmaticScrollBehavior, shouldAnimateTab } from './motion.ts';
-	import { onDestroy, untrack, type Snippet } from 'svelte';
+	import {
+		computeTabFlipDeltas,
+		GHOST_CLEANUP_GRACE_MS,
+		type MotionCause,
+		programmaticScrollBehavior,
+		shouldAnimateTab,
+		TAB_DURATION_MS,
+		TAB_EXIT_DURATION_MS
+	} from './motion.ts';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { getModifier } from './internal-utils.ts';
@@ -84,7 +92,7 @@
 		/** Content rendered at the end (right) of the pane toolbar. */
 		toolbarEnd?: Snippet<[Id]>;
 		/** When provided, each tab gets a built-in close button. */
-		onCloseTab?: (viewId: Id) => void;
+		onCloseTab?: (viewId: Id, cause?: MotionCause) => void;
 		/** Fired when the pane is hovered or focused; used for active-pane tracking. */
 		onActivate?: (tabGroup: TabGroupConfig) => void;
 		/** Optional callback for next/prev tab cycling (supports group drilling). */
@@ -132,13 +140,18 @@
 	let paneEnter = $state(true);
 	const tabEnterMarks = new SvelteSet<Id>();
 	const knownTabIds = new SvelteSet<Id>();
+	let tabsSeeded = false;
 
 	$effect(() => {
 		const tabSet = new Set(config.tabs);
+		const isFlat = Boolean(onPointerTabDragStart);
 		for (const id of config.tabs) {
 			if (!knownTabIds.has(id)) {
 				knownTabIds.add(id);
-				tabEnterMarks.add(id);
+				// In flat mode, skip entrance animation on initial mount so the page settles quietly (TRL-20).
+				if (!isFlat || tabsSeeded) {
+					tabEnterMarks.add(id);
+				}
 			}
 		}
 		for (const id of knownTabIds) {
@@ -147,6 +160,7 @@
 				tabEnterMarks.delete(id);
 			}
 		}
+		tabsSeeded = true;
 	});
 
 	function onPaneEnterAnimationEnd(event: AnimationEvent) {
@@ -155,8 +169,168 @@
 	}
 
 	function onTabEnterAnimationEnd(tabId: Id, event: AnimationEvent) {
-		if (event.animationName === 'hl-tab-in') tabEnterMarks.delete(tabId);
+		if (event.animationName === 'hl-tab-in' || event.animationName === 'hl-tab-card-in') {
+			tabEnterMarks.delete(tabId);
+		}
 	}
+
+	// Closing tab exit clones & sibling FLIP (TRL-20)
+	type ClosingTabClone = {
+		key: number;
+		left: number;
+		top: number;
+		width: number;
+		height: number;
+		title: string;
+		isActive: boolean;
+		wasFocused: boolean;
+		leaving: boolean;
+	};
+
+	let tabsViewportEl = $state<HTMLElement | null>(null);
+	let closingTabs = $state<ClosingTabClone[]>([]);
+	let closingTabSeq = 0;
+	const closingTabTimers = new Map<number, ReturnType<typeof setTimeout>>();
+	const flipCleanupTimers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
+
+	function removeClosingTabClone(key: number) {
+		const timer = closingTabTimers.get(key);
+		if (timer) {
+			clearTimeout(timer);
+			closingTabTimers.delete(key);
+		}
+		if (closingTabs.some((c) => c.key === key)) {
+			closingTabs = closingTabs.filter((c) => c.key !== key);
+		}
+	}
+
+	function snapshotTabLefts(): Map<Id, number> {
+		const map = new Map<Id, number>();
+		if (!tabsEl) return map;
+		tabsEl.querySelectorAll<HTMLElement>(`.${baseClass}__tab`).forEach((node) => {
+			const vid = node.dataset['viewId'];
+			if (vid) map.set(vid, node.getBoundingClientRect().left);
+		});
+		return map;
+	}
+
+	function runSiblingTabFlip(oldLefts: ReadonlyMap<Id, number>) {
+		if (!tabsEl || oldLefts.size === 0 || !shouldAnimateTab(motion)) return;
+		const nextLefts = snapshotTabLefts();
+		const deltas = computeTabFlipDeltas(oldLefts, nextLefts);
+		if (deltas.size === 0) return;
+
+		tabsEl.querySelectorAll<HTMLElement>(`.${baseClass}__tab`).forEach((node) => {
+			const vid = node.dataset['viewId'];
+			if (!vid) return;
+			const dx = deltas.get(vid);
+			if (dx === undefined) return;
+			const prevTimer = flipCleanupTimers.get(node);
+			if (prevTimer) {
+				clearTimeout(prevTimer);
+				flipCleanupTimers.delete(node);
+			}
+			node.style.transition = 'none';
+			node.style.transform = `translateX(${dx.toFixed(2)}px)`;
+			requestAnimationFrame(() => {
+				node.style.transition = `transform ${TAB_DURATION_MS}ms var(--hl-ease-tab)`;
+				node.style.transform = 'translateX(0)';
+				const timer = setTimeout(() => {
+					node.style.transition = '';
+					node.style.transform = '';
+					flipCleanupTimers.delete(node);
+				}, TAB_DURATION_MS + GHOST_CLEANUP_GRACE_MS);
+				flipCleanupTimers.set(node, timer);
+			});
+		});
+	}
+
+	function spawnClosingTabClone(snap: Omit<ClosingTabClone, 'key' | 'leaving'>) {
+		const key = ++closingTabSeq;
+		closingTabs = [...closingTabs, { key, ...snap, leaving: false }];
+		requestAnimationFrame(() => {
+			requestAnimationFrame(() => {
+				closingTabs = closingTabs.map((c) => (c.key === key ? { ...c, leaving: true } : c));
+			});
+		});
+		const timer = setTimeout(() => {
+			removeClosingTabClone(key);
+		}, TAB_EXIT_DURATION_MS + GHOST_CLEANUP_GRACE_MS);
+		closingTabTimers.set(key, timer);
+	}
+
+	async function requestCloseTab(tabId: Id, cause: MotionCause) {
+		if (!onCloseTab) return;
+		const canAnimate =
+			cause === 'pointer' &&
+			Boolean(onPointerTabDragStart) &&
+			shouldAnimateTab(motion) &&
+			config.tabs.length > 1 &&
+			tabsViewportEl !== null &&
+			tabsEl !== null;
+		if (!canAnimate) {
+			onCloseTab(tabId, cause);
+			return;
+		}
+		const prevLefts = snapshotTabLefts();
+		const tabEl = tabsEl!.querySelector<HTMLElement>(
+			`.${baseClass}__tab[data-view-id="${CSS.escape(tabId)}"]`
+		);
+		const vpRect = tabsViewportEl!.getBoundingClientRect();
+		const tabRect = tabEl?.getBoundingClientRect();
+		const isActive = config.tabs[config.activeTabIndex] === tabId;
+		const cloneSnap =
+			tabRect && tabRect.width > 0
+				? {
+						left: tabRect.left - vpRect.left,
+						top: tabRect.top - vpRect.top,
+						width: tabRect.width,
+						height: tabRect.height,
+						title: views.get(tabId)?.title ?? tabId,
+						isActive,
+						wasFocused: paneFocused
+					}
+				: null;
+
+		onCloseTab(tabId, 'pointer');
+		await tick();
+
+		// Confirm-before-clone: skip if host canceled or refused the close.
+		if (config.tabs.includes(tabId)) return;
+		if (cloneSnap) spawnClosingTabClone(cloneSnap);
+		runSiblingTabFlip(prevLefts);
+		schedulePillSync(false);
+	}
+
+	// Track pointer-drag reorder/drop FLIP automatically when `draggingTabIds` clears
+	let lastDragHadTabs = false;
+	let lastOrderKey = '';
+	let cachedTabLefts = new Map<Id, number>();
+
+	$effect(() => {
+		const orderKey = config.tabs.join('\0');
+		const draggingNow = Boolean(draggingTabIds && draggingTabIds.size > 0);
+		if (onPointerTabDragStart && shouldAnimateTab(motion)) {
+			if (draggingNow && !lastDragHadTabs) {
+				cachedTabLefts = snapshotTabLefts();
+			} else if (lastDragHadTabs && !draggingNow && orderKey !== lastOrderKey) {
+				const prev = cachedTabLefts;
+				void tick().then(() => {
+					runSiblingTabFlip(prev);
+					schedulePillSync(false);
+				});
+			}
+		}
+		lastDragHadTabs = draggingNow;
+		lastOrderKey = orderKey;
+	});
+
+	onDestroy(() => {
+		for (const timer of closingTabTimers.values()) clearTimeout(timer);
+		closingTabTimers.clear();
+		for (const timer of flipCleanupTimers.values()) clearTimeout(timer);
+		flipCleanupTimers.clear();
+	});
 
 	/** Tab-drag overlays (split drop zones, tab insert hints) — never when DnD is off. */
 	const showDragChrome = $derived(isDragging && !disableDrag);
@@ -218,7 +392,7 @@
 			if (tabId && view?.closable !== false) {
 				event.preventDefault();
 				event.stopPropagation();
-				onCloseTab(tabId);
+				void requestCloseTab(tabId, 'keyboard');
 				return;
 			}
 		}
@@ -294,7 +468,18 @@
 
 	function handleAddTab(event: MouseEvent) {
 		event.stopPropagation();
+		const animateCreate = Boolean(onPointerTabDragStart) && shouldAnimateTab(motion);
+		const prevLefts = animateCreate ? snapshotTabLefts() : null;
+		const beforeCount = config.tabs.length;
 		onAddTab?.(config);
+		if (prevLefts) {
+			void tick().then(() => {
+				if (config.tabs.length > beforeCount) {
+					runSiblingTabFlip(prevLefts);
+					schedulePillSync(false);
+				}
+			});
+		}
 		(event.currentTarget as HTMLElement | null)?.dispatchEvent(
 			new CustomEvent('hl-tab-add', {
 				bubbles: true,
@@ -708,6 +893,7 @@
 			<!-- Tabs wrap with overlaid scroll overflow indicators + sticky + -->
 			<div class="{baseClass}__tabs-wrap">
 				<div
+					bind:this={tabsViewportEl}
 					class="{baseClass}__tabs-viewport"
 					data-overflow-left={overflowLeft > 0 ? 'true' : undefined}
 					data-overflow-right={overflowRight > 0 ? 'true' : undefined}
@@ -785,7 +971,7 @@
 								if (event.button === 1 && onCloseTab && tab?.closable !== false) {
 									event.preventDefault();
 									event.stopPropagation();
-									onCloseTab(tabId);
+									void requestCloseTab(tabId, 'pointer');
 								}
 							}}
 							ondragstart={(event) => startTabDrag(event, [tabId])}
@@ -885,7 +1071,7 @@
 											title="Close tab"
 											onclick={(event) => {
 												event.stopPropagation();
-												onCloseTab(tabId);
+												void requestCloseTab(tabId, 'pointer');
 											}}
 											ondblclick={(event) => event.stopPropagation()}
 										>
@@ -926,7 +1112,7 @@
 										title="Close tab"
 										onclick={(event) => {
 											event.stopPropagation();
-											onCloseTab(tabId);
+											void requestCloseTab(tabId, 'pointer');
 										}}
 										ondblclick={(event) => event.stopPropagation()}
 									>
@@ -955,6 +1141,26 @@
 						></div>
 					{/if}
 				</div>
+
+					{#if closingTabs.length > 0}
+						{#each closingTabs as clone (clone.key)}
+							<div
+								class="{baseClass}__tab-exit-clone"
+								data-was-active={clone.isActive ? 'true' : undefined}
+								data-was-focused={clone.wasFocused ? 'true' : undefined}
+								data-leaving={clone.leaving ? 'true' : undefined}
+								aria-hidden="true"
+								style={`left: ${clone.left.toFixed(2)}px; top: ${clone.top.toFixed(2)}px; width: ${clone.width.toFixed(2)}px; height: ${clone.height.toFixed(2)}px;`}
+								ontransitionend={(event) => {
+									if (event.target === event.currentTarget && event.propertyName === 'opacity') {
+										removeClosingTabClone(clone.key);
+									}
+								}}
+							>
+								<span>{clone.title}</span>
+							</div>
+						{/each}
+					{/if}
 
 					{#if overflowLeft > 0}
 						<button

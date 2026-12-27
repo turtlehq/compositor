@@ -24,7 +24,9 @@
 	--hl-ease-layout: cubic-bezier(0.16, 1, 0.3, 1);
 	--hl-ease-tab: cubic-bezier(0.2, 0, 0, 1);
 	--hl-dur-layout: 280ms;
+	--hl-dur-retire: 150ms;
 	--hl-dur-tab: 170ms;
+	--hl-dur-tab-exit: 136ms;
 
 	/* Semantic tone colours for view-driven tab state. */
 	--hl-tone-success: #3fb950;
@@ -751,6 +753,118 @@
 	min-width: 0;
 	min-height: 0;
 	overflow: hidden;
+}
+
+/* Retiring pane fade-out ghost layer (TRL-20): sits behind #pane-layer / #view-layer */
+.horizon-layout__ghost-layer {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	pointer-events: none;
+	overflow: hidden;
+}
+
+.horizon-layout__retiring-ghost {
+	position: absolute;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--hl-pane-gap);
+	padding: var(--hl-pane-gap);
+	border-radius: var(--hl-radius-layer-2);
+	background: var(--hl-layer-2);
+	border: 1px solid var(--hl-border-layer-2);
+	pointer-events: none;
+	transform-origin: center center;
+	opacity: 1;
+	transform: scale(1);
+	will-change: transform, opacity;
+	transition:
+		opacity var(--hl-dur-retire) var(--hl-ease-layout),
+		transform var(--hl-dur-retire) var(--hl-ease-layout);
+}
+
+.horizon-layout__retiring-ghost[data-leaving='true'] {
+	opacity: 0;
+	transform: scale(0.96);
+}
+
+.horizon-layout__retiring-tabs {
+	display: flex;
+	align-items: center;
+	gap: var(--hl-tab-gap);
+	height: var(--hl-tab-h);
+	overflow: hidden;
+	flex-shrink: 0;
+}
+
+.horizon-layout__retiring-tab {
+	display: inline-flex;
+	align-items: center;
+	height: var(--hl-tab-h);
+	padding: 0 0.5rem;
+	border-radius: var(--hl-radius);
+	font-size: 0.75rem;
+	color: var(--hl-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	box-sizing: border-box;
+}
+
+.horizon-layout__retiring-tab[data-active='true'] {
+	background: var(--hl-tab-active-bg);
+	border: 1px solid var(--hl-border-subtle);
+	color: var(--hl-fg);
+}
+
+.horizon-layout__retiring-body {
+	flex: 1;
+	min-height: 0;
+	border-radius: var(--hl-radius);
+	background: var(--hl-layer-3);
+	border: 1px solid var(--hl-border-subtle);
+}
+
+/* Closing tab exit clone inside .tabs-viewport (z:4 > active-pill 0, < overflow counters 6) */
+.horizon-layout-tabgroup__tab-exit-clone {
+	position: absolute;
+	z-index: 4;
+	display: inline-flex;
+	align-items: center;
+	box-sizing: border-box;
+	padding: 0 0.5rem;
+	border-radius: var(--hl-radius);
+	border: 1px solid transparent;
+	background: transparent;
+	color: var(--hl-muted);
+	font-size: 0.75rem;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	pointer-events: none;
+	transform-origin: center center;
+	opacity: 1;
+	transform: scale(1);
+	will-change: transform, opacity;
+	transition:
+		opacity var(--hl-dur-tab-exit) var(--hl-ease-tab),
+		transform var(--hl-dur-tab-exit) var(--hl-ease-tab);
+}
+
+.horizon-layout-tabgroup__tab-exit-clone[data-was-active='true'] {
+	background: var(--hl-tab-active-bg);
+	border-color: var(--hl-border-subtle);
+	color: var(--hl-fg);
+}
+
+.horizon-layout-tabgroup__tab-exit-clone[data-was-active='true'][data-was-focused='true'] {
+	border-color: var(--hl-border-hover);
+}
+
+.horizon-layout-tabgroup__tab-exit-clone[data-leaving='true'] {
+	opacity: 0;
+	transform: scale(0.86);
 }
 
 .horizon-layout__pane-layer,
@@ -3110,14 +3224,18 @@
 	--hl-motion-dur: 60ms;
 	--hl-motion-dur-fast: 45ms;
 	--hl-dur-layout: 80ms;
+	--hl-dur-retire: 0ms;
 	--hl-dur-tab: 60ms;
+	--hl-dur-tab-exit: 0ms;
 }
 
 [data-motion='none'] {
 	--hl-motion-dur: 0ms;
 	--hl-motion-dur-fast: 0ms;
 	--hl-dur-layout: 0ms;
+	--hl-dur-retire: 0ms;
 	--hl-dur-tab: 0ms;
+	--hl-dur-tab-exit: 0ms;
 }
 
 [data-motion='none'],
@@ -3141,6 +3259,11 @@
 
 .horizon-layout-tabgroup__tab[data-hl-enter] {
 	animation: hl-tab-in var(--hl-motion-dur) var(--hl-motion-ease);
+}
+
+/* Flat-stage tab create entrance matches approved mock (TRL-20) */
+.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__tab[data-hl-enter] {
+	animation: hl-tab-card-in var(--hl-dur-tab) var(--hl-ease-tab);
 }
 
 .horizon-layout-tabgroup__tab-add:hover .horizon-layout-tabgroup__tab-add-icon {
@@ -3193,6 +3316,17 @@
 	to {
 		opacity: 1;
 		transform: none;
+	}
+}
+
+@keyframes hl-tab-card-in {
+	from {
+		opacity: 0;
+		transform: scale(0.88) translateX(-6px);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1) translateX(0);
 	}
 }
 

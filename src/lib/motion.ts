@@ -7,6 +7,18 @@ export const LAYOUT_DURATION_MS = 280;
 /** Local tab strip motion duration matching Turtle brand system `--duration-tab` (ADR-0010). */
 export const TAB_DURATION_MS = 170;
 
+/** Retiring pane fade-out ghost duration (`max(90, 0.30s * 500)` from mock, TRL-20). */
+export const RETIRE_DURATION_MS = 150;
+
+/** Closing tab exit clone duration (`round(170 * 0.8)` from mock, TRL-20). */
+export const TAB_EXIT_DURATION_MS = 136;
+
+/** Minimum horizontal shift (px) before sibling tab FLIP animates (TRL-20). */
+export const TAB_FLIP_THRESHOLD_PX = 1;
+
+/** Grace window (ms) added to `transitionend` fallback timers for ghost/clone cleanup (TRL-20). */
+export const GHOST_CLEANUP_GRACE_MS = 80;
+
 export type MotionCause = 'pointer' | 'keyboard';
 
 /** True when the OS requests reduced motion. SSR-safe. */
@@ -130,4 +142,26 @@ export function computeReflowTransform(from: Rect, to: Rect, easedProgress: numb
 export function reflowTransformStyle(tf: ReflowTransform): string {
 	if (!tf.active) return '';
 	return `transform: translate3d(${tf.tx.toFixed(2)}px, ${tf.ty.toFixed(2)}px, 0); clip-path: inset(0px ${tf.clipRight.toFixed(2)}px ${tf.clipBottom.toFixed(2)}px 0px);`;
+}
+
+/**
+ * Compute horizontal FLIP offsets (`prevLeft - nextLeft`) for surviving sibling
+ * tabs after a create, close, reorder, or cross-pane drop (TRL-20).
+ * Deltas smaller than `thresholdPx` are omitted to avoid sub-pixel jitter.
+ */
+export function computeTabFlipDeltas(
+	prevLefts: ReadonlyMap<string, number>,
+	nextLefts: ReadonlyMap<string, number>,
+	thresholdPx: number = TAB_FLIP_THRESHOLD_PX
+): Map<string, number> {
+	const deltas = new Map<string, number>();
+	for (const [id, nextLeft] of nextLefts) {
+		const prevLeft = prevLefts.get(id);
+		if (prevLeft === undefined) continue;
+		const dx = prevLeft - nextLeft;
+		if (Math.abs(dx) >= thresholdPx) {
+			deltas.set(id, dx);
+		}
+	}
+	return deltas;
 }
