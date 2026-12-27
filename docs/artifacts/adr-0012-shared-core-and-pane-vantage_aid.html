@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0012: who decides what a pane shows?</title>
+<!-- Aid chrome: Turtle brand tokens, inlined. Stage: Horizon L0-L3 surfaces.
+     Band rules copied from turtlenote app-sdk/src/vantage/pane.ts (480 / 960 px, 24 px hysteresis).
+     A model for ADR-0012, not the running engine. -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbfb,#0c0c0c);--text:light-dark(#5c5c5c,#aeaeae);--strong:light-dark(#161616,#fafafa);--border:light-dark(#dedede,#2e2e2e);--link:light-dark(#3b5cf6,#4f8bff);
+--l0:light-dark(#ebebeb,#060606);--l2:light-dark(#f5f5f5,#191919);--l3:light-dark(#fafafa,#222);--act:light-dark(#fff,#2b2b2b);--mono:ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:24px 20px}h1{font:600 20px var(--mono);color:var(--strong);margin:0 0 4px}p{margin:0 0 16px;max-width:68ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}button{font:13px var(--mono);color:var(--strong);background:none;border:1px solid var(--border);padding:7px 12px;cursor:pointer}button[aria-pressed=true]{background:var(--strong);color:var(--bg)}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+#stage{position:relative;height:430px;background:var(--l0);overflow:hidden}
+.pane{position:absolute;background:var(--l2);border:1px solid var(--border);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.tab{align-self:flex-start;background:var(--act);color:var(--strong);border-radius:4px;padding:5px 11px;font:12px var(--mono)}
+.well{flex:1;min-height:0;background:var(--l3);border-radius:4px;padding:12px;overflow:hidden}.well b{display:block;color:var(--strong)}.well div{margin-top:9px;font-size:13px;border-top:1px solid var(--border);padding-top:7px}
+#rz{position:absolute;width:14px;cursor:col-resize;touch-action:none}#rz::after{content:"";position:absolute;inset:0 6px;background:var(--border)}#rz:hover::after,#rz:focus-visible::after{background:var(--link)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:14px;font:12.5px var(--mono)}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap}th{font-weight:400}td{color:var(--strong)}
+.g{border-left:2px solid var(--link)}#note{margin:12px 0 0;font:13px var(--mono);color:var(--strong)}
+</style></head><body><main>
+<h1>Who decides what a pane shows?</h1>
+<p>The core solves rectangles. The host adds a role and the settled width. Together they pick a band, and the band decides which sections appear. Drag the divider, or focus it and use the arrow keys.</p>
+<div class="bar"><button id="max" aria-pressed="false">Maximize Notes</button><button id="live" aria-pressed="false">Update on every frame</button><button id="reset">Reset</button><button id="theme">Theme</button></div>
+<div id="stage"></div>
+<p id="note" aria-live="polite"></p>
+<div class="scroll"><table><thead><tr><th>Pane</th><th>x</th><th>y</th><th>w</th><th>h</th><th class="g">Role</th><th>Settled width</th><th>Band</th><th>Sections</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p style="margin-top:10px;font-size:13px">Left of the blue line is what the core gives both renderers. Right of it is what the host adds.</p>
+</main><script>
+const $=s=>document.querySelector(s),stage=$('#stage'),GAP=6,names={A:'Notes',B:'Tasks',C:'Files'},ORDER=['card','panel','page'];
+const SECT={card:['Title','Properties'],panel:['Title','Properties','Relations','Comments','Activity','Body'],page:['Title','Properties','Relations','Comments','Activity','Body']};
+let split=.55,max=false,live=false,settled={},band={},changes=0,drag=false;
+function solve(){const W=stage.clientWidth-GAP*2,H=stage.clientHeight-GAP*2;if(max)return{A:{x:GAP,y:GAP,w:W,h:H}};
+ const a=Math.round((W-GAP)*split),b=W-GAP-a,h=Math.round((H-GAP)/2);return{A:{x:GAP,y:GAP,w:a,h:H},B:{x:GAP*2+a,y:GAP,w:b,h},C:{x:GAP*2+a,y:GAP*2+h,w:b,h:H-GAP-h}}}
+const role=()=>max?'primary':'secondary';
+function room(w,prev){for(const[b,min]of[['page',960],['panel',480]]){let t=min;if(prev){if(b===prev)t-=24;else if(ORDER.indexOf(b)>ORDER.indexOf(prev))t+=24}if(w>=t)return b}return'card'}
+const els={};for(const id in names){const p=document.createElement('section');p.className='pane';p.innerHTML='<span class="tab">'+names[id]+'</span><div class="well"></div>';stage.append(p);els[id]=p}
+const rz=document.createElement('div');rz.id='rz';rz.tabIndex=0;for(const[k,v]of Object.entries({role:'separator','aria-orientation':'vertical','aria-label':'Resize panes','aria-valuemin':20,'aria-valuemax':80}))rz.setAttribute(k,v);stage.append(rz);
+function settle(r){for(const id in r){settled[id]=r[id].w-14;const measured=room(settled[id],ORDER.includes(band[id])&&!max?band[id]:undefined),next=role()==='primary'?'page':measured;if(band[id]&&band[id]!==next)changes++;if(band[id]!==next){band[id]=next;els[id].querySelector('.well').innerHTML='<b>'+SECT[next][0]+'</b>'+SECT[next].slice(1).map(s=>'<div>'+s+'</div>').join('')}}}
+function draw(done){const r=solve();if(done||live)settle(r);
+ for(const id in names){const q=r[id];els[id].style.display=q?'':'none';if(q)Object.assign(els[id].style,{left:q.x+'px',top:q.y+'px',width:q.w+'px',height:q.h+'px'})}
+ rz.style.display=max?'none':'';if(!max)Object.assign(rz.style,{left:r.A.x+r.A.w-4+'px',top:GAP+'px',height:r.A.h+'px'});rz.setAttribute('aria-valuenow',Math.round(split*100));
+ $('#rows').innerHTML=Object.keys(r).map(id=>{const q=r[id];return'<tr><td>'+names[id]+'</td><td>'+[q.x,q.y,q.w,q.h].join('</td><td>')+'</td><td class="g">'+role()+'</td><td>'+settled[id]+'</td><td>'+band[id]+'</td><td>'+SECT[band[id]].length+'</td></tr>'}).join('');
+ $('#note').textContent=(drag&&!live?'Dragging: bands wait for release. ':'')+'Band changes: '+changes+(max?'. Maximized, so width no longer limits it.':'')}
+const set=v=>split=Math.max(.2,Math.min(.8,v));
+rz.onpointerdown=e=>{drag=true;rz.setPointerCapture(e.pointerId);e.preventDefault();rz.focus()};
+rz.onpointermove=e=>{if(drag){const b=stage.getBoundingClientRect();set((e.clientX-b.left)/b.width);draw(false)}};
+rz.onpointerup=rz.onpointercancel=()=>{if(drag){drag=false;draw(true)}};
+rz.onkeydown=e=>{const d={ArrowLeft:-.03,ArrowRight:.03}[e.key];if(d){e.preventDefault();set(split+d);draw(true)}};
+$('#max').onclick=e=>{max=!max;e.target.setAttribute('aria-pressed',max);draw(true)};
+$('#live').onclick=e=>{live=!live;e.target.setAttribute('aria-pressed',live);draw(true)};
+$('#reset').onclick=()=>{split=.55;max=live=false;band={};$('#max').setAttribute('aria-pressed',false);$('#live').setAttribute('aria-pressed',false);draw(true);changes=0;draw(true)};
+$('#theme').onclick=()=>{const r=document.documentElement.style,d=r.colorScheme?r.colorScheme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.colorScheme=d?'light':'dark'};
+addEventListener('resize',()=>draw(true));draw(true);
+</script></body></html>

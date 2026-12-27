@@ -13,6 +13,7 @@
 | [0009](./0009-rect-solver-and-flat-rendering.md) | Pure rect solver and flat keyed rendering | Proposed | [3D aid](../artifacts/adr-0009-flat-rendering_aid.html) · [mock](../artifacts/flat-layout-motion_mockup.html) |
 | [0010](./0010-motion-and-direct-manipulation.md) | Motion and direct manipulation | Proposed | [mock](../artifacts/flat-layout-motion_mockup.html) |
 | [0011](./0011-pin-overlay-and-coalesced-ops.md) | Persistent pin overlay and coalesced ops | Proposed | [mock](../artifacts/flat-layout-motion_mockup.html) |
+| [0012](./0012-shared-layout-core-and-pane-vantage.md) | Shared layout core, two renderers, and pane vantage | Proposed | [aid](../artifacts/adr-0012-shared-core-and-pane-vantage_aid.html) |
 
 Scaffold: `node ~/.cursor/scripts/adr-scaffold.mjs <slug> --title "…"`
 

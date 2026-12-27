@@ -43,14 +43,13 @@
 	} from './internal-utils.ts';
 	import type { DropSide, DropTarget } from './internal-types.ts';
 	import {
-		canSplitRect,
 		computeLayoutRects,
 		contentRectForPane,
-		hitTestLayout,
 		type PaneRect,
 		type Rect,
 		type ResizerRect
 	} from './rectSolver.ts';
+	import { computeDropHover, type DropHoverResult } from './core/dropHover.ts';
 	import {
 		computeReflowTransform,
 		easeOutExpo,
@@ -80,15 +79,8 @@
 		hover: { tabGroup: TabGroupConfig; target: DropTarget } | null;
 	};
 
-	// State held for the duration of a pointer drag operation (ADR-0010).
-	type PointerDropHover = {
-		pane: PaneRect;
-		kind: 'tabbar' | 'edge' | 'center';
-		tabIndex?: number;
-		side?: DropSide;
-		ghostRect: Rect;
-		blocked: boolean;
-	};
+	// State held for the duration of a pointer drag operation (ADR-0010, ADR-0012).
+	type PointerDropHover = DropHoverResult;
 
 	type PointerDragState = {
 		pointerId: number;
@@ -621,8 +613,8 @@
 	// it has the advantage of being simpler than
 	// incrementally maintaining the map during tree mutations
 	// or using a cache with complex invalidation logic.
-	let nodeParentMap: SvelteMap<NodeConfig, ParentEntry> = $derived(
-		internalConfig?.root ? buildNodeParentMap(internalConfig.root) : new SvelteMap()
+	let nodeParentMap: Map<NodeConfig, ParentEntry> = $derived(
+		internalConfig?.root ? buildNodeParentMap(internalConfig.root) : new Map<NodeConfig, ParentEntry>()
 	);
 
 	// Propagate external config changes → internalConfig.
@@ -1425,99 +1417,56 @@
 		const px = clientX - stageRect.left;
 		const py = clientY - stageRect.top;
 		const pad = surface === 'card' ? 0 : metrics.gap;
-		const hit = hitTestLayout(
-			solved.paneList,
-			{ x: px, y: py },
-			{
-				panePadding: pad,
-				borderWidth: 1,
-				tabBarHeight: hideTabBar ? 0 : metrics.tabBarH
-			}
-		);
-		if (!hit) return null;
-		const { pane } = hit;
-		if (pane.config.locked) return null;
 
-		if (hit.kind === 'tabbar') {
-			const tabsContainer = stageEl.querySelector<HTMLElement>(
-				`.${baseClass}-tabgroup[data-pane-id="${pane.id}"] .${baseClass}-tabgroup__tabs`
-			);
-			if (!tabsContainer) return null;
+		return computeDropHover({
+			panes: solved.paneList,
+			point: { x: px, y: py },
+			sourceTabGroup: drag.tabGroup,
+			dragMode: drag.mode,
+			dragTabCount: drag.tabIds.length,
+			panePadding: pad,
+			borderWidth: 1,
+			tabBarHeight: hideTabBar ? 0 : metrics.tabBarH,
+			gap: metrics.gap,
+			minPaneW,
+			minPaneH,
+			canDropSide: (tabGroup, side) => canDrop(tabGroup, { side }),
+			measureTabStrip: (pane) => {
+				const tabsContainer = stageEl?.querySelector<HTMLElement>(
+					`.${baseClass}-tabgroup[data-pane-id="${pane.id}"] .${baseClass}-tabgroup__tabs`
+				);
+				if (!tabsContainer) return null;
 
-			// Edge auto-scroll when dragging near left/right edge of an overflowing strip.
-			const tcRect = tabsContainer.getBoundingClientRect();
-			if (tabsContainer.scrollWidth > tabsContainer.clientWidth + 1) {
-				if (clientX - tcRect.left < 32) tabsContainer.scrollLeft -= 10;
-				else if (tcRect.right - clientX < 32) tabsContainer.scrollLeft += 10;
-			}
-
-			const tabEls = Array.from(
-				tabsContainer.querySelectorAll<HTMLElement>(`.${baseClass}-tabgroup__tab`)
-			);
-			let tabIndex = tabEls.length;
-			let slotX = pane.x + 1 + pad;
-			if (tabEls.length > 0) {
-				for (let i = 0; i < tabEls.length; i++) {
-					const tr = tabEls[i]!.getBoundingClientRect();
-					if (clientX < tr.left + tr.width * 0.5) {
-						tabIndex = i;
-						slotX = tr.left - stageRect.left - 2;
-						break;
-					}
+				// Edge auto-scroll when dragging near left/right edge of an overflowing strip.
+				const tcRect = tabsContainer.getBoundingClientRect();
+				if (tabsContainer.scrollWidth > tabsContainer.clientWidth + 1) {
+					if (clientX - tcRect.left < 32) tabsContainer.scrollLeft -= 10;
+					else if (tcRect.right - clientX < 32) tabsContainer.scrollLeft += 10;
 				}
-				if (tabIndex === tabEls.length) {
-					const lastR = tabEls[tabEls.length - 1]!.getBoundingClientRect();
-					slotX = lastR.right - stageRect.left + 1;
-				}
-			}
-			const clampedX = Math.max(tcRect.left - stageRect.left, Math.min(tcRect.right - stageRect.left - 3, slotX));
-			return {
-				pane,
-				kind: 'tabbar',
-				tabIndex,
-				ghostRect: {
-					x: clampedX,
-					y: tcRect.top - stageRect.top,
-					w: 3,
-					h: Math.max(16, tcRect.height)
-				},
-				blocked: false
-			};
-		}
 
-		if (hit.kind === 'edge') {
-			const side = hit.side;
-			// Do not split a single-tab pane (or whole-group drag) onto itself.
-			if (
-				pane.config === drag.tabGroup &&
-				(drag.mode === 'group' || drag.tabGroup.tabs.length <= drag.tabIds.length)
-			) {
-				return null;
+				const tabEls = Array.from(
+					tabsContainer.querySelectorAll<HTMLElement>(`.${baseClass}-tabgroup__tab`)
+				);
+				const tabRects: Rect[] = tabEls.map((el) => {
+					const tr = el.getBoundingClientRect();
+					return {
+						x: tr.left - stageRect.left,
+						y: tr.top - stageRect.top,
+						w: tr.width,
+						h: tr.height
+					};
+				});
+				return {
+					stripRect: {
+						x: tcRect.left - stageRect.left,
+						y: tcRect.top - stageRect.top,
+						w: tcRect.width,
+						h: tcRect.height
+					},
+					tabRects
+				};
 			}
-			const depthAllowed = canDrop(pane.config, { side });
-			const sizeAllowed = canSplitRect(pane, side, {
-				gap: metrics.gap,
-				minPaneW,
-				minPaneH
-			});
-			const blocked = !sizeAllowed || !depthAllowed;
-			let ghostRect: Rect;
-			if (side === 'left') ghostRect = { x: pane.x, y: pane.y, w: pane.w * 0.5, h: pane.h };
-			else if (side === 'right')
-				ghostRect = { x: pane.x + pane.w * 0.5, y: pane.y, w: pane.w * 0.5, h: pane.h };
-			else if (side === 'top') ghostRect = { x: pane.x, y: pane.y, w: pane.w, h: pane.h * 0.5 };
-			else ghostRect = { x: pane.x, y: pane.y + pane.h * 0.5, w: pane.w, h: pane.h * 0.5 };
-			return { pane, kind: 'edge', side, ghostRect, blocked };
-		}
-
-		// Center drop merges into another pane.
-		if (pane.config === drag.tabGroup) return null;
-		return {
-			pane,
-			kind: 'center',
-			ghostRect: { x: pane.x, y: pane.y, w: pane.w, h: pane.h },
-			blocked: false
-		};
+		});
 	}
 
 	function cancelPointerDrag() {
