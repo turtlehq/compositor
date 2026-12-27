@@ -8,7 +8,6 @@ import { askFirst } from '../popup/popup.svelte.js';
 export const menuContext = createContext('Menu');
 export const checkboxGroupContext = createContext('CheckboxGroup');
 export const radioGroupContext = createContext('RadioGroup');
-export const groupContext = createContext('Group');
 
 /** How long the pointer may rest on its way to a submenu before what it is over counts. */
 const REST_MS = 300;
@@ -45,6 +44,7 @@ export class Menu {
 				return;
 			}
 			this.roving.activeId = null;
+			this.roving.forgetTyping();
 			this.sub?.popup.close();
 		});
 	}

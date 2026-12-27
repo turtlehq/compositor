@@ -720,7 +720,8 @@ export default createRenderer({
 			const sig = element.textInput.textEdited ?? element.textInput.textChanged;
 			const fn = () => {
 				if (element._settingValue) return;
-				handler({ type: 'input', target: { value: element.textInput.text } });
+				const target = { value: element.textInput.text };
+				handler({ type: 'input', target, currentTarget: target });
 			};
 			sig.connect(fn);
 			element.listeners.set(handler, { signal: sig, fn });

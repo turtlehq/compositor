@@ -6,6 +6,7 @@ import { Presence } from '../behaviors/presence.svelte.js';
 import { POPOVER_EXIT_MS } from '../mount-motion.js';
 
 export const popupContext = createContext('Popup');
+export const groupContext = createContext('Group');
 
 export class Popup {
 	/** What it opened from, and where it goes unless `anchor` says otherwise. */

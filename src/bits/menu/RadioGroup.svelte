@@ -1,5 +1,5 @@
 <script>
-  import Group from './Group.svelte'
+  import Group from '../popup/Group.svelte'
   import { radioGroupContext } from './menu.svelte.js'
 
   let { ref = $bindable(null), value = $bindable(''), onValueChange = undefined, ...rest } = $props()

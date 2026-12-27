@@ -135,3 +135,19 @@ test('block: flex buttons get a line each and keep their own width, inline-flex 
 	assert.deepEqual(inline.map((b) => b.item.x), [0, 40]);
 	assert.equal(inline[0].item.y, inline[1].item.y);
 });
+
+test('flex: a column with a max-height is only as tall as its flex-1 child needs', () => {
+	const panel = (rows) => {
+		const list = box({ flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, scrollY: true, display: 'flex', flexDirection: 'column' },
+			Array.from({ length: rows }, () => box({ height: 20, flexShrink: 0 })));
+		return box({ position: 'absolute', display: 'flex', flexDirection: 'column', width: 100, maxHeight: 100 }, [list]);
+	};
+	const short = panel(3);
+	render(box({ width: 300, height: 400 }, [short]), 300, 400);
+	assert.equal(short.item.height, 60);
+	assert.equal(short.children[0].item.height, 60);
+	const long = panel(12);
+	render(box({ width: 300, height: 400 }, [long]), 300, 400);
+	assert.equal(long.item.height, 100);
+	assert.equal(long.children[0].item.height, 100);
+});

@@ -31,6 +31,9 @@ export function focus(node) {
 	setActiveNode(node);
 }
 
+/** An attachment: a press on the node leaves the focus where it is, as every press does in Qt. */
+export function keepFocus() {}
+
 export function blur(node) {
 	if (!node) return;
 	const target = node.textInput ?? node.item;

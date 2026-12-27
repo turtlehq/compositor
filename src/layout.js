@@ -639,7 +639,10 @@ function measureNow(node, availW, availH, mode) {
 				isRow ? innerAvailH : innerAvailW,
 				isRow,
 				mainGap,
-				childMode
+				childMode,
+				// As in CSS, flex-1 has nothing to grow into while the column is as
+				// tall as its content. It can still shrink to a max-height.
+				isRow || h !== null
 			);
 			const contentW = isRow ? main : cross;
 			const contentH = isRow ? cross : main;
@@ -941,7 +944,7 @@ function autoMinHeight(child, availW, availH) {
 
 // Single flex line with a known inner main size: grow/shrink, then re-measure cross
 // axis at allocated main so wrapped flex-1 children (e.g. tab bars) get height right.
-function measureFlexSingleLine(children, innerMain, innerCross, isRow, mainGap, childMode) {
+function measureFlexSingleLine(children, innerMain, innerCross, isRow, mainGap, childMode, canGrow = true) {
 	const entries = children.map((child) => {
 		const cs = child.layout ?? {};
 		const m = margins(child);
@@ -952,14 +955,15 @@ function measureFlexSingleLine(children, innerMain, innerCross, isRow, mainGap, 
 		const shrink = cs.flexShrink ?? 1;
 		const basis = cs.flexBasis;
 		let baseMain = isRow ? measured.width : measured.height;
-		if (typeof basis === 'number') baseMain = basis;
+		// flex-1 starts from 0% of the line, which is its content if the line has no size yet.
+		if (typeof basis === 'number' && (canGrow || basis > 0)) baseMain = basis;
 		return { child, cs, mainMargin, crossMargin, grow, shrink, baseMain };
 	});
 
 	const line = entries.map((e) => ({ ...e, mainSize: e.baseMain }));
 	const gaps = Math.max(0, line.length - 1) * mainGap;
 	const limit = (e, size) => Math.max(0, size);
-	resolveFlexibleLengths(line, innerMain, gaps, true, limit);
+	resolveFlexibleLengths(line, innerMain, gaps, true, limit, canGrow);
 
 	let totalMain = gaps;
 	let lineCross = 0;
@@ -977,14 +981,14 @@ function measureFlexSingleLine(children, innerMain, innerCross, isRow, mainGap, 
 
 // Resolve main sizes on one flex line (CSS Flexbox 9.7): share out the free
 // space, pin the items that hit a min or max, then share again among the rest.
-function resolveFlexibleLengths(line, innerMain, gaps, canShrink, limit) {
+function resolveFlexibleLengths(line, innerMain, gaps, canShrink, limit, canGrow = true) {
 	let hypothetical = gaps;
 	for (const e of line) {
 		e.mainSize = limit(e, e.baseMain);
 		hypothetical += e.mainSize + e.mainMargin;
 	}
 	const growing = hypothetical < innerMain;
-	if (!growing && !canShrink) return;
+	if (growing ? !canGrow : !canShrink) return;
 
 	const factor = (e) => (growing ? e.grow : e.shrink * e.baseMain);
 	// Items already pinned by a limit in this direction do not take part.
@@ -1224,6 +1228,15 @@ function layoutFlex(node, boxW, boxH) {
 	layoutAbsoluteChildren(node, boxW, boxH);
 }
 
+// A column at the top of the page has the window to grow into, also without h-full.
+function fillsWindow(node) {
+	return (
+		(node.layout.flexDirection ?? 'row').startsWith('column') &&
+		explicitDim(node, 'height') === null &&
+		node.children.some((child) => isFlowChild(child) && child.layout?.flexGrow > 0)
+	);
+}
+
 function layoutSubtree(node, availW, availH, isRootChild) {
 	if (node.type !== 'element') return;
 	const s = node.layout;
@@ -1246,7 +1259,7 @@ function layoutSubtree(node, availW, availH, isRootChild) {
 			node.item.x = m.left;
 			node.item.y = m.top;
 		}
-		layoutFlex(node, Math.round(size.width), Math.round(size.height));
+		layoutFlex(node, Math.round(size.width), Math.round(isRootChild && fillsWindow(node) ? clamp(availH, s.minHeight, s.maxHeight, availH) : size.height));
 		return;
 	}
 

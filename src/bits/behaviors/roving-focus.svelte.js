@@ -103,6 +103,7 @@ export class RovingFocus {
 		const isPrev = (ev.key === 'ArrowLeft' && orientation !== 'vertical') || (ev.key === 'ArrowUp' && orientation !== 'horizontal');
 		const curIdx = enabled.findIndex((i) => i.id === this.activeId);
 
+		if (isNext || isPrev || ev.key === 'Home' || ev.key === 'End') this.forgetTyping();
 		if (isNext) {
 			ev.preventDefault();
 			const next = curIdx + 1 < enabled.length ? curIdx + 1 : (loop ? 0 : curIdx);
@@ -128,6 +129,11 @@ export class RovingFocus {
 		}
 		if (this.typeahead && ev.key?.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) return this.typeTo(ev, enabled);
 		return false;
+	}
+
+	forgetTyping() {
+		clearTimeout(this._typeTimer);
+		this._typeBuffer = '';
 	}
 
 	/** Letters go to the item that starts with them; the same one again, to the next such item. */

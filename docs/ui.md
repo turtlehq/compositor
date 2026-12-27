@@ -12,6 +12,7 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `Switch`, `Checkbox` | `bind:checked`; `Checkbox` also has `bind:indeterminate` |
 | `Tabs` | `Root`, `List`, `Trigger`, `Content` |
 | `DropdownMenu`, `ContextMenu`, `Menubar` | `Root`, `Trigger`, `Content`, `Item` (`variant="destructive"`), `CheckboxItem`, `RadioGroup`, `RadioItem`, `Sub`, `SubTrigger`, `SubContent`, `Label`, `Separator`, `Shortcut` |
+| `Select` | `Root` (`type`, `bind:value`, `items`), `Trigger` (`size`), `Value` (`placeholder`), `Content`, `Item`, `Group`, `GroupHeading`, `Separator` |
 | `Sheet` | A dialog that slides in: `side` is left, right, top or bottom |
 | `Sidebar` | Below |
 
@@ -68,10 +69,10 @@ look of their own.
 
 | State | Components |
 | --- | --- |
-| Like Bits UI | Accordion, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Context menu, Dropdown menu, Input, Label, Menubar, Meter, Progress, Radio group, Separator, Switch, Tabs, Textarea, Toggle, Toggle group |
+| Like Bits UI | Accordion, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Combobox, Context menu, Dropdown menu, Input, Label, Menubar, Meter, Progress, Radio group, Select, Separator, Switch, Tabs, Textarea, Toggle, Toggle group |
 | Made of parts, but with a look, or parts missing | Calendar, Date picker, Dialog, Popover, Tooltip |
 | One simple piece | Command, Slider |
-| Missing | Alert dialog, Combobox, Date field, Date range field, Date range picker, Link preview, Navigation menu, Pagination, PIN input, Range calendar, Rating group, Scroll area, Select, Time field, Time range field, Toolbar |
+| Missing | Alert dialog, Date field, Date range field, Date range picker, Link preview, Navigation menu, Pagination, PIN input, Range calendar, Rating group, Scroll area, Time field, Time range field, Toolbar |
 
 - **`child` needs only `props`:** `{#snippet child({ props })}<box {...props} />{/snippet}`.
   In the second and third rows a trigger still needs `{@attach attachTrigger}` too.
@@ -81,7 +82,12 @@ look of their own.
   opened one is in `--bits-anchor-width`, for `w-[var(--bits-anchor-width)]`.
   `forceMount`, `trapFocus`, `preventScroll`, `sticky`, `strategy`, `hideWhenDetached`,
   `collisionBoundary`, `arrowPadding`, `onFocusOutside` and `dir` do nothing.
+- **Select** needs `items` (`{ value, label, disabled }`) to show the name of a value, and to
+  choose by typing, before its list was ever open. `Select.Value` is Bits UI's newest part.
+  **Combobox** doesn't filter: show the items that fit what its `Input` says in `oninput`.
+  shadcn makes its combobox of a Popover and a Command, so `src/ui` has none.
 - **Writing one:** start from `src/bits/Part.svelte` and `context.js`. Pass attachments with
   `withAttachment`: Qt's engine drops symbols from `Object.assign` and `{ ...props, [key]: fn }`.
 - **Tests:** `test/qml/ControlsApp.svelte` is one page for `test/controls.test.mjs` (Qt) and
-  `e2e/controls.spec.ts` (browser). `MenusApp.svelte` is the same for the menus.
+  `e2e/controls.spec.ts` (browser). `MenusApp.svelte` is the same for the menus,
+  and `ListsApp.svelte` for Select and Combobox.

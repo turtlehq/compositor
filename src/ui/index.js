@@ -10,6 +10,7 @@ export { default as Switch } from './Switch.svelte';
 export * as DropdownMenu from './dropdown-menu/index.js';
 export * as ContextMenu from './context-menu/index.js';
 export * as Menubar from './menubar/index.js';
+export * as Select from './select/index.js';
 export * as Tabs from './tabs/index.js';
 export * as Sheet from './sheet/index.js';
 export * as Sidebar from './sidebar/index.js';

@@ -15,6 +15,14 @@ export function focus(node, opts) {
 	dom(node)?.focus?.(opts);
 }
 
+/** An attachment: a press on the node leaves the focus where it is. */
+export function keepFocus(node) {
+	const el = dom(node);
+	const stay = (event) => event.preventDefault();
+	el.addEventListener('mousedown', stay);
+	return () => el.removeEventListener('mousedown', stay);
+}
+
 export function blur(node) {
 	dom(node)?.blur?.();
 }
