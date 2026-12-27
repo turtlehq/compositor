@@ -1,6 +1,5 @@
 <script>
-	import { Popover, Tooltip } from '../../src/bits/index.js';
-	import { Dialog, DropdownMenu } from '../../src/ui/index.js';
+	import { Dialog, DropdownMenu, Popover } from '../../src/ui/index.js';
 	let log = $state('');
 	let on = $state(true);
 	let shown = $state(true);
@@ -42,9 +41,9 @@
 			<input objectName="glassField" class="w-24 h-8 bg-muted" value="" oninput={(e) => (typed = e.target.value)} />
 			<Popover.Root bind:open>
 				<Popover.Trigger>
-					{#snippet child({ props, attachTrigger })}<button {...props} {@attach attachTrigger} objectName="trigger" class="w-14 h-8"></button>{/snippet}
+					{#snippet child({ props })}<button {...props} objectName="trigger" class="w-14 h-8"></button>{/snippet}
 				</Popover.Trigger>
-				<Popover.Portal><Popover.Content class="w-40"><text objectName="panel" class="text-foreground text-sm">Panel</text></Popover.Content></Popover.Portal>
+				<Popover.Content align="start" class="w-40"><text objectName="panel" class="text-foreground text-sm">Panel</text></Popover.Content>
 			</Popover.Root>
 		</box>
 	{/if}

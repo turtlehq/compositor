@@ -1,8 +1,7 @@
 <script>
   // The `glass` class: Liquid Glass on a Mac that has it, a plain panel elsewhere.
   // The built-in menu, popover and dialog use it by themselves.
-  import { Popover } from '../src/bits/index.js'
-  import { Dialog, DropdownMenu } from '../src/ui/index.js'
+  import { Dialog, DropdownMenu, Popover } from '../src/ui/index.js'
   import { SURFACE_BODY } from '../src/bits/surface-layout.js'
 
   const colors = ['bg-red-500', 'bg-amber-400', 'bg-emerald-500', 'bg-blue-500', 'bg-violet-500', 'bg-pink-500', 'bg-cyan-400', 'bg-orange-500']
@@ -43,18 +42,16 @@
     <input class="flex-1 h-8 px-3 rounded-full bg-foreground/10 text-sm" placeholder="Type here" value={query} oninput={(e) => (query = e.target.value)} />
     <Popover.Root>
       <Popover.Trigger>
-        {#snippet child({ props, attachTrigger })}
-          <button {...props} {@attach attachTrigger} class="flex items-center h-8 px-3 rounded-full hover:bg-foreground/10">
+        {#snippet child({ props })}
+          <button {...props} class="flex items-center h-8 px-3 rounded-full hover:bg-foreground/10">
             <text class="text-foreground text-sm font-medium">About</text>
           </button>
         {/snippet}
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content class="w-56">
-          <text class="text-foreground text-sm font-semibold">In {place}</text>
-          <text class={SURFACE_BODY}>{query ? `You typed “${query}”.` : 'This panel is glass, like the sidebar and toolbar.'}</text>
-        </Popover.Content>
-      </Popover.Portal>
+      <Popover.Content align="start" class="w-56">
+        <text class="text-foreground text-sm font-semibold">In {place}</text>
+        <text class={SURFACE_BODY}>{query ? `You typed “${query}”.` : 'This panel is glass, like the sidebar and toolbar.'}</text>
+      </Popover.Content>
     </Popover.Root>
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>

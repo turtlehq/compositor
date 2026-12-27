@@ -1,8 +1,7 @@
 <script>
-  import { Calendar, Popover, Toast } from '../../src/bits/index.js'
+  import { Calendar, Toast } from '../../src/bits/index.js'
   import { PRESS_ICON_MOTION } from '../../src/bits/mount-motion.js'
-  import { Dialog } from '../../src/ui/index.js'
-  import { Switch } from '../../src/ui/index.js'
+  import { Dialog, Popover, Switch } from '../../src/ui/index.js'
   let on = $state(false)
   let open = $state(false)
   let shown = $state(true)
@@ -24,13 +23,13 @@
   <text objectName="end" onclick={() => (corner = 'end')}>end</text>
   <text objectName="hide" onclick={() => (shown = !shown)}>hide</text>
   <box class={['absolute left-40', low ? 'bottom-2' : 'top-5']}>
-    <Popover.Root align={corner}>
+    <Popover.Root>
       <Popover.Trigger>
-        {#snippet child({ props, attachTrigger })}
-          <button objectName="pop" {...props} {@attach attachTrigger} class="h-6 w-20 bg-black"></button>
+        {#snippet child({ props })}
+          <button objectName="pop" {...props} class="h-6 w-20 bg-black"></button>
         {/snippet}
       </Popover.Trigger>
-      <Popover.Portal><Popover.Content><box objectName="popped" class="h-20 w-32"></box></Popover.Content></Popover.Portal>
+      <Popover.Content align={corner}><box objectName="popped" class="h-20 w-32"></box></Popover.Content>
     </Popover.Root>
   </box>
   <box class="absolute left-40 top-60 w-48" objectName="month"><Calendar.Root><Calendar.Header /></Calendar.Root></box>

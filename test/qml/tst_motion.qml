@@ -141,7 +141,7 @@ Item {
                 compare(panel.transformOrigin, data.origin)
                 const spot = () => panel.mapToItem(root, data.x * panel.width, data.y * panel.height)
                 const still = spot(), trigger = place(find("pop"))
-                compare(Math.round(still.y - trigger.y), data.low ? -6 : 24 + 6)
+                compare(Math.round(still.y - trigger.y), data.low ? -4 : 24 + 4)
                 click("pop")
                 for (let k = 0; k < 40 && find("popped"); k++) {
                     if (panel.scale < 0.999) {

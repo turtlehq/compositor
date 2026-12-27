@@ -89,15 +89,20 @@
     )
   })
 
+  // These may come through a spread, and then change with all of it. Starting again would
+  // put this panel over those opened from it.
+  let onEscape = $derived(escapeKeydownBehavior)
+  let onOutside = $derived(interactOutsideBehavior)
+
   // Only while it is open: one on its way out no longer takes a press or Escape.
   $effect(() => {
     if (!node || !popup.open) return
     return registerDismissableLayer({
       getContent: () => node,
       getTrigger: () => popup.trigger,
-      getInside: () => getInside?.() ?? [],
-      escapeKeydownBehavior,
-      interactOutsideBehavior,
+      getInside: () => [...(getInside?.() ?? []), customAnchor && !('width' in customAnchor) ? customAnchor : null],
+      escapeKeydownBehavior: onEscape,
+      interactOutsideBehavior: onOutside,
       onDismiss: (event) => {
         const before = event.defaultPrevented
         ;(event.type === 'keydown' ? onEscapeKeydown : onInteractOutside)?.(event)

@@ -3,20 +3,7 @@
 // with Arrow keys, Home/End, wrap-around loop, typeahead, and scrollIntoView.
 import { untrack } from 'svelte';
 import { focus, scrollIntoView } from '#platform';
-
-/** Where a node is: its place in its parent, that one's in its own, and so on. */
-function pathTo(node) {
-	const path = [];
-	for (let at = node; at?.parent; at = at.parent) path.unshift(at.parent.children?.indexOf(at) ?? -1);
-	return path;
-}
-
-function byPath(a, b) {
-	for (let i = 0; i < Math.min(a.path.length, b.path.length); i++) {
-		if (a.path[i] !== b.path[i]) return a.path[i] - b.path[i];
-	}
-	return a.path.length - b.path.length;
-}
+import { inPageOrder } from './page-order.js';
 
 /** An option may be a function, to follow a component's props. */
 const read = (option) => (typeof option === 'function' ? option() : option);
@@ -77,9 +64,7 @@ export class RovingFocus {
 
 	/** In the order they are on the page, whatever order they were made in. */
 	getEnabled() {
-		const enabled = this.items.filter((i) => !i.disabled());
-		const placed = enabled.map((item) => ({ item, path: pathTo(item.getNode?.()) }));
-		return placed.sort(byPath).map(({ item }) => item);
+		return inPageOrder(this.items.filter((i) => !i.disabled()), (item) => item.getNode?.());
 	}
 
 	focusItem(entry) {

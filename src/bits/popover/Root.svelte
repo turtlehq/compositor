@@ -1,75 +1,27 @@
 <script>
-  import { setPopoverContext } from './context.svelte.js'
-  import { Presence } from '../behaviors/presence.svelte.js'
-  import { POPOVER_EXIT_MS } from '../mount-motion.js'
+  import { Popup, popupContext } from '../popup/popup.svelte.js'
+  import { PopoverRoot, popoverContext } from './popover.svelte.js'
 
-  let {
-    open = $bindable(false),
-    anchor = null,
-    side = 'bottom',
-    align = 'start',
-    sideOffset = 6,
-    onOpenChange = undefined,
-    children = undefined,
-  } = $props()
+  let { open = $bindable(false), onOpenChange = undefined, onOpenChangeComplete = undefined, children = undefined } = $props()
 
-  const presence = new Presence(false, POPOVER_EXIT_MS)
+  const popup = new Popup({
+    name: 'popover',
+    open: () => open,
+    setOpen(next) {
+      if (open === next) return
+      open = next
+      onOpenChange?.(next)
+    },
+    onComplete: (now) => onOpenChangeComplete?.(now),
+  })
+  const root = new PopoverRoot(popup)
+  popupContext.set(popup)
+  popoverContext.set(root)
 
   $effect(() => {
-    presence.setPresent(open)
+    if (!open) root.byHover = false
   })
-
-  $effect(() => () => presence.destroy())
-
-  let triggerAnchor = $state(null)
-
-  function getAnchor() {
-    return anchor ?? triggerAnchor
-  }
-
-  function setTriggerAnchor(node) {
-    triggerAnchor = node
-  }
-
-  function clearTriggerAnchor(node) {
-    if (triggerAnchor === node) triggerAnchor = null
-  }
-
-  function setOpen(next) {
-    if (open === next) return
-    open = next
-    onOpenChange?.(next)
-  }
-
-  function toggleOpen() {
-    setOpen(!open)
-  }
-
-  setPopoverContext({
-    get open() {
-      return open
-    },
-    get dataState() {
-      return presence.state
-    },
-    get presence() {
-      return presence
-    },
-    get side() {
-      return side
-    },
-    get align() {
-      return align
-    },
-    get sideOffset() {
-      return sideOffset
-    },
-    getAnchor,
-    setTriggerAnchor,
-    clearTriggerAnchor,
-    setOpen,
-    toggleOpen,
-  })
+  $effect(() => () => root.stay())
 </script>
 
 {@render children?.()}

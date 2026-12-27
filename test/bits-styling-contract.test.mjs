@@ -27,22 +27,6 @@ test('mount-motion: popover content motion includes exit attrs', () => {
 	assert.match(POPOVER_CONTENT_MOTION, /data-\[starting-style\]/);
 });
 
-function readSvelte(rel) {
-	return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-}
-
-test('popover: Presence + portal mounted gate + content data attrs', () => {
-	const root = readSvelte('../src/bits/popover/Root.svelte');
-	const portal = readSvelte('../src/bits/popover/Portal.svelte');
-	const content = readSvelte('../src/bits/popover/Content.svelte');
-	assert.match(root, /presence\.setPresent\(open\)/);
-	assert.match(portal, /ctx\.presence\.mounted/);
-	assert.match(content, /data-starting-style/);
-	assert.match(content, /data-ending-style/);
-	assert.match(content, /syncAnchorWidthVar/);
-	assert.match(content, /POPOVER_CONTENT_MOTION/);
-});
-
 test('tw.js: w-bits-anchor width var hook', () => {
 	const tw = readFileSync(fileURLToPath(new URL('../src/tw.js', import.meta.url)), 'utf8');
 	assert.match(tw, /bits-anchor/);

@@ -1,15 +1,6 @@
 <script>
-  import {
-    Command,
-    Popover,
-    Slider,
-    Splitter,
-    Tooltip,
-    Toast,
-    Calendar,
-    DatePicker,
-  } from '../src/bits/index.js'
-  import { Checkbox, ContextMenu, Dialog, DropdownMenu, Switch, Tabs } from '../src/ui/index.js'
+  import { Splitter, Toast, Calendar, DatePicker } from '../src/bits/index.js'
+  import { Checkbox, Command, ContextMenu, Dialog, DropdownMenu, Popover, Slider, Switch, Tabs, Tooltip } from '../src/ui/index.js'
   import { formatPlain } from '../src/bits/calendar/date-math.js'
   import { SURFACE_BODY } from '../src/bits/surface-layout.js'
 
@@ -52,7 +43,7 @@
 
 <Toast.Provider duration={4000}>
   <Dialog.Root bind:open={dialogOpen}>
-    <Popover.Root bind:open={popoverOpen} side="bottom" align="end">
+    <Popover.Root bind:open={popoverOpen}>
       <DropdownMenu.Root bind:open={menuOpen}>
         <box class="flex flex-col flex-1 min-h-0 gap-3">
           <box class="flex items-center justify-between">
@@ -66,10 +57,9 @@
 
             <box class="flex items-center gap-2">
               <Popover.Trigger>
-                {#snippet child({ props, attachTrigger })}
+                {#snippet child({ props })}
                   <button
                     {...props}
-                    {@attach attachTrigger}
                     class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border transition duration-150 motion-safe:active:scale-[0.97]">
                     <icon name="sliders" class="size-3.5 text-foreground" />
                     <text class="text-foreground text-xs font-medium">Popover</text>
@@ -123,7 +113,7 @@
               <box class="flex items-center justify-between gap-3">
                 <text class="text-foreground text-xs font-medium">Volume</text>
                 <box class="flex items-center gap-2.5">
-                  <Slider bind:value={volume} min={0} max={100} label="Volume" />
+                  <Slider bind:value={volume} aria-label="Volume" class="w-40" />
                   <text class="text-foreground text-xs font-mono w-8 text-right">{volume}%</text>
                 </box>
               </box>
@@ -162,10 +152,21 @@
             </box>
           {:else if subTab === 'command'}
             <box class="flex flex-col gap-2">
-              <Command
-                items={commands}
-                placeholder="Filter commands (↑/↓ + Enter)…"
-                onSelect={(item) => (lastCommand = item.label)} />
+              <Command.Root class="h-auto rounded-xl border border-border">
+                <Command.Input placeholder="Filter commands (↑/↓ + Enter)…" />
+                <Command.List class="h-32">
+                  <Command.Empty><text>No matches</text></Command.Empty>
+                  <Command.Group>
+                    {#each commands as item (item.id)}
+                      <Command.Item value={item.label} onSelect={() => (lastCommand = item.label)}>
+                        <icon name={item.icon} class="size-3.5 text-muted-foreground" />
+                        <text>{item.label}</text>
+                        <Command.Shortcut><text>{item.shortcut}</text></Command.Shortcut>
+                      </Command.Item>
+                    {/each}
+                  </Command.Group>
+                </Command.List>
+              </Command.Root>
               <box class="flex items-center justify-between px-1">
                 <text class="text-muted-foreground text-xs">Last selected:</text>
                 <text class="text-primary text-xs font-mono">{lastCommand}</text>
@@ -186,22 +187,11 @@
                     {/snippet}
                   </DropdownMenu.Trigger>
 
-                  <Tooltip.Root side="top" delayDuration={250}>
-                    <Tooltip.Trigger>
-                      {#snippet child({ props, attachTrigger })}
-                        <box
-                          {...props}
-                          {@attach attachTrigger}
-                          class="px-2.5 py-1 rounded-lg bg-card border border-border">
-                          <text class="text-muted-foreground text-xs">Hover me</text>
-                        </box>
-                      {/snippet}
+                  <Tooltip.Root delayDuration={250}>
+                    <Tooltip.Trigger class="flex px-2.5 py-1 rounded-lg bg-card border border-border">
+                      <text class="text-muted-foreground text-xs">Hover me</text>
                     </Tooltip.Trigger>
-                    <Tooltip.Portal>
-                      <Tooltip.Content>
-                        <text class="text-popover-foreground text-xs">Hover or focus (Esc closes)</text>
-                      </Tooltip.Content>
-                    </Tooltip.Portal>
+                    <Tooltip.Content><text>Hover or focus (Esc closes)</text></Tooltip.Content>
                   </Tooltip.Root>
                 </box>
 
@@ -240,19 +230,14 @@
             </box>
           {/if}
 
-          <Popover.Portal>
-            <Popover.Content class="w-52">
-              {#snippet children({ close })}
-                <text class="text-popover-foreground text-xs font-semibold">Floating Popover</text>
-                <text class={SURFACE_BODY}>Compound Trigger + spread props + attachTrigger.</text>
-                <button
-                  class="flex items-center justify-center py-1 rounded-md bg-secondary hover:bg-secondary/80 transition duration-150 motion-safe:active:scale-[0.97]"
-                  onclick={close}>
-                  <text class="text-foreground text-xs">Close</text>
-                </button>
-              {/snippet}
-            </Popover.Content>
-          </Popover.Portal>
+          <Popover.Content align="end" class="w-52">
+            <text class="text-popover-foreground text-xs font-semibold">Floating Popover</text>
+            <text class={SURFACE_BODY}>It takes the focus, and gives it back.</text>
+            <Popover.Close
+              class="flex items-center justify-center py-1 rounded-md bg-secondary hover:bg-secondary/80 transition duration-150 motion-safe:active:scale-[0.97]">
+              <text class="text-foreground text-xs">Close</text>
+            </Popover.Close>
+          </Popover.Content>
 
           <DropdownMenu.Content>
             <DropdownMenu.Item onSelect={() => (lastCommand = 'Duplicate')}>

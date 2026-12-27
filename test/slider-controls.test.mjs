@@ -62,29 +62,6 @@ globalThis.Qt = {
 
 const { applyClasses } = await import('../src/tw.js');
 
-function clampStep(v, min, max, step) {
-	const clamped = Math.max(min, Math.min(max, v));
-	const snapped = Math.round((clamped - min) / step) * step + min;
-	return Math.max(min, Math.min(max, snapped));
-}
-
-/** Same math as `Slider.svelte` `updateFromClientX`. */
-function valueFromClientX(clientX, rect, { min = 0, max = 100, step = 1 } = {}) {
-	if (rect.width <= 0) return null;
-	const ratio = Math.max(0, Math.min(1, (clientX - rect.x) / rect.width));
-	return clampStep(min + ratio * (max - min), min, max, step);
-}
-
-test('slider: getRect stage coords map clientX to value', () => {
-	const rect = { x: 100, y: 40, width: 200, height: 20 };
-	assert.equal(valueFromClientX(100, rect), 0);
-	assert.equal(valueFromClientX(300, rect), 100);
-	assert.equal(valueFromClientX(200, rect), 50);
-	assert.equal(valueFromClientX(50, rect), 0);
-	assert.equal(valueFromClientX(400, rect), 100);
-	assert.equal(valueFromClientX(200, { ...rect, width: 0 }), null);
-});
-
 function makeNode(name) {
 	const item = createMockItem('Rectangle');
 	return {

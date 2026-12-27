@@ -1,12 +1,9 @@
 <script>
-  import { getTooltipContext } from './context.svelte.js'
+  import Portal from '../popup/Portal.svelte'
+  import { tooltipContext } from './tooltip.svelte.js'
 
-  let { children = undefined } = $props()
-  const ctx = getTooltipContext()
+  let props = $props()
+  const { popup } = tooltipContext.get()
 </script>
 
-{#if ctx.open}
-  <portal>
-    {@render children?.()}
-  </portal>
-{/if}
+<Portal {...props} {popup} />

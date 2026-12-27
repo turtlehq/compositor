@@ -1,12 +1,9 @@
 <script>
-  import { getPopoverContext } from './context.svelte.js'
+  import Portal from '../popup/Portal.svelte'
+  import { popoverContext } from './popover.svelte.js'
 
-  let { children = undefined } = $props()
-  const ctx = getPopoverContext()
+  let props = $props()
+  const { popup } = popoverContext.get()
 </script>
 
-{#if ctx.presence.mounted}
-  <portal>
-    {@render children?.()}
-  </portal>
-{/if}
+<Portal {...props} {popup} />

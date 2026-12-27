@@ -46,21 +46,28 @@
     if (root.content) setElementCssVars(root.content, { '--bits-dialog-depth': String(root.depth), '--bits-dialog-nested-count': String(root.nestedOpen) })
   })
 
+  // These may come through a spread, and then change with all of it. Only a real change may
+  // take the focus again.
+  let trap = $derived(trapFocus)
+  let self = $derived(focusSelf)
+  let onEscape = $derived(escapeKeydownBehavior)
+  let onOutside = $derived(interactOutsideBehavior)
+
   // Only while it is open: one on its way out has given the focus back.
   $effect(() => {
     const node = root.content
     if (!node || !root.open) return
     const offFocus = createFocusScope({
       getContainer: () => node,
-      trap: trapFocus,
-      initialFocus: focusSelf ? () => node : undefined,
+      trap,
+      initialFocus: self ? () => node : undefined,
       onOpen: () => askFirst(onOpenAutoFocus),
       onClose: () => askFirst(onCloseAutoFocus),
     })
     const offLayer = registerDismissableLayer({
       getContent: () => node,
-      escapeKeydownBehavior,
-      interactOutsideBehavior,
+      escapeKeydownBehavior: onEscape,
+      interactOutsideBehavior: onOutside,
       onDismiss: (event) => {
         const before = event.defaultPrevented
         ;(event.type === 'keydown' ? onEscapeKeydown : onInteractOutside)?.(event)

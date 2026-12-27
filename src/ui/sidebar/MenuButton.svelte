@@ -1,6 +1,6 @@
 <script>
-  import * as Tooltip from '../../bits/tooltip/index.js'
-  import { bindRefAttach, composeAttach } from '../../bits/bind-ref.js'
+  import * as Tooltip from '../tooltip/index.js'
+  import { bindRefAttach } from '../../bits/bind-ref.js'
   import { mergeProps } from '../../bits/merge-props.js'
   import { cn } from '../cn.js'
   import { getMenuItem, useSidebar } from './context.svelte.js'
@@ -57,19 +57,13 @@
 {/snippet}
 
 {#if tooltip}
-  <Tooltip.Root side="right" delayDuration={0}>
+  <Tooltip.Root delayDuration={0} disabled={sidebar.open || sidebar.isMobile}>
     <Tooltip.Trigger>
-      {#snippet child({ props, attachTrigger })}
-        {@render button(mergeProps(props, own), composeAttach(attachTrigger, attachRef))}
+      {#snippet child({ props })}
+        {@render button(mergeProps(props, own), attachRef)}
       {/snippet}
     </Tooltip.Trigger>
-    {#if !sidebar.open && !sidebar.isMobile}
-      <Tooltip.Portal>
-        <Tooltip.Content>
-          <text class="text-xs text-popover-foreground">{tooltip}</text>
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    {/if}
+    <Tooltip.Content side="right" align="center"><text>{tooltip}</text></Tooltip.Content>
   </Tooltip.Root>
 {:else}
   {@render button(own, attachRef)}

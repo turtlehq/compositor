@@ -1,9 +1,9 @@
 <script>
 	// Every built-in component with its panel open, for looking at colors.
 	import {
-		Calendar, Command, DatePicker, Popover, Slider, Splitter, Toast
+		Calendar, DatePicker, Splitter, Toast
 	} from '../../src/bits/index.js';
-	import { Checkbox, Dialog, DropdownMenu, Switch, Tabs } from '../../src/ui/index.js';
+	import { Checkbox, Command, Dialog, DropdownMenu, Popover, Slider, Switch, Tabs } from '../../src/ui/index.js';
 	import { SURFACE_BODY } from '../../src/bits/surface-layout.js';
 	import ToastRoot from '../../src/bits/toast/Root.svelte';
 
@@ -32,13 +32,24 @@
 			<Checkbox checked={true} />
 			<Checkbox checked={false} />
 			<Checkbox indeterminate={true} />
-			<Slider value={60} />
+			<Slider value={60} class="w-40" />
 			<button objectName="dialog" class="px-2.5 py-1.5 rounded-lg bg-primary" onclick={() => (dialogOpen = true)}>
 				<text class="text-primary-foreground text-xs">Dialog</text>
 			</button>
 		</box>
 		<box class="flex gap-3">
-			<box class="w-72"><Command items={commands} /></box>
+			<box class="w-72">
+				<Command.Root class="h-auto rounded-xl border border-border">
+					<Command.Input placeholder="Type a command…" />
+					<Command.List>
+						<Command.Group>
+							{#each commands as item (item.id)}
+								<Command.Item value={item.label}><icon name={item.icon} class="size-3.5" /><text>{item.label}</text><Command.Shortcut><text>{item.shortcut}</text></Command.Shortcut></Command.Item>
+							{/each}
+						</Command.Group>
+					</Command.List>
+				</Command.Root>
+			</box>
 			<box class="w-64">
 				<Calendar.Root value={day} placeholder={month}><Calendar.Header /><Calendar.Grid class="w-full" /></Calendar.Root>
 			</box>
@@ -68,9 +79,9 @@
 			</DropdownMenu.Root>
 			<Popover.Root bind:open={popoverOpen}>
 				<Popover.Trigger>
-					{#snippet child({ props, attachTrigger })}<button {...props} {@attach attachTrigger} class="flex"><text class="text-foreground text-xs">Popover</text></button>{/snippet}
+					{#snippet child({ props })}<button {...props} class="flex"><text class="text-foreground text-xs">Popover</text></button>{/snippet}
 				</Popover.Trigger>
-				<Popover.Portal><Popover.Content class="w-40"><text class={SURFACE_BODY}>Popover text</text></Popover.Content></Popover.Portal>
+				<Popover.Content align="start" class="w-40"><text class={SURFACE_BODY}>Popover text</text></Popover.Content>
 			</Popover.Root>
 			<DatePicker.Root bind:open={dateOpen} value={day} placeholder={month}>
 				<DatePicker.Trigger>

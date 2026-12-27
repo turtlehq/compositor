@@ -14,6 +14,10 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `DropdownMenu`, `ContextMenu`, `Menubar` | `Root`, `Trigger`, `Content`, `Item` (`variant="destructive"`), `CheckboxItem`, `RadioGroup`, `RadioItem`, `Sub`, `SubTrigger`, `SubContent`, `Label`, `Separator`, `Shortcut` |
 | `NavigationMenu` | `Root` (`viewport={false}` gives each item a panel of its own), `List`, `Item`, `Trigger`, `Content`, `Link`, `Indicator`; `navigationMenuTriggerStyle()` for a link in the row |
 | `HoverCard` | `Root`, `Trigger`, `Content`: Bits UI's Link preview |
+| `Popover` | `Root`, `Trigger` (`openOnHover`), `Content`, `Close` |
+| `Tooltip` | `Root`, `Trigger`, `Content` (with an arrow), and `Provider` for one delay for all of them. It also works without a `Provider` |
+| `Slider` | `bind:value`: a number, or a list for several thumbs. `step` can be a list of values; `orientation` |
+| `Command` | `Root`, `Input`, `List`, `Empty`, `Group` (`heading`), `Item`, `LinkItem`, `Separator`, `Shortcut`, `Loading`, and `Dialog` for one over the page |
 | `Select` | `Root` (`type`, `bind:value`, `items`), `Trigger` (`size`), `Value` (`placeholder`), `Content`, `Item`, `Group`, `GroupHeading`, `Separator` |
 | `Dialog` | `Root`, `Trigger`, `Content` (`showCloseButton`), `Header`, `Footer`, `Title`, `Description`, `Close`. `Content` brings the dark layer |
 | `AlertDialog` | The same, with `Cancel` and `Action`. `Action` doesn't close it: set `open` when what it does is done |
@@ -31,6 +35,33 @@ component passes its `class` through it, so `<Button class="h-7">` is 28 px high
   Keyboard focus has a ring of its own there.
 - Sizes don't animate (see [motion.md](motion.md)): the sidebar's panel slides, and the
   page beside it takes its new width at once.
+
+## Combobox
+
+As in shadcn, it is a Popover with a Command in it:
+
+```svelte
+<Popover.Root bind:open>
+  <Popover.Trigger>
+    {#snippet child({ props })}
+      <Button {...props} variant="outline"><text>{fruit || 'Choose a fruit'}</text></Button>
+    {/snippet}
+  </Popover.Trigger>
+  <Popover.Content class="w-48 p-0" align="start">
+    <Command.Root class="bg-transparent h-auto">
+      <Command.Input placeholder="Search" />
+      <Command.List>
+        <Command.Empty><text>Nothing found</text></Command.Empty>
+        <Command.Group>
+          {#each fruits as name (name)}
+            <Command.Item value={name} onSelect={() => { fruit = name; open = false }}><text>{name}</text></Command.Item>
+          {/each}
+        </Command.Group>
+      </Command.List>
+    </Command.Root>
+  </Popover.Content>
+</Popover.Root>
+```
 
 ## Sidebar
 
@@ -73,13 +104,12 @@ look of their own.
 
 | State | Components |
 | --- | --- |
-| Like Bits UI | Accordion, Alert dialog, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Combobox, Context menu, Dialog, Dropdown menu, Input, Label, Link preview, Menubar, Meter, Navigation menu, Progress, Radio group, Select, Separator, Switch, Tabs, Textarea, Toggle, Toggle group |
-| Made of parts, but with a look, or parts missing | Calendar, Date picker, Popover, Tooltip |
-| One simple piece | Command, Slider |
+| Like Bits UI | Accordion, Alert dialog, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Combobox, Command, Context menu, Dialog, Dropdown menu, Input, Label, Link preview, Menubar, Meter, Navigation menu, Popover, Progress, Radio group, Select, Separator, Slider, Switch, Tabs, Textarea, Toggle, Toggle group, Tooltip |
+| Made of parts, but with a look, or parts missing | Calendar, Date picker |
 | Missing | Date field, Date range field, Date range picker, Pagination, PIN input, Range calendar, Rating group, Scroll area, Time field, Time range field, Toolbar |
 
 - **`child` needs only `props`:** `{#snippet child({ props })}<box {...props} />{/snippet}`.
-  In the second and third rows a trigger still needs `{@attach attachTrigger}` too.
+  Only Date picker's trigger still needs `{@attach attachTrigger}` too.
 - **Not there:** `name` and `form`, as there are no forms to send in Qt, and
   `hiddenUntilFound`. An accordion opens at once, as sizes don't animate in Qt.
 - **Menus and other panels** go in a `Portal`; a submenu brings its own. The size of what
@@ -89,7 +119,14 @@ look of their own.
 - **Select** needs `items` (`{ value, label, disabled }`) to show the name of a value, and to
   choose by typing, before its list was ever open. `Select.Value` is Bits UI's newest part.
   **Combobox** doesn't filter: show the items that fit what its `Input` says in `oninput`.
-  shadcn makes its combobox of a Popover and a Command, so `src/ui` has none.
+  shadcn makes its combobox of a Popover and a Command, so `src/ui` has none; see above.
+- **Popover** takes the focus and keeps Tab inside, unless the pointer resting on its trigger
+  opened it (`openOnHover`): then it leaves the focus alone until it is used.
+- **Tooltip:** several triggers can share one with `createTether()`, and each gives a `payload`.
+- **Command** finds and sorts by the rules of Bits UI. Put items right in a `List`, `Viewport`
+  or `GroupItems`: it sorts them with the `order` attribute, which works on any element in a
+  flex or grid box, in Qt too. `columns` makes the arrow keys follow a grid.
+- **Slider** places its own thumbs, range and ticks with `x` and `y`. Give the root a size.
 - **Dialogs** take the focus, keep Tab inside and give the focus back. `Overlay` and
   `Content` go beside each other or one in the other, and have no place of their own. Without
   an `Overlay` the page behind still gets clicks.
@@ -100,5 +137,6 @@ look of their own.
   `withAttachment`: Qt's engine drops symbols from `Object.assign` and `{ ...props, [key]: fn }`.
 - **Tests:** `test/qml/ControlsApp.svelte` is one page for `test/controls.test.mjs` (Qt) and
   `e2e/controls.spec.ts` (browser). `MenusApp.svelte` is the same for the menus,
-  `ListsApp.svelte` for Select and Combobox, `DialogsApp.svelte` for both dialogs, and
-  `NavigationApp.svelte` for Navigation menu and Link preview.
+  `ListsApp.svelte` for Select and Combobox, `DialogsApp.svelte` for both dialogs,
+  `NavigationApp.svelte` for Navigation menu and Link preview, and `PickersApp.svelte` for
+  Popover, Tooltip, Command, Slider and the combobox above.
