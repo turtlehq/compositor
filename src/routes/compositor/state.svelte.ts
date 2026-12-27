@@ -13,21 +13,30 @@ import {
 	collectPaneIds,
 	projectGroupLayouts,
 	projectLayout,
+	projectOverlay,
 	projectSpaceTrack,
 	projectViewsDeep,
+	type OverlayState,
 	type SpaceTrack,
 	type ViewMeta
 } from './project.js';
 import {
+	activateOverlayTab,
 	activateTab,
 	closeTab,
 	createSpace,
 	confirmSpaceProjection,
 	openSurface,
+	pinSurface,
+	resizeSplit,
 	seedDemoGraph,
+	setOverlayChassis,
+	setOverlayDockWidth,
 	splitPane,
 	switchSpace,
+	toggleOverlayOpen,
 	ungroupTab,
+	unpinSurface,
 	wrapTabInGroup
 } from './ops.js';
 
@@ -59,6 +68,8 @@ export class CompositorStore {
 	viewsMeta = $state<ViewMeta[]>([]);
 	/** horizon-layout's nested-group map: `{ [groupSurfaceId]: LayoutConfig }`. */
 	groupLayouts = $state<Record<string, LayoutConfig>>({});
+	/** Persistent cross-space pin overlay (ADR-0011). */
+	overlay = $state<OverlayState | null>(null);
 	spaces = $state<SpaceTrack[]>([]);
 	activeSpaceId = $state(DEFAULT_SPACE_ID);
 	slideDirection = $state<-1 | 0 | 1>(0);
@@ -92,6 +103,7 @@ export class CompositorStore {
 		const spaceId = active?.id ?? this.activeSpaceId;
 		this.config = projectLayout(this.graph, spaceId);
 		this.groupLayouts = projectGroupLayouts(this.graph, spaceId);
+		this.overlay = projectOverlay(this.graph);
 		this.viewsMeta = projectViewsDeep(this.graph, spaceId);
 		this.spaces = projectSpaceTrack(this.graph);
 		const activeNow = this.spaces.find((s) => s.active);
@@ -169,5 +181,40 @@ export class CompositorStore {
 	async confirmProjection(mode = 'tiling', layoutPreset = 'zed-like' as const) {
 		await confirmSpaceProjection(this.graph, this.activeSpaceId, mode, layoutPreset);
 		this.rebuild();
+	}
+
+	async pinActive() {
+		const paneId = this.primaryPaneId;
+		if (!paneId) return;
+		const surfaceId = this.graph.view(paneId)?.activeTab;
+		if (typeof surfaceId !== 'string') return;
+		await pinSurface(this.graph, { spaceId: this.activeSpaceId, paneId, surfaceId });
+	}
+
+	async unpinActive() {
+		const surfaceId = this.overlay?.activeTab;
+		if (!surfaceId) return;
+		await unpinSurface(this.graph, { spaceId: this.activeSpaceId, surfaceId });
+	}
+
+	async toggleOverlay() {
+		await toggleOverlayOpen(this.graph);
+	}
+
+	async toggleOverlayChassis() {
+		const next = this.overlay?.chassis === 'dock' ? 'modal' : 'dock';
+		await setOverlayChassis(this.graph, { chassis: next });
+	}
+
+	async setOverlayDockWidth(dockWidth: number) {
+		await setOverlayDockWidth(this.graph, { dockWidth });
+	}
+
+	async activateOverlayTab(surfaceId: string) {
+		await activateOverlayTab(this.graph, { surfaceId });
+	}
+
+	async resizeSplit(splitId: string, splitPoints: number[]) {
+		await resizeSplit(this.graph, { splitId, splitPoints });
 	}
 }

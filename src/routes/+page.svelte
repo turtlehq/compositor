@@ -10,6 +10,7 @@
 	import NoteEditor from './NoteEditor.svelte';
 	import GroupPane from './fullscreen/GroupPane.svelte';
 	import PaneActionsMenu from './PaneActionsMenu.svelte';
+	import PinOverlay from './PinOverlay.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import {
 		addPaneToLayout,
@@ -48,6 +49,8 @@
 		persistChords,
 		persistWorkspaceState,
 		loadWorkspaceState,
+		loadPinOverlay,
+		persistPinOverlay,
 		applyWorkspaceProjection,
 		isWorkspaceProjectionPending,
 		makePendingWorkspace,
@@ -58,7 +61,7 @@
 		SIDEBAR_MAX_WIDTH,
 		SIDEBAR_DEFAULT_WIDTH
 	} from './demoState.svelte.ts';
-	import type { Workspace, WorkspaceState } from './demoState.svelte.ts';
+	import type { PinOverlayUiState, Workspace, WorkspaceState } from './demoState.svelte.ts';
 	import type { CompositorMode } from './compositorModes.js';
 	import { COMPOSITOR_MODE_CATALOG } from './compositorModes.js';
 	import {
@@ -485,6 +488,21 @@
 	);
 	let workspaceIndexBeforePending = $state(0);
 	const activeWorkspace = $derived(workspaceState.workspaces[workspaceState.activeIndex]!);
+
+	// ── Persistent cross-space Pin Overlay (ADR-0011) ──
+	const initialPinOverlay = loadPinOverlay();
+	initialPinOverlay.tabs = initialPinOverlay.tabs.filter((id) => views.has(id));
+	if (initialPinOverlay.tabs.length === 0) {
+		initialPinOverlay.activeTab = null;
+		initialPinOverlay.open = false;
+	} else if (!initialPinOverlay.activeTab || !initialPinOverlay.tabs.includes(initialPinOverlay.activeTab)) {
+		initialPinOverlay.activeTab = initialPinOverlay.tabs[0]!;
+	}
+	const pinOverlay = $state<PinOverlayUiState>(initialPinOverlay);
+
+	$effect(() => {
+		persistPinOverlay(pinOverlay);
+	});
 	/** Bumped when OS `prefers-reduced-motion` changes (ADR-0006). */
 	let motionPreferenceRevision = $state(0);
 	const effectiveMotion = $derived.by(() => {
@@ -1012,14 +1030,132 @@
 		document.documentElement.dataset['motion'] = effectiveMotion;
 	});
 
-	// Views are shared by id across workspaces (new workspaces clone the default
-	// layout), so only drop a descriptor once no workspace references it.
+	// Views are shared by id across workspaces and the pin overlay, so only drop
+	// a descriptor once no workspace or overlay references it.
 	function viewReferencedElsewhere(id: Id): boolean {
+		if (pinOverlay.tabs.includes(id)) return true;
 		return workspaceState.workspaces.some(
 			(ws) =>
 				collectTabViewIds(ws.config).includes(id) ||
 				Object.values(ws.groupLayouts).some((group) => collectTabViewIds(group).includes(id))
 		);
+	}
+
+	function pinView(viewId: Id) {
+		if (!views.has(viewId)) return;
+		const next = removeViewFromLayout(config, viewId);
+		setConfig(next);
+		if (!pinOverlay.tabs.includes(viewId)) {
+			pinOverlay.tabs.push(viewId);
+		}
+		pinOverlay.activeTab = viewId;
+		pinOverlay.open = true;
+		if (activeView === viewId) {
+			setActiveView(collectTabViewIds(next)[0]);
+		}
+	}
+
+	function unpinView(viewId: Id) {
+		const idx = pinOverlay.tabs.indexOf(viewId);
+		if (idx < 0) return;
+		pinOverlay.tabs.splice(idx, 1);
+		if (pinOverlay.tabs.length === 0) {
+			pinOverlay.activeTab = null;
+			pinOverlay.open = false;
+		} else if (pinOverlay.activeTab === viewId) {
+			pinOverlay.activeTab = pinOverlay.tabs[Math.max(0, idx - 1)] ?? pinOverlay.tabs[0] ?? null;
+		}
+		const target = activeView && collectTabViewIds(config).includes(activeView)
+			? activeView
+			: collectTabViewIds(config)[0];
+		setConfig(addPaneToLayout(config, target ?? null, viewId));
+		setActiveView(viewId);
+	}
+
+	function closePinnedView(viewId: Id) {
+		const idx = pinOverlay.tabs.indexOf(viewId);
+		if (idx < 0) return;
+		pinOverlay.tabs.splice(idx, 1);
+		if (pinOverlay.tabs.length === 0) {
+			pinOverlay.activeTab = null;
+			pinOverlay.open = false;
+		} else if (pinOverlay.activeTab === viewId) {
+			pinOverlay.activeTab = pinOverlay.tabs[Math.max(0, idx - 1)] ?? pinOverlay.tabs[0] ?? null;
+		}
+		if (!viewReferencedElsewhere(viewId)) {
+			delete groupLayouts[viewId];
+			const plain = viewId.replace(/^group:/, '');
+			delete groupLayouts[plain];
+			delete groupLayouts[`group:${plain}`];
+			views.delete(viewId);
+		}
+	}
+
+	function ungroupView(viewId: Id) {
+		const plain = viewId.replace(/^group:/, '');
+		const glayout = groupLayouts[viewId] ?? groupLayouts[plain] ?? groupLayouts[`group:${plain}`];
+		if (!glayout?.root || !config.root) return;
+		const lifted = collectTabViewIds(glayout);
+		const parent = findTabGroupForViewId(config.root, viewId);
+		if (!parent) return;
+		const at = parent.tabs.indexOf(viewId);
+		if (at < 0) return;
+		if (lifted.length > 0) {
+			for (const lid of lifted) {
+				if (!views.has(lid)) {
+					views.set(lid, {
+						title: lid.replace(/^g-[^-]+-/, ''),
+						snippet: leaf(`Unpacked pane · ${lid}`)
+					});
+				}
+			}
+			const nextTabs = [...parent.tabs];
+			nextTabs.splice(at, 1, ...lifted);
+			parent.tabs = nextTabs as [Id, ...Id[]];
+			parent.activeTabIndex = at;
+			setActiveView(lifted[0]);
+		} else {
+			parent.tabs.splice(at, 1);
+			if (parent.tabs.length === 0) {
+				setConfig(removeViewFromLayout(config, viewId));
+			} else {
+				parent.activeTabIndex = Math.min(parent.activeTabIndex, parent.tabs.length - 1);
+			}
+		}
+		delete groupLayouts[viewId];
+		delete groupLayouts[plain];
+		delete groupLayouts[`group:${plain}`];
+		setConfig({ ...config });
+	}
+
+	function handlePinShortcuts(event: KeyboardEvent) {
+		if (settingsModalUi.recordingChord || settingsOpen || chooserOpen) return;
+		const target = event.target as HTMLElement | null;
+		const typing =
+			target?.tagName === 'INPUT' ||
+			target?.tagName === 'TEXTAREA' ||
+			target?.isContentEditable;
+		if (typing) return;
+
+		if (event.key === 'Escape' && pinOverlay.open && pinOverlay.chassis === 'modal') {
+			event.preventDefault();
+			pinOverlay.open = false;
+			return;
+		}
+		if (!event.altKey || event.metaKey || event.ctrlKey) return;
+		if (event.key === '/' && !event.shiftKey) {
+			event.preventDefault();
+			if (pinOverlay.tabs.length > 0) pinOverlay.open = !pinOverlay.open;
+		} else if (event.key.toLowerCase() === 'p' && event.shiftKey) {
+			event.preventDefault();
+			if (pinOverlay.tabs.length > 0) {
+				pinOverlay.chassis = pinOverlay.chassis === 'modal' ? 'dock' : 'modal';
+				pinOverlay.open = true;
+			}
+		} else if (event.key.toLowerCase() === 'p' && !event.shiftKey) {
+			event.preventDefault();
+			if (activeView && views.has(activeView)) pinView(activeView);
+		}
 	}
 
 	function closePane(viewId: Id) {
@@ -1031,6 +1167,25 @@
 		setConfig(next);
 		if (!viewReferencedElsewhere(viewId)) views.delete(viewId);
 		if (activeView === viewId) {
+			setActiveView(collectTabViewIds(next)[0]);
+		}
+	}
+
+	function closeTabGroup(tabGroup: TabGroupConfig) {
+		const ids = [...tabGroup.tabs];
+		let next = config;
+		for (const viewId of ids) {
+			next = removeViewFromLayout(next, viewId);
+			delete groupLayouts[viewId];
+			const plain = viewId.replace(/^group:/, '');
+			delete groupLayouts[plain];
+			delete groupLayouts[`group:${plain}`];
+		}
+		setConfig(next);
+		for (const viewId of ids) {
+			if (!viewReferencedElsewhere(viewId)) views.delete(viewId);
+		}
+		if (activeView && ids.includes(activeView)) {
 			setActiveView(collectTabViewIds(next)[0]);
 		}
 	}
@@ -1277,6 +1432,9 @@
 		tabMaximized={isMaximizedForView(config, viewId, 'tab')}
 		onTogglePaneMaximize={() => framePane(viewId)}
 		onToggleTabMaximize={() => frameTab(viewId)}
+		onPin={() => pinView(viewId)}
+		isGroup={Boolean(views.get(viewId)?.isGroup)}
+		onUngroup={() => ungroupView(viewId)}
 	/>
 {/snippet}
 
@@ -1336,6 +1494,33 @@
 							{...props}
 							variant="ghost"
 							size="icon-sm"
+							class="demo-bar__action demo-pin-toggle{pinOverlay.open ? ' demo-pin-toggle--active' : ''}"
+							aria-label="Pinned overlay"
+							aria-pressed={pinOverlay.open}
+							disabled={pinOverlay.tabs.length === 0}
+							onclick={() => {
+								if (pinOverlay.tabs.length > 0) pinOverlay.open = !pinOverlay.open;
+							}}
+						>
+							<Icon name="pin" size={12} strokeWidth={2} />
+							{#if pinOverlay.tabs.length > 0}
+								<span class="demo-pin-count">{pinOverlay.tabs.length}</span>
+							{/if}
+						</Button>
+					{/snippet}
+				</Tooltip.Trigger>
+				<Tooltip.Content>
+					Pinned overlay
+					<Kbd>⌥ /</Kbd>
+				</Tooltip.Content>
+			</Tooltip.Root>
+			<Tooltip.Root>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							variant="ghost"
+							size="icon-sm"
 							class="demo-bar__action"
 							aria-label="Command palette"
 							onclick={() => demoChrome.openCommandPalette()}
@@ -1374,6 +1559,8 @@
 	</Tooltip.Provider>
 {/snippet}
 
+<svelte:window onkeydown={handlePinShortcuts} />
+
 <div
 	class="demo-root"
 	class:demo-root--resizing-sidebar={activeSidebarResize !== null}
@@ -1394,6 +1581,7 @@
 	style:--hl-glass-blur="{settings.glassBlur}px"
 	style:--hl-glass-saturate="{settings.glassSaturate}%"
 	style:--hl-glass-contrast="{settings.glassContrast}%"
+	style:--hl-glass-scrim="{settings.glassScrim}%"
 	style:--hl-base-image={settings.baseBackdrop === 'custom' && settings.baseImageUrl.trim()
 		? `url("${settings.baseImageUrl.trim().replaceAll('"', '\\"')}")`
 		: undefined}
@@ -1562,6 +1750,7 @@
 									tabgroupControls={[paneActionsControl]}
 									activeTabControls={[]}
 									onCloseTab={closePane}
+									onCloseGroup={closeTabGroup}
 									onAddTab={handleAddTab}
 									onRenameTab={handleRenameTab}
 									keepAlive={settings.keepAlive}
@@ -1621,6 +1810,24 @@
 					<p class="demo-sidebar__placeholder">Right shell slot — properties, outline, chat.</p>
 				</div>
 			</aside>
+
+			<PinOverlay
+				tabs={pinOverlay.tabs}
+				activeTab={pinOverlay.activeTab}
+				open={pinOverlay.open}
+				chassis={pinOverlay.chassis}
+				dockWidth={pinOverlay.dockWidth}
+				{views}
+				onSelectTab={(id) => (pinOverlay.activeTab = id)}
+				onUnpinTab={unpinView}
+				onCloseTab={closePinnedView}
+				onToggleChassis={() => {
+					pinOverlay.chassis = pinOverlay.chassis === 'modal' ? 'dock' : 'modal';
+					pinOverlay.open = true;
+				}}
+				onHide={() => (pinOverlay.open = false)}
+				onResizeDock={(w) => (pinOverlay.dockWidth = w)}
+			/>
 		</div>
 	</div>
 </div>
@@ -2050,6 +2257,25 @@
 		stroke-width: 2;
 		stroke-linecap: round;
 		stroke-linejoin: round;
+	}
+
+	:global(.demo-pin-toggle) {
+		position: relative;
+		width: auto;
+		min-width: var(--hl-tab-h);
+		padding-inline: 5px;
+		gap: 3px;
+	}
+
+	:global(.demo-pin-toggle--active) {
+		color: var(--hl-local-accent);
+	}
+
+	.demo-pin-count {
+		font-size: 0.625rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
 	}
 
 	/* Terminal demo pane (content-driven tab state) */

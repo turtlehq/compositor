@@ -13,9 +13,18 @@ export STAGE_AGENT_LOG_DIR="$AGENT_LOG_DIR"
 DESK_LOG="$AGENT_LOG_DIR/stage-desk.log"
 echo "# stage desk log started $(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$DESK_LOG"
 
+kill_tree() {
+	local pid="$1"
+	local child
+	for child in $(pgrep -P "$pid" 2>/dev/null || true); do
+		kill_tree "$child"
+	done
+	kill "$pid" 2>/dev/null || true
+}
+
 cleanup() {
 	if [[ "$STARTED_VITE" -eq 1 && -n "$VITE_PID" ]]; then
-		kill "$VITE_PID" 2>/dev/null || true
+		kill_tree "$VITE_PID"
 		wait "$VITE_PID" 2>/dev/null || true
 	fi
 }
@@ -35,7 +44,7 @@ if vite_up; then
 	echo "[stage] Using Vite at $VITE_URL"
 else
 	echo "[stage] Starting Vite (pnpm dev)…"
-	(cd "$ROOT" && pnpm dev) >>"$DESK_LOG" 2>&1 &
+	(cd "$ROOT" && exec pnpm dev) >>"$DESK_LOG" 2>&1 &
 	VITE_PID=$!
 	STARTED_VITE=1
 	for _ in $(seq 1 120); do
@@ -53,6 +62,11 @@ else
 		echo "[stage] Timed out waiting for $VITE_URL"
 		exit 1
 	fi
+fi
+
+if [[ ! -f "$ROOT/desktop/dist/index.html" || ! -d "$ROOT/desktop/dist/_app" ]]; then
+	echo "[stage] Building desktop SPA bundle (desktop/dist missing)…"
+	(cd "$ROOT" && pnpm build:desktop)
 fi
 
 cd "$ROOT/desktop"

@@ -3,7 +3,8 @@
 - Status: Proposed
 - Date: 2026-12-27
 - Deciders: Trent (Turtle Labs)
-- Related: [ADR-0001](./0001-workspaces-above-layout-engine.md), [ADR-0002](./0002-compositor-host.md), [ADR-0006](./0006-motion-doctrine.md), [ADR-0008](./0008-surface-color-and-inset-hierarchy.md), [flat-layout-motion_mockup.html](../artifacts/flat-layout-motion_mockup.html)
+- Related: [ADR-0001](./0001-workspaces-above-layout-engine.md), [ADR-0002](./0002-compositor-host.md), [ADR-0006](./0006-motion-doctrine.md), [ADR-0008](./0008-surface-color-and-inset-hierarchy.md)
+- Visual: [adr-0009-flat-rendering_aid.html](../artifacts/adr-0009-flat-rendering_aid.html), [flat-layout-motion_mockup.html](../artifacts/flat-layout-motion_mockup.html)
 
 ## Context
 

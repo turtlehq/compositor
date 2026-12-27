@@ -40,6 +40,10 @@ export interface GraphView {
 	tone?: string;
 	busy?: boolean;
 	badge?: string | number;
+	role?: string;
+	chassis?: 'modal' | 'dock';
+	open?: boolean;
+	dockWidth?: number;
 	links: Record<string, string>[];
 	backlinks: Record<string, string>[];
 	[k: string]: unknown;

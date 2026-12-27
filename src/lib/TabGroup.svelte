@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Id, KeyboardControl, Motion, TabGroupConfig, View } from './types.ts';
-	import { programmaticScrollBehavior } from './motion.ts';
+	import { programmaticScrollBehavior, shouldAnimateTab } from './motion.ts';
 	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
@@ -38,7 +38,19 @@
 		onCycleTab,
 		paneFocused = false,
 		motion = 'full',
-		inlinePaneChrome = true
+		inlinePaneChrome = true,
+		paneId,
+		layoutUid,
+		renderContent = true,
+		renderDropZones = true,
+		mountedViewIds,
+		paneStyle,
+		paneHovered,
+		onPaneHover,
+		onPointerTabDragStart,
+		draggingTabIds,
+		onCloseGroup,
+		paneShaking = false
 	}: {
 		config: TabGroupConfig;
 		views: SvelteMap<Id, View>;
@@ -83,9 +95,40 @@
 		motion?: Motion;
 		/** When false, split/fullscreen/close render in `toolbarEnd` instead of on tabs / tab bar. */
 		inlinePaneChrome?: boolean;
+		/** Stable pane id (ADR-0009) used for flat-stage ARIA ids and data attributes. */
+		paneId?: Id;
+		/** Owning layout uid prefix so flat #view-layer panels pair with tabs reliably. */
+		layoutUid?: string;
+		/** When false, omit inline tabpanel bodies (rendered in #view-layer instead). */
+		renderContent?: boolean;
+		/** When false, omit inline split drop zones (rendered in drag overlay layer instead). */
+		renderDropZones?: boolean;
+		/** Optional set of currently mounted view ids for accurate `aria-controls`. */
+		mountedViewIds?: ReadonlySet<Id>;
+		/** Optional inline style string for absolute flat-stage positioning. */
+		paneStyle?: string;
+		/** Whether this pane is currently hovered in the flat stage. */
+		paneHovered?: boolean;
+		/** Fired on pointerenter with `paneId` for flat-stage hover tracking. */
+		onPaneHover?: (paneId: Id | undefined) => void;
+		/** Flat-stage pointer-event drag starter (ADR-0010). Disables HTML5 drag when set. */
+		onPointerTabDragStart?: (
+			event: PointerEvent,
+			tabGroup: TabGroupConfig,
+			tabIds: Id[],
+			mode: 'tab' | 'group',
+			targetEl: HTMLElement
+		) => void;
+		/** Source tab IDs currently being pointer-dragged (dimmed in place without splicing). */
+		draggingTabIds?: ReadonlySet<Id>;
+		/** Optional handler to close this entire pane / tab group. */
+		onCloseGroup?: (tabGroup: TabGroupConfig) => void;
+		/** When true, briefly flashes a danger border + shake (min-size split rejection). */
+		paneShaking?: boolean;
 	} = $props();
 
 	const tabGroupUid = $props.id();
+	const effectiveUid = $derived(layoutUid && paneId ? `${layoutUid}-${paneId}` : tabGroupUid);
 	let paneEnter = $state(true);
 	const tabEnterMarks = new SvelteSet<Id>();
 	const knownTabIds = new SvelteSet<Id>();
@@ -323,10 +366,86 @@
 		if (target) handleHoverEnter(target);
 	});
 
-	// Horizontal tab overflow calculation & auto-scroll
+	// Horizontal tab overflow calculation, sliding active-tab pill & auto-scroll
 	let tabsEl = $state<HTMLElement | null>(null);
 	let overflowLeft = $state(0);
 	let overflowRight = $state(0);
+	let pill = $state<{ x: number; w: number; visible: boolean; animate: boolean }>({
+		x: 0,
+		w: 0,
+		visible: false,
+		animate: false
+	});
+	let pillPlaced = false;
+	let pillRaf = 0;
+
+	function syncActivePill(snap: boolean) {
+		if (!tabsEl) {
+			pill = { x: 0, w: 0, visible: false, animate: false };
+			pillPlaced = false;
+			return;
+		}
+		const activeEl = tabsEl.querySelector<HTMLElement>(`.${baseClass}__tab--active`);
+		if (!activeEl) {
+			pill = { x: 0, w: 0, visible: false, animate: false };
+			pillPlaced = false;
+			return;
+		}
+		const x = activeEl.offsetLeft;
+		const w = activeEl.offsetWidth;
+		const animate = !snap && pillPlaced && shouldAnimateTab(motion);
+		pill = { x, w, visible: w > 0, animate };
+		pillPlaced = w > 0;
+	}
+
+	function schedulePillSync(snap: boolean) {
+		if (pillRaf) cancelAnimationFrame(pillRaf);
+		pillRaf = requestAnimationFrame(() => {
+			pillRaf = 0;
+			syncActivePill(snap);
+		});
+	}
+
+	function handleTabPointerDown(event: PointerEvent, tabId: Id) {
+		if (!onPointerTabDragStart || event.button !== 0 || disableDrag || config.locked || rename) {
+			return;
+		}
+		const target = event.target as HTMLElement | null;
+		if (target?.closest('button, input')) return;
+		onPointerTabDragStart(
+			event,
+			config,
+			[tabId],
+			'tab',
+			event.currentTarget as HTMLElement
+		);
+	}
+
+	function handleBarPointerDown(event: PointerEvent) {
+		if (!onPointerTabDragStart || event.button !== 0 || disableDrag || config.locked) {
+			return;
+		}
+		onPointerTabDragStart(
+			event,
+			config,
+			[...config.tabs],
+			'group',
+			event.currentTarget as HTMLElement
+		);
+	}
+
+	function handleTabsWheel(event: WheelEvent) {
+		if (config.tabs.length <= 1 || event.ctrlKey) return;
+		if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+		if (Math.abs(event.deltaY) < 4) return;
+		event.preventDefault();
+		const delta = event.deltaY > 0 ? 1 : -1;
+		const next = Math.min(Math.max(config.activeTabIndex + delta, 0), config.tabs.length - 1);
+		if (next !== config.activeTabIndex) {
+			config.activeTabIndex = next;
+			onActivate?.(config);
+		}
+	}
 
 	let overflowRaf = 0;
 
@@ -369,6 +488,7 @@
 			// The overflow counters shrink the strip after a scroll and would clip the tab.
 			if (followActiveTab) revealActiveTab(followBehavior);
 			scheduleOverflowMeasure();
+			syncActivePill(true);
 		});
 		ro.observe(el);
 		el.querySelectorAll<HTMLElement>(`.${baseClass}__tab`).forEach((tab) => ro.observe(tab));
@@ -378,12 +498,27 @@
 		return () => {
 			cancelAnimationFrame(overflowRaf);
 			overflowRaf = 0;
+			if (pillRaf) {
+				cancelAnimationFrame(pillRaf);
+				pillRaf = 0;
+			}
 			el.removeEventListener('scroll', scheduleOverflowMeasure);
 			el.removeEventListener('wheel', stopFollowingActiveTab);
 			el.removeEventListener('touchmove', stopFollowingActiveTab);
 			el.removeEventListener('transitionend', onTabsTransitionEnd);
 			ro.disconnect();
 		};
+	});
+
+	$effect(() => {
+		void tabsEl;
+		void config.activeTabIndex;
+		void config.tabs.join('\0');
+		void motion;
+		void collapseInactiveTabs;
+		void singleTabFullWidth;
+		void hideTabBar;
+		schedulePillSync(!pillPlaced || !shouldAnimateTab(motion));
 	});
 
 	function onTabsTransitionEnd(event: TransitionEvent) {
@@ -397,6 +532,7 @@
 		}
 		if (followActiveTab) revealActiveTab(followBehavior);
 		scheduleOverflowMeasure();
+		syncActivePill(true);
 	}
 
 	function tabMark(title: string | undefined): string {
@@ -520,12 +656,19 @@
 <section
 	class="{baseClass}{config.locked ? ` ${baseClass}__locked` : ''}"
 	role="group"
+	style={paneStyle}
+	data-pane-id={paneId}
 	data-tab-drag-chrome={showDragChrome ? 'true' : undefined}
 	data-hl-single-tab={expandedSingleTabBar ? '' : undefined}
 	data-hl-pane-focused={paneFocused ? '' : undefined}
+	data-hl-pane-hovered={paneHovered ? 'true' : undefined}
+	data-hl-shake={paneShaking ? 'true' : undefined}
 	data-hl-enter={paneEnter ? '' : undefined}
 	onanimationend={onPaneEnterAnimationEnd}
-	onpointerenter={() => onActivate?.(config)}
+	onpointerenter={() => {
+		onActivate?.(config);
+		onPaneHover?.(paneId);
+	}}
 	onfocusin={() => onActivate?.(config)}
 >
 	{#if !hideTabBar}
@@ -577,12 +720,29 @@
 					tabindex={config.tabs.length === 0 ? 0 : undefined}
 					class="{baseClass}__tabs"
 					onkeydown={handleKeyDown}
+					onwheel={handleTabsWheel}
 				>
+					{#if onPointerTabDragStart}
+						<div
+							class="{baseClass}__active-pill{pill.animate
+								? ''
+								: ` ${baseClass}__active-pill--snap`}"
+							aria-hidden="true"
+							style={pill.visible
+								? `transform: translate3d(${pill.x}px, 0, 0); width: ${pill.w}px;`
+								: 'opacity: 0;'}
+						></div>
+					{/if}
 					{#each config.tabs as tabId, index (tabId)}
 						{@const tab = views.get(tabId)}
 						{@const isActive = index === config.activeTabIndex}
 						{@const isFirst = index === 0}
 						{@const isPrevActive = index > 0 && config.activeTabIndex === index - 1}
+						{@const panelExists = mountedViewIds
+							? mountedViewIds.has(tabId)
+							: keepAlive
+								? visitedTabs.has(tabId)
+								: isActive}
 						{#if showDragChrome}
 							<div
 								class="{baseClass}__tab-drop-hint {baseClass}__tab-drop-hint--{index}{hoverData
@@ -615,10 +775,19 @@
 								: undefined}
 							data-hl-tab-first={isFirst ? '' : undefined}
 							data-hl-prev-active={isPrevActive ? '' : undefined}
+							data-hl-dragging-source={draggingTabIds?.has(tabId) ? 'true' : undefined}
 							data-hl-enter={tabEnterMarks.has(tabId) ? '' : undefined}
 							title={collapseInactiveTabs && !isActive ? tab?.title : undefined}
 							onanimationend={(event) => onTabEnterAnimationEnd(tabId, event)}
-							draggable={!disableDrag && !config.locked}
+							draggable={!onPointerTabDragStart && !disableDrag && !config.locked}
+							onpointerdown={(event) => handleTabPointerDown(event, tabId)}
+							onauxclick={(event) => {
+								if (event.button === 1 && onCloseTab && tab?.closable !== false) {
+									event.preventDefault();
+									event.stopPropagation();
+									onCloseTab(tabId);
+								}
+							}}
 							ondragstart={(event) => startTabDrag(event, [tabId])}
 							onclick={() => {
 								config.activeTabIndex = index;
@@ -627,10 +796,10 @@
 							ondblclick={() => beginRename(tabId)}
 						>
 							<div
-								id="{tabGroupUid}-tab-{index}"
+								id="{effectiveUid}-tab-{index}"
 								role="tab"
 								aria-selected={isActive}
-								aria-controls="{tabGroupUid}-panel-{index}"
+								aria-controls={panelExists ? `${effectiveUid}-panel-${index}` : undefined}
 								aria-busy={tab?.busy ? 'true' : undefined}
 								class="{baseClass}__tab-hit"
 								data-view-id={tabId}
@@ -836,13 +1005,14 @@
 			{#if !disableDrag && !config.locked && !expandedSingleTabBar}
 				<div
 					class="{baseClass}__tab-bar-drag"
-					draggable="true"
+					draggable={!onPointerTabDragStart}
 					aria-hidden="true"
+					onpointerdown={handleBarPointerDown}
 					ondragstart={handleBarDragStart}
 				></div>
 			{/if}
 
-			{#if !expandedSingleTabInlineChrome && controls.length > 0}
+			{#if !expandedSingleTabInlineChrome && (controls.length > 0 || (onCloseGroup && !config.locked))}
 				<div class="{baseClass}__tab-bar-actions">
 					{@render trailingBarActions(false)}
 				</div>
@@ -861,6 +1031,20 @@
 					</div>
 				{/each}
 			</div>
+		{/if}
+		{#if onCloseGroup && !config.locked && !includeAdd}
+			<button
+				type="button"
+				class="{baseClass}__group-close"
+				onclick={(event) => {
+					event.stopPropagation();
+					onCloseGroup(config);
+				}}
+				title="Close pane"
+				aria-label="Close pane"
+			>
+				<Icon name="x" size={12} strokeWidth={2} />
+			</button>
 		{/if}
 		{#if includeAdd}
 			<button
@@ -892,25 +1076,35 @@
 				</div>
 			{/if}
 		{/if}
-		{#each config.tabs as tabId, index (tabId)}
-			{@const isActivePanel = index === config.activeTabIndex}
-			{@const showContent = keepAlive ? visitedTabs.has(tabId) : isActivePanel}
+		{#if renderContent}
+			{#each config.tabs as tabId, index (tabId)}
+				{@const isActivePanel = index === config.activeTabIndex}
+				{@const showContent = keepAlive ? visitedTabs.has(tabId) : isActivePanel}
+				<div
+					id="{effectiveUid}-panel-{index}"
+					role="tabpanel"
+					aria-labelledby="{effectiveUid}-tab-{index}"
+					class="{baseClass}__content{isActivePanel ? '' : ` ${baseClass}__content--hidden`}"
+					style={isActivePanel ? '' : 'display: none !important;'}
+					aria-hidden={isActivePanel ? undefined : 'true'}
+				>
+					{#if showContent}
+						{@render views.get(tabId)?.snippet()}
+					{/if}
+				</div>
+			{/each}
+		{:else}
+			{@const activeViewId = config.tabs[config.activeTabIndex]}
+			{@const activeViewObj = activeViewId ? views.get(activeViewId) : undefined}
 			<div
-				id="{tabGroupUid}-panel-{index}"
-				role="tabpanel"
-				aria-labelledby="{tabGroupUid}-tab-{index}"
-				class="{baseClass}__content{isActivePanel ? '' : ` ${baseClass}__content--hidden`}"
-				style={isActivePanel ? '' : 'display: none !important;'}
-				aria-hidden={isActivePanel ? undefined : 'true'}
-			>
-				{#if showContent}
-					{@render views.get(tabId)?.snippet()}
-				{/if}
-			</div>
-		{/each}
+				class="{baseClass}__content {baseClass}__content-backdrop"
+				data-hl-group-content={activeViewObj?.isGroup ? '' : undefined}
+				aria-hidden="true"
+			></div>
+		{/if}
 	</div>
 
-	{#if showDragChrome}
+	{#if showDragChrome && renderDropZones}
 		<div class="{baseClass}__drop-zones">
 			{#each ['top', 'right', 'bottom', 'left'] as side (side)}
 				<div

@@ -20,6 +20,12 @@
 	--hl-motion-dur-fast: 90ms;
 	--hl-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
+	/* Two-tier ADR-0010 motion tokens matching Turtle brand scale.css */
+	--hl-ease-layout: cubic-bezier(0.16, 1, 0.3, 1);
+	--hl-ease-tab: cubic-bezier(0.2, 0, 0, 1);
+	--hl-dur-layout: 280ms;
+	--hl-dur-tab: 170ms;
+
 	/* Semantic tone colours for view-driven tab state. */
 	--hl-tone-success: #3fb950;
 	--hl-tone-warning: #d29922;
@@ -78,6 +84,7 @@
 	--hl-glass-blur: 16px;
 	--hl-glass-saturate: 145%;
 	--hl-glass-contrast: 106%;
+	--hl-glass-scrim: 40%;
 
 	--hl-border-subtle: color-mix(in srgb, var(--hl-frame) 55%, transparent);
 	--hl-border-hover: color-mix(in srgb, var(--hl-frame) 85%, transparent);
@@ -233,15 +240,18 @@
 }
 
 /* ── Frosted glass surface mode (`data-hl-material="glass"`) ──
-   Alpha-stacking surfaces that naturally blend with the L0 base color, gradient, or wallpaper. */
+   Alpha-stacking surfaces over a theme-derived smoky glass base (ADR-0011) so text
+   remains legible over bright photography while still letting the backdrop breathe. */
 [data-hl-material='glass'] {
-	--hl-layer-1: color-mix(in srgb, var(--hl-fg) 3.5%, transparent);
-	--hl-layer-2: color-mix(in srgb, var(--hl-fg) 5.5%, transparent);
-	--hl-inset-l3: color-mix(in srgb, var(--hl-fg) 6.5%, transparent);
+	--hl-glass-base: color-mix(in srgb, color-mix(in srgb, var(--hl-panel) 66%, black) 96.5%, var(--hl-fg));
+	--hl-glass-scrim-tint: color-mix(in srgb, var(--hl-glass-base) var(--hl-glass-scrim), transparent);
+	--hl-layer-1: color-mix(in srgb, var(--hl-fg) 3.5%, var(--hl-glass-scrim-tint));
+	--hl-layer-2: color-mix(in srgb, var(--hl-fg) 5.5%, var(--hl-glass-scrim-tint));
+	--hl-inset-l3: color-mix(in srgb, var(--hl-fg) 7.5%, var(--hl-glass-scrim-tint));
 	--hl-layer-3: var(--hl-inset-l3);
 	--hl-layer-3-muted: color-mix(in srgb, var(--hl-fg) 4.5%, transparent);
-	--hl-layer-3-hover: color-mix(in srgb, var(--hl-fg) 9.5%, transparent);
-	--hl-tab-active-bg: color-mix(in srgb, var(--hl-fg) 14%, transparent);
+	--hl-layer-3-hover: color-mix(in srgb, var(--hl-fg) 10.5%, var(--hl-glass-scrim-tint));
+	--hl-tab-active-bg: color-mix(in srgb, var(--hl-fg) 15%, var(--hl-glass-scrim-tint));
 
 	--hl-border-layer-1: color-mix(in srgb, var(--hl-fg) 14%, transparent);
 	--hl-border-layer-2: color-mix(in srgb, var(--hl-fg) 13%, transparent);
@@ -253,13 +263,15 @@
 [data-theme='light'][data-hl-material='glass'],
 .light [data-hl-material='glass'],
 [data-theme='light'] [data-hl-material='glass'] {
-	--hl-layer-1: rgb(255 255 255 / 0.28);
-	--hl-layer-2: rgb(255 255 255 / 0.44);
-	--hl-inset-l3: rgb(255 255 255 / 0.62);
+	--hl-glass-base: color-mix(in srgb, var(--hl-panel) 92%, white);
+	--hl-glass-scrim-tint: color-mix(in srgb, var(--hl-glass-base) var(--hl-glass-scrim), transparent);
+	--hl-layer-1: color-mix(in srgb, rgb(255 255 255 / 0.28) 65%, var(--hl-glass-scrim-tint));
+	--hl-layer-2: color-mix(in srgb, rgb(255 255 255 / 0.44) 65%, var(--hl-glass-scrim-tint));
+	--hl-inset-l3: color-mix(in srgb, rgb(255 255 255 / 0.62) 65%, var(--hl-glass-scrim-tint));
 	--hl-layer-3: var(--hl-inset-l3);
 	--hl-layer-3-muted: rgb(255 255 255 / 0.42);
-	--hl-layer-3-hover: rgb(255 255 255 / 0.68);
-	--hl-tab-active-bg: rgb(255 255 255 / 0.86);
+	--hl-layer-3-hover: color-mix(in srgb, rgb(255 255 255 / 0.68) 70%, var(--hl-glass-scrim-tint));
+	--hl-tab-active-bg: color-mix(in srgb, rgb(255 255 255 / 0.86) 80%, var(--hl-glass-scrim-tint));
 
 	--hl-border-layer-1: rgb(0 0 0 / 0.1);
 	--hl-border-layer-2: rgb(0 0 0 / 0.1);
@@ -272,7 +284,8 @@
 [data-hl-material='glass'] .floating-frame,
 [data-hl-material='glass'] .demo-bar__action,
 [data-hl-material='glass'] .demo-bar__clock,
-[data-hl-material='glass'] .horizon-layout-tabgroup__tab-scroll {
+[data-hl-material='glass'] .horizon-layout-tabgroup__tab-scroll,
+[data-hl-material='glass'] .pin-overlay__card {
 	backdrop-filter: blur(var(--hl-glass-blur)) saturate(var(--hl-glass-saturate))
 		contrast(var(--hl-glass-contrast));
 	-webkit-backdrop-filter: blur(var(--hl-glass-blur)) saturate(var(--hl-glass-saturate))
@@ -457,7 +470,7 @@
 .horizon-layout {
 	width: 100%;
 	height: 100%;
-	padding: var(--hl-pane-half-gap);
+	padding: var(--hl-pane-gap);
 	overflow: hidden;
 	background: var(--hl-layer-1);
 	font-family: inherit;
@@ -481,7 +494,7 @@
 	--hl-card-well-bg: var(--hl-status-bg, var(--hl-bg));
 	--hl-card-chrome-bg: color-mix(in srgb, var(--hl-active-bg) 86%, black);
 	--hl-card-content-bg: color-mix(in srgb, var(--hl-active-bg) 90%, white);
-	padding: var(--hl-card-inset);
+	padding: var(--hl-card-gap);
 	background: var(--hl-card-well-bg);
 }
 
@@ -729,6 +742,499 @@
 	overflow: hidden;
 }
 
+/* ── Flat keyed 3-layer stage (ADR-0009) ── */
+.horizon-layout__stage {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.horizon-layout__pane-layer,
+.horizon-layout__view-layer,
+.horizon-layout__resizer-layer,
+.horizon-layout__drag-layer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.horizon-layout__pane-layer > .horizon-layout-tabgroup {
+	position: absolute;
+	margin: 0 !important;
+	pointer-events: auto;
+	z-index: 1;
+}
+
+.horizon-layout__pane-layer > .horizon-layout__maximized-frame {
+	position: absolute;
+	inset: 0;
+	pointer-events: auto;
+	z-index: 1;
+}
+
+.horizon-layout__view-layer > .horizon-layout__view-host {
+	position: absolute;
+	pointer-events: auto;
+	z-index: 2;
+	border: none;
+	background: transparent;
+	border-radius: var(--hl-radius);
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+.horizon-layout__view-layer > .horizon-layout__view-host[data-hl-group-view] {
+	border-radius: 0;
+	overflow: visible;
+}
+
+.horizon-layout[data-dragging='true'] .horizon-layout__view-layer {
+	pointer-events: none !important;
+}
+
+.horizon-layout__resizer-layer > .horizon-layout-split__resizer {
+	position: absolute;
+	pointer-events: auto;
+	z-index: 10;
+}
+
+.horizon-layout__resizer-layer > .horizon-layout-split__resizer > .horizon-layout-split__resizer-handle {
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	left: 0;
+	top: 0;
+}
+
+.horizon-layout__drag-layer {
+	z-index: 15;
+}
+
+.horizon-layout__drag-pane {
+	position: absolute;
+	pointer-events: auto;
+}
+
+.horizon-layout-tabgroup__content-backdrop {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 0;
+	width: 100%;
+	height: 100%;
+}
+
+.horizon-layout-tabgroup__content-backdrop[data-hl-group-content] {
+	border: none;
+	background: transparent;
+	border-radius: 0;
+}
+
+/* Focus-chrome & hover dimming mirrored onto flat #view-layer hosts */
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout__view-host:not([data-hl-pane-focused]) {
+	filter: brightness(var(--hl-pane-inactive-brightness));
+}
+
+.horizon-layout[data-dim-unhovered='true']:not([data-dragging='true'])
+	.horizon-layout__stage[data-hl-has-hover='true']
+	.horizon-layout__view-host:not([data-hl-pane-hovered='true']) {
+	opacity: var(--hl-dim-opacity, 0.68);
+}
+
+.horizon-layout[data-dim-unhovered='true']:not([data-dragging='true'])
+	.horizon-layout__stage[data-hl-has-hover='true']
+	.horizon-layout-tabgroup:not([data-hl-pane-hovered='true'])
+	.horizon-layout-tabgroup__body {
+	opacity: var(--hl-dim-opacity, 0.68);
+}
+
+/* ── ADR-0010: Direct Manipulation, Sliding Pill, Ghost & Dialog ──
+   Scoped with high specificity on `.horizon-layout__pane-layer` so legacy
+   `[data-style]` and `[data-pane-focus-chrome]` selectors cannot paint a second
+   border or top stripe over the sliding pill. */
+.horizon-layout__pane-layer .horizon-layout-tabgroup__tabs {
+	position: relative;
+}
+
+.horizon-layout__pane-layer .horizon-layout-tabgroup__active-pill {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 0;
+	border-radius: var(--hl-radius);
+	background: var(--hl-tab-active-bg);
+	border: 1px solid var(--hl-border-subtle);
+	pointer-events: none;
+	box-sizing: border-box;
+	transition:
+		transform var(--hl-dur-tab) var(--hl-ease-tab),
+		width var(--hl-dur-tab) var(--hl-ease-tab),
+		opacity var(--hl-motion-dur-fast) ease;
+}
+
+.horizon-layout__pane-layer
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	.horizon-layout-tabgroup__active-pill {
+	border-color: var(--hl-border-hover);
+}
+
+.horizon-layout__pane-layer .horizon-layout-tabgroup__active-pill--snap {
+	transition: none !important;
+}
+
+/* Transparent inactive tabs & borderless active tab sitting over the sliding pill */
+.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__tab,
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab,
+.horizon-layout:not([data-pane-focus-chrome='true'])
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab {
+	z-index: 2;
+	background: transparent;
+	background-color: transparent;
+	background-image: none;
+	border-color: transparent;
+	box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.horizon-layout
+		.horizon-layout__pane-layer
+		.horizon-layout-tabgroup__tab:not(.horizon-layout-tabgroup__tab--active):hover {
+		background: var(--hl-layer-3-hover);
+		border-color: transparent;
+	}
+}
+
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active,
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup:not([data-hl-pane-focused])
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active,
+.horizon-layout:not([data-pane-focus-chrome='true'])
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup__tab--active,
+[data-style]
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active,
+[data-style]
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup__tab--active,
+[data-hl-inset-layers='true']
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup__tab--active {
+	background: transparent;
+	background-color: transparent;
+	background-image: none;
+	border-color: transparent;
+	box-shadow: none;
+}
+
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active::before,
+.horizon-layout:not([data-pane-focus-chrome='true'])
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup__tab--active::before,
+[data-style]
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active::before,
+.horizon-layout__pane-layer .horizon-layout-tabgroup__tab--active::before {
+	display: none;
+	background: transparent;
+}
+
+.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__tab[data-hl-dragging-source='true'] {
+	opacity: 0.32;
+}
+
+/* Constant-width hover-reveal close button (no layout jitter, pill stays aligned) */
+.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__tab-close {
+	width: 16px;
+	height: 16px;
+	margin-left: 2px;
+	margin-right: -3px;
+	flex-shrink: 0;
+	opacity: 0;
+	transition:
+		opacity var(--hl-motion-dur-fast) ease,
+		color var(--hl-motion-dur-fast) ease,
+		background var(--hl-motion-dur-fast) ease;
+}
+
+.horizon-layout
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup__tab:hover
+	.horizon-layout-tabgroup__tab-close,
+.horizon-layout
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup__tab:focus-within
+	.horizon-layout-tabgroup__tab-close,
+.horizon-layout
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup__tab--active
+	.horizon-layout-tabgroup__tab-close {
+	opacity: 1;
+}
+
+@media (hover: none) {
+	.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__tab-close {
+		opacity: 1;
+	}
+}
+
+/* Ghost header controls (+, ..., close-group x) with equal --hl-tab-gap spacing */
+.horizon-layout
+	.horizon-layout__pane-layer
+	.horizon-layout-tabgroup__tabs-wrap
+	> .horizon-layout-tabgroup__tab-add,
+.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__tab-bar-actions,
+.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__group-close {
+	background: transparent;
+	border-color: transparent;
+	box-shadow: none;
+}
+
+.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__tab-bar-actions {
+	gap: var(--hl-tab-gap);
+	border: none;
+	overflow: visible;
+}
+
+.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__control > button,
+.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__group-close {
+	appearance: none;
+	-webkit-appearance: none;
+	width: var(--hl-tab-h);
+	height: var(--hl-tab-h);
+	padding: 0;
+	margin: 0;
+	border: none;
+	border-radius: var(--hl-radius);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: transparent;
+	color: var(--hl-muted);
+	cursor: pointer;
+	flex-shrink: 0;
+	transition:
+		color var(--hl-motion-dur-fast) ease,
+		background var(--hl-motion-dur-fast) ease;
+}
+
+.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__tab-bar-drag {
+	margin-inline: 0;
+	min-width: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.horizon-layout
+		.horizon-layout__pane-layer
+		.horizon-layout-tabgroup__tabs-wrap
+		> .horizon-layout-tabgroup__tab-add:hover,
+	.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__control > button:hover,
+	.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__group-close:hover {
+		color: var(--hl-fg);
+		background: var(--hl-layer-3-hover) !important;
+		border-color: transparent;
+	}
+}
+
+.horizon-layout .horizon-layout__pane-layer .horizon-layout-tabgroup__group-close:focus-visible {
+	outline: 2px solid var(--hl-local-accent);
+	outline-offset: -2px;
+}
+
+/* Single gliding drop ghost */
+.horizon-layout__drop-ghost {
+	position: absolute;
+	z-index: 15;
+	pointer-events: none;
+	border: 2px solid var(--hl-drop-hint-border);
+	border-radius: var(--hl-radius-layer-2);
+	background: var(--hl-drop-hint-bg);
+	box-sizing: border-box;
+}
+
+.horizon-layout__drop-ghost--slot {
+	border: none;
+	border-radius: 2px;
+	background: var(--hl-local-accent);
+}
+
+.horizon-layout__drop-ghost--blocked {
+	border-color: var(--hl-tone-danger);
+	background: color-mix(in srgb, var(--hl-tone-danger) 18%, transparent);
+}
+
+/* Pointer-locked floating drag chip */
+.horizon-layout__drag-chip {
+	position: fixed;
+	z-index: 1000;
+	pointer-events: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: var(--hl-tab-h);
+	padding: 0 var(--hl-pad);
+	border-radius: var(--hl-radius);
+	border: 1px solid var(--hl-border-hover);
+	background: var(--hl-tab-active-bg);
+	color: var(--hl-fg);
+	font-size: 0.71rem;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	box-shadow: 0 8px 24px rgb(0 0 0 / 0.42);
+	opacity: 0.94;
+	box-sizing: border-box;
+}
+
+/* Min-size split rejection red-border shake */
+.horizon-layout-tabgroup[data-hl-shake='true'] {
+	border-color: var(--hl-tone-danger) !important;
+	animation: hl-pane-shake 340ms var(--hl-ease-tab);
+}
+
+@keyframes hl-pane-shake {
+	0%,
+	100% {
+		transform: translate3d(0, 0, 0);
+	}
+	18% {
+		transform: translate3d(-5px, 0, 0);
+	}
+	38% {
+		transform: translate3d(5px, 0, 0);
+	}
+	58% {
+		transform: translate3d(-3px, 0, 0);
+	}
+	78% {
+		transform: translate3d(3px, 0, 0);
+	}
+}
+
+[data-motion='reduced'] .horizon-layout-tabgroup[data-hl-shake='true'],
+[data-motion='none'] .horizon-layout-tabgroup[data-hl-shake='true'] {
+	animation: none;
+}
+
+/* Close-group confirmation alertdialog */
+.horizon-layout__dialog-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 1200;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 1rem;
+	background: rgb(0 0 0 / 0.56);
+	backdrop-filter: blur(4px);
+}
+
+.horizon-layout__dialog {
+	width: min(24rem, 100%);
+	padding: 1rem 1.125rem;
+	border: 1px solid var(--hl-border-hover);
+	border-radius: var(--hl-radius-layer-2);
+	background: var(--hl-popover);
+	color: var(--hl-fg);
+	box-shadow: 0 14px 40px rgb(0 0 0 / 0.5);
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.horizon-layout__dialog-title {
+	margin: 0;
+	font-size: 0.9rem;
+	font-weight: 600;
+	color: var(--hl-fg);
+}
+
+.horizon-layout__dialog-body {
+	margin: 0;
+	font-size: 0.78rem;
+	line-height: 1.5;
+	color: var(--hl-muted);
+}
+
+.horizon-layout__dialog-check {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	font-size: 0.75rem;
+	color: var(--hl-muted);
+	cursor: pointer;
+	user-select: none;
+}
+
+.horizon-layout__dialog-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.5rem;
+	margin-top: 0.25rem;
+}
+
+.horizon-layout__dialog-btn {
+	appearance: none;
+	-webkit-appearance: none;
+	padding: 0.35rem 0.75rem;
+	border-radius: var(--hl-radius);
+	border: 1px solid var(--hl-border-subtle);
+	background: var(--hl-layer-2);
+	color: var(--hl-fg);
+	font: inherit;
+	font-size: 0.75rem;
+	cursor: pointer;
+	transition:
+		background var(--hl-motion-dur-fast) ease,
+		border-color var(--hl-motion-dur-fast) ease;
+}
+
+.horizon-layout__dialog-btn:hover {
+	background: var(--hl-layer-3-hover);
+	border-color: var(--hl-border-hover);
+}
+
+.horizon-layout__dialog-btn--danger {
+	border-color: color-mix(in srgb, var(--hl-tone-danger) 70%, transparent);
+	background: color-mix(in srgb, var(--hl-tone-danger) 22%, transparent);
+	color: var(--hl-fg);
+}
+
+.horizon-layout__dialog-btn--danger:hover {
+	background: color-mix(in srgb, var(--hl-tone-danger) 36%, transparent);
+	border-color: var(--hl-tone-danger);
+}
+
 .horizon-layout__content--maximized {
 	animation: hl-zoom-in var(--hl-motion-dur) var(--hl-motion-ease);
 }
@@ -753,9 +1259,9 @@
 	align-items: center;
 	gap: 0.5rem;
 	flex: 0 0 auto;
-	width: calc(100% + var(--hl-pane-gap));
-	margin: var(--hl-pane-half-gap) calc(-1 * var(--hl-pane-half-gap))
-		calc(-1 * var(--hl-pane-half-gap));
+	width: calc(100% + var(--hl-pane-gap) * 2);
+	margin: var(--hl-pane-gap) calc(-1 * var(--hl-pane-gap))
+		calc(-1 * var(--hl-pane-gap));
 	height: var(--hl-status-h);
 	min-height: var(--hl-status-h);
 	padding: 0 0.5rem;
@@ -988,6 +1494,34 @@
 .group-pane > .horizon-layout {
 	padding: 0;
 	background: transparent;
+	/* Nested child panes step one luminance notch lighter than parent L2 (ADR-0008 / ADR-0009). */
+	--hl-layer-2: color-mix(in srgb, var(--hl-panel) 94%, var(--hl-fg));
+	--hl-layer-3: color-mix(in srgb, var(--hl-active-bg) 92%, var(--hl-fg));
+	--hl-tab-active-bg: color-mix(in srgb, var(--hl-active-bg) 80%, var(--hl-fg));
+}
+
+.light .group-pane > .horizon-layout,
+[data-theme='light'] .group-pane > .horizon-layout {
+	--hl-layer-2: color-mix(in srgb, var(--hl-panel) 96%, white);
+	--hl-layer-3: white;
+	--hl-tab-active-bg: white;
+}
+
+[data-hl-material='glass'] .group-pane > .horizon-layout {
+	--hl-layer-2: color-mix(in srgb, var(--hl-fg) 8.5%, var(--hl-glass-scrim-tint));
+	--hl-inset-l3: color-mix(in srgb, var(--hl-fg) 10.5%, var(--hl-glass-scrim-tint));
+	--hl-layer-3: var(--hl-inset-l3);
+	--hl-tab-active-bg: color-mix(in srgb, var(--hl-fg) 19%, var(--hl-glass-scrim-tint));
+}
+
+.light[data-hl-material='glass'] .group-pane > .horizon-layout,
+[data-theme='light'][data-hl-material='glass'] .group-pane > .horizon-layout,
+.light [data-hl-material='glass'] .group-pane > .horizon-layout,
+[data-theme='light'] [data-hl-material='glass'] .group-pane > .horizon-layout {
+	--hl-layer-2: color-mix(in srgb, rgb(255 255 255 / 0.56) 72%, var(--hl-glass-scrim-tint));
+	--hl-inset-l3: color-mix(in srgb, rgb(255 255 255 / 0.72) 72%, var(--hl-glass-scrim-tint));
+	--hl-layer-3: var(--hl-inset-l3);
+	--hl-tab-active-bg: color-mix(in srgb, rgb(255 255 255 / 0.92) 86%, var(--hl-glass-scrim-tint));
 }
 
 .group-pane > .horizon-layout > .horizon-layout__content {
@@ -2575,11 +3109,15 @@
 [data-motion='reduced'] {
 	--hl-motion-dur: 60ms;
 	--hl-motion-dur-fast: 45ms;
+	--hl-dur-layout: 80ms;
+	--hl-dur-tab: 60ms;
 }
 
 [data-motion='none'] {
 	--hl-motion-dur: 0ms;
 	--hl-motion-dur-fast: 0ms;
+	--hl-dur-layout: 0ms;
+	--hl-dur-tab: 0ms;
 }
 
 [data-motion='none'],

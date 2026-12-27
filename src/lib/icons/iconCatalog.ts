@@ -28,12 +28,15 @@ import Monitor from '@lucide/svelte/icons/monitor';
 import Palette from '@lucide/svelte/icons/palette';
 import PanelLeft from '@lucide/svelte/icons/panel-left';
 import PanelRight from '@lucide/svelte/icons/panel-right';
+import Pin from '@lucide/svelte/icons/pin';
+import PinOff from '@lucide/svelte/icons/pin-off';
 import Plus from '@lucide/svelte/icons/plus';
 import Scan from '@lucide/svelte/icons/scan';
 import Search from '@lucide/svelte/icons/search';
 import Settings from '@lucide/svelte/icons/settings';
 import Settings2 from '@lucide/svelte/icons/settings-2';
 import Sparkles from '@lucide/svelte/icons/sparkles';
+import Ungroup from '@lucide/svelte/icons/ungroup';
 import X from '@lucide/svelte/icons/x';
 
 type LucideIcon = Component<{
@@ -69,12 +72,15 @@ export const ICON_CATALOG = {
 	palette: Palette,
 	'panel-left': PanelLeft,
 	'panel-right': PanelRight,
+	pin: Pin,
+	'pin-off': PinOff,
 	plus: Plus,
 	scan: Scan,
 	search: Search,
 	settings: Settings,
 	'settings-2': Settings2,
 	sparkles: Sparkles,
+	ungroup: Ungroup,
 	x: X
 } satisfies Record<string, LucideIcon>;
 

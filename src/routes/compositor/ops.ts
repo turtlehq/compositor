@@ -8,11 +8,17 @@ import type { LayoutPresetId } from './layoutPresets.js';
 import type { FloatingPresetId } from './floatingPresets.js';
 import { seedFloatingPreset } from './floatingOps.js';
 import {
+	clampOverlayDockWidth,
+	collectPaneIds,
 	collectTabIds,
+	DEFAULT_PIN_OVERLAY_ID,
 	DEFAULT_SPACE_ID,
 	groupChildSpace,
+	OVERLAY_DOCK_DEFAULT_WIDTH,
 	projectLayout,
-	toSpaceId
+	projectOverlay,
+	toSpaceId,
+	type OverlayChassis
 } from './project.js';
 
 const newId = (prefix: string) => `${prefix}:${crypto.randomUUID().slice(0, 8)}`;
@@ -561,4 +567,271 @@ export async function ungroupTab(
 
 	await graph.applyDelta('addFacts', { facts, deleteFacts });
 	return { surfaceId, paneId, tabs, lifted };
+}
+
+// ── Pin Overlay & Coalesced Resize Ops (ADR-0011) ────────────────────────────
+
+export async function ensurePinOverlay(graph: GraphClient, id = DEFAULT_PIN_OVERLAY_ID) {
+	const existing = graph.view(id);
+	if (existing && existing.type === 'Overlay' && !existing.archived) return id;
+	await graph.upsertEntity(id, 'Overlay', {
+		role: 'pin',
+		tabs: [],
+		activeTab: null,
+		open: false,
+		chassis: 'modal',
+		dockWidth: OVERLAY_DOCK_DEFAULT_WIDTH
+	});
+	return id;
+}
+
+/**
+ * Move `surfaceId` out of `paneId` and into the persistent cross-space pin
+ * overlay in one atomic `applyDelta`. Collapses empty source panes/splits.
+ */
+export async function pinSurface(
+	graph: GraphClient,
+	{
+		spaceId = DEFAULT_SPACE_ID,
+		paneId,
+		surfaceId,
+		overlayId = DEFAULT_PIN_OVERLAY_ID
+	}: { spaceId?: string; paneId: string; surfaceId: string; overlayId?: string }
+) {
+	const pane = graph.view(paneId);
+	if (!pane || pane.type !== 'Pane') throw new Error(`pinSurface: no pane ${paneId}`);
+	const tabs = [...((pane.tabs as string[]) ?? [])];
+	const at = tabs.indexOf(surfaceId);
+	if (at < 0) throw new Error(`pinSurface: ${surfaceId} not in ${paneId}`);
+
+	const facts: { e: string; a: string; v: unknown }[] = [];
+	const deleteFacts: { e: string; a: string; v: unknown }[] = [];
+
+	const remaining = tabs.filter((t) => t !== surfaceId);
+	if (remaining.length === 0) {
+		const detached = detachDelta(graph, toSpaceId(spaceId), paneId);
+		facts.push(...detached.facts);
+		deleteFacts.push(...detached.deleteFacts);
+	} else {
+		const nextActive =
+			pane.activeTab === surfaceId
+				? (remaining[Math.max(0, at - 1)] ?? remaining[0])
+				: pane.activeTab;
+		deleteFacts.push(
+			{ e: paneId, a: 'tabs', v: pane.tabs ?? [] },
+			{ e: paneId, a: 'activeTab', v: pane.activeTab }
+		);
+		facts.push(
+			{ e: paneId, a: 'tabs', v: remaining },
+			{ e: paneId, a: 'activeTab', v: nextActive }
+		);
+	}
+
+	const existing = graph.view(overlayId);
+	if (!existing || existing.type !== 'Overlay' || existing.archived) {
+		facts.push(
+			{ e: overlayId, a: 'type', v: 'Overlay' },
+			{ e: overlayId, a: 'role', v: 'pin' },
+			{ e: overlayId, a: 'tabs', v: [surfaceId] },
+			{ e: overlayId, a: 'activeTab', v: surfaceId },
+			{ e: overlayId, a: 'open', v: true },
+			{ e: overlayId, a: 'chassis', v: 'modal' },
+			{ e: overlayId, a: 'dockWidth', v: OVERLAY_DOCK_DEFAULT_WIDTH }
+		);
+	} else {
+		const overlayTabs = [...((existing.tabs as string[]) ?? [])];
+		if (!overlayTabs.includes(surfaceId)) overlayTabs.push(surfaceId);
+		deleteFacts.push(
+			{ e: overlayId, a: 'tabs', v: existing.tabs ?? [] },
+			{ e: overlayId, a: 'activeTab', v: existing.activeTab ?? null },
+			{ e: overlayId, a: 'open', v: Boolean(existing.open) }
+		);
+		facts.push(
+			{ e: overlayId, a: 'tabs', v: overlayTabs },
+			{ e: overlayId, a: 'activeTab', v: surfaceId },
+			{ e: overlayId, a: 'open', v: true }
+		);
+	}
+
+	await graph.applyDelta('addFacts', { facts, deleteFacts });
+	return projectOverlay(graph, overlayId)!;
+}
+
+/**
+ * Lift `surfaceId` out of the pin overlay and land it in `targetPaneId` (or a
+ * new root pane in `spaceId` when empty). Commits in one atomic `applyDelta`.
+ */
+export async function unpinSurface(
+	graph: GraphClient,
+	{
+		spaceId = DEFAULT_SPACE_ID,
+		targetPaneId,
+		surfaceId,
+		overlayId = DEFAULT_PIN_OVERLAY_ID
+	}: { spaceId?: string; targetPaneId?: string; surfaceId: string; overlayId?: string }
+) {
+	const sid = toSpaceId(spaceId);
+	const space = graph.view(sid);
+	if (!space) throw new Error(`unpinSurface: no space ${sid}`);
+	const overlay = graph.view(overlayId);
+	if (!overlay || overlay.type !== 'Overlay') {
+		throw new Error(`unpinSurface: no overlay ${overlayId}`);
+	}
+	const overlayTabs = [...((overlay.tabs as string[]) ?? [])];
+	const at = overlayTabs.indexOf(surfaceId);
+	if (at < 0) throw new Error(`unpinSurface: ${surfaceId} not in ${overlayId}`);
+
+	const remaining = overlayTabs.filter((t) => t !== surfaceId);
+	const nextOverlayActive =
+		overlay.activeTab === surfaceId
+			? (remaining[Math.max(0, at - 1)] ?? remaining[0] ?? null)
+			: (overlay.activeTab ?? remaining[0] ?? null);
+	const nextOpen = remaining.length > 0 ? Boolean(overlay.open) : false;
+
+	const facts: { e: string; a: string; v: unknown }[] = [
+		{ e: overlayId, a: 'tabs', v: remaining },
+		{ e: overlayId, a: 'activeTab', v: nextOverlayActive },
+		{ e: overlayId, a: 'open', v: nextOpen }
+	];
+	const deleteFacts: { e: string; a: string; v: unknown }[] = [
+		{ e: overlayId, a: 'tabs', v: overlay.tabs ?? [] },
+		{ e: overlayId, a: 'activeTab', v: overlay.activeTab ?? null },
+		{ e: overlayId, a: 'open', v: Boolean(overlay.open) }
+	];
+
+	const resolvedPaneId = targetPaneId ?? collectPaneIds(graph, sid)[0];
+	const targetPane = resolvedPaneId ? graph.view(resolvedPaneId) : null;
+	let landedPaneId: string;
+
+	if (targetPane && targetPane.type === 'Pane') {
+		landedPaneId = targetPane.id;
+		const destTabs = [...((targetPane.tabs as string[]) ?? [])];
+		if (!destTabs.includes(surfaceId)) destTabs.push(surfaceId);
+		deleteFacts.push(
+			{ e: landedPaneId, a: 'tabs', v: targetPane.tabs ?? [] },
+			{ e: landedPaneId, a: 'activeTab', v: targetPane.activeTab }
+		);
+		facts.push(
+			{ e: landedPaneId, a: 'tabs', v: destTabs },
+			{ e: landedPaneId, a: 'activeTab', v: surfaceId }
+		);
+	} else {
+		landedPaneId = newId('pane');
+		facts.push(
+			{ e: landedPaneId, a: 'type', v: 'Pane' },
+			{ e: landedPaneId, a: 'tabs', v: [surfaceId] },
+			{ e: landedPaneId, a: 'activeTab', v: surfaceId },
+			{ e: landedPaneId, a: 'locked', v: false },
+			{ e: landedPaneId, a: 'createdAt', v: now() },
+			{ e: sid, a: 'root', v: landedPaneId }
+		);
+		if (space.root !== undefined) {
+			deleteFacts.push({ e: sid, a: 'root', v: space.root });
+		}
+	}
+
+	await graph.applyDelta('addFacts', { facts, deleteFacts });
+	return { paneId: landedPaneId, overlay: projectOverlay(graph, overlayId)! };
+}
+
+export async function toggleOverlayOpen(
+	graph: GraphClient,
+	{ open, overlayId = DEFAULT_PIN_OVERLAY_ID }: { open?: boolean; overlayId?: string } = {}
+) {
+	const existing = graph.view(overlayId);
+	if (!existing || existing.type !== 'Overlay') {
+		await ensurePinOverlay(graph, overlayId);
+		const next = open ?? true;
+		await graph.applyDelta('addFacts', {
+			facts: [{ e: overlayId, a: 'open', v: next }],
+			deleteFacts: [{ e: overlayId, a: 'open', v: false }]
+		});
+		return next;
+	}
+	const current = Boolean(existing.open);
+	const next = open ?? !current;
+	if (next === current) return next;
+	await graph.applyDelta('addFacts', {
+		facts: [{ e: overlayId, a: 'open', v: next }],
+		deleteFacts: [{ e: overlayId, a: 'open', v: current }]
+	});
+	return next;
+}
+
+export async function setOverlayChassis(
+	graph: GraphClient,
+	{ chassis, overlayId = DEFAULT_PIN_OVERLAY_ID }: { chassis: OverlayChassis; overlayId?: string }
+) {
+	const existing = graph.view(overlayId);
+	if (!existing || existing.type !== 'Overlay') {
+		await ensurePinOverlay(graph, overlayId);
+	}
+	const current = graph.view(overlayId)?.chassis ?? 'modal';
+	if (current === chassis) return chassis;
+	await graph.applyDelta('addFacts', {
+		facts: [{ e: overlayId, a: 'chassis', v: chassis }],
+		deleteFacts: [{ e: overlayId, a: 'chassis', v: current }]
+	});
+	return chassis;
+}
+
+export async function setOverlayDockWidth(
+	graph: GraphClient,
+	{ dockWidth, overlayId = DEFAULT_PIN_OVERLAY_ID }: { dockWidth: number; overlayId?: string }
+) {
+	const existing = graph.view(overlayId);
+	if (!existing || existing.type !== 'Overlay') {
+		await ensurePinOverlay(graph, overlayId);
+	}
+	const clamped = clampOverlayDockWidth(dockWidth);
+	const current = graph.view(overlayId)?.dockWidth;
+	if (current === clamped) return clamped;
+	await graph.applyDelta('addFacts', {
+		facts: [{ e: overlayId, a: 'dockWidth', v: clamped }],
+		deleteFacts: current !== undefined ? [{ e: overlayId, a: 'dockWidth', v: current }] : []
+	});
+	return clamped;
+}
+
+export async function activateOverlayTab(
+	graph: GraphClient,
+	{ surfaceId, overlayId = DEFAULT_PIN_OVERLAY_ID }: { surfaceId: string; overlayId?: string }
+) {
+	const existing = graph.view(overlayId);
+	if (!existing || existing.type !== 'Overlay') {
+		throw new Error(`activateOverlayTab: no overlay ${overlayId}`);
+	}
+	const tabs = (existing.tabs as string[]) ?? [];
+	if (!tabs.includes(surfaceId)) {
+		throw new Error(`activateOverlayTab: ${surfaceId} not in ${overlayId}`);
+	}
+	if (existing.activeTab === surfaceId) return surfaceId;
+	await graph.applyDelta('addFacts', {
+		facts: [{ e: overlayId, a: 'activeTab', v: surfaceId }],
+		deleteFacts: [{ e: overlayId, a: 'activeTab', v: existing.activeTab ?? null }]
+	});
+	return surfaceId;
+}
+
+/**
+ * Commit a coalesced split resize (called once on pointerup / equalize).
+ */
+export async function resizeSplit(
+	graph: GraphClient,
+	{ splitId, splitPoints }: { splitId: string; splitPoints: number[] }
+) {
+	const split = graph.view(splitId);
+	if (!split || split.type !== 'Split') throw new Error(`resizeSplit: no split ${splitId}`);
+	const children = (split.children as string[]) ?? [];
+	if (splitPoints.length !== Math.max(0, children.length - 1)) {
+		throw new Error(
+			`resizeSplit: expected ${Math.max(0, children.length - 1)} splitPoints, got ${splitPoints.length}`
+		);
+	}
+	await graph.applyDelta('addFacts', {
+		facts: [{ e: splitId, a: 'splitPoints', v: [...splitPoints] }],
+		deleteFacts:
+			split.splitPoints !== undefined ? [{ e: splitId, a: 'splitPoints', v: split.splitPoints }] : []
+	});
+	return [...splitPoints];
 }

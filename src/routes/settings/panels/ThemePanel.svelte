@@ -81,6 +81,15 @@
 			step={2}
 			format={(v) => `${v}%`}
 		/>
+		<SliderField
+			label="Glass scrim"
+			description="Theme-derived smoky tint behind frosted glass for text legibility over bright wallpapers."
+			bind:value={settings.glassScrim}
+			min={0}
+			max={85}
+			step={5}
+			format={(v) => `${v}%`}
+		/>
 	{/if}
 	<SelectField
 		label="Base backdrop"

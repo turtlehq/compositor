@@ -9,6 +9,101 @@ import type {
 	TabGroupConfig
 } from './types.ts';
 
+let nextAutoPaneSeq = 0;
+
+/**
+ * Assign stable non-empty `id`s to every `TabGroupConfig` leaf in `root` that
+ * lacks one (or collides with a duplicate). When `prevRoot` is provided, reuse
+ * a previous pane's `id` whenever it shares the most tab IDs with the group.
+ */
+export function ensureTabGroupIds(root: NodeConfig | undefined, prevRoot?: NodeConfig): void {
+	if (!root) return;
+
+	const usedIds = new Set<string>();
+	const collectIds = (node: NodeConfig) => {
+		if (nodeConfigType(node) === 'split') {
+			for (const child of (node as SplitConfig).views) collectIds(child);
+			return;
+		}
+		const group = node as TabGroupConfig;
+		if (typeof group.id === 'string' && group.id.length > 0) {
+			usedIds.add(group.id);
+		}
+	};
+	collectIds(root);
+
+	const prevCandidates: { id: Id; tabs: Set<Id>; claimed: boolean }[] = [];
+	if (prevRoot) {
+		const collectPrev = (node: NodeConfig) => {
+			if (nodeConfigType(node) === 'split') {
+				for (const child of (node as SplitConfig).views) collectPrev(child);
+				return;
+			}
+			const group = node as TabGroupConfig;
+			if (typeof group.id === 'string' && group.id.length > 0) {
+				prevCandidates.push({ id: group.id, tabs: new Set(group.tabs), claimed: false });
+			}
+		};
+		collectPrev(prevRoot);
+	}
+
+	const seenInThisPass = new Set<string>();
+
+	const claimPrev = (group: TabGroupConfig): Id | null => {
+		let best: { id: Id; tabs: Set<Id>; claimed: boolean } | null = null;
+		let bestScore = 0;
+		for (const candidate of prevCandidates) {
+			if (candidate.claimed || seenInThisPass.has(candidate.id)) continue;
+			let score = 0;
+			for (const tabId of group.tabs) {
+				if (candidate.tabs.has(tabId)) score++;
+			}
+			if (score > bestScore) {
+				bestScore = score;
+				best = candidate;
+			}
+		}
+		if (best) {
+			best.claimed = true;
+			return best.id;
+		}
+		return null;
+	};
+
+	const walk = (node: NodeConfig) => {
+		if (nodeConfigType(node) === 'split') {
+			for (const child of (node as SplitConfig).views) walk(child);
+			return;
+		}
+		const group = node as TabGroupConfig;
+		if (typeof group.id === 'string' && group.id.length > 0 && !seenInThisPass.has(group.id)) {
+			seenInThisPass.add(group.id);
+			usedIds.add(group.id);
+			// Mark matching previous candidate as claimed so another group cannot reuse it.
+			for (const candidate of prevCandidates) {
+				if (candidate.id === group.id) candidate.claimed = true;
+			}
+			return;
+		}
+
+		const reused = claimPrev(group);
+		if (reused) {
+			group.id = reused;
+		} else {
+			let id: string;
+			do {
+				nextAutoPaneSeq += 1;
+				id = `hl-pane-${nextAutoPaneSeq}`;
+			} while (usedIds.has(id));
+			group.id = id as Id;
+		}
+		usedIds.add(group.id);
+		seenInThisPass.add(group.id);
+	};
+
+	walk(root);
+}
+
 /// Remove a tab group that has become empty, then collapse any resulting
 /// single-child splits up the tree.
 export function simplifyTabGroup(
@@ -122,6 +217,7 @@ export function areConfigsEquivalent(config1: LayoutConfig, config2: LayoutConfi
 		tabGroup1: TabGroupConfig,
 		tabGroup2: TabGroupConfig
 	): boolean => {
+		if (tabGroup1.id && tabGroup2.id && tabGroup1.id !== tabGroup2.id) return false;
 		if ((tabGroup1.locked ?? false) !== (tabGroup2.locked ?? false)) return false;
 		if (tabGroup1.activeTabIndex !== tabGroup2.activeTabIndex) return false;
 		if (tabGroup1.tabs.length !== tabGroup2.tabs.length) return false;
@@ -176,6 +272,7 @@ export function mirrorActiveTabIndices(dst: LayoutConfig, src: LayoutConfig): bo
 			for (let i = 0; i < fromGroup.tabs.length; i++) {
 				toGroup.tabs[i] = fromGroup.tabs[i]!;
 			}
+			if (fromGroup.id && !toGroup.id) toGroup.id = fromGroup.id;
 			toGroup.activeTabIndex = fromGroup.activeTabIndex;
 			return true;
 		}
@@ -231,6 +328,9 @@ export function validateConfig<V>(
 	const seenIds = new Set<Id>();
 
 	const validateTabGroup = (tabGroup: TabGroupConfig) => {
+		if (tabGroup.id !== undefined && (typeof tabGroup.id !== 'string' || tabGroup.id.length === 0)) {
+			throw new Error('tabGroup.id must be a non-empty string');
+		}
 		if (tabGroup.activeTabIndex < 0 || tabGroup.activeTabIndex >= tabGroup.tabs.length) {
 			throw new Error('activeTabIndex out of range');
 		}
@@ -301,7 +401,9 @@ function parseSplitConfig(object: unknown, path: string): SplitConfig {
 
 function parseTabGroupConfig(object: unknown, path: string): TabGroupConfig {
 	if (typeof object !== 'object' || object === null) throw new Error(`${path}: expected an object`);
-	const { tabs, activeTabIndex, locked } = object as Record<string, unknown>;
+	const { id, tabs, activeTabIndex, locked } = object as Record<string, unknown>;
+	if (id !== undefined && (typeof id !== 'string' || id.length === 0))
+		throw new Error(`${path}.id: expected a non-empty string`);
 	if (!Array.isArray(tabs) || tabs.length < 1)
 		throw new Error(`${path}.tabs: expected a non-empty array`);
 	if (typeof activeTabIndex !== 'number')
@@ -309,6 +411,7 @@ function parseTabGroupConfig(object: unknown, path: string): TabGroupConfig {
 	if (locked !== undefined && typeof locked !== 'boolean')
 		throw new Error(`${path}.locked: expected a boolean`);
 	return {
+		...(typeof id === 'string' ? { id: parseId(id, `${path}.id`) } : {}),
 		tabs: tabs.map((t, i) => parseId(t, `${path}.tabs[${i}]`)) as [Id, ...Id[]],
 		activeTabIndex,
 		...(typeof locked === 'boolean' ? { locked } : {})
@@ -353,6 +456,7 @@ export function cloneConfig(config: LayoutConfig): LayoutConfig {
 
 	const cloneTabGroupConfig = (tabGroup: TabGroupConfig): TabGroupConfig => {
 		return {
+			...(tabGroup.id ? { id: tabGroup.id } : {}),
 			tabs: [...tabGroup.tabs] as [Id, ...Id[]],
 			activeTabIndex: tabGroup.activeTabIndex,
 			...(typeof tabGroup.locked === 'boolean' ? { locked: tabGroup.locked } : {})

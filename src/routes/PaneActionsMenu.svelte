@@ -13,7 +13,10 @@
 		onTogglePaneMaximize,
 		onToggleTabMaximize,
 		hostMaximized = false,
-		onToggleHostMaximize
+		onToggleHostMaximize,
+		onPin,
+		isGroup = false,
+		onUngroup
 	}: {
 		onSplit: (direction: SplitDirection) => void;
 		paneMaximized?: boolean;
@@ -22,6 +25,9 @@
 		onToggleTabMaximize: () => void;
 		hostMaximized?: boolean;
 		onToggleHostMaximize?: () => void;
+		onPin?: () => void;
+		isGroup?: boolean;
+		onUngroup?: () => void;
 	} = $props();
 
 	const splitItems: { direction: SplitDirection; label: string; hint: string }[] = [
@@ -75,6 +81,26 @@
 					<DropdownMenu.Shortcut class="text-[0.68rem] tracking-normal">Esc</DropdownMenu.Shortcut>
 				{/if}
 			</DropdownMenu.Item>
+			{#if onPin || (isGroup && onUngroup)}
+				<DropdownMenu.Separator />
+				{#if onPin}
+					<DropdownMenu.Item class="text-xs" onSelect={() => onPin()}>
+						<span class="hl-pane-actions__icon" aria-hidden="true">
+							<Icon name="pin" size={12} strokeWidth={2} />
+						</span>
+						<span>Pin tab</span>
+						<DropdownMenu.Shortcut class="text-[0.68rem] tracking-normal">⌥ P</DropdownMenu.Shortcut>
+					</DropdownMenu.Item>
+				{/if}
+				{#if isGroup && onUngroup}
+					<DropdownMenu.Item class="text-xs" onSelect={() => onUngroup()}>
+						<span class="hl-pane-actions__icon" aria-hidden="true">
+							<Icon name="ungroup" size={12} strokeWidth={2} />
+						</span>
+						<span>Ungroup tabs</span>
+					</DropdownMenu.Item>
+				{/if}
+			{/if}
 			{#if onToggleHostMaximize}
 				<DropdownMenu.Item class="text-xs" onSelect={() => onToggleHostMaximize()}>
 					<span class="hl-pane-actions__icon" aria-hidden="true">

@@ -1,0 +1,2061 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ADR-0009 · Pure rect solver &amp; flat keyed rendering</title>
+  <!--
+    Aid chrome tokens: ~/turtle/company/brand/system/tokens.css + scale.css + NOTES.md
+      (role tokens --bg, --bg-weak, --text-strong, --text, --text-weak, --border,
+       --link, --brand, --status-ok, --status-outage, square --radius-none).
+    Product stage tokens: repo DESIGN.md + src/lib/horizon-layout.css (--hl-* ladder).
+    Zero external dependencies — runs 100% offline via file://.
+  -->
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      /* ── Turtle Aid Chrome Tokens ── */
+      --grey-1: light-dark(#fbfbfb, #0c0c0c);
+      --grey-2: light-dark(#ffffff, #161616);
+      --grey-3: light-dark(#f5f5f5, #1a1a1a);
+      --grey-4: light-dark(#eeeeee, #242424);
+      --grey-5: light-dark(#e0e0e0, #2e2e2e);
+      --grey-6: light-dark(#d2d2d2, #4b4b4b);
+      --grey-8: light-dark(#6b6b6b, #8f8f8f);
+      --grey-9: light-dark(#5c5c5c, #aeaeae);
+      --grey-11: light-dark(#161616, #fafafa);
+
+      --bg: var(--grey-1);
+      --bg-weak: var(--grey-3);
+      --bg-weaker: var(--grey-4);
+      --text-strong: var(--grey-11);
+      --text: var(--grey-9);
+      --text-weak: var(--grey-8);
+      --border: var(--grey-5);
+      --border-strong: var(--grey-6);
+      --link: light-dark(#3b5cf6, #4f8bff);
+      --brand: light-dark(#4f8a74, #7cbfa6);
+      --status-ok: light-dark(hsl(142, 64%, 38%), hsl(142, 60%, 58%));
+      --status-degraded: light-dark(hsl(38, 92%, 48%), hsl(40, 90%, 58%));
+      --status-outage: light-dark(hsl(0, 72%, 50%), hsl(0, 80%, 64%));
+
+      --fs-micro: 12px;
+      --fs-meta: 13px;
+      --fs-small: 14px;
+      --fs-ui: 15px;
+      --fs-body: 15px;
+      --fs-title: 17px;
+
+      --font-mono: "OpenMono", "Turtle Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --title-stroke: 0.2px currentColor;
+
+      --space-1: 0.25rem;
+      --space-2: 0.5rem;
+      --space-3: 0.75rem;
+      --space-4: 1rem;
+      --space-6: 1.5rem;
+      --radius-none: 0;
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --duration-color: 150ms;
+      --duration-move: 240ms;
+
+      /* ── Horizon Product Stage Tokens (DESIGN.md / src/lib/horizon-layout.css) ── */
+      --hl-panel: #242120;
+      --hl-frame: #5e5854;
+      --hl-fg: #ece7e2;
+      --hl-muted: #9a918a;
+      --hl-accent: #5ab6f8;
+      --hl-pad: 6px;
+      --hl-tab-gap: 4px;
+      --hl-tab-h: 26px;
+      --hl-radius: 4px;
+      --hl-radius-l2: calc(var(--hl-radius) + var(--hl-pad));
+      --hl-radius-l1: calc(var(--hl-radius) + var(--hl-pad) * 2);
+      --hl-layer-0: color-mix(in srgb, var(--hl-panel) 28%, black);
+      --hl-layer-1: color-mix(in srgb, var(--hl-panel) 62%, black);
+      --hl-layer-2: var(--hl-panel);
+      --hl-layer-3: color-mix(in srgb, var(--hl-panel) 91%, var(--hl-fg));
+      --hl-tab-active-bg: color-mix(in srgb, var(--hl-panel) 82%, var(--hl-fg));
+      --hl-border-l1: color-mix(in srgb, var(--hl-frame) 45%, transparent);
+      --hl-border-l2: color-mix(in srgb, var(--hl-frame) 42%, transparent);
+      --hl-border-subtle: color-mix(in srgb, var(--hl-frame) 36%, transparent);
+      --hl-ok: #56c271;
+      --hl-bad: #f06a62;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: var(--fs-body);
+      line-height: 1.55;
+      overscroll-behavior: none;
+    }
+
+    .aid {
+      max-width: 78rem;
+      margin-inline: auto;
+      padding: var(--space-6);
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-4);
+      margin-bottom: var(--space-4);
+      padding-bottom: var(--space-3);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .title-block {
+      min-width: 16rem;
+      flex: 1 1 28rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: var(--fs-title);
+      color: var(--text-strong);
+      font-weight: 400;
+      -webkit-text-stroke: var(--title-stroke);
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    .mark {
+      width: 0.65rem;
+      height: 0.65rem;
+      background: var(--brand);
+      transform: rotate(45deg);
+      flex: 0 0 auto;
+    }
+
+    .thesis {
+      margin: 0.4rem 0 0;
+      max-width: 52rem;
+      font-size: var(--fs-small);
+      color: var(--text-weak);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    button,
+    label.toggle-chip {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      border: 1px solid var(--border);
+      background: var(--bg-weak);
+      color: var(--text-strong);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      padding: 0.35rem 0.65rem;
+      border-radius: var(--radius-none);
+      cursor: pointer;
+      user-select: none;
+      transition: color var(--duration-color) var(--ease-out),
+        border-color var(--duration-color) var(--ease-out),
+        background var(--duration-color) var(--ease-out);
+    }
+
+    button:hover:not(:disabled),
+    label.toggle-chip:hover {
+      border-color: var(--link);
+      color: var(--link);
+    }
+
+    button[aria-pressed="true"],
+    button[aria-selected="true"] {
+      border-color: var(--link);
+      color: var(--link);
+      background: var(--grey-2);
+    }
+
+    button:focus-visible,
+    label.toggle-chip:focus-within,
+    canvas:focus-visible,
+    input[type="range"]:focus-visible {
+      outline: 2px solid var(--link);
+      outline-offset: 2px;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .tab-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0;
+      margin-bottom: -1px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .tab-strip button {
+      border-right-width: 0;
+    }
+
+    .tab-strip button:last-child {
+      border-right-width: 1px;
+    }
+
+    .tab-strip button[aria-selected="true"] {
+      border-bottom-color: var(--grey-2);
+    }
+
+    .stage {
+      padding: var(--space-4);
+      background: var(--grey-2);
+      border: 1px solid var(--border);
+    }
+
+    .panel[hidden] {
+      display: none;
+    }
+
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      margin-bottom: var(--space-4);
+      padding-bottom: var(--space-3);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .action-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    .action-note {
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      color: var(--text-weak);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── View 1: Isometric DOM inspector ── */
+    .stack-wrap {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 18.5rem;
+      gap: var(--space-4);
+      align-items: start;
+    }
+
+    .scene-shell {
+      position: relative;
+      border: 1px solid var(--border);
+      background: var(--bg-weak);
+      height: 42rem;
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .scene-shell[data-dragging] {
+      cursor: grabbing;
+    }
+
+    .scene-shell:focus-visible {
+      outline: 2px solid var(--link);
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 60rem) {
+      .stack-wrap {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .scene-shell {
+        height: 28rem;
+      }
+    }
+
+    /* No `perspective` anywhere: the projection is orthographic, so parallel
+       edges stay parallel and equal z steps look equal. */
+    .iso-scene {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+      transform-style: preserve-3d;
+    }
+
+    .plane {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform-origin: 0 0;
+      cursor: pointer;
+      transition: opacity var(--duration-color) var(--ease-out);
+    }
+
+    .plane-text {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .plane[data-kind="sheet"] {
+      border: 1.5px dashed var(--lvl);
+      background: color-mix(in srgb, var(--lvl) 7%, transparent);
+      pointer-events: none;
+    }
+
+    .plane[data-kind="wrapper"] {
+      border: 1px dashed color-mix(in srgb, var(--lvl) 75%, transparent);
+      pointer-events: none;
+    }
+
+    .plane[data-kind="rest"] {
+      border: 1px solid var(--hl-accent);
+      background: color-mix(in srgb, var(--hl-accent) 34%, transparent);
+    }
+
+    .plane[data-hidden-view] {
+      opacity: 0.4;
+    }
+
+    .plane[data-dim] {
+      opacity: 0.1;
+    }
+
+    .plane[data-hover]::after,
+    .plane[data-selected]::after {
+      content: "";
+      position: absolute;
+      inset: -2px;
+      border: 2px solid var(--link);
+      pointer-events: none;
+    }
+
+    .plane[data-hover]:not([data-selected])::after {
+      border-style: dashed;
+    }
+
+    .z-tag {
+      position: absolute;
+      left: 0;
+      bottom: 100%;
+      padding: 0 5px;
+      background: #1f5f94;
+      color: #ffffff;
+      font: 600 12px/17px var(--font-mono);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .scene-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .scene-overlay line {
+      stroke: var(--text-weak);
+      stroke-width: 1;
+    }
+
+    .scene-overlay .hull {
+      stroke: var(--border-strong);
+      stroke-dasharray: 3 3;
+    }
+
+    .scene-overlay .drop {
+      stroke: var(--link);
+      stroke-dasharray: 2 3;
+    }
+
+    .scene-overlay text {
+      fill: var(--text-strong);
+      font: 12px var(--font-mono);
+      text-anchor: end;
+      dominant-baseline: central;
+    }
+
+    .scene-label {
+      position: absolute;
+      left: 0;
+      top: 0;
+      padding: 2px 6px;
+      border: 1px solid var(--link);
+      background: var(--grey-2);
+      color: var(--text-strong);
+      font: var(--fs-micro)/1.4 var(--font-mono);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .scene-hud {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0 var(--space-3);
+      padding: 0.4rem 0.65rem;
+      border-top: 1px solid var(--border);
+      background: var(--bg-weak);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      color: var(--text-weak);
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+
+    .scene-hud strong {
+      color: var(--text-strong);
+      font-weight: 400;
+    }
+
+    .stack-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      min-width: 0;
+    }
+
+    .sidebar-group {
+      border: 1px solid var(--border);
+      background: var(--bg-weak);
+      padding: var(--space-2) var(--space-3);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .sidebar-kicker {
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      color: var(--text-weak);
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-2);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sidebar-group input[type="range"] {
+      width: 100%;
+      accent-color: var(--link);
+      cursor: pointer;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px;
+    }
+
+    .preset-grid button {
+      justify-content: center;
+      padding: 0.3rem 0.4rem;
+    }
+
+    .stack-sidebar label.toggle-chip {
+      width: 100%;
+      padding: 0.25rem 0.5rem;
+      background: var(--grey-2);
+    }
+
+    .ladder {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .ladder button {
+      display: grid;
+      grid-template-columns: 0.65rem 4.6rem minmax(0, 1fr) auto;
+      gap: 0.4rem;
+      padding: 0.2rem 0.4rem;
+      text-align: left;
+    }
+
+    .ladder i {
+      width: 0.65rem;
+      height: 0.65rem;
+      background: var(--lvl);
+    }
+
+    .ladder .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text-weak);
+    }
+
+    .detail {
+      margin: 0;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 2px var(--space-3);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+    }
+
+    .detail dt {
+      color: var(--text-weak);
+    }
+
+    .detail dd {
+      margin: 0;
+      color: var(--text-strong);
+      overflow-wrap: anywhere;
+    }
+
+    .crumbs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px;
+    }
+
+    .crumbs button {
+      padding: 0 0.3rem;
+    }
+
+    .stack-note {
+      font-size: var(--fs-meta);
+      color: var(--text);
+      margin: var(--space-3) 0 0;
+      max-width: 70ch;
+    }
+
+    /* The specimen: a real, laid-out DOM the inspector reads. Clipped, not hidden,
+       so getComputedStyle and getBoundingClientRect report true values. */
+    .spec-clip {
+      position: absolute;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+    }
+
+    .spec {
+      position: relative;
+      isolation: isolate;
+      width: 640px;
+      height: 420px;
+      background: var(--hl-layer-0);
+      color: var(--hl-fg);
+      font: 11px/1.4 var(--font-sans);
+    }
+
+    .spec * { margin: 0; }
+    .spec .status-bar { position: absolute; inset: 0 0 auto; height: 26px; padding: 0 10px; line-height: 26px; color: var(--hl-muted); }
+    .spec .workspace-card, .spec .horizon-layout { position: absolute; inset: 26px 6px 6px; background: var(--hl-layer-1); border: 1px solid var(--hl-border-l1); border-radius: var(--hl-radius-l1); }
+    .spec .layout-stage { position: absolute; inset: 0; }
+
+    /* Flat stage. z values: docs/artifacts/flat-layout-motion_mockup.html */
+    .spec .layer { position: absolute; inset: 0; }
+    .spec #pane-layer { z-index: 1; }
+    .spec #view-layer { z-index: 2; }
+    .spec #resizer-layer { z-index: 4; }
+    .spec #overlay-layer { z-index: 10; }
+    .spec .pane-card { position: absolute; }
+    .spec .view-host { position: absolute; }
+    .spec .resizer { position: absolute; }
+
+    /* Shared pane chrome */
+    .spec .pane-card, .spec .horizon-layout-tabgroup { display: flex; flex-direction: column; gap: 6px; padding: 6px; background: var(--hl-layer-2); border: 1px solid var(--hl-frame); border-radius: var(--hl-radius-l2); }
+    .spec .tab-bar { position: relative; flex: none; height: 26px; display: flex; }
+    .spec .tabs-wrap, .spec .tabs-viewport, .spec .tabs { display: flex; min-width: 0; flex: 1; }
+    .spec .tabs { gap: 4px; }
+    .spec .tab { position: relative; height: 26px; line-height: 24px; padding: 0 8px; border: 1px solid var(--hl-border-subtle); border-radius: 4px; color: var(--hl-muted); white-space: nowrap; }
+    .spec .tab.active { background: var(--hl-tab-active-bg); color: var(--hl-fg); }
+    .spec .content { flex: 1; min-height: 0; background: var(--hl-layer-3); border: 1px solid var(--hl-border-subtle); border-radius: 4px; }
+    .spec .view-host { padding: 10px; font-family: var(--font-mono); font-size: 11px; background: var(--hl-layer-3); border: 1px solid var(--hl-border-subtle); border-radius: 4px; overflow: hidden; white-space: nowrap; }
+    .spec .content > .view-host { position: static; width: 100%; height: 100%; border: 0; }
+    .spec .view-host .mount { color: var(--hl-ok); }
+    .spec .view-host .mount.lost { color: var(--hl-bad); }
+    .spec .menu { position: absolute; width: 124px; padding: 4px; background: #14110f; border: 1px solid var(--hl-frame); border-radius: 4px; }
+    .spec .menu-item { padding: 2px 6px; }
+
+    /* Recursive tree. z values: src/lib/horizon-layout.css */
+    .spec .horizon-layout__content { position: absolute; inset: 0; padding: 3px; display: flex; }
+    .spec .horizon-layout-split { position: relative; display: flex; width: 100%; height: 100%; }
+    .spec .horizon-layout-split--vertical { flex-direction: column; }
+    .spec .horizon-layout-split__pane { display: flex; min-width: 0; min-height: 0; }
+    .spec .horizon-layout-tabgroup { position: relative; flex: 1; min-width: 0; min-height: 0; margin: 3px; }
+    .spec .horizon-layout-split__resizer { flex: 0 0 0; position: relative; z-index: 10; }
+    .spec .horizon-layout-split__resizer-handle { position: absolute; z-index: 2; inset: 0 -4px; }
+    .spec .horizon-layout-split--vertical > .horizon-layout-split__resizer > .horizon-layout-split__resizer-handle { inset: -4px 0; }
+    .spec .tab-bar > .menu { top: 30px; right: 0; z-index: 40; }
+
+    /* ── View 2: Before / After ── */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-4);
+    }
+
+    @media (max-width: 58rem) {
+      .compare-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .compare-col {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      min-width: 0;
+    }
+
+    .col-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      color: var(--text-strong);
+    }
+
+    .status-tag {
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      padding: 0.1rem 0.45rem;
+      border: 1px solid var(--border);
+      color: var(--text-weak);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-tag.bad {
+      border-color: var(--status-outage);
+      color: var(--status-outage);
+    }
+
+    .status-tag.ok {
+      border-color: var(--status-ok);
+      color: var(--status-ok);
+    }
+
+    .hl-viewport {
+      background: var(--hl-layer-0);
+      padding: var(--hl-pad);
+      border: 1px solid var(--border);
+    }
+
+    .hl-workspace {
+      background: var(--hl-layer-1);
+      border: 1px solid var(--hl-border-l1);
+      border-radius: var(--hl-radius-l1);
+      padding: var(--hl-pad);
+      position: relative;
+      height: 18rem;
+      overflow: hidden;
+    }
+
+    .hl-pane {
+      position: absolute;
+      background: var(--hl-layer-2);
+      border: 1px solid var(--hl-border-l2);
+      border-radius: var(--hl-radius-l2);
+      padding: var(--hl-pad);
+      display: flex;
+      flex-direction: column;
+      gap: var(--hl-pad);
+      transition: transform var(--duration-move) var(--ease-out),
+        opacity var(--duration-color) var(--ease-out);
+      overflow: hidden;
+    }
+
+    .hl-pane.flash-remount {
+      border-color: var(--hl-bad);
+    }
+
+    .hl-tabbar {
+      display: flex;
+      align-items: center;
+      gap: var(--hl-tab-gap);
+      height: var(--hl-tab-h);
+      flex: 0 0 auto;
+      overflow: hidden;
+    }
+
+    .hl-tab {
+      display: inline-flex;
+      align-items: center;
+      height: var(--hl-tab-h);
+      padding: 0 8px;
+      border-radius: var(--hl-radius);
+      border: 1px solid var(--hl-border-subtle);
+      background: transparent;
+      color: var(--hl-muted);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .hl-tab.active {
+      background: var(--hl-tab-active-bg);
+      border-color: color-mix(in srgb, var(--hl-frame) 65%, transparent);
+      color: var(--hl-fg);
+    }
+
+    .hl-body {
+      flex: 1 1 0;
+      min-height: 0;
+      background: var(--hl-layer-3);
+      border: 1px solid var(--hl-border-subtle);
+      border-radius: var(--hl-radius);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--hl-fg);
+      overflow: hidden;
+    }
+
+    .hl-body.flash-lost {
+      background: color-mix(in srgb, var(--hl-bad) 16%, var(--hl-layer-3));
+      border-color: color-mix(in srgb, var(--hl-bad) 65%, transparent);
+    }
+
+    .hl-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-variant-numeric: tabular-nums;
+      color: var(--hl-muted);
+    }
+
+    .hl-metrics strong.ok {
+      color: var(--hl-ok);
+      font-weight: 500;
+    }
+
+    .hl-metrics strong.bad {
+      color: var(--hl-bad);
+      font-weight: 500;
+    }
+
+    .hl-event-note {
+      font-size: 12px;
+      color: var(--hl-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .hl-event-note.bad {
+      color: var(--hl-bad);
+    }
+
+    .hl-event-note.ok {
+      color: var(--hl-ok);
+    }
+
+    .tree-box {
+      border: 1px solid var(--border);
+      background: var(--bg-weak);
+      padding: var(--space-3);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      line-height: 1.55;
+      color: var(--text-strong);
+      overflow-x: auto;
+      white-space: pre;
+      font-variant-numeric: tabular-nums;
+      min-height: 9rem;
+    }
+
+    .tree-box .dim {
+      color: var(--text-weak);
+    }
+
+    .tree-box .bad {
+      color: var(--status-outage);
+    }
+
+    .tree-box .ok {
+      color: var(--status-ok);
+    }
+
+    /* ── View 3: 3-Tier Trellis Flow ── */
+    .tier-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-4);
+    }
+
+    @media (max-width: 58rem) {
+      .tier-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .tier-card {
+      border: 1px solid var(--border);
+      background: var(--bg-weak);
+      padding: var(--space-3);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      transition: border-color var(--duration-color) var(--ease-out),
+        background var(--duration-color) var(--ease-out);
+    }
+
+    .tier-card[data-active="true"] {
+      border-color: var(--link);
+      background: var(--grey-2);
+    }
+
+    .tier-card[data-active="skipped"] {
+      opacity: 0.48;
+    }
+
+    .tier-kicker {
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      color: var(--text-weak);
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    .tier-title {
+      font-family: var(--font-mono);
+      font-size: var(--fs-small);
+      color: var(--text-strong);
+      font-weight: 400;
+      -webkit-text-stroke: var(--title-stroke);
+    }
+
+    .tier-list {
+      margin: 0;
+      padding-left: 1.1rem;
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    .tier-badge {
+      margin-top: auto;
+      padding-top: var(--space-2);
+      border-top: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      color: var(--text-weak);
+    }
+
+    .trace-box {
+      margin-top: var(--space-4);
+      border: 1px solid var(--border);
+      background: var(--bg-weak);
+      padding: var(--space-3);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      color: var(--text-strong);
+      line-height: 1.6;
+      white-space: pre-wrap;
+    }
+
+    .trace-box span.dim {
+      color: var(--text-weak);
+    }
+
+    .trace-box span.ok {
+      color: var(--status-ok);
+    }
+
+    .legend {
+      margin-top: var(--space-4);
+      padding-top: var(--space-3);
+      border-top: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: var(--fs-micro);
+      color: var(--text-weak);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hl-pane,
+      .tier-card,
+      button,
+      label.toggle-chip {
+        transition: opacity var(--duration-color) ease !important;
+      }
+    }
+
+    html[data-reduced="true"] .hl-pane,
+    html[data-reduced="true"] .tier-card,
+    html[data-reduced="true"] button,
+    html[data-reduced="true"] label.toggle-chip {
+      transition: opacity var(--duration-color) ease !important;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="aid">
+    <header>
+      <div class="title-block">
+        <h1><span class="mark" aria-hidden="true"></span>ADR-0009 · Pure rect solver &amp; flat keyed rendering</h1>
+        <p class="thesis">Splitting a recursive component tree destroys live panes; projecting <code>computeLayoutRects()</code> onto flat keyed layers keeps every view at <code>mountCount = 1</code> and carries Trellis <code>Pane.id</code> straight to the DOM.</p>
+      </div>
+      <div class="toolbar">
+        <button type="button" id="reduced-btn" aria-pressed="false">Reduced motion</button>
+        <button type="button" id="theme-btn">Theme</button>
+      </div>
+    </header>
+
+    <div class="tab-strip" role="tablist" aria-label="Visual aid views">
+      <button type="button" role="tab" id="tab-layers" aria-selected="true" aria-controls="panel-layers">Isometric Inspector</button>
+      <button type="button" role="tab" id="tab-compare" aria-selected="false" aria-controls="panel-compare">Before / After</button>
+      <button type="button" role="tab" id="tab-flow" aria-selected="false" aria-controls="panel-flow">3-Tier Trellis Flow</button>
+    </div>
+
+    <main class="stage">
+      <!-- ── Panel 1: Isometric DOM inspector ── -->
+      <section class="panel" id="panel-layers" role="tabpanel" aria-labelledby="tab-layers">
+        <div class="action-bar">
+          <div class="action-group" role="group" aria-label="Tree to inspect">
+            <button type="button" data-arch="flat" aria-pressed="true">Flat (ADR-0009)</button>
+            <button type="button" data-arch="recursive" aria-pressed="false">Recursive (today)</button>
+          </div>
+          <div class="action-group" role="group" aria-label="What height means">
+            <button type="button" data-axis="z" aria-pressed="true">Height = z-index</button>
+            <button type="button" data-axis="dom" aria-pressed="false">Height = DOM depth</button>
+          </div>
+        </div>
+        <div class="action-bar">
+          <div class="action-group">
+            <button type="button" id="s3d-split-root">Split Root (H)</button>
+            <button type="button" id="s3d-split-cross">Cross-Axis Split (V)</button>
+            <button type="button" id="s3d-move-tab">Move Tab Across</button>
+            <button type="button" id="s3d-menu" aria-pressed="true">Pane menu open</button>
+            <button type="button" id="s3d-reset">Reset</button>
+          </div>
+          <div class="action-note" id="s3d-step" aria-live="polite"></div>
+        </div>
+
+        <div class="stack-wrap">
+          <div class="scene-shell" id="scene-shell" tabindex="0" role="group"
+            aria-label="Isometric DOM inspector. Arrow keys orbit, plus and minus zoom, R returns to isometric. The stacking order list beside it holds the same information.">
+            <div class="iso-scene" id="iso-scene" aria-hidden="true"></div>
+            <svg class="scene-overlay" id="scene-overlay" aria-hidden="true"></svg>
+            <div class="scene-label" id="scene-label" aria-hidden="true" hidden></div>
+            <div class="scene-hud">
+              <span>Click to inspect · Drag to orbit · Scroll to zoom</span>
+              <span id="hud-right"></span>
+            </div>
+          </div>
+
+          <div class="stack-sidebar">
+            <div class="sidebar-group">
+              <div class="sidebar-kicker"><span id="ladder-title">Stacking order, front to back</span></div>
+              <div class="ladder" id="ladder"></div>
+            </div>
+
+            <div class="sidebar-group">
+              <div class="sidebar-kicker"><span>Element</span></div>
+              <dl class="detail" id="detail"></dl>
+              <div class="crumbs" id="crumbs" role="group" aria-label="Ancestors"></div>
+            </div>
+
+            <div class="sidebar-group">
+              <label class="sidebar-kicker" for="explode-range"><span>Separation</span><span id="explode-val">70%</span></label>
+              <input type="range" id="explode-range" min="0" max="100" value="70" />
+              <div class="preset-grid">
+                <button type="button" data-cam="iso" aria-pressed="true">Isometric</button>
+                <button type="button" id="cam-turn">Turn 90°</button>
+                <button type="button" data-cam="side" aria-pressed="false">Side</button>
+                <button type="button" data-cam="top" aria-pressed="false">Top</button>
+              </div>
+              <label class="toggle-chip"><input type="checkbox" id="opt-tint" checked />Color by level</label>
+              <label class="toggle-chip"><input type="checkbox" id="opt-tags" checked />z-index tags</label>
+              <label class="toggle-chip"><input type="checkbox" id="opt-hidden" checked />Hidden keepAlive views</label>
+            </div>
+          </div>
+        </div>
+        <p class="stack-note" id="stack-note"></p>
+        <div class="spec-clip" aria-hidden="true" inert><div class="spec" id="spec"></div></div>
+      </section>
+
+      <!-- ── Panel 2: Before / After ── -->
+      <section class="panel" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+        <div class="action-bar">
+          <div class="action-group">
+            <button type="button" id="act-split-root">Split Root (H)</button>
+            <button type="button" id="act-split-cross">Cross-Axis Split (V)</button>
+            <button type="button" id="act-move-tab">Move Tab Across</button>
+            <button type="button" id="act-reset">Reset</button>
+          </div>
+          <div class="action-note" id="compare-step">Step 0 · Single root pane</div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="compare-col">
+            <div class="col-head">
+              <span>Today · Recursive <code>LayoutNode.svelte</code></span>
+              <span class="status-tag bad" id="rec-badge">Remounts: 0</span>
+            </div>
+            <div class="hl-viewport">
+              <div class="hl-workspace" id="rec-workspace" aria-label="Recursive layout preview"></div>
+            </div>
+            <div class="tree-box" id="rec-tree"></div>
+          </div>
+
+          <div class="compare-col">
+            <div class="col-head">
+              <span>ADR-0009 · <code>computeLayoutRects()</code> + Flat Layers</span>
+              <span class="status-tag ok" id="flat-badge">Max mount: 1</span>
+            </div>
+            <div class="hl-viewport">
+              <div class="hl-workspace" id="flat-workspace" aria-label="Flat keyed layout preview"></div>
+            </div>
+            <div class="tree-box" id="flat-tree"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Panel 3: 3-Tier Trellis Flow ── -->
+      <section class="panel" id="panel-flow" role="tabpanel" aria-labelledby="tab-flow" hidden>
+        <div class="action-bar">
+          <div class="action-group">
+            <button type="button" class="trace-btn" data-trace="split" aria-pressed="true">Click: Split Pane</button>
+            <button type="button" class="trace-btn" data-trace="resize" aria-pressed="false">Drag: Resize Gutter</button>
+            <button type="button" class="trace-btn" data-trace="hover" aria-pressed="false">Hover: Focus Tab</button>
+            <button type="button" class="trace-btn" data-trace="pin" aria-pressed="false">Carry: Pin to Overlay</button>
+          </div>
+          <div class="action-note" id="trace-writes">Graph writes: 1 atomic op</div>
+        </div>
+
+        <div class="tier-grid">
+          <div class="tier-card" id="tier-1" data-active="true">
+            <div class="tier-kicker"><span>TIER 1</span><span>HOST / DURABLE</span></div>
+            <div class="tier-title">Trellis Ontology</div>
+            <ul class="tier-list">
+              <li>Space (mode, active, root)</li>
+              <li>Split (direction, splitPoints)</li>
+              <li>Pane (permanent id, tabs)</li>
+              <li>Surface (id, kind, title, ref)</li>
+              <li>Overlay (pin, modal | dock)</li>
+            </ul>
+            <div class="tier-badge">Agent-addressable · SSE synced</div>
+          </div>
+
+          <div class="tier-card" id="tier-2" data-active="true">
+            <div class="tier-kicker"><span>TIER 2</span><span>PURE TS / QV4-SAFE</span></div>
+            <div class="tier-title">Projection &amp; Solver</div>
+            <ul class="tier-list">
+              <li>projectLayout() keeps Pane.id</li>
+              <li>computeLayoutRects(root, vp)</li>
+              <li>minSpanForNode() clamping</li>
+              <li>canSplitRect() thresholds</li>
+              <li>hitTestLayout() zones</li>
+            </ul>
+            <div class="tier-badge">Zero DOM · Zero graph writes</div>
+          </div>
+
+          <div class="tier-card" id="tier-3" data-active="true">
+            <div class="tier-kicker"><span>TIER 3</span><span>LOCAL 60FPS</span></div>
+            <div class="tier-title">Ephemeral UI State</div>
+            <ul class="tier-list">
+              <li>Hover focus &amp; drag position</li>
+              <li>Gliding ghost &amp; shake flash</li>
+              <li>Out Expo / Snappy frames</li>
+              <li>Tab scrollLeft &amp; overflow N</li>
+              <li>Open menus &amp; alert dialog</li>
+            </ul>
+            <div class="tier-badge">Never persisted · Web / svelte-qml</div>
+          </div>
+        </div>
+
+        <div class="trace-box" id="trace-detail"></div>
+      </section>
+    </main>
+
+    <p class="legend">
+      <span>Aid chrome: Turtle tokens (<code>--bg</code>, <code>--text</code>, <code>--border</code>, <code>--link</code>, <code>--brand</code>)</span>
+      <span>Product stage: Horizon tokens (<code>--hl-layer-0..3</code>, <code>--hl-tab-active-bg</code>, <code>--hl-pad</code>, <code>--hl-radius</code>)</span>
+    </p>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const root = document.documentElement;
+
+      function resolvedScheme() {
+        const forced = root.style.colorScheme;
+        if (forced === 'light' || forced === 'dark') return forced;
+        return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+
+      function isReducedMotion() {
+        return root.dataset.reduced === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      }
+
+      document.getElementById('theme-btn').addEventListener('click', () => {
+        root.style.colorScheme = resolvedScheme() === 'dark' ? 'light' : 'dark';
+        if (scene) scene.markThemeDirty();
+      });
+
+      const reducedBtn = document.getElementById('reduced-btn');
+      reducedBtn.addEventListener('click', () => {
+        const next = root.dataset.reduced !== 'true';
+        root.dataset.reduced = String(next);
+        reducedBtn.setAttribute('aria-pressed', String(next));
+        if (scene) scene.onReducedChange(next);
+      });
+
+      // Tabs
+      const tabs = [
+        ['tab-layers', 'panel-layers'],
+        ['tab-compare', 'panel-compare'],
+        ['tab-flow', 'panel-flow'],
+      ];
+      tabs.forEach(([tid, pid]) => {
+        document.getElementById(tid).addEventListener('click', () => {
+          tabs.forEach(([t, p]) => {
+            const active = t === tid;
+            document.getElementById(t).setAttribute('aria-selected', String(active));
+            document.getElementById(p).hidden = !active;
+          });
+          if (tid === 'tab-layers' && scene) scene.resize();
+        });
+      });
+
+      // ── Shared 4-step ADR-0009 Layout Scenario ──
+      const TITLES = {
+        horizon: 'HorizonLayout.svelte',
+        notes: 'Notes.md',
+        terminal: 'Terminal',
+        logs: 'Logs',
+      };
+      const BASE_CURSORS = { horizon: 'ln 42', notes: 'ln 17', terminal: 'ln 1', logs: 'ln 1' };
+      const SNIPPETS = {
+        horizon: ['const rects = computeLayoutRects(root, vp);', 'key={pane.id}  // survives splits'],
+        notes: ['# ADR-0009 Notes', '- keepAlive view stays mounted'],
+        terminal: ['$ bun run test:unit-smoke', '10/10 passed · design-taste ok'],
+        logs: ['[solver] split p1 -> p1 / p3', '[stage]  remounts: 0'],
+      };
+
+      // ── View 1: Isometric DOM inspector ──
+      // 1. buildSpecimen() lays out a real DOM tree, flat or recursive.
+      // 2. inspect() walks it and reads computed z-index and stacking contexts.
+      // 3. The scene draws each box as a plane, orthographically.
+      const scene = (() => {
+        const $ = (id) => document.getElementById(id);
+        const W = 640, H = 420;
+        const ISO_PITCH = (Math.atan(Math.SQRT2) * 180) / Math.PI; // 54.7356°
+        const Z_STEP = 96, DOM_STEP = 34, NEST_STEP = 4;
+        const shell = $('scene-shell'), sceneEl = $('iso-scene'), svg = $('scene-overlay');
+        const spec = $('spec'), chip = $('scene-label');
+
+        const st = {
+          arch: 'flat', axis: 'z', step: 0, menu: true, sep: 0.7,
+          tint: true, tags: true, hidden: true, isolate: null, selected: null, hover: null,
+        };
+        const cam = { pitch: ISO_PITCH, yaw: -45, scale: 0.7, cx: 0, cy: 0, zoom: 1, mid: 0 };
+        const camTo = { ...cam };
+
+        // ── Specimen ──
+        function el(cls, key, ...kids) {
+          const n = document.createElement('div');
+          if (cls[0] === '#') { n.id = cls.slice(1).split(' ')[0]; n.className = 'layer'; }
+          else n.className = cls;
+          if (key) n.dataset.key = key;
+          n.append(...kids);
+          return n;
+        }
+
+        const PANES = [
+          { p1: { tabs: ['horizon', 'notes'], active: 'horizon' } },
+          { p1: { tabs: ['horizon', 'notes'], active: 'horizon' }, p2: { tabs: ['terminal'], active: 'terminal' } },
+          { p1: { tabs: ['horizon', 'notes'], active: 'horizon' }, p3: { tabs: ['logs'], active: 'logs' }, p2: { tabs: ['terminal'], active: 'terminal' } },
+          { p1: { tabs: ['notes'], active: 'notes' }, p3: { tabs: ['logs'], active: 'logs' }, p2: { tabs: ['terminal', 'horizon'], active: 'horizon' } },
+        ];
+        const STEP_LABELS = ['Single root pane', 'Root split', 'Cross-axis split', 'Tab moved across panes'];
+
+        // Which component instance hosts each view. When the host path changes
+        // under the recursive renderer, Svelte tears the view down and remounts it.
+        const mounts = { flat: {}, recursive: {} };
+        const hosts = { flat: {}, recursive: {} };
+        const treePath = (id, step) =>
+          step === 0 ? 'group' : id === 'p2' ? 'split/1' : step === 1 ? 'split/0' : `split/0/split/${id === 'p1' ? 0 : 1}`;
+
+        function countMounts(step) {
+          for (const arch of ['flat', 'recursive']) {
+            const next = {};
+            for (const [id, p] of Object.entries(PANES[step])) {
+              for (const v of p.tabs) next[v] = arch === 'flat' ? v : treePath(id, step);
+            }
+            for (const v in next) {
+              if (hosts[arch][v] !== next[v]) mounts[arch][v] = (mounts[arch][v] || 0) + 1;
+            }
+            hosts[arch] = next;
+          }
+        }
+
+        function resetMounts() {
+          for (const a of ['flat', 'recursive']) { mounts[a] = {}; hosts[a] = {}; }
+          countMounts(0);
+        }
+
+        function tabBar(p) {
+          const tabs = p.tabs.map((v) => {
+            const t = el(`tab${v === p.active ? ' active' : ''}`, `tab:${v}`);
+            t.textContent = TITLES[v];
+            return t;
+          });
+          return el('tab-bar', '', el('tabs-wrap', '', el('tabs-viewport', '', el('tabs', '', ...tabs))));
+        }
+
+        function viewHost(v) {
+          const n = mounts[st.arch][v];
+          const lines = SNIPPETS[v].map((s) => { const d = el('line', ''); d.textContent = s; return d; });
+          const m = el(`mount${n > 1 ? ' lost' : ''}`, '');
+          m.textContent = `Mount: ${n}`;
+          return el('view-host', `view:${v}`, ...lines, m);
+        }
+
+        function menu() {
+          const items = ['Split right', 'Split down', 'Close pane'].map((s) => {
+            const d = el('menu-item', ''); d.textContent = s; return d;
+          });
+          return el('menu', 'menu', ...items);
+        }
+
+        const box = (n, r) => Object.assign(n.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+
+        function buildFlat() {
+          const SW = W - 14, SH = H - 34, g = 6; // stage: workspace card inside its border
+          const sx = Math.round((SW - g) * 0.56), sy = Math.round((SH - g * 3) * 0.56);
+          const s = st.step, full = { x: g, y: g, w: SW - g * 2, h: SH - g * 2 };
+          const rects = s === 0 ? { p1: full } : {
+            p1: { x: g, y: g, w: sx - g, h: s > 1 ? sy : full.h },
+            p3: { x: g, y: g * 2 + sy, w: sx - g, h: SH - g * 3 - sy },
+            p2: { x: sx + g, y: g, w: SW - sx - g * 2, h: full.h },
+          };
+          const paneLayer = el('#pane-layer', 'l:pane'), viewLayer = el('#view-layer', 'l:view');
+          const rzLayer = el('#resizer-layer', 'l:rz'), overlay = el('#overlay-layer', 'l:overlay');
+          for (const [id, p] of Object.entries(PANES[s])) {
+            const r = rects[id];
+            const card = el('pane-card', `pane:${id}`, tabBar(p), el('content', `well:${id}`));
+            box(card, r);
+            paneLayer.append(card);
+            for (const v of p.tabs) {
+              const host = viewHost(v);
+              box(host, { x: r.x + 7, y: r.y + 39, w: r.w - 14, h: r.h - 46 });
+              if (v !== p.active) host.style.visibility = 'hidden';
+              viewLayer.append(host);
+            }
+          }
+          const rz = (key, r) => { const n = el('resizer', key); n.dataset.rest = ''; box(n, r); rzLayer.append(n); };
+          if (s > 0) rz('rz:r:0', { x: sx, y: g, w: g, h: full.h });
+          if (s > 1) rz('rz:r.0:0', { x: g, y: g + sy, w: sx - g, h: g });
+          if (st.menu) { const m = menu(); m.style.top = '38px'; m.style.right = '14px'; overlay.append(m); }
+          return el('workspace-card', 'shell', el('layout-stage', '', paneLayer, viewLayer, rzLayer, overlay));
+        }
+
+        function buildRecursive() {
+          const s = st.step, panes = PANES[s];
+          const group = (id) => {
+            const p = panes[id], bar = tabBar(p);
+            if (st.menu && id === (s ? 'p2' : 'p1')) bar.append(menu());
+            const kids = p.tabs.map((v) => {
+              const c = el('content', v === p.active ? `well:${id}` : '', viewHost(v));
+              if (v !== p.active) c.style.display = 'none'; // TabGroup.svelte does the same
+              return c;
+            });
+            return el('horizon-layout-tabgroup', `pane:${id}`, bar, ...kids);
+          };
+          const split = (dir, key, a, b) => {
+            const pane = (n, f) => { const d = el('horizon-layout-split__pane', '', n); d.style.flex = `${f} 1 0`; return d; };
+            const handle = el('horizon-layout-split__resizer-handle', key);
+            handle.dataset.rest = '';
+            return el(`horizon-layout-split horizon-layout-split--${dir}`, '', pane(a, 0.56), el('horizon-layout-split__resizer', '', handle), pane(b, 0.44));
+          };
+          const root = s === 0 ? group('p1')
+            : split('horizontal', 'rz:r:0', s === 1 ? group('p1') : split('vertical', 'rz:r.0:0', group('p1'), group('p3')), group('p2'));
+          return el('horizon-layout', 'shell', el('horizon-layout__content', '', root));
+        }
+
+        // ── Walker ──
+        const name = (n) => (n === spec ? 'root pane (L0)' : n.id ? `#${n.id}` : `.${n.classList[0]}`);
+        const clear = (c) => c === 'transparent' || /[,/]\s*0(\.0+)?\)$/.test(c);
+
+        function contextReason(cs, z, flexItem) {
+          if (z !== null) return flexItem && cs.position === 'static' ? 'flex item + z-index' : `position: ${cs.position} + z-index`;
+          if (cs.position === 'fixed' || cs.position === 'sticky') return `position: ${cs.position}`;
+          if (cs.isolation === 'isolate') return 'isolation: isolate';
+          if (Number(cs.opacity) < 1) return 'opacity below 1';
+          for (const p of ['transform', 'filter', 'backdropFilter', 'perspective', 'clipPath', 'maskImage']) {
+            if (cs[p] && cs[p] !== 'none') return p;
+          }
+          if (cs.mixBlendMode !== 'normal') return 'mix-blend-mode';
+          if (/transform|opacity|filter/.test(cs.willChange)) return `will-change: ${cs.willChange}`;
+          if (/paint|layout|strict|content/.test(cs.contain)) return `contain: ${cs.contain}`;
+          return '';
+        }
+
+        function inspect() {
+          const origin = spec.getBoundingClientRect();
+          const out = [];
+          (function walk(n, parent, ctx, index) {
+            const cs = getComputedStyle(n);
+            if (cs.display === 'none') return;
+            const r = n.getBoundingClientRect();
+            const flexItem = !!parent && /flex|grid/.test(getComputedStyle(parent.el).display);
+            const z = cs.zIndex !== 'auto' && (cs.position !== 'static' || flexItem) ? Number(cs.zIndex) : null;
+            const reason = contextReason(cs, z, flexItem);
+            const leafText = !n.children.length && n.textContent.trim() !== '';
+            const bordered = parseFloat(cs.borderTopWidth) > 0 && !clear(cs.borderTopColor);
+            const painted = !clear(cs.backgroundColor) || bordered || leafText;
+            const node = {
+              el: n, parent, cs, z, reason, name: name(n),
+              key: n.dataset.key || `${parent ? parent.key : ''}/${n.classList[0]}:${index}`,
+              x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height,
+              depth: parent ? parent.depth + 1 : 0,
+              path: reason && parent ? [...ctx.path, z ?? 0] : ctx.path,
+              within: reason ? 0 : ctx.within + 1,
+              context: ctx.owner,
+              hiddenView: cs.visibility === 'hidden',
+              kind: 'rest' in n.dataset ? 'rest' : painted ? 'box' : reason ? 'sheet' : 'wrapper',
+              text: leafText ? n.textContent : '',
+            };
+            out.push(node);
+            const next = { path: node.path, within: node.within, owner: reason ? node : ctx.owner };
+            [...n.children].forEach((c, i) => walk(c, node, next, i));
+          })(spec, null, { path: [], within: 0, owner: null }, 0);
+          return out;
+        }
+
+        // Paint order: compare stacking paths left to right; a context paints before what it holds.
+        function comparePaths(a, b) {
+          for (let i = 0; i < Math.max(a.length, b.length); i++) {
+            if (a[i] === undefined) return -1;
+            if (b[i] === undefined) return 1;
+            if (a[i] !== b[i]) return a[i] - b[i];
+          }
+          return 0;
+        }
+
+        // ── Scene ──
+        let nodes = [], levels = [], byKey = new Map();
+        const planes = new Map(); // key -> { el, text, tag, cur, to }
+        const levelColor = (i) => `color-mix(in oklab, #24406e, #8fd0ff ${Math.round((i / Math.max(1, levels.length - 1)) * 100)}%)`;
+
+        function rebuild() {
+          const status = el('status-bar', 'status');
+          status.textContent = 'horizon · workspace 1';
+          spec.replaceChildren(status, st.arch === 'flat' ? buildFlat() : buildRecursive());
+          const all = inspect();
+          byKey = new Map(all.map((n) => [n.key, n]));
+          const maxDepth = Math.max(...all.map((n) => n.depth));
+          const contexts = all.filter((n) => n.reason).length;
+          nodes = all.filter((n) => n.w > 0 && n.h > 0 && (st.hidden || !n.hiddenView));
+
+          if (st.axis === 'z') {
+            nodes = nodes.filter((n) => n.kind !== 'wrapper');
+            const paths = [...new Map(nodes.map((n) => [n.path.join('.'), n.path])).values()].sort(comparePaths);
+            levels = paths.map((p) => ({ label: p.length ? `z ${p.join(' › ')}` : 'base' }));
+            const at = new Map(paths.map((p, i) => [p.join('.'), i]));
+            nodes.forEach((n) => { n.level = at.get(n.path.join('.')); });
+          } else {
+            levels = Array.from({ length: maxDepth + 1 }, (_, i) => ({ label: `depth ${i}` }));
+            nodes.forEach((n) => { n.level = n.depth; });
+          }
+          levels.forEach((l, i) => { l.nodes = nodes.filter((n) => n.level === i); });
+          if (st.isolate !== null && st.isolate >= levels.length) st.isolate = null;
+          if (!byKey.has(st.selected)) st.selected = null;
+          st.hover = null;
+
+          const seen = new Set();
+          for (const n of nodes) {
+            seen.add(n.key);
+            let p = planes.get(n.key);
+            if (!p) {
+              p = { el: document.createElement('div'), text: document.createElement('div'), tag: document.createElement('span'), cur: null };
+              p.el.className = 'plane';
+              p.el.dataset.plane = n.key;
+              p.text.className = 'plane-text';
+              p.tag.className = 'z-tag';
+              planes.set(n.key, p);
+              sceneEl.append(p.el);
+            }
+            p.node = n;
+            paint(p);
+          }
+          for (const [k, p] of planes) if (!seen.has(k)) { p.el.remove(); planes.delete(k); }
+
+          $('s3d-step').textContent = `Step ${st.step} of 3 · ${STEP_LABELS[st.step]}`;
+          $('s3d-split-root').disabled = st.step !== 0;
+          $('s3d-split-cross').disabled = st.step !== 1;
+          $('s3d-move-tab').disabled = st.step !== 2;
+          $('hud-right').innerHTML =
+            `DOM depth <strong>${maxDepth}</strong> · Stacking contexts <strong>${contexts}</strong> · Most mounts <strong>${Math.max(...Object.values(mounts[st.arch]))}</strong>`;
+          $('stack-note').textContent = noteText(maxDepth);
+          renderLadder();
+          renderDetail();
+          retarget();
+        }
+
+        function noteText(depth) {
+          if (st.axis === 'dom') {
+            return st.arch === 'flat'
+              ? `The flat tree stays ${depth} levels deep at every step. Splitting adds siblings to a layer, so nothing above a live view changes.`
+              : `The recursive tree is ${depth} levels deep at this step. Each nested split puts two more levels above the panes inside it, and swapping that branch is what remounts them.`;
+          }
+          return st.arch === 'flat'
+            ? 'Each layer is its own stacking context, so a z-index inside one can never compete with another layer. The z values are the motion mockup’s, not src/lib’s.'
+            : 'In solid mode panes create no stacking context, so resizers (10) and the pane menu (40) from every pane share the root context. Glass mode differs: backdrop-filter makes each pane a context. The values come from horizon-layout.css before the ADR-0009 change.';
+        }
+
+        function paint(p) {
+          const n = p.node, cs = n.cs, s = p.el.style;
+          const color = levelColor(n.level);
+          p.el.dataset.kind = n.kind;
+          p.el.toggleAttribute('data-hidden-view', n.hiddenView);
+          s.setProperty('--lvl', color);
+          if (n.kind === 'box') {
+            const filled = !clear(cs.backgroundColor);
+            const bg = cs.backgroundColor;
+            s.background = !filled ? 'none' : st.tint ? `color-mix(in oklab, ${bg}, ${color} 46%)` : bg;
+            s.border = parseFloat(cs.borderTopWidth) ? `1px solid ${st.tint ? `color-mix(in oklab, ${cs.borderTopColor}, ${color} 60%)` : cs.borderTopColor}` : '0';
+            s.borderRadius = cs.borderTopLeftRadius;
+          } else {
+            s.background = s.border = s.borderRadius = '';
+          }
+          p.text.textContent = n.text;
+          if (n.text) {
+            Object.assign(p.text.style, { font: cs.font, lineHeight: cs.lineHeight, color: cs.color, padding: cs.padding });
+          }
+          p.tag.textContent = n.z === null ? '' : `z ${n.path.join(' › ')}`;
+          p.el.replaceChildren(...(n.text ? [p.text] : []), ...(st.tags && n.z !== null ? [p.tag] : []));
+        }
+
+        const heightOf = (n) =>
+          st.sep * (st.axis === 'z' ? n.level * Z_STEP + (n.within - (n.hiddenView ? 4 : 0)) * NEST_STEP : n.level * DOM_STEP) +
+          (st.axis === 'z' ? n.within * 0.4 : n.depth * 0.4);
+        const levelHeight = (i) => st.sep * i * (st.axis === 'z' ? Z_STEP : DOM_STEP);
+
+        const RAD = Math.PI / 180;
+        function project(x, y, z, c = cam) {
+          const a = x - W / 2, b = y - H / 2, k = z - c.mid;
+          const cy = Math.cos(c.yaw * RAD), sy = Math.sin(c.yaw * RAD);
+          const u = a * cy - b * sy, v = a * sy + b * cy;
+          return [c.cx + c.scale * u, c.cy + c.scale * (v * Math.cos(c.pitch * RAD) - k * Math.sin(c.pitch * RAD))];
+        }
+        const CORNERS = [[0, 0], [W, 0], [W, H], [0, H]];
+
+        function retarget(refit = true) {
+          for (const p of planes.values()) {
+            const n = p.node;
+            p.to = [n.x, n.y, heightOf(n), n.w, n.h];
+            if (!p.cur) p.cur = [...p.to];
+          }
+          if (refit) fit();
+          if (isReducedMotion()) snap();
+          kick();
+        }
+
+        // Frame the whole box for the camera we are heading to. Orbiting by hand never refits.
+        function fit() {
+          const sw = shell.clientWidth, sh = shell.clientHeight;
+          if (!sw || !sh) return;
+          const top = levelHeight(levels.length - 1) + 12;
+          const probe = { ...camTo, scale: 1, cx: 0, cy: 0, mid: top / 2 };
+          const pts = CORNERS.flatMap(([x, y]) => [project(x, y, 0, probe), project(x, y, top, probe)]);
+          const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+          const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+          const padL = 92, padR = 24, padT = 28, padB = 60;
+          camTo.scale = Math.min((sw - padL - padR) / bw, (sh - padT - padB) / bh, 1.4) * camTo.zoom;
+          camTo.cx = (sw + padL - padR) / 2;
+          camTo.cy = (sh + padT - padB) / 2;
+          camTo.mid = top / 2;
+        }
+
+        function snap() {
+          Object.assign(cam, camTo);
+          for (const p of planes.values()) p.cur = [...p.to];
+        }
+
+        let raf = 0, last = 0;
+        function kick() {
+          if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+        }
+        function tick(now) {
+          raf = 0;
+          // Exponential approach: retargets from wherever things are, so it can be interrupted.
+          const k = 1 - Math.exp(-Math.min(0.05, (now - last) / 1000) * 16);
+          last = now;
+          let moving = false;
+          const toward = (a, b) => {
+            if (Math.abs(b - a) < 0.02) return b;
+            moving = true;
+            return a + (b - a) * k;
+          };
+          for (const key of ['pitch', 'yaw', 'cx', 'cy', 'mid']) cam[key] = toward(cam[key], camTo[key]);
+          cam.scale = Math.abs(camTo.scale - cam.scale) < 0.0005 ? camTo.scale : (moving = true, cam.scale + (camTo.scale - cam.scale) * k);
+          for (const p of planes.values()) p.cur = p.cur.map((v, i) => toward(v, p.to[i]));
+          draw();
+          if (moving) raf = requestAnimationFrame(tick);
+        }
+
+        function draw() {
+          sceneEl.style.transform =
+            `translate(${cam.cx}px, ${cam.cy}px) scale(${cam.scale}) rotateX(${cam.pitch}deg) rotateZ(${cam.yaw}deg) translate3d(${-W / 2}px, ${-H / 2}px, ${-cam.mid}px)`;
+          for (const p of planes.values()) {
+            const [x, y, z, w, h] = p.cur, s = p.el.style;
+            s.transform = `translate3d(${x}px, ${y}px, ${z}px)`;
+            s.width = `${w}px`;
+            s.height = `${h}px`;
+          }
+          drawOverlay();
+        }
+
+        const line = (a, b, cls) => `<line class="${cls}" x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}"/>`;
+
+        function drawOverlay() {
+          const top = levelHeight(levels.length - 1);
+          // Left, right and front corners are the silhouette, so nothing should hide these lines.
+          const ground = CORNERS.map(([x, y]) => ({ x, y, p: project(x, y, 0) }));
+          const left = ground.reduce((a, b) => (b.p[0] < a.p[0] - 0.5 ? b : a));
+          const right = ground.reduce((a, b) => (b.p[0] > a.p[0] + 0.5 ? b : a));
+          const front = ground.reduce((a, b) => (b.p[1] > a.p[1] + 0.5 ? b : a));
+          let out = '';
+          for (const c of new Set([right, front])) if (c !== left) out += line(c.p, project(c.x, c.y, top), 'hull');
+          out += line(left.p, project(left.x, left.y, top), 'axis');
+          let lastY = Infinity;
+          levels.forEach((l, i) => {
+            const [x, y] = project(left.x, left.y, levelHeight(i));
+            out += line([x - 6, y], [x, y], 'axis');
+            if (lastY - y < 13) return; // skip labels that would overlap
+            lastY = y;
+            out += `<text x="${x - 10}" y="${y}">${l.label}</text>`;
+          });
+
+          const focus = planes.get(st.hover) || planes.get(st.selected);
+          chip.hidden = !focus;
+          if (focus) {
+            const [x, y, z, w, h] = focus.cur;
+            const cs = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+            cs.forEach(([a, b]) => { out += line(project(a, b, 0), project(a, b, z), 'drop'); });
+            const pts = cs.map(([a, b]) => project(a, b, z));
+            const up = pts.reduce((a, b) => (b[1] < a[1] ? b : a));
+            const n = focus.node;
+            chip.textContent = `${n.name} · ${n.z === null ? 'z auto' : `z ${n.z}`}`;
+            const px = Math.max(4, Math.min(up[0] - chip.offsetWidth / 2, shell.clientWidth - chip.offsetWidth - 4));
+            chip.style.transform = `translate(${px}px, ${Math.max(4, up[1] - 32)}px)`;
+          }
+          svg.innerHTML = out;
+        }
+
+        // ── Sidebar ──
+        function renderLadder() {
+          $('ladder-title').textContent = st.axis === 'z' ? 'Stacking order, front to back' : 'DOM depth, deepest first';
+          $('ladder').replaceChildren(...levels.map((l, i) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.setAttribute('aria-pressed', String(st.isolate === i));
+            b.style.setProperty('--lvl', levelColor(i));
+            const owners = st.axis === 'z' ? l.nodes.filter((n) => n.reason) : l.nodes;
+            const names = [...new Set((owners.length ? owners : l.nodes).map((n) => n.name))].join(', ');
+            b.title = `${names} (${l.nodes.length} boxes). Click to isolate.`;
+            const parts = [['i', ''], ['span', l.label], ['span', names], ['span', String(l.nodes.length)]].map(([t, s]) => {
+              const x = document.createElement(t); x.textContent = s; return x;
+            });
+            parts[2].className = 'name';
+            b.append(...parts);
+            b.addEventListener('click', () => { st.isolate = st.isolate === i ? null : i; marks(); [...$('ladder').children].forEach((c) => c.setAttribute('aria-pressed', String(c === b && st.isolate !== null))); });
+            return b;
+          }).reverse());
+          marks();
+        }
+
+        function marks() {
+          for (const [k, p] of planes) {
+            p.el.toggleAttribute('data-selected', k === st.selected);
+            p.el.toggleAttribute('data-hover', k === st.hover);
+            p.el.toggleAttribute('data-dim', st.isolate !== null && p.node.level !== st.isolate);
+          }
+          kick();
+        }
+
+        function renderDetail() {
+          const n = byKey.get(st.selected), d = $('detail'), c = $('crumbs');
+          c.replaceChildren();
+          if (!n) { d.innerHTML = '<dt>None selected</dt><dd></dd>'; return; }
+          const rows = [
+            ['selector', n.name],
+            ['z-index', n.z === null ? 'auto' : String(n.z)],
+            ['context', n.reason ? `creates one (${n.reason})` : `paints in ${n.context ? n.context.name : 'root'}`],
+            ['order', n.path.length ? `base › ${n.path.join(' › ')}` : 'base'],
+            ['depth', String(n.depth)],
+            ['box', `${Math.round(n.x)}, ${Math.round(n.y)} · ${Math.round(n.w)} × ${Math.round(n.h)}`],
+          ];
+          d.replaceChildren(...rows.flatMap(([k, v]) => {
+            const dt = document.createElement('dt'), dd = document.createElement('dd');
+            dt.textContent = k; dd.textContent = v;
+            return [dt, dd];
+          }));
+          for (let a = n.parent; a; a = a.parent) {
+            const b = document.createElement('button'), key = a.key;
+            b.type = 'button';
+            b.textContent = a.name;
+            b.addEventListener('click', () => select(key));
+            c.prepend(b);
+          }
+        }
+
+        function select(key) {
+          st.selected = key;
+          renderDetail();
+          marks();
+        }
+
+        // ── Camera ──
+        const pressCam = (id) => document.querySelectorAll('[data-cam]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cam === id)));
+        function preset(id) {
+          camTo.zoom = 1;
+          // Turn to the nearest matching yaw, so the camera never spins the long way round.
+          const near = (yaw) => yaw + Math.round((camTo.yaw - yaw) / 360) * 360;
+          if (id === 'iso') Object.assign(camTo, { pitch: ISO_PITCH, yaw: near(-45) });
+          if (id === 'side') Object.assign(camTo, { pitch: 84, yaw: near(0) });
+          if (id === 'top') Object.assign(camTo, { pitch: 0, yaw: near(0) });
+          pressCam(id);
+          retarget();
+        }
+        function orbit(dYaw, dPitch) {
+          camTo.yaw += dYaw;
+          camTo.pitch = Math.max(0, Math.min(88, camTo.pitch + dPitch));
+          pressCam('');
+          if (isReducedMotion()) snap();
+          kick();
+        }
+        function zoom(f) {
+          const z = Math.max(0.5, Math.min(4, camTo.zoom * f));
+          camTo.scale *= z / camTo.zoom;
+          camTo.zoom = z;
+          if (isReducedMotion()) snap();
+          kick();
+        }
+
+        let down = null;
+        shell.addEventListener('pointerdown', (e) => {
+          if (e.button) return;
+          down = { x: e.clientX, y: e.clientY, moved: false, key: e.target.closest('.plane')?.dataset.plane ?? null };
+        });
+        shell.addEventListener('pointermove', (e) => {
+          if (!down) {
+            const key = e.target.closest('.plane')?.dataset.plane ?? null;
+            if (key !== st.hover) { st.hover = key; marks(); }
+            return;
+          }
+          const dx = e.clientX - down.x, dy = e.clientY - down.y;
+          if (!down.moved) {
+            if (Math.hypot(dx, dy) < 5) return;
+            down.moved = true;
+            shell.setPointerCapture(e.pointerId);
+            shell.dataset.dragging = '';
+            st.hover = null;
+            marks();
+          }
+          down.x = e.clientX;
+          down.y = e.clientY;
+          orbit(-dx * 0.35, dy * 0.3);
+          cam.yaw = camTo.yaw; // the finger is the camera: no lag while dragging
+          cam.pitch = camTo.pitch;
+        });
+        const release = (e) => {
+          if (down && !down.moved && e.type === 'pointerup') select(down.key);
+          down = null;
+          delete shell.dataset.dragging;
+        };
+        shell.addEventListener('pointerup', release);
+        shell.addEventListener('pointercancel', release);
+        shell.addEventListener('pointerleave', () => { if (!down && st.hover) { st.hover = null; marks(); } });
+        shell.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+        shell.addEventListener('dblclick', () => preset('iso'));
+        shell.addEventListener('keydown', (e) => {
+          const act = {
+            ArrowLeft: () => orbit(8, 0), ArrowRight: () => orbit(-8, 0),
+            ArrowUp: () => orbit(0, -6), ArrowDown: () => orbit(0, 6),
+            '+': () => zoom(1.15), '=': () => zoom(1.15), '-': () => zoom(1 / 1.15),
+            r: () => preset('iso'), R: () => preset('iso'), Escape: () => select(null),
+          }[e.key];
+          if (!act || e.metaKey || e.ctrlKey) return;
+          e.preventDefault();
+          act();
+        });
+
+        // ── Controls ──
+        function choose(attr, prop) {
+          const all = [...document.querySelectorAll(`[data-${attr}]`)];
+          all.forEach((b) => b.addEventListener('click', () => {
+            st[prop] = b.dataset[attr];
+            st.isolate = null;
+            all.forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+            rebuild();
+          }));
+        }
+        choose('arch', 'arch');
+        choose('axis', 'axis');
+        const goTo = (step) => { if (step) countMounts(step); else resetMounts(); st.step = step; rebuild(); };
+        $('s3d-split-root').addEventListener('click', () => goTo(1));
+        $('s3d-split-cross').addEventListener('click', () => goTo(2));
+        $('s3d-move-tab').addEventListener('click', () => goTo(3));
+        $('s3d-reset').addEventListener('click', () => goTo(0));
+        $('s3d-menu').addEventListener('click', (e) => {
+          st.menu = !st.menu;
+          e.currentTarget.setAttribute('aria-pressed', String(st.menu));
+          rebuild();
+        });
+        $('explode-range').addEventListener('input', (e) => {
+          st.sep = Number(e.target.value) / 100;
+          $('explode-val').textContent = `${e.target.value}%`;
+          retarget();
+        });
+        document.querySelectorAll('[data-cam]').forEach((b) => b.addEventListener('click', () => preset(b.dataset.cam)));
+        $('cam-turn').addEventListener('click', () => { camTo.yaw += 90; retarget(); });
+        for (const key of ['tint', 'tags', 'hidden']) {
+          $(`opt-${key}`).addEventListener('change', (e) => { st[key] = e.target.checked; rebuild(); });
+        }
+        new ResizeObserver(() => { fit(); snap(); kick(); }).observe(shell);
+
+        resetMounts();
+        rebuild();
+        snap();
+        return {
+          markThemeDirty: rebuild,
+          onReducedChange: (on) => { if (on) { snap(); kick(); } },
+          resize: () => { fit(); snap(); kick(); },
+        };
+      })();
+
+      // ── View 2: Before / After State Survival Simulation ──
+      const recWs = document.getElementById('rec-workspace');
+      const flatWs = document.getElementById('flat-workspace');
+      const recTreeEl = document.getElementById('rec-tree');
+      const flatTreeEl = document.getElementById('flat-tree');
+      const recBadge = document.getElementById('rec-badge');
+      const flatBadge = document.getElementById('flat-badge');
+      const stepEl = document.getElementById('compare-step');
+
+      let stepState = 0;
+      let remountTotal = 0;
+      let recViews = {};
+      let flatViews = {};
+
+      function makeMetrics(cursor) {
+        return { mounts: 1, bornAt: performance.now(), cursor, flash: false };
+      }
+
+      function fmtAlive(ms) {
+        const s = Math.max(0, Math.floor(ms / 1000));
+        return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}s`;
+      }
+
+      function initSim() {
+        stepState = 0;
+        remountTotal = 0;
+        recViews = {
+          horizon: makeMetrics(BASE_CURSORS.horizon),
+          notes: makeMetrics(BASE_CURSORS.notes),
+        };
+        flatViews = {
+          horizon: makeMetrics(BASE_CURSORS.horizon),
+          notes: makeMetrics(BASE_CURSORS.notes),
+        };
+        renderSim('Step 0 · Single root pane');
+      }
+
+      function remountRecursive(ids) {
+        const now = performance.now();
+        ids.forEach((id) => {
+          if (!recViews[id]) {
+            recViews[id] = makeMetrics(BASE_CURSORS[id]);
+            return;
+          }
+          recViews[id].mounts += 1;
+          recViews[id].bornAt = now;
+          recViews[id].cursor = 'ln 1';
+          recViews[id].flash = true;
+          remountTotal += 1;
+        });
+      }
+
+      function ensureFlat(ids) {
+        ids.forEach((id) => {
+          if (!flatViews[id]) flatViews[id] = makeMetrics(BASE_CURSORS[id]);
+          else flatViews[id].flash = false;
+        });
+      }
+
+      function panesForStep(s) {
+        if (s === 0) {
+          return [{ id: 'p1', rect: [6, 6, 97, 94], tabs: ['horizon', 'notes'], active: 'horizon' }];
+        }
+        if (s === 1) {
+          return [
+            { id: 'p1', rect: [6, 6, 54, 94], tabs: ['horizon', 'notes'], active: 'horizon' },
+            { id: 'p2', rect: [62, 6, 36, 94], tabs: ['terminal'], active: 'terminal' },
+          ];
+        }
+        if (s === 2) {
+          return [
+            { id: 'p1', rect: [6, 6, 54, 52], tabs: ['horizon', 'notes'], active: 'horizon' },
+            { id: 'p3', rect: [6, 62, 54, 38], tabs: ['logs'], active: 'logs' },
+            { id: 'p2', rect: [62, 6, 36, 94], tabs: ['terminal'], active: 'terminal' },
+          ];
+        }
+        return [
+          { id: 'p1', rect: [6, 6, 54, 52], tabs: ['notes'], active: 'notes' },
+          { id: 'p3', rect: [6, 62, 54, 38], tabs: ['logs'], active: 'logs' },
+          { id: 'p2', rect: [62, 6, 36, 94], tabs: ['terminal', 'horizon'], active: 'horizon' },
+        ];
+      }
+
+      function renderPaneInto(container, pane, viewMap, isRecursive) {
+        const el = document.createElement('div');
+        el.className = 'hl-pane';
+        const v = viewMap[pane.active];
+        if (isRecursive && v.flash) el.classList.add('flash-remount');
+        el.style.left = `calc(${pane.rect[0]}% - 3px)`;
+        el.style.top = `calc(${pane.rect[1]}% - 3px)`;
+        el.style.width = `calc(${pane.rect[2]}% - 1px)`;
+        el.style.height = `calc(${pane.rect[3]}% - 2px)`;
+
+        const bar = document.createElement('div');
+        bar.className = 'hl-tabbar';
+        pane.tabs.forEach((tid) => {
+          const t = document.createElement('span');
+          t.className = `hl-tab${tid === pane.active ? ' active' : ''}`;
+          t.textContent = TITLES[tid];
+          bar.append(t);
+        });
+
+        const body = document.createElement('div');
+        body.className = `hl-body${isRecursive && v.flash ? ' flash-lost' : ''}`;
+
+        const metrics = document.createElement('div');
+        metrics.className = 'hl-metrics';
+        const mountCls = v.mounts === 1 ? 'ok' : 'bad';
+        const alive = fmtAlive(performance.now() - v.bornAt);
+        metrics.innerHTML =
+          `<span>Mount: <strong class="${mountCls}">${v.mounts}</strong></span>` +
+          `<span>Alive: <strong data-alive="${isRecursive ? 'r' : 'f'}:${pane.active}">${alive}</strong></span>` +
+          `<span>Cursor: <strong>${v.cursor}</strong></span>`;
+
+        const note = document.createElement('div');
+        note.className = `hl-event-note${isRecursive && v.flash ? ' bad' : !isRecursive && stepState > 0 ? ' ok' : ''}`;
+        if (isRecursive && v.flash) note.textContent = 'UNMOUNTED · keepAlive + cursor lost';
+        else if (!isRecursive && stepState > 0) note.textContent = `key="${pane.active}" survived`;
+        else note.textContent = `key="${pane.id}" · ready`;
+
+        body.append(metrics, note);
+        el.append(bar, body);
+        container.append(el);
+      }
+
+      function renderSim(stepLabel) {
+        stepEl.textContent = stepLabel;
+        const panes = panesForStep(stepState);
+        recWs.innerHTML = '';
+        flatWs.innerHTML = '';
+        panes.forEach((p) => {
+          renderPaneInto(recWs, p, recViews, true);
+          renderPaneInto(flatWs, p, flatViews, false);
+        });
+
+        recBadge.textContent = `Remounts: ${remountTotal}`;
+        const maxFlat = Math.max(...Object.values(flatViews).map((v) => v.mounts));
+        flatBadge.textContent = `Max mount: ${maxFlat}`;
+
+        if (stepState === 0) {
+          recTreeEl.innerHTML =
+            `<span class="dim">DOM (recursive):</span>\n` +
+            `&lt;LayoutNode&gt;\n  └─ &lt;TabGroup [horizon, notes]&gt;`;
+          flatTreeEl.innerHTML =
+            `<span class="dim">DOM (flat keyed) · solver(vp = 500×280):</span>\n` +
+            `#pane-layer    [p1: 6,6 488×268]\n` +
+            `#view-layer    [horizon, notes]\n` +
+            `#resizer-layer []`;
+        } else if (stepState === 1) {
+          recTreeEl.innerHTML =
+            `<span class="dim">Branch flipped TabGroup → Split:</span>\n` +
+            `&lt;Split direction="horizontal"&gt;\n` +
+            `  ├─ <span class="bad">&lt;TabGroup [horizon, notes]&gt;  ↺ REMOUNTED</span>\n` +
+            `  └─ &lt;TabGroup [terminal]&gt;        + mounted`;
+          flatTreeEl.innerHTML =
+            `<span class="dim">Same DOM keys · solver updated rects:</span>\n` +
+            `#pane-layer    [<span class="ok">p1: 6,6 270×268</span>, p2: 282,6 212×268]\n` +
+            `#view-layer    [<span class="ok">horizon (1)</span>, <span class="ok">notes (1)</span>, terminal (1)]\n` +
+            `#resizer-layer [rz:r:0]`;
+        } else if (stepState === 2) {
+          recTreeEl.innerHTML =
+            `<span class="dim">Slot flipped TabGroup → Split(V):</span>\n` +
+            `&lt;Split H&gt;\n` +
+            `  ├─ &lt;Split V&gt;\n` +
+            `  │   ├─ <span class="bad">&lt;TabGroup [horizon, notes]&gt; ↺ REMOUNTED</span>\n` +
+            `  │   └─ &lt;TabGroup [logs]&gt;           + mounted\n` +
+            `  └─ &lt;TabGroup [terminal]&gt;`;
+          flatTreeEl.innerHTML =
+            `<span class="dim">Zero remounts across cross-axis split:</span>\n` +
+            `#pane-layer    [<span class="ok">p1</span>: 270×142, p3: 270×120, <span class="ok">p2</span>: 212×268]\n` +
+            `#view-layer    [<span class="ok">horizon (1)</span>, <span class="ok">notes (1)</span>, logs (1), <span class="ok">term (1)</span>]\n` +
+            `#resizer-layer [rz:r:0, rz:r.0:0]`;
+        } else {
+          recTreeEl.innerHTML =
+            `<span class="dim">Cross-pane tab move destroyed old host:</span>\n` +
+            `&lt;Split H&gt;\n` +
+            `  ├─ &lt;Split V&gt; → p1 [notes], p3 [logs]\n` +
+            `  └─ &lt;TabGroup [terminal, <span class="bad">horizon ↺ REMOUNTED</span>]&gt;`;
+          flatTreeEl.innerHTML =
+            `<span class="dim">Same #view-layer node · new contentRect:</span>\n` +
+            `#pane-layer    [p1: notes, p3: logs, p2: term, <span class="ok">horizon</span>]\n` +
+            `#view-layer    [<span class="ok">horizon (1)</span> → rect(p2), <span class="ok">notes (1)</span>, logs (1)]\n` +
+            `#resizer-layer [rz:r:0, rz:r.0:0]`;
+        }
+
+        document.getElementById('act-split-root').disabled = stepState >= 1;
+        document.getElementById('act-split-cross').disabled = stepState !== 1;
+        document.getElementById('act-move-tab').disabled = stepState !== 2;
+      }
+
+      document.getElementById('act-split-root').addEventListener('click', () => {
+        if (stepState >= 1) return;
+        stepState = 1;
+        Object.values(recViews).forEach((v) => { v.flash = false; });
+        remountRecursive(['horizon', 'notes']);
+        recViews.terminal = makeMetrics(BASE_CURSORS.terminal);
+        ensureFlat(['horizon', 'notes', 'terminal']);
+        renderSim('Step 1 · Split Root (H) — recursive remounted p1');
+      });
+
+      document.getElementById('act-split-cross').addEventListener('click', () => {
+        if (stepState !== 1) return;
+        stepState = 2;
+        Object.values(recViews).forEach((v) => { v.flash = false; });
+        remountRecursive(['horizon', 'notes']);
+        recViews.logs = makeMetrics(BASE_CURSORS.logs);
+        ensureFlat(['horizon', 'notes', 'terminal', 'logs']);
+        renderSim('Step 2 · Cross-Axis Split (V) — recursive remounted p1 again');
+      });
+
+      document.getElementById('act-move-tab').addEventListener('click', () => {
+        if (stepState !== 2) return;
+        stepState = 3;
+        Object.values(recViews).forEach((v) => { v.flash = false; });
+        remountRecursive(['horizon']);
+        ensureFlat(['horizon', 'notes', 'terminal', 'logs']);
+        renderSim('Step 3 · Move Tab Across — recursive remounted HorizonLayout.svelte');
+      });
+
+      document.getElementById('act-reset').addEventListener('click', initSim);
+
+      setInterval(() => {
+        const now = performance.now();
+        document.querySelectorAll('[data-alive]').forEach((el) => {
+          const [kind, id] = el.dataset.alive.split(':');
+          const v = kind === 'r' ? recViews[id] : flatViews[id];
+          if (v) el.textContent = fmtAlive(now - v.bornAt);
+        });
+      }, 500);
+
+      // ── View 3: 3-Tier Trellis Flow Trace ──
+      const TRACES = {
+        split: {
+          tiers: [true, true, true],
+          writes: 'Graph writes: 1 atomic op',
+          body:
+            `1. Host commits Split + Pane entities to <span class="ok">Trellis Ontology (Tier 1)</span>\n` +
+            `2. projectLayout() → computeLayoutRects() runs pure in <span class="ok">Tier 2</span> (Pane.id preserved)\n` +
+            `3. Surviving #view-layer hosts stay at mountCount = 1; <span class="dim">Out Expo</span> reflows in <span class="ok">Tier 3</span>`,
+        },
+        resize: {
+          tiers: [true, true, true],
+          writes: 'Graph writes: 1 coalesced op on pointerup',
+          body:
+            `1. While pointer is down: 60fps local ratio + rects in <span class="ok">Tier 2 + Tier 3</span> (0 graph writes)\n` +
+            `2. On pointerup: commit 1 coalesced splitPoints delta to <span class="ok">Tier 1</span>\n` +
+            `<span class="dim">Result: zero Trellis op spam during drag; undoable as one step.</span>`,
+        },
+        hover: {
+          tiers: [false, false, true],
+          writes: 'Graph writes: 0 (local only)',
+          body:
+            `1. Hover focus, tab highlight, and scrollLeft live purely in <span class="ok">Tier 3</span>\n` +
+            `2. <span class="dim">Tier 1 and Tier 2 are untouched — no SSE broadcast, no graph churn.</span>`,
+        },
+        pin: {
+          tiers: [true, true, true],
+          writes: 'Graph writes: 1 atomic carry op',
+          body:
+            `1. Atomic op moves Surface ref from PaneA.tabs → Overlay(pin).tabs (or flips chassis modal ↔ dock) in <span class="ok">Tier 1</span>\n` +
+            `2. <span class="ok">Tier 2</span> recomputes workspace reserve rect and overlay target rect\n` +
+            `3. <span class="ok">Tier 3</span> re-parents the view host across layers at mountCount = 1`,
+        },
+      };
+
+      const traceWrites = document.getElementById('trace-writes');
+      const traceDetail = document.getElementById('trace-detail');
+      function selectTrace(key) {
+        const cfg = TRACES[key];
+        traceWrites.textContent = cfg.writes;
+        traceDetail.innerHTML = cfg.body;
+        [1, 2, 3].forEach((n, i) => {
+          const el = document.getElementById(`tier-${n}`);
+          el.dataset.active = cfg.tiers[i] ? 'true' : 'skipped';
+        });
+        document.querySelectorAll('.trace-btn').forEach((b) => {
+          b.setAttribute('aria-pressed', String(b.dataset.trace === key));
+        });
+      }
+      document.querySelectorAll('.trace-btn').forEach((btn) => {
+        btn.addEventListener('click', () => selectTrace(btn.dataset.trace));
+      });
+
+      initSim();
+      selectTrace('split');
+    })();
+  </script>
+</body>
+
+</html>

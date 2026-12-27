@@ -55,6 +55,9 @@ export interface SplitConfig {
 
 // A node that holds one or more tabs and shows one at a time.
 export interface TabGroupConfig {
+	/** Stable pane identity used as the flat-layer key (e.g. Trellis `Pane.id`). Auto-assigned when omitted. */
+	id?: Id;
+
 	// At least one tab is required.
 	tabs: [Id, ...Id[]];
 

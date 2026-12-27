@@ -6,3 +6,4 @@ export * from './operations.ts';
 export * from './shortcuts/index.ts';
 export * from './actions/index.ts';
 export * from './motion.ts';
+export * from './rectSolver.ts';

@@ -15,6 +15,50 @@ import type {
 import type { GraphClient, GraphView } from './graph.js';
 
 export const DEFAULT_SPACE_ID = 'space:main';
+export const DEFAULT_PIN_OVERLAY_ID = 'overlay:pin';
+export const OVERLAY_DOCK_MIN_WIDTH = 260;
+export const OVERLAY_DOCK_MAX_WIDTH = 720;
+export const OVERLAY_DOCK_DEFAULT_WIDTH = 380;
+
+export type OverlayChassis = 'modal' | 'dock';
+
+export interface OverlayState {
+	id: string;
+	role: string;
+	tabs: Id[];
+	activeTab: Id | null;
+	open: boolean;
+	chassis: OverlayChassis;
+	dockWidth: number;
+}
+
+export function clampOverlayDockWidth(width: unknown): number {
+	const num = typeof width === 'number' && Number.isFinite(width) ? width : OVERLAY_DOCK_DEFAULT_WIDTH;
+	return Math.min(Math.max(Math.round(num), OVERLAY_DOCK_MIN_WIDTH), OVERLAY_DOCK_MAX_WIDTH);
+}
+
+/** graph → OverlayState for the persistent cross-space pin overlay (ADR-0011). */
+export function projectOverlay(
+	graph: GraphClient,
+	id = DEFAULT_PIN_OVERLAY_ID
+): OverlayState | null {
+	const node = graph.view(id);
+	if (!node || node.archived || node.type !== 'Overlay') return null;
+	const tabs = Array.isArray(node.tabs)
+		? (node.tabs.filter((t) => typeof t === 'string') as Id[])
+		: [];
+	const rawActive = typeof node.activeTab === 'string' ? (node.activeTab as Id) : null;
+	const activeTab = rawActive && tabs.includes(rawActive) ? rawActive : (tabs[0] ?? null);
+	return {
+		id: node.id,
+		role: typeof node.role === 'string' ? node.role : 'pin',
+		tabs,
+		activeTab,
+		open: Boolean(node.open),
+		chassis: node.chassis === 'dock' ? 'dock' : 'modal',
+		dockWidth: clampOverlayDockWidth(node.dockWidth)
+	};
+}
 
 export function toSpaceId(id = 'main'): string {
 	return id.startsWith('space:') ? id : `space:${id}`;
@@ -53,6 +97,7 @@ function buildNode(graph: GraphClient, id: string): NodeConfig | null {
 		const active = typeof node.activeTab === 'string' ? (node.activeTab as Id) : null;
 		const index = active ? tabs.indexOf(active) : 0;
 		return {
+			id: id as Id,
 			tabs,
 			activeTabIndex: index >= 0 ? index : 0,
 			locked: Boolean(node.locked)
@@ -196,8 +241,12 @@ export function projectGroupLayouts(graph: GraphClient, id = 'main'): Record<str
 	return out;
 }
 
-/** View metadata for a space plus every nested group space, at any depth. */
-export function projectViewsDeep(graph: GraphClient, id = 'main'): ViewMeta[] {
+/** View metadata for a space, every nested group space, and the pin overlay. */
+export function projectViewsDeep(
+	graph: GraphClient,
+	id = 'main',
+	overlayId = DEFAULT_PIN_OVERLAY_ID
+): ViewMeta[] {
 	const ids = new Set<string>();
 	const root = projectLayout(graph, id);
 	if (root?.root) for (const tabId of collectTabIds(root.root)) ids.add(tabId);
@@ -205,6 +254,10 @@ export function projectViewsDeep(graph: GraphClient, id = 'main'): ViewMeta[] {
 		ids.add(surfaceId);
 		if (!config.root) continue;
 		for (const tabId of collectTabIds(config.root)) ids.add(tabId);
+	}
+	const overlay = projectOverlay(graph, overlayId);
+	if (overlay) {
+		for (const tabId of overlay.tabs) ids.add(tabId);
 	}
 	return [...ids].map((viewId) => surfaceMeta(graph, viewId));
 }

@@ -7,6 +7,7 @@
 		collectTabViewIds,
 		isMaximizedForView,
 		primaryActiveTabId,
+		removeViewFromLayout,
 		splitNewPaneInLayout,
 		toggleMaximizedView
 	} from '$lib/operations.js';
@@ -170,6 +171,21 @@
 		onActivateView?.(id);
 	}
 
+	function closeInnerGroup(tabGroup: TabGroupConfig) {
+		const ids = [...tabGroup.tabs];
+		let next = inner;
+		for (const id of ids) {
+			next = removeViewFromLayout(next, id);
+			groupViews.delete(id);
+		}
+		inner = next;
+		if (innerActiveView && ids.includes(innerActiveView)) {
+			const fallback = primaryActiveTabId(next);
+			innerActiveView = fallback ?? undefined;
+			if (fallback) onActivateView?.(fallback);
+		}
+	}
+
 	$effect(() => {
 		if (!onRegisterNewTab) return;
 		return onRegisterNewTab(addInnerTabFromHost);
@@ -201,6 +217,7 @@
 		onCloseTab={(id) => {
 			groupViews.delete(id);
 		}}
+		onCloseGroup={closeInnerGroup}
 		{surface}
 		{cardContentInset}
 		{insetHierarchy}

@@ -52,6 +52,8 @@ export interface DemoSettings {
 	glassSaturate: number;
 	/** Frosted glass backdrop contrast (%). */
 	glassContrast: number;
+	/** Theme-derived smoky glass scrim opacity (%) for legibility over bright wallpapers (ADR-0011). */
+	glassScrim: number;
 	/** Base layer (L0) backdrop preset or custom image URL. */
 	baseBackdrop: BaseBackdropPreset;
 	/** Custom image URL or data URI rendered on L0 when `baseBackdrop === 'custom'`. */
@@ -136,6 +138,7 @@ export const DEFAULT_SETTINGS: DemoSettings = {
 	glassBlur: 16,
 	glassSaturate: 145,
 	glassContrast: 106,
+	glassScrim: 40,
 	baseBackdrop: 'theme',
 	baseImageUrl: '',
 	accent: '#3db8ff',
@@ -618,4 +621,56 @@ export function clearSavedWorkspaces() {
 	} catch {
 		// ignore
 	}
+}
+
+// ── Persistent Pin Overlay UI state (ADR-0011) ──
+export interface PinOverlayUiState {
+	tabs: Id[];
+	activeTab: Id | null;
+	open: boolean;
+	chassis: 'modal' | 'dock';
+	dockWidth: number;
+}
+
+const PIN_OVERLAY_KEY = 'horizon-layout:fullscreen:pin-overlay:v1';
+
+export const DEFAULT_PIN_OVERLAY: PinOverlayUiState = {
+	tabs: [],
+	activeTab: null,
+	open: false,
+	chassis: 'modal',
+	dockWidth: 380
+};
+
+export function loadPinOverlay(): PinOverlayUiState {
+	const raw = readJson<Partial<PinOverlayUiState>>(PIN_OVERLAY_KEY);
+	if (!raw) return { ...DEFAULT_PIN_OVERLAY, tabs: [] };
+	const tabs = Array.isArray(raw.tabs)
+		? (raw.tabs.filter((t): t is Id => typeof t === 'string' && t.length > 0))
+		: [];
+	const activeTab =
+		typeof raw.activeTab === 'string' && tabs.includes(raw.activeTab as Id)
+			? (raw.activeTab as Id)
+			: (tabs[0] ?? null);
+	const dockWidth =
+		typeof raw.dockWidth === 'number' && Number.isFinite(raw.dockWidth)
+			? Math.min(Math.max(Math.round(raw.dockWidth), 260), 720)
+			: DEFAULT_PIN_OVERLAY.dockWidth;
+	return {
+		tabs,
+		activeTab,
+		open: Boolean(raw.open) && tabs.length > 0,
+		chassis: raw.chassis === 'dock' ? 'dock' : 'modal',
+		dockWidth
+	};
+}
+
+export function persistPinOverlay(state: PinOverlayUiState) {
+	writeJson(PIN_OVERLAY_KEY, {
+		tabs: [...state.tabs],
+		activeTab: state.activeTab,
+		open: state.open,
+		chassis: state.chassis,
+		dockWidth: state.dockWidth
+	});
 }

@@ -80,4 +80,9 @@ Hosts must set `:root[data-motion]` to the **effective** value (demo does this i
 
 ## Addenda
 
-<!-- Append dated notes here. -->
+- **2026-12-27:** Amended by [ADR-0010](./0010-motion-and-direct-manipulation.md).
+  Pointer-driven spatial pane reflow, drag settle, and the single gliding drop
+  ghost animate using `--hl-ease-layout` (`Out Expo`, `280ms`, translate + clip,
+  never `scale()`), and the active-tab pill glides using `--hl-ease-tab`
+  (`Snappy`, `170ms`). Keyboard-initiated layout mutations remain instant, and
+  `data-motion` / `prefers-reduced-motion` gating continues to apply.
