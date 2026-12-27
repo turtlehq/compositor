@@ -26,21 +26,23 @@
   const command = commandContext.get()
   const group = commandGroupContext.find()
   let text = $state('')
-  let own = $derived((value || text).trim())
-  let marked = $derived(command.props.value === own && own !== '')
-
+  const read = (node) => (node ? textOf(node) : '')
   const entry = {
     get id() {
       return id
     },
     node: null,
     group,
-    value: () => own,
+    // Text can land after the item is on the page. Read it live until then, or
+    // Down skips this item and marks the next one that already has a name.
+    value: () => (value || text || read(entry.node)).trim(),
     keywords: () => keywords,
     disabled: () => disabled,
     forced: () => forceMount,
     choose: () => onSelect?.(),
   }
+  let own = $derived(entry.value())
+  let marked = $derived(command.props.value === own && own !== '')
   $effect(() => {
     const remove = untrack(() => command.add(entry))
     return () => untrack(remove)
@@ -48,6 +50,8 @@
 
   function attach(node) {
     entry.node = node
+    const next = read(node)
+    if (next) text = next
     // Its text is only now being put in it.
     queueMicrotask(() => {
       if (entry.node === node) text = textOf(node)

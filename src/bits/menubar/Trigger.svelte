@@ -19,8 +19,11 @@
         role: 'menuitem',
         'data-highlighted': flag(focused),
         tabindex: disabled || bar.roving.activeId !== self.value ? -1 : 0,
-        onpointerenter: () => {
-          if (!disabled && bar.value && !menu.popup.open) bar.open(self.value, false)
+        onpointerenter: (event) => {
+          if (!disabled && bar.value && !menu.popup.open) bar.hover(self.value, event)
+        },
+        onpointermove: (event) => {
+          if (!disabled && bar.holding && bar.value && !menu.popup.open) bar.hover(self.value, event)
         },
         onfocus: () => {
           focused = true
