@@ -7,8 +7,30 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | Component | Notes |
 | --- | --- |
 | `Button` | `variant`: default, destructive, outline, secondary, ghost, link. `size`: default, sm, lg, icon, icon-sm, icon-lg. `buttonVariants()` gives the classes alone |
-| `Input` | `bind:value` |
-| `Separator`, `Skeleton` | |
+| `Badge` | `variant`: default, secondary, destructive, outline; `href` makes it a link button. `badgeVariants()` gives the classes alone |
+| `Input`, `Textarea` | `bind:value` |
+| `Label` | `for` focuses a field or clicks another element by `id` |
+| `Separator`, `Skeleton`, `Spinner` | `Spinner` uses `loader` with `animate-spin` and `role="status"` |
+| `AspectRatio` | `ratio` (e.g. `16 / 9`) |
+| `Progress` | `value`, `min`, `max`; `null` for indeterminate |
+| `Toggle` | `bind:pressed`, `variant`: default, outline, `size`: default, sm, lg. `toggleVariants()` gives the classes alone |
+| `ToggleGroup` | `Root` (`type`: single or multiple, `bind:value`, `variant`, `size`), `Item` |
+| `RadioGroup` | `Root` (`bind:value`), `Item` |
+| `Accordion` | `Root` (`type`: single or multiple, `bind:value`), `Item`, `Header`, `Trigger` (rotating chevron), `Content` |
+| `Collapsible` | `Root` (`bind:open`), `Trigger`, `Content` |
+| `Avatar` | `Root` (`bind:loadingStatus`), `Image`, `Fallback` |
+| `Alert` | `Root` (`variant`: default, destructive), `Title`, `Description`. `alertVariants()` gives the classes alone |
+| `Card` | `Root`, `Header`, `Title`, `Description`, `Action`, `Content`, `Footer` |
+| `Breadcrumb` | `Root`, `List`, `Item`, `Link`, `Page`, `Separator`, `Ellipsis` |
+| `Table` | `Root`, `Header`, `Body`, `Footer`, `Row`, `Head`, `Cell`, `Caption` |
+| `Kbd` | `Root`, `Group` |
+| `Empty` | `Root`, `Header`, `Media` (`variant`: default, icon), `Title`, `Description`, `Content` |
+| `Item` | `Root` (`variant`: default, outline, muted; `size`: default, sm), `Group`, `Separator`, `Media` (`variant`: default, icon, image), `Content`, `Title`, `Description`, `Actions`, `Header`, `Footer` |
+| `ButtonGroup` | `Root` (`orientation`), `Separator`, `Text` |
+| `InputGroup` | `Root`, `Addon` (`align`), `Button`, `Text`, `Input`, `Textarea` |
+| `Field` | `Set`, `Legend` (`variant`: legend, label), `Group`, `Field` (`orientation`, `invalid`), `Content`, `Label`, `Title`, `Description`, `Separator`, `Error` (`errors`) |
+| `Toaster`, `toast` | Sonner-shaped notifications: `toast()`, `.message`, `.success`, `.info`, `.warning`, `.error`, `.loading`, `.dismiss`. `<Toaster position closeButton duration />` |
+| `Resizable` | `PaneGroup` (`direction`, `onLayout`), `Pane` (`defaultSize`, `minSize`, `maxSize`), `Handle` (`withHandle`, `step`) |
 | `Switch`, `Checkbox` | `bind:checked`; `Checkbox` also has `bind:indeterminate` |
 | `Tabs` | `Root`, `List`, `Trigger`, `Content` |
 | `DropdownMenu`, `ContextMenu`, `Menubar` | `Root`, `Trigger`, `Content`, `Item` (`variant="destructive"`), `CheckboxItem`, `RadioGroup`, `RadioItem`, `Sub`, `SubTrigger`, `SubContent`, `Label`, `Separator`, `Shortcut` |
@@ -36,11 +58,23 @@ component passes its `class` through it, so `<Button class="h-7">` is 28 px high
 
 - Put text in `<text>` and icons in `<icon name="plus" class="size-4" />`. Loose text in a
   button isn't drawn in Qt.
-- `[&>svg]:size-4`, `peer-*`, `has-*`, `focus-visible:` and `after:` do nothing in Qt.
-  Keyboard focus has a ring of its own there.
-- `InputOTP` has a rounded cell for each digit, not one strip: Qt has no `first:` and `last:`.
+- `[&>svg]:size-4`, `peer-*`, `has-*`, `focus-visible:`, `after:`, `first:` and `last:` do
+  nothing in Qt. Keyboard focus has a ring of its own there.
+- `InputOTP` has a rounded cell for each digit and `ButtonGroup` keeps rounded buttons with
+  gaps, not joined strips: Qt has no `first:` and `last:`.
+- `Table` uses flex rows with ARIA table roles (`flex-1 min-w-0` columns by default; override
+  a column with `w-* flex-none`), because Qt has no HTML `<table>` layout.
+- `Toaster` and `toast` are built on svelte-qml's `<portal>` and `Presence` rather than
+  `svelte-sonner`.
+- `Resizable` (`PaneGroup`, `Pane`, `Handle`) is built in-tree rather than `paneforge`;
+  non-last panes are sized in pixels from the group width minus the 8 px handles, and the
+  last pane takes `flex-1`.
 - Sizes don't animate (see [motion.md](motion.md)): the sidebar's panel slides, and the
-  page beside it takes its new width at once.
+  page beside it takes its new width at once. `Accordion` and `Collapsible` open at once.
+- Deferred or omitted web-specific components: `Drawer` (`Sheet` covers slide-in panels),
+  `Carousel`, `DataTable` (TanStack Table recipe), `Chart` (LayerChart dependency), `Form`
+  (Superforms/Formsnap; Qt has no HTML forms — use `Field`), and `NativeSelect` (Qt has no
+  native `<select>` — use `Select`).
 
 ## Combobox
 
