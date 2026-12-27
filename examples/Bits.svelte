@@ -1,7 +1,6 @@
 <script>
   import {
     Command,
-    Dialog,
     Popover,
     Slider,
     Splitter,
@@ -10,7 +9,7 @@
     Calendar,
     DatePicker,
   } from '../src/bits/index.js'
-  import { Checkbox, ContextMenu, DropdownMenu, Switch, Tabs } from '../src/ui/index.js'
+  import { Checkbox, ContextMenu, Dialog, DropdownMenu, Switch, Tabs } from '../src/ui/index.js'
   import { formatPlain } from '../src/bits/calendar/date-math.js'
   import { SURFACE_BODY } from '../src/bits/surface-layout.js'
 
@@ -281,15 +280,12 @@
             </DropdownMenu.Item>
           </DropdownMenu.Content>
 
-          <Dialog.Portal>
-            <Dialog.Overlay>
               <Dialog.Content>
                 <Dialog.Title>
-                  <text class="text-popover-foreground text-sm font-semibold">Bits Dialog</text>
-                  <Dialog.Close />
+                  <text>Bits Dialog</text>
                 </Dialog.Title>
                 <Dialog.Description>
-                  <text class={SURFACE_BODY}>Mounted in portal with Tab trap, Escape, and outside click.</text>
+                  <text>Mounted in portal with Tab trap, Escape, and outside click.</text>
                 </Dialog.Description>
                 <box class="flex items-center justify-end gap-2">
                   <button
@@ -304,8 +300,6 @@
                   </button>
                 </box>
               </Dialog.Content>
-            </Dialog.Overlay>
-          </Dialog.Portal>
         </box>
       </DropdownMenu.Root>
     </Popover.Root>

@@ -8,13 +8,6 @@
 import { mergeProps } from './merge-props.js';
 
 /**
- * @typedef {object} DialogSpreadCtx
- * @property {boolean} open
- * @property {'open' | 'closed'} dataState
- * @property {(next: boolean) => void} setOpen
- */
-
-/**
  * @typedef {object} OpenableSpreadCtx
  * @property {boolean} open
  * @property {'open' | 'closed'} dataState
@@ -27,20 +20,6 @@ import { mergeProps } from './merge-props.js';
  * @property {() => void} scheduleOpen
  * @property {() => void} close
  */
-
-/** @param {DialogSpreadCtx} ctx @param {Record<string, unknown>} [extra] */
-export function buildDialogTriggerSpread(ctx, extra = {}) {
-	return mergeProps(
-		{
-			type: 'button',
-			'aria-haspopup': 'dialog',
-			'aria-expanded': ctx.open,
-			'data-state': ctx.dataState,
-			onclick: () => ctx.setOpen(true),
-		},
-		extra,
-	);
-}
 
 /** @param {OpenableSpreadCtx} ctx @param {Record<string, unknown>} [extra] */
 export function buildPopoverTriggerSpread(ctx, extra = {}) {
@@ -98,27 +77,6 @@ export function buildTooltipTriggerSpread(ctx, extra = {}) {
 	);
 }
 
-/** @param {DialogSpreadCtx} ctx @param {Record<string, unknown>} [extra] */
-export function buildDialogCloseChildSpread(ctx, extra = {}) {
-	return mergeProps(
-		{
-			type: 'button',
-			'aria-label': 'Close',
-			onclick: () => ctx.setOpen(false),
-		},
-		extra,
-	);
-}
-
-export function mockDialogCtx(overrides = {}) {
-	return {
-		open: false,
-		dataState: 'closed',
-		setOpen() {},
-		...overrides,
-	};
-}
-
 export function mockOpenableCtx(overrides = {}) {
 	return {
 		open: false,
@@ -139,13 +97,7 @@ export function mockTooltipCtx(overrides = {}) {
 
 /** Registered spreads exercised by bits-spread-contract.test.mjs */
 export const TRIGGER_SPREAD_BUILDERS = [
-	{ id: 'dialog-trigger', element: 'button', build: () => buildDialogTriggerSpread(mockDialogCtx()) },
 	{ id: 'popover-trigger', element: 'button', build: () => buildPopoverTriggerSpread(mockOpenableCtx()) },
 	{ id: 'collapsible-trigger', element: 'button', build: () => buildCollapsibleTriggerSpread(mockOpenableCtx()) },
 	{ id: 'tooltip-trigger', element: 'button', build: () => buildTooltipTriggerSpread(mockTooltipCtx()) },
-	{
-		id: 'dialog-close-child',
-		element: 'button',
-		build: () => buildDialogCloseChildSpread(mockDialogCtx(), { class: 'size-6' }),
-	},
 ];

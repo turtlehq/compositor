@@ -1,5 +1,5 @@
 // The same in Select and Combobox.
-export { default as Portal } from '../popup/Portal.svelte';
+export { default as Portal } from './Portal.svelte';
 export { default as Arrow } from '../popup/Arrow.svelte';
 export { default as Group } from '../popup/Group.svelte';
 export { default as GroupHeading } from '../popup/GroupHeading.svelte';

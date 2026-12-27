@@ -7,6 +7,8 @@ export { default as Separator } from './Separator.svelte';
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as Skeleton } from './Skeleton.svelte';
 export { default as Switch } from './Switch.svelte';
+export * as AlertDialog from './alert-dialog/index.js';
+export * as Dialog from './dialog/index.js';
 export * as DropdownMenu from './dropdown-menu/index.js';
 export * as ContextMenu from './context-menu/index.js';
 export * as Menubar from './menubar/index.js';

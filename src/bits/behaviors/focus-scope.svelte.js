@@ -6,6 +6,15 @@ import { focus, getActiveNode, getFocusableDescendants, onWindowKeyDown } from '
 
 const trapping = [];
 
+/**
+ * @param {object} opts
+ * @param {() => object | null} opts.getContainer
+ * @param {boolean} [opts.trap] false lets Tab leave
+ * @param {() => object | null} [opts.initialFocus] in place of the first that takes the focus
+ * @param {boolean} [opts.restoreFocus] false leaves the focus where it is at the end
+ * @param {() => boolean} [opts.onOpen] asked before it takes the focus: false leaves it
+ * @param {() => boolean} [opts.onClose] asked before it gives the focus back: false leaves it
+ */
 export function createFocusScope(opts) {
 	if (opts.trap !== false) trapping.push(opts);
 	const previouslyFocused = getActiveNode();
@@ -14,7 +23,7 @@ export function createFocusScope(opts) {
 	const focusFirst = () => {
 		if (!active) return;
 		const root = opts.getContainer();
-		if (!root) return;
+		if (!root || opts.onOpen?.() === false) return;
 		const target = opts.initialFocus?.() ?? getFocusableDescendants(root)[0] ?? root;
 		focus(target);
 	};
@@ -45,7 +54,7 @@ export function createFocusScope(opts) {
 		unsub();
 		const at = trapping.indexOf(opts);
 		if (at >= 0) trapping.splice(at, 1);
-		if (opts.restoreFocus !== false && previouslyFocused) {
+		if (opts.onClose?.() !== false && opts.restoreFocus !== false && previouslyFocused) {
 			focus(previouslyFocused);
 		}
 	};

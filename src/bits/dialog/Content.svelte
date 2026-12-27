@@ -1,86 +1,103 @@
 <script>
-  import { getDialogContext } from './context.svelte.js'
-  import { registerDismissableLayer } from '../behaviors/dismissable.svelte.js'
-  import { createFocusScope } from '../behaviors/focus-scope.svelte.js'
-  import { DIALOG_CONTENT_MOTION } from '../mount-motion.js'
+  import Part from '../Part.svelte'
+  import { flag } from '../context.js'
   import { mergeProps } from '../merge-props.js'
-  import { bindRefAttach, composeAttach } from '../bind-ref.js'
+  import { createFocusScope } from '../behaviors/focus-scope.svelte.js'
+  import { registerDismissableLayer } from '../behaviors/dismissable.svelte.js'
+  import { askFirst } from '../popup/popup.svelte.js'
+  import { setElementCssVars } from '../sync-css-vars.js'
+  import { dialogContext } from './dialog.svelte.js'
 
+  /* eslint-disable no-unused-vars */
   let {
     ref = $bindable(null),
-    children = undefined,
-    child = undefined,
     forceMount = false,
-    id = undefined,
-    class: className = '',
-    'aria-label': ariaLabel = undefined,
-    'aria-description': ariaDescription = undefined,
+    trapFocus = true,
+    /** Alert dialog takes the focus itself, so that Enter doesn't answer it. */
+    focusSelf = false,
+    onOpenAutoFocus = undefined,
+    onCloseAutoFocus = undefined,
+    onEscapeKeydown = undefined,
+    escapeKeydownBehavior = 'close',
+    onInteractOutside = undefined,
+    interactOutsideBehavior = 'close',
+    child = undefined,
+    children = undefined,
+    // Bits UI has these too. Here they do nothing, and mustn't end up on the element.
+    preventScroll: _1,
+    preventOverflowTextSelection: _2,
+    preventBodyPointerEvents: _3,
+    restoreScrollDelay: _4,
+    onFocusOutside: _5,
+    ...rest
   } = $props()
 
-  const ctx = getDialogContext()
-  const p = ctx.presence
-  let contentEl = null
+  const root = dialogContext.get()
+  const { presence } = root
 
-  const attachRef = bindRefAttach(
-    () => ref,
-    (v) => (ref = v),
-  )
-
-  function attachLayer(node) {
-    contentEl = node
-    const unsubDismiss = registerDismissableLayer({
-      getContent: () => contentEl,
-      onDismiss: () => ctx.setOpen(false),
-    })
-    const unsubFocus = createFocusScope({
-      getContainer: () => contentEl,
-    })
+  function attach(node) {
+    root.content = node
     return () => {
-      unsubDismiss()
-      unsubFocus()
-      if (contentEl === node) contentEl = null
+      if (root.content === node) root.content = null
     }
   }
 
-  const attachSurface = composeAttach(attachLayer, attachRef)
+  $effect(() => {
+    if (root.content) setElementCssVars(root.content, { '--bits-dialog-depth': String(root.depth), '--bits-dialog-nested-count': String(root.nestedOpen) })
+  })
 
-  function surfaceProps(extra = {}) {
-    return mergeProps(
-      {
-        id,
-        role: 'dialog',
-        'aria-labelledby': ctx.titleId ?? undefined,
-        'aria-describedby': ctx.descriptionId ?? undefined,
-        'aria-label': ctx.titleId ? undefined : ariaLabel,
-        'aria-description': ctx.descriptionId ? undefined : ariaDescription,
-        'data-state': p.state,
-        'data-starting-style': p.startingStyle ? '' : undefined,
-        'data-ending-style': p.endingStyle ? '' : undefined,
-        tabindex: -1,
-        // In Qt only an element that listens is reported as clicked. Without this, a click
-        // on the panel would count as one on the dark layer behind it, and close it.
-        onclick: () => {},
-        class: [
-          'flex flex-col w-80 p-4 rounded-xl glass bg-popover border border-border shadow-2xl gap-3 cursor-default',
-          DIALOG_CONTENT_MOTION,
-          className,
-        ],
+  // Only while it is open: one on its way out has given the focus back.
+  $effect(() => {
+    const node = root.content
+    if (!node || !root.open) return
+    const offFocus = createFocusScope({
+      getContainer: () => node,
+      trap: trapFocus,
+      initialFocus: focusSelf ? () => node : undefined,
+      onOpen: () => askFirst(onOpenAutoFocus),
+      onClose: () => askFirst(onCloseAutoFocus),
+    })
+    const offLayer = registerDismissableLayer({
+      getContent: () => node,
+      escapeKeydownBehavior,
+      interactOutsideBehavior,
+      onDismiss: (event) => {
+        const before = event.defaultPrevented
+        ;(event.type === 'keydown' ? onEscapeKeydown : onInteractOutside)?.(event)
+        if (event.defaultPrevented && !before) return
+        root.close()
       },
-      extra,
-    )
-  }
+    })
+    return () => {
+      offLayer()
+      offFocus()
+    }
+  })
+
+  let own = $derived(
+    mergeProps(
+      {
+        id: root.id,
+        role: root.name === 'alert-dialog' ? 'alertdialog' : 'dialog',
+        'aria-modal': 'true',
+        'aria-labelledby': root.titleId ?? undefined,
+        'aria-describedby': root.descriptionId ?? undefined,
+        tabindex: -1,
+        'data-state': root.state,
+        'data-starting-style': flag(presence.startingStyle),
+        'data-ending-style': flag(presence.endingStyle),
+        'data-nested': flag(root.parent),
+        'data-nested-open': flag(root.nestedOpen > 0),
+        [`data-${root.name}-content`]: '',
+        // In Qt only an element that listens is reported as clicked. Without this, a click
+        // on the panel would reach what is behind it.
+        onclick: () => {},
+      },
+      rest,
+    ),
+  )
 </script>
 
-{#if child && (forceMount || p.mounted)}
-  {@render child({
-    props: surfaceProps(),
-    open: ctx.open,
-    attach: attachSurface,
-    attachLayer,
-    attachRef,
-  })}
-{:else if p.mounted}
-  <box {@attach attachSurface} {...surfaceProps()}>
-    {@render children?.()}
-  </box>
+{#if forceMount || presence.mounted}
+  <Part bind:ref props={own} {attach} told={{ open: root.open }} {child} {children} />
 {/if}

@@ -1,18 +1,40 @@
 <script>
-  import { getDialogContext } from './context.svelte.js'
+  import Part from '../Part.svelte'
+  import { uniqueId } from '../context.js'
+  import { mergeProps } from '../merge-props.js'
+  import { dialogContext } from './dialog.svelte.js'
 
-  let { id = 'bits-dialog-title', children = undefined, class: className = '' } = $props()
+  let {
+    ref = $bindable(null),
+    id = uniqueId('dialog-title'),
+    /** As in h1 to h6. */
+    level = 2,
+    child = undefined,
+    children = undefined,
+    ...rest
+  } = $props()
 
-  const ctx = getDialogContext()
-
+  const root = dialogContext.get()
   $effect(() => {
-    ctx.setTitleId(id)
-    return () => ctx.setTitleId(null)
+    const mine = id
+    root.titleId = mine
+    return () => {
+      if (root.titleId === mine) root.titleId = null
+    }
   })
+
+  let own = $derived(
+    mergeProps(
+      {
+        id,
+        role: 'heading',
+        'aria-level': level,
+        'data-state': root.state,
+        [`data-${root.name}-title`]: '',
+      },
+      rest,
+    ),
+  )
 </script>
 
-<box {id} class={['flex items-center justify-between gap-2 w-full', className]}>
-  <box role="heading" aria-level={2} class="flex flex-1 min-w-0 items-center justify-between gap-2">
-    {@render children?.()}
-  </box>
-</box>
+<Part bind:ref props={own} {child} {children} />

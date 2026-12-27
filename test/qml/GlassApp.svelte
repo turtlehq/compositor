@@ -1,6 +1,6 @@
 <script>
-	import { Dialog, Popover, Tooltip } from '../../src/bits/index.js';
-	import { DropdownMenu } from '../../src/ui/index.js';
+	import { Popover, Tooltip } from '../../src/bits/index.js';
+	import { Dialog, DropdownMenu } from '../../src/ui/index.js';
 	let log = $state('');
 	let on = $state(true);
 	let shown = $state(true);
@@ -22,8 +22,6 @@
 	<button objectName="move" class="absolute right-28 bottom-2 w-10 h-8" onclick={() => (left += 60)}></button>
 	<button objectName="ask" class="absolute right-42 bottom-2 w-10 h-8" onclick={() => (dialog = true)}></button>
 	<Dialog.Root bind:open={dialog}>
-		<Dialog.Portal>
-			<Dialog.Overlay>
 				<Dialog.Content>
 					<input objectName="dialogField" class="w-24 h-8 bg-muted" value="" oninput={(e) => (typed = e.target.value)} />
 					<button objectName="confirm" class="w-14 h-8" onclick={() => say('confirm')}></button>
@@ -36,8 +34,6 @@
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
 				</Dialog.Content>
-			</Dialog.Overlay>
-		</Dialog.Portal>
 	</Dialog.Root>
 	<box objectName="through" class="absolute left-4 top-32 w-20 h-10 above-glass bg-red-500 pointer-events-none"></box>
 	{#if shown}

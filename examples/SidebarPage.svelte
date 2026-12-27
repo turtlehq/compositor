@@ -32,16 +32,12 @@
     {#each ['left', 'right', 'top', 'bottom'] as side (side)}
       <Sheet.Root>
         <Sheet.Trigger>
-          {#snippet child({ props, attach })}
-            <box {@attach attach}>
-              <Button {...props} variant="outline" size="sm"><text>{`Sheet ${side}`}</text></Button>
-            </box>
-          {/snippet}
+          {#snippet child({ props })}<Button {...props} variant="outline" size="sm"><text>{`Sheet ${side}`}</text></Button>{/snippet}
         </Sheet.Trigger>
         <Sheet.Content {side}>
           <Sheet.Header>
-            <Sheet.Title><text class="text-sm font-semibold text-foreground">Sheet</text></Sheet.Title>
-            <Sheet.Description><text class="text-xs text-muted-foreground w-full">It slides in from this side.</text></Sheet.Description>
+            <Sheet.Title><text>Sheet</text></Sheet.Title>
+            <Sheet.Description><text>It slides in from this side.</text></Sheet.Description>
           </Sheet.Header>
         </Sheet.Content>
       </Sheet.Root>

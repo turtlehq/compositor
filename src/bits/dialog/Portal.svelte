@@ -1,12 +1,9 @@
 <script>
-  import { getDialogContext } from './context.svelte.js'
+  import Portal from '../popup/Portal.svelte'
+  import { dialogContext } from './dialog.svelte.js'
 
-  let { children = undefined } = $props()
-  const ctx = getDialogContext()
+  let props = $props()
+  const popup = dialogContext.get()
 </script>
 
-{#if ctx.presence.mounted}
-  <portal>
-    {@render children?.()}
-  </portal>
-{/if}
+<Portal {...props} {popup} />

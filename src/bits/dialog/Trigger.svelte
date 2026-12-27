@@ -1,32 +1,43 @@
 <script>
-  import { getDialogContext } from './context.svelte.js'
-  import { buildDialogTriggerSpread } from '../spread-contract.js'
-  import { bindRefAttach, composeAttach } from '../bind-ref.js'
+  import { focus } from '#platform'
+  import Part from '../Part.svelte'
+  import { flag, uniqueId } from '../context.js'
+  import { mergeProps } from '../merge-props.js'
+  import { dialogContext } from './dialog.svelte.js'
 
-  let { ref = $bindable(null), child = undefined, id = undefined, class: className = '' } = $props()
+  let { ref = $bindable(null), id = uniqueId('dialog-trigger'), disabled = false, child = undefined, children = undefined, ...rest } = $props()
 
-  const ctx = getDialogContext()
+  const root = dialogContext.get()
 
-  const attachRef = bindRefAttach(
-    () => ref,
-    (v) => (ref = v),
+  function attach(node) {
+    root.trigger = node
+    return () => {
+      if (root.trigger === node) root.trigger = null
+    }
+  }
+
+  let own = $derived(
+    mergeProps(
+      {
+        id,
+        type: 'button',
+        'aria-haspopup': 'dialog',
+        'aria-expanded': root.open,
+        'aria-controls': root.open ? root.id : undefined,
+        'data-state': root.state,
+        'data-disabled': flag(disabled),
+        [`data-${root.name}-trigger`]: '',
+        disabled,
+        onclick: () => {
+          if (disabled) return
+          // Safari doesn't, and it is where the focus goes afterwards.
+          if (root.trigger) focus(root.trigger, { preventScroll: true })
+          root.setOpen(true)
+        },
+      },
+      rest,
+    ),
   )
-
-  function attachTrigger(node) {
-    ctx.setTriggerAnchor(node)
-    return () => ctx.clearTriggerAnchor(node)
-  }
-
-  function triggerProps(extra = {}) {
-    return buildDialogTriggerSpread(ctx, { id, class: className, ...extra })
-  }
 </script>
 
-{#if child}
-  {@render child({
-    props: triggerProps(),
-    attachTrigger,
-    attachRef,
-    attach: composeAttach(attachTrigger, attachRef),
-  })}
-{/if}
+<Part as="button" bind:ref props={own} {attach} told={{ open: root.open }} {child} {children} />

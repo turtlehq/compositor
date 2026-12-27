@@ -1,38 +1,27 @@
 <script>
-  import { getDialogContext } from './context.svelte.js'
-  import { buildDialogCloseChildSpread } from '../spread-contract.js'
-  import { INLINE_ICON_BUTTON } from '../surface-layout.js'
-  import { PRESS_ICON_MOTION } from '../mount-motion.js'
-  import { bindRefAttach, composeAttach } from '../bind-ref.js'
+  import Part from '../Part.svelte'
+  import { flag } from '../context.js'
+  import { mergeProps } from '../merge-props.js'
+  import { dialogContext } from './dialog.svelte.js'
 
-  let { ref = $bindable(null), child = undefined, id = undefined, class: className = '' } = $props()
+  let { ref = $bindable(null), /** Alert dialog's Cancel is one too. */ part = 'close', disabled = false, child = undefined, children = undefined, ...rest } = $props()
 
-  const ctx = getDialogContext()
-
-  const attachRef = bindRefAttach(
-    () => ref,
-    (v) => (ref = v),
+  const root = dialogContext.get()
+  let own = $derived(
+    mergeProps(
+      {
+        type: 'button',
+        'data-state': root.state,
+        'data-disabled': flag(disabled),
+        [`data-${root.name}-${part}`]: '',
+        disabled,
+        onclick: () => {
+          if (!disabled) root.close()
+        },
+      },
+      rest,
+    ),
   )
-
-  function closeProps(extra = {}) {
-    return buildDialogCloseChildSpread(ctx, { id, class: className, ...extra })
-  }
 </script>
 
-{#if child}
-  {@render child({
-    props: closeProps(),
-    attachRef,
-    attach: attachRef,
-  })}
-{:else}
-  <button
-    {@attach attachRef}
-    role="button"
-    {id}
-    aria-label="Close dialog"
-    class={[INLINE_ICON_BUTTON, 'size-6 rounded-md bg-secondary hover:bg-secondary/80', PRESS_ICON_MOTION, className]}
-    onclick={() => ctx.setOpen(false)}>
-    <icon name="x" class="size-3.5 text-secondary-foreground" />
-  </button>
-{/if}
+<Part as="button" bind:ref props={own} {child} {children} />

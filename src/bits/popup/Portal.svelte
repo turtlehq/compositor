@@ -1,9 +1,7 @@
 <script>
   // Over everything else on the page, while the panel is there.
-  import { popupContext } from './popup.svelte.js'
-
-  let { disabled = false, children = undefined } = $props()
-  const popup = popupContext.get()
+  // Each family has its own around this one, as its panel may be inside another's root.
+  let { popup, disabled = false, children = undefined } = $props()
 </script>
 
 {#if popup.presence.mounted}

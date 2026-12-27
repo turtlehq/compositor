@@ -1,14 +1,17 @@
 <script>
-  import * as Dialog from '../../bits/dialog/index.js'
+  import { Content, Portal } from '../../bits/dialog/index.js'
+  import CloseButton from '../dialog/CloseButton.svelte'
+  import Overlay from '../dialog/Overlay.svelte'
   import { cn } from '../cn.js'
 
   let {
     ref = $bindable(null),
     side = 'right',
-    close = true,
+    showCloseButton = true,
+    portalProps = {},
     class: className = '',
     children = undefined,
-    'aria-label': ariaLabel = undefined,
+    ...rest
   } = $props()
 
   // `pt-safe` and the like keep what is inside clear of a notch and a phone's home bar.
@@ -24,21 +27,15 @@
     'motion-safe:transition-transform motion-safe:ease-out motion-safe:duration-300 motion-safe:data-[ending-style]:duration-150'
 </script>
 
-<Dialog.Portal>
-  <Dialog.Overlay>
-    <Dialog.Content bind:ref aria-label={ariaLabel}>
-      {#snippet child({ props, attach })}
-        <box
-          {@attach attach}
-          {...props}
-          data-side={side}
-          class={cn('absolute flex flex-col bg-background border-border shadow-lg cursor-default', SIDES[side], MOTION, className)}>
-          {@render children?.()}
-          {#if close}
-            <Dialog.Close class="absolute right-3 top-3" />
-          {/if}
-        </box>
-      {/snippet}
-    </Dialog.Content>
-  </Dialog.Overlay>
-</Dialog.Portal>
+<Portal {...portalProps}>
+  <Overlay>
+    <Content
+      bind:ref
+      data-side={side}
+      class={cn('absolute flex flex-col bg-background border-border shadow-lg cursor-default', SIDES[side], MOTION, className)}
+      {...rest}>
+      {@render children?.()}
+      {#if showCloseButton}<CloseButton class="absolute right-3 top-3" />{/if}
+    </Content>
+  </Overlay>
+</Portal>

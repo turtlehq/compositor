@@ -1,9 +1,9 @@
 <script>
 	// Every built-in component with its panel open, for looking at colors.
 	import {
-		Calendar, Command, DatePicker, Dialog, Popover, Slider, Splitter, Toast
+		Calendar, Command, DatePicker, Popover, Slider, Splitter, Toast
 	} from '../../src/bits/index.js';
-	import { Checkbox, DropdownMenu, Switch, Tabs } from '../../src/ui/index.js';
+	import { Checkbox, Dialog, DropdownMenu, Switch, Tabs } from '../../src/ui/index.js';
 	import { SURFACE_BODY } from '../../src/bits/surface-layout.js';
 	import ToastRoot from '../../src/bits/toast/Root.svelte';
 
@@ -80,14 +80,10 @@
 			</DatePicker.Root>
 		</box>
 		<Dialog.Root bind:open={dialogOpen}>
-			<Dialog.Portal>
-				<Dialog.Overlay>
 					<Dialog.Content>
-						<Dialog.Title><text class="text-popover-foreground text-sm">Dialog</text><Dialog.Close /></Dialog.Title>
-						<Dialog.Description><text class={SURFACE_BODY}>Dialog text</text></Dialog.Description>
+						<Dialog.Title><text>Dialog</text></Dialog.Title>
+						<Dialog.Description><text>Dialog text</text></Dialog.Description>
 					</Dialog.Content>
-				</Dialog.Overlay>
-			</Dialog.Portal>
 		</Dialog.Root>
 	</box>
 </Toast.Provider>

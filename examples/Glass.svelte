@@ -1,8 +1,8 @@
 <script>
   // The `glass` class: Liquid Glass on a Mac that has it, a plain panel elsewhere.
   // The built-in menu, popover and dialog use it by themselves.
-  import { Dialog, Popover } from '../src/bits/index.js'
-  import { DropdownMenu } from '../src/ui/index.js'
+  import { Popover } from '../src/bits/index.js'
+  import { Dialog, DropdownMenu } from '../src/ui/index.js'
   import { SURFACE_BODY } from '../src/bits/surface-layout.js'
 
   const colors = ['bg-red-500', 'bg-amber-400', 'bg-emerald-500', 'bg-blue-500', 'bg-violet-500', 'bg-pink-500', 'bg-cyan-400', 'bg-orange-500']
@@ -83,15 +83,12 @@
   </box>
 
   <Dialog.Root bind:open={asking}>
-    <Dialog.Portal>
-      <Dialog.Overlay>
         <Dialog.Content>
           <Dialog.Title>
-            <text class="text-popover-foreground text-sm font-semibold">Delete the row?</text>
-            <Dialog.Close />
+            <text>Delete the row?</text>
           </Dialog.Title>
           <Dialog.Description>
-            <text class={SURFACE_BODY}>The dark layer covers the glass toolbar too, and stops clicks on it.</text>
+            <text>The dark layer covers the glass toolbar too, and stops clicks on it.</text>
           </Dialog.Description>
           <box class="flex items-center justify-end gap-2">
             <button class="px-3 py-1.5 rounded-lg bg-foreground/10 hover:bg-foreground/20" onclick={() => (asking = false)}>
@@ -102,7 +99,5 @@
             </button>
           </box>
         </Dialog.Content>
-      </Dialog.Overlay>
-    </Dialog.Portal>
   </Dialog.Root>
 </box>

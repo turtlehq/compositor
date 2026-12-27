@@ -1,5 +1,7 @@
 <script>
-  import { Calendar, Dialog, Popover, Toast } from '../../src/bits/index.js'
+  import { Calendar, Popover, Toast } from '../../src/bits/index.js'
+  import { PRESS_ICON_MOTION } from '../../src/bits/mount-motion.js'
+  import { Dialog } from '../../src/ui/index.js'
   import { Switch } from '../../src/ui/index.js'
   let on = $state(false)
   let open = $state(false)
@@ -40,5 +42,5 @@
   </Toast.Provider>
 </box>
 <Dialog.Root bind:open>
-  <Dialog.Portal><Dialog.Overlay><Dialog.Content><box objectName="close"><Dialog.Close /></box><text objectName="inside">Hello</text></Dialog.Content></Dialog.Overlay></Dialog.Portal>
+  <Dialog.Content showCloseButton={false}><box objectName="close"><Dialog.Close class={['size-6', PRESS_ICON_MOTION]} /></box><text objectName="inside">Hello</text></Dialog.Content>
 </Dialog.Root>

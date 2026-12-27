@@ -1,71 +1,28 @@
 <script>
-  import { setDialogContext } from './context.svelte.js'
-  import { Presence } from '../behaviors/presence.svelte.js'
-  import { DIALOG_EXIT_MS } from '../mount-motion.js'
+  import { DialogRoot, dialogContext } from './dialog.svelte.js'
 
-  let { open = $bindable(false), onOpenChange = undefined, children = undefined } = $props()
+  let {
+    /** `alert-dialog` makes it one. */
+    name = 'dialog',
+    open = $bindable(false),
+    onOpenChange = undefined,
+    onOpenChangeComplete = undefined,
+    children = undefined,
+  } = $props()
 
-  const presence = new Presence(false, DIALOG_EXIT_MS)
-
-  $effect(() => {
-    presence.setPresent(open)
+  const root = new DialogRoot({
+    // svelte-ignore state_referenced_locally
+    name,
+    parent: dialogContext.find(),
+    open: () => open,
+    setOpen(next) {
+      if (open === next) return
+      open = next
+      onOpenChange?.(next)
+    },
+    onComplete: (now) => onOpenChangeComplete?.(now),
   })
-
-  $effect(() => () => presence.destroy())
-
-  function setOpen(next) {
-    if (open === next) return
-    open = next
-    onOpenChange?.(next)
-  }
-
-  let triggerAnchor = $state(null)
-  let titleId = $state(/** @type {string | null} */ (null))
-  let descriptionId = $state(/** @type {string | null} */ (null))
-
-  /** @param {string | null} id */
-  function setTitleId(id) {
-    titleId = id
-  }
-
-  /** @param {string | null} id */
-  function setDescriptionId(id) {
-    descriptionId = id
-  }
-
-  function setTriggerAnchor(node) {
-    triggerAnchor = node
-  }
-
-  function clearTriggerAnchor(node) {
-    if (triggerAnchor === node) triggerAnchor = null
-  }
-
-  setDialogContext({
-    get open() {
-      return open
-    },
-    get dataState() {
-      return presence.state
-    },
-    get presence() {
-      return presence
-    },
-    setOpen,
-    setTriggerAnchor,
-    clearTriggerAnchor,
-    getTriggerAnchor() {
-      return triggerAnchor
-    },
-    get titleId() {
-      return titleId
-    },
-    get descriptionId() {
-      return descriptionId
-    },
-    setTitleId,
-    setDescriptionId,
-  })
+  dialogContext.set(root)
 </script>
 
 {@render children?.()}

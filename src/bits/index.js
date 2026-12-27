@@ -1,11 +1,13 @@
 // Made of parts, with Bits UI's names and props, and no look of their own. `src/ui` has that.
 export * as Accordion from './accordion/index.js';
+export * as AlertDialog from './alert-dialog/index.js';
 export * as AspectRatio from './aspect-ratio/index.js';
 export * as Avatar from './avatar/index.js';
 export * as Button from './button/index.js';
 export * as Checkbox from './checkbox/index.js';
 export * as Combobox from './combobox/index.js';
 export * as ContextMenu from './context-menu/index.js';
+export * as Dialog from './dialog/index.js';
 export * as DropdownMenu from './dropdown-menu/index.js';
 export * as Input from './input/index.js';
 export * as Label from './label/index.js';
@@ -21,10 +23,6 @@ export * as Textarea from './textarea/index.js';
 export * as Toggle from './toggle/index.js';
 export * as ToggleGroup from './toggle-group/index.js';
 export { default as Slider } from './Slider.svelte';
-/** Compound API (bits-ui shape): `Dialog.Root`, `Dialog.Trigger`, … */
-export * as Dialog from './dialog/index.js';
-/** Convenience wrapper with `title` / `description` props (same as before). */
-export { default as DialogPanel } from './Dialog.svelte';
 export * as Popover from './popover/index.js';
 export { default as PopoverPanel } from './Popover.svelte';
 export * as Tooltip from './tooltip/index.js';

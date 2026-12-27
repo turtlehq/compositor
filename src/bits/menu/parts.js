@@ -1,5 +1,5 @@
 // The same in every kind of menu.
-export { default as Portal } from '../popup/Portal.svelte';
+export { default as Portal } from './Portal.svelte';
 export { default as Arrow } from '../popup/Arrow.svelte';
 export { default as ContentStatic } from './ContentStatic.svelte';
 export { default as Item } from './Item.svelte';

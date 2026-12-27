@@ -1,10 +1,8 @@
-import Root from './Root.svelte';
-import Trigger from './Trigger.svelte';
-import Portal from './Portal.svelte';
-import Overlay from './Overlay.svelte';
-import Content from './Content.svelte';
-import Title from './Title.svelte';
-import Description from './Description.svelte';
-import Close from './Close.svelte';
-
-export { Root, Trigger, Portal, Overlay, Content, Title, Description, Close };
+export { default as Root } from './Root.svelte';
+export { default as Trigger } from './Trigger.svelte';
+export { default as Portal } from './Portal.svelte';
+export { default as Overlay } from './Overlay.svelte';
+export { default as Content } from './Content.svelte';
+export { default as Title } from './Title.svelte';
+export { default as Description } from './Description.svelte';
+export { default as Close } from './Close.svelte';

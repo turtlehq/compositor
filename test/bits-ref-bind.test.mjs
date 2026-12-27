@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { bindRefAttach, composeAttach, clearRef } from '../src/bits/bind-ref.js';
-import { buildDialogTriggerSpread, mockDialogCtx } from '../src/bits/spread-contract.js';
 
 test('bindRefAttach: sets ref on attach and clears on detach', () => {
 	let current = null;
@@ -56,33 +53,4 @@ test('composeAttach: runs multiple attach cleanups', () => {
 	assert.deepEqual(order, ['a-in', 'b-in']);
 	off();
 	assert.deepEqual(order, ['a-in', 'b-in', 'a-out', 'b-out']);
-});
-
-function readSvelte(rel) {
-	return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-}
-
-test('dialog parts: export bindable ref', () => {
-	for (const file of [
-		'../src/bits/dialog/Trigger.svelte',
-		'../src/bits/dialog/Close.svelte',
-		'../src/bits/dialog/Content.svelte',
-	]) {
-		const src = readSvelte(file);
-		assert.match(src, /ref\s*=\s*\$bindable\(null\)/, `${file} missing bindable ref`);
-		assert.match(src, /bindRefAttach/, `${file} missing bindRefAttach`);
-	}
-});
-
-test('dialog Trigger: snippet exposes attachTrigger and attachRef', () => {
-	const src = readSvelte('../src/bits/dialog/Trigger.svelte');
-	assert.match(src, /attachTrigger/);
-	assert.match(src, /attachRef/);
-});
-
-test('ref-custom-id: dialog trigger spread forwards id', () => {
-	const spread = buildDialogTriggerSpread(mockDialogCtx({ open: true, dataState: 'open' }), {
-		id: 'my-trigger',
-	});
-	assert.equal(spread.id, 'my-trigger');
 });

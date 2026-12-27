@@ -52,7 +52,7 @@
     <Sheet.Content
       bind:ref
       {side}
-      close={false}
+      showCloseButton={false}
       aria-label={label}
       class={cn('bg-sidebar border-sidebar-border', `w-[${config.mobileWidth}px]`, className)}>
       {@render children?.()}

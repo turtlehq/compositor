@@ -13,33 +13,6 @@ test('mount-motion: dialog classes include bits exit selectors', () => {
 	assert.match(DIALOG_OVERLAY_MOTION, /data-\[ending-style\]/);
 });
 
-test('mount-motion: dialog Root wires Presence to open', () => {
-	const root = readFileSync(
-		fileURLToPath(new URL('../src/bits/dialog/Root.svelte', import.meta.url)),
-		'utf8',
-	);
-	assert.match(root, /presence\.setPresent\(open\)/);
-	assert.match(root, /get presence\(\)/);
-});
-
-test('mount-motion: Portal gates on presence.mounted not raw open', () => {
-	const portal = readFileSync(
-		fileURLToPath(new URL('../src/bits/dialog/Portal.svelte', import.meta.url)),
-		'utf8',
-	);
-	assert.doesNotMatch(portal, /\{#if ctx\.open\}/);
-	assert.match(portal, /ctx\.presence\.mounted/);
-});
-
-test('mount-motion: Content exposes forceMount + child snippet', () => {
-	const content = readFileSync(
-		fileURLToPath(new URL('../src/bits/dialog/Content.svelte', import.meta.url)),
-		'utf8',
-	);
-	assert.match(content, /forceMount/);
-	assert.match(content, /open: ctx\.open/);
-});
-
 test('tw.js: data-[ending-style] variant matches empty attr', () => {
 	assert.match(twSource, /data-\[/);
 	// matchesVariant: presence of data-ending-style key

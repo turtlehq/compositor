@@ -24,13 +24,14 @@ export class Popup {
 	 * @param {() => boolean} opts.open
 	 * @param {(open: boolean) => void} opts.setOpen
 	 * @param {(open: boolean) => void} [opts.onComplete] after it has arrived or gone
+	 * @param {number} [opts.exitMs] how long it takes to go
 	 */
-	constructor({ name, open, setOpen, onComplete }) {
+	constructor({ name, open, setOpen, onComplete, exitMs = POPOVER_EXIT_MS }) {
 		this.name = name;
 		this.id = `bits-${name}-${++count}`;
 		this.isOpen = open;
 		this.setOpen = setOpen;
-		this.presence = new Presence(false, POPOVER_EXIT_MS, (now) => onComplete?.(now));
+		this.presence = new Presence(false, exitMs, (now) => onComplete?.(now));
 		let first = true;
 		$effect(() => {
 			const now = open();

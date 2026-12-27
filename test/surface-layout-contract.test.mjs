@@ -1,15 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
 import {
 	SURFACE_BODY,
 	SURFACE_CAPTION,
 	INLINE_ICON_BUTTON,
 } from '../src/bits/surface-layout.js';
-
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 globalThis.Qt = {
 	matrix4x4(...vals) {
@@ -105,14 +100,4 @@ test('surface-layout: INLINE_ICON_BUTTON enables flex without extra tokens', () 
 	applyClassString(el, INLINE_ICON_BUTTON);
 	assert.equal(el.layout.display, 'flex');
 	assert.equal(el.layout.flexShrink, 0);
-});
-
-test('surface-layout: dialog title row uses flex justify-between and inline-flex close', () => {
-	const title = readFileSync(join(root, 'src/bits/dialog/Title.svelte'), 'utf8');
-	const close = readFileSync(join(root, 'src/bits/dialog/Close.svelte'), 'utf8');
-	assert.match(title, /justify-between/);
-	assert.match(title, /class="flex flex-1 min-w-0 items-center justify-between/);
-	assert.match(close, /INLINE_ICON_BUTTON/);
-	const layout = readFileSync(join(root, 'src/bits/surface-layout.js'), 'utf8');
-	assert.match(layout, /shrink-0/);
 });
