@@ -7,6 +7,7 @@ import { getOverlay } from './overlay.js';
 import { toWebClasses } from './safe-area.js';
 import { resolveIcon } from './icons/registry.js';
 import { toDom } from './runs.js';
+import { noGlassOnWeb } from './no-glass.js';
 
 const TAG_MAP = {
 	box: 'div',
@@ -165,10 +166,12 @@ function makeElement(name, item) {
 // Native scrollbars drawn to match the QML target's overlay bars
 // (scroll-view.js): a 6px rounded thumb, 3px in from the edge, zinc-700,
 // lighter on hover and while dragging. `scrollbar-none` hides them.
+const GLASS_CSS = ':where(.glass):not(a):not(b) { background-color: color-mix(in srgb, var(--color-popover) 70%, transparent); border: 1px solid var(--color-border); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); }';
+
 const DEFAULT_CSS = `
 /* :not(a) outranks Tailwind's own hr rule, but no class. */
 /* The :not()s outrank Tailwind's resets, but no class. */
-:where(.glass):not(a):not(b) { background-color: color-mix(in srgb, var(--color-popover) 70%, transparent); border: 1px solid var(--color-border); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); }
+${noGlassOnWeb() ? '' : GLASS_CSS}
 hr:not(a) { width: 100%; height: 1px; border: 0; background-color: var(--color-border); }
 *::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
 *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }

@@ -16,6 +16,8 @@ How we catch regressions on **Node (mock renderer)**, **QV4 (real Qt JS engine)*
 | QML touch | `just test-touch` | Scroll + touch on `test/qml/TouchApp.svelte` |
 | Web e2e | `pnpm test:e2e` | Bits dropdown in Chromium (DOM only) |
 
+For a side-by-side look on a Mac, `just run --no-glass` turns off Apple glass and the browser frost, so both hosts draw the plain panel. `just test-glass` still uses the plugin.
+
 `just selftest` on the VM is the same Counter + Bits hop as `local-selftest`, synced via `just sync`.
 
 ## In the VM

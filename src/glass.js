@@ -1,5 +1,7 @@
 // The `glass` class: Apple's Liquid Glass on a Mac that has it (macOS 26 or later,
 // with the plugin in native/glass). Anywhere else it is a plain panel.
+// `--no-glass` skips the plugin, so a Mac window draws the same plain panel as
+// Linux and as the browser with `?no-glass`.
 //
 // What is on the glass is in a Qt window of its own, as only that keeps it in step
 // with the glass. So the items of one app can be in several windows. Qt maps
@@ -7,6 +9,7 @@
 // are here: going up from an item to what is around it, and giving it the focus.
 import { dispatchEvent, mapPointToStage } from './events.js';
 import { onLayoutFlush } from './layout.js';
+import { noGlassOnQml } from './no-glass.js';
 
 let host = null; // GlassHost in the page
 let leaveHover = null;
@@ -14,6 +17,7 @@ const panels = new Map(); // the name of a panel's content item -> its GlassPane
 
 /** Look for the plugin. Returns a function that lets go of it. */
 export function watchGlass(stage, onLeave) {
+	if (noGlassOnQml()) return () => {};
 	try {
 		const found = Qt.createQmlObject('import SvelteQml.Glass\nGlassHost {}', stage, 'svelte-qml:glass-host');
 		if (found.available) host = found;

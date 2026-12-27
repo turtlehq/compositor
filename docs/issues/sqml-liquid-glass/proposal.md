@@ -13,6 +13,7 @@ all an app needs.
 | macOS 26 or later, with the plugin | Apple's glass. It replaces the background, border and shadow from the element's other classes |
 | Browser | A see-through, blurred panel, in CSS |
 | Anywhere else | A plain panel in the theme's `popover` color, or the element's own background |
+| `--no-glass` / `?no-glass` | The same plain panel, on a Mac that has the plugin too, so QML and the browser can be compared |
 
 - **The plugin** is `native/glass`, the QML module `SvelteQml.Glass`. `just glass` builds it, and
   `just local` and `just run` do so first. An app of its own has to ship the module and have it on

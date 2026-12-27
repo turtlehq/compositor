@@ -16,10 +16,12 @@ const argv = process.argv.slice(2);
 const withWeb = argv.includes('--web');
 const withShowcase = argv.includes('--showcase');
 const noOpen = argv.includes('--no-open') || process.env.SVELTE_QML_NO_BROWSER === '1';
+const noGlass = argv.includes('--no-glass') || process.env.SVELTE_QML_NO_GLASS === '1';
 const appArg = argv.find((a) => !a.startsWith('--'));
 const webPort = Number(process.env.PORT) || 4173;
 const webHost = process.env.SERVE_HOST || '127.0.0.1';
-const webUrl = `http://${webHost === '0.0.0.0' ? '127.0.0.1' : webHost}:${webPort}/web.html`;
+const webUrl = `http://${webHost === '0.0.0.0' ? '127.0.0.1' : webHost}:${webPort}/web.html${noGlass ? '?no-glass' : ''}`;
+const qmlGlassArgs = noGlass ? ['--', '--no-glass'] : [];
 
 async function findQml() {
 	for (const name of ['qml6', 'qml']) {
@@ -130,7 +132,8 @@ const qmlEnv = {
 };
 
 await waitRev(outDir);
-devtoolsWindow = spawn(qml, ['devtools/main.qml', '--', outDir], {
+// The folder has to stay last: devtools/main.qml reads it from the end of the arguments.
+devtoolsWindow = spawn(qml, noGlass ? ['devtools/main.qml', '--no-glass', '--', outDir] : ['devtools/main.qml', '--', outDir], {
 	cwd: project,
 	stdio: 'inherit',
 	env: { ...process.env, ...qmlEnv },
@@ -139,7 +142,7 @@ devtoolsWindow.on('exit', (code) => finish(code ?? 0));
 
 if (withShowcase) {
 	await waitRev('dist');
-	showcaseWindow = spawn(qml, ['main.qml'], {
+	showcaseWindow = spawn(qml, ['main.qml', ...qmlGlassArgs], {
 		cwd: project,
 		stdio: 'inherit',
 		env: { ...process.env, ...qmlEnv },
@@ -149,6 +152,6 @@ if (withShowcase) {
 
 const lines = [`devtools hub: http://127.0.0.1:${hubPort()}`];
 if (withWeb) lines.push(`web preview: ${webUrl}${noOpen ? '' : ' (opening in browser)'}`);
-if (withShowcase) lines.push('showcase: main.qml (QML parity, no DEVTOOLS bundle)');
+if (withShowcase) lines.push(`showcase: main.qml (QML parity, no DEVTOOLS bundle)${noGlass ? ', plain panels' : ''}`);
 console.log(lines.join('\n'));
 console.log('Close the devtools window to stop all processes.');

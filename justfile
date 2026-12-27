@@ -36,30 +36,48 @@ test-glass: glass
     QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM=1 dist/native-build/sqglass-test -input test/qml/tst_glass.qml
 
 # Open the window on this machine (macOS: `brew install qt`).
-local: glass build
-    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml
-
-# Hot reload on this machine: live-swap on save, stop when the window closes.
-local-dev: glass build
+# `--no-glass` or SVELTE_QML_NO_GLASS=1 draws plain panels, for parity with the browser.
+local *args: glass build
     #!/usr/bin/env bash
     set -uo pipefail
+    extra=()
+    if [[ " {{args}} " == *" --no-glass "* ]] || [[ "${SVELTE_QML_NO_GLASS:-}" == "1" ]]; then
+        extra=(-- --no-glass)
+    fi
+    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml "${extra[@]}"
+
+# Hot reload on this machine: live-swap on save, stop when the window closes.
+local-dev *args: glass build
+    #!/usr/bin/env bash
+    set -uo pipefail
+    extra=()
+    if [[ " {{args}} " == *" --no-glass "* ]] || [[ "${SVELTE_QML_NO_GLASS:-}" == "1" ]]; then
+        extra=(-- --no-glass)
+    fi
     node build.mjs --watch &
     trap 'kill $! 2>/dev/null' EXIT
-    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml
+    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml "${extra[@]}"
 
 # Default local session: devtools hub + inspector window, web preview, main.qml showcase.
 # One checkout only — multiple watchers; shares dist/ like local-dev.
-run: glass build build-web
-    node devtools/run.mjs --web --showcase
+# `--no-glass` puts QML and the browser on the same plain panels.
+run *args: glass build build-web
+    node devtools/run.mjs --web --showcase {{args}}
 
 # Devtools hub + inspector only (same as `pnpm devtools`).
-devtools:
-    node devtools/run.mjs
+devtools *args:
+    node devtools/run.mjs {{args}}
 
 # Web + main.qml parity without devtools (lighter than `run`).
-local-dual: glass build build-web
+local-dual *args: glass build build-web
     #!/usr/bin/env bash
     set -uo pipefail
+    extra=()
+    web="http://127.0.0.1:4173/web.html"
+    if [[ " {{args}} " == *" --no-glass "* ]] || [[ "${SVELTE_QML_NO_GLASS:-}" == "1" ]]; then
+        extra=(-- --no-glass)
+        web="${web}?no-glass"
+    fi
     node build.mjs --watch &
     pid_qml=$!
     node build.mjs --web --watch --serve &
@@ -69,8 +87,8 @@ local-dual: glass build build-web
         wait "$pid_qml" "$pid_web" 2>/dev/null || true
     }
     trap cleanup EXIT INT TERM
-    echo "web preview: http://127.0.0.1:4173/web.html"
-    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml
+    echo "web preview: ${web}"
+    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml "${extra[@]}"
     cleanup
 
 # Build the pocket agent for Android and open it on the connected phone.

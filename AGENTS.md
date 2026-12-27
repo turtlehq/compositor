@@ -15,7 +15,7 @@ Trellis-tracked product repo. Agent context: `.trellis/agents/AGENTS.md` (after 
 
 `just install`, then:
 
-- `just run` — **default local dev**: devtools hub + inspector window, browser tab at `http://127.0.0.1:4173/web.html` (auto-open), and `main.qml` showcase; all hot reload. Set `SVELTE_QML_NO_BROWSER=1` or pass `--no-open` to skip the browser.
+- `just run` — **default local dev**: devtools hub + inspector window, browser tab at `http://127.0.0.1:4173/web.html` (auto-open), and `main.qml` showcase; all hot reload. Set `SVELTE_QML_NO_BROWSER=1` or pass `--no-open` to skip the browser. `just run --no-glass` (or `SVELTE_QML_NO_GLASS=1`) draws plain panels on QML and the browser, for parity checks. The browser alone uses `web.html?no-glass`.
 - `just local-dev` — single QML window on this machine (`brew install qt`)
 - `just local-dual` — web + `main.qml` only (no devtools)
 - `just local` / `just local-selftest` — no reload / headless selftest
