@@ -4,10 +4,18 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+	applySplitRatio,
+	clampSplitRatio,
 	computeDropHover,
 	computeLayoutRects,
 	computeTabInsertSlot,
+	equalizeSplitRatio,
+	nudgeSplitRatio,
+	pointerToSplitRatio,
 	resolveEffectiveMotion,
+	roundSplitRatio,
+	splitBoundsForIndex,
+	type SplitConfig,
 	type TabGroupConfig
 } from './index.ts';
 
@@ -209,6 +217,84 @@ assert.equal(
 	}),
 	null
 );
+
+// Pure resize decisions (ADR-0012 Part A)
+assert.equal(roundSplitRatio(0.3333333), 0.3333);
+assert.equal(clampSplitRatio(-0.5, 0.2, 0.8), 0.2);
+assert.equal(clampSplitRatio(1.5, 0.2, 0.8), 0.8);
+assert.equal(clampSplitRatio(0.33336, 0.2, 0.8), 0.3334);
+
+// Horizontal 2-way split: pointer math + both clamp limits
+const hSplit: SplitConfig = {
+	direction: 'horizontal',
+	views: [
+		{ id: 'h0', tabs: ['a'], activeTabIndex: 0 },
+		{ id: 'h1', tabs: ['b'], activeTabIndex: 0 }
+	],
+	splitPoints: [0.5]
+};
+const hSolved = computeLayoutRects(
+	hSplit,
+	{ width: 1006, height: 400 },
+	{ gap: 6, minPaneW: 180, minPaneH: 120 }
+);
+const hRz = hSolved.resizers[0]!;
+assert.equal(pointerToSplitRatio(hRz, 503, 6), 0.5);
+assert.equal(pointerToSplitRatio(hRz, 303, 6), 0.3);
+assert.equal(pointerToSplitRatio(hRz, -100, 6), roundSplitRatio(hRz.minRatio));
+assert.equal(pointerToSplitRatio(hRz, 2000, 6), roundSplitRatio(hRz.maxRatio));
+assert.equal(nudgeSplitRatio(hRz, 0.05), 0.55);
+assert.equal(nudgeSplitRatio(hRz, -0.05), 0.45);
+assert.equal(nudgeSplitRatio(hRz, -1), roundSplitRatio(hRz.minRatio));
+assert.equal(nudgeSplitRatio(hRz, 1), roundSplitRatio(hRz.maxRatio));
+
+// Vertical 2-way split: pointer math + both clamp limits
+const vSplit: SplitConfig = {
+	direction: 'vertical',
+	views: [
+		{ id: 'v0', tabs: ['a'], activeTabIndex: 0 },
+		{ id: 'v1', tabs: ['b'], activeTabIndex: 0 }
+	],
+	splitPoints: [0.4]
+};
+const vSolved = computeLayoutRects(
+	vSplit,
+	{ width: 600, height: 806 },
+	{ gap: 6, minPaneW: 180, minPaneH: 120 }
+);
+const vRz = vSolved.resizers[0]!;
+assert.equal(pointerToSplitRatio(vRz, 403, 6), 0.5);
+assert.equal(pointerToSplitRatio(vRz, 20, 6), roundSplitRatio(vRz.minRatio));
+assert.equal(pointerToSplitRatio(vRz, 900, 6), roundSplitRatio(vRz.maxRatio));
+assert.equal(equalizeSplitRatio(vRz), 0.5);
+
+// 3-way split: neighbor bounds, equalize, and applySplitRatio
+const threeSplit: SplitConfig = {
+	direction: 'horizontal',
+	views: [
+		{ id: 't0', tabs: ['a'], activeTabIndex: 0 },
+		{ id: 't1', tabs: ['b'], activeTabIndex: 0 },
+		{ id: 't2', tabs: ['c'], activeTabIndex: 0 }
+	],
+	splitPoints: [0.25, 0.7]
+};
+const threeSolved = computeLayoutRects(
+	threeSplit,
+	{ width: 1212, height: 400 },
+	{ gap: 6, minPaneW: 180, minPaneH: 120 }
+);
+const rz0 = threeSolved.resizers[0]!;
+const rz1 = threeSolved.resizers[1]!;
+assert.equal(equalizeSplitRatio(rz0), 0.35); // midpoint(0, 0.7)
+assert.equal(equalizeSplitRatio(rz1), 0.625); // midpoint(0.25, 1)
+assert.equal(pointerToSplitRatio(rz0, 1000, 6), roundSplitRatio(rz0.maxRatio));
+assert.equal(pointerToSplitRatio(rz1, 0, 6), roundSplitRatio(rz1.minRatio));
+const b0 = splitBoundsForIndex(threeSplit, 0);
+assert.equal(roundSplitRatio(b0.min), 0.1);
+assert.equal(roundSplitRatio(b0.max), 0.6);
+assert.deepEqual(applySplitRatio(threeSplit, 0, 0.25, b0), { ratio: 0.25, changed: false });
+assert.deepEqual(applySplitRatio(threeSplit, 0, 0.9, b0), { ratio: 0.6, changed: true });
+assert.equal(threeSplit.splitPoints[0], 0.6);
 
 console.log(`core-boundary smoke: ok (${files.length} pure files)`);
 

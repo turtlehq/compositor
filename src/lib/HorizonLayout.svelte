@@ -51,6 +51,12 @@
 	} from './rectSolver.ts';
 	import { computeDropHover, type DropHoverResult } from './core/dropHover.ts';
 	import {
+		applySplitRatio,
+		equalizeSplitRatio,
+		pointerToSplitRatio,
+		splitBoundsForIndex
+	} from './core/resize.ts';
+	import {
 		computeReflowTransform,
 		easeOutExpo,
 		GHOST_CLEANUP_GRACE_MS,
@@ -706,11 +712,8 @@
 		ratio: number,
 		bounds?: { min: number; max: number }
 	) {
-		const minRatio = split.direction === 'horizontal' ? minWidthRatio : minHeightRatio;
-		const min = bounds ? bounds.min : (split.splitPoints[index - 1] ?? 0) + minRatio;
-		const max = bounds ? bounds.max : (split.splitPoints[index + 1] ?? 1) - minRatio;
-		const clamped = Number(Math.min(Math.max(ratio, min), max).toFixed(4));
-		if (clamped !== split.splitPoints[index]) split.splitPoints[index] = clamped;
+		const resolved = bounds ?? splitBoundsForIndex(split, index, minWidthRatio, minHeightRatio);
+		applySplitRatio(split, index, ratio, resolved);
 	}
 
 	function selectTab(tabGroup: TabGroupConfig, index: number) {
@@ -1952,19 +1955,12 @@
 		const split = rz.split;
 		const index = rz.index;
 		const gap = metrics.gap;
-		const n = split.views.length;
-		const total = isHoriz ? rz.splitRect.w : rz.splitRect.h;
-		const avail = Math.max(1, total - gap * (n - 1));
-		const minR = rz.minRatio;
-		const maxR = rz.maxRatio;
 		const initialRatio = split.splitPoints[index]!;
 		const stageRect = captureRoot.getBoundingClientRect();
 
 		function move(ev: PointerEvent) {
 			const posInStage = isHoriz ? ev.clientX - stageRect.left : ev.clientY - stageRect.top;
-			const posInSplit = posInStage - (isHoriz ? rz.splitRect.x : rz.splitRect.y);
-			const ratio = (posInSplit - index * gap - gap / 2) / avail;
-			const clamped = Number(Math.min(Math.max(ratio, minR), maxR).toFixed(4));
+			const clamped = pointerToSplitRatio(rz, posInStage, gap);
 			if (clamped !== split.splitPoints[index]) split.splitPoints[index] = clamped;
 		}
 
@@ -1989,9 +1985,7 @@
 
 	function equalizeFlatResizer(rz: ResizerRect) {
 		if (disableResizeSplits) return;
-		const midpoint =
-			((rz.split.splitPoints[rz.index - 1] ?? 0) + (rz.split.splitPoints[rz.index + 1] ?? 1)) / 2;
-		const clamped = Number(Math.min(Math.max(midpoint, rz.minRatio), rz.maxRatio).toFixed(4));
+		const clamped = equalizeSplitRatio(rz);
 		if (clamped !== rz.split.splitPoints[rz.index]) {
 			rz.split.splitPoints[rz.index] = clamped;
 			onResizeCommit?.(rz.split, rz.index, clamped);
