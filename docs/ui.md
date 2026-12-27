@@ -19,6 +19,9 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `Slider` | `bind:value`: a number, or a list for several thumbs. `step` can be a list of values; `orientation` |
 | `Command` | `Root`, `Input`, `List`, `Empty`, `Group` (`heading`), `Item`, `LinkItem`, `Separator`, `Shortcut`, `Loading`, and `Dialog` for one over the page |
 | `Select` | `Root` (`type`, `bind:value`, `items`), `Trigger` (`size`), `Value` (`placeholder`), `Content`, `Item`, `Group`, `GroupHeading`, `Separator` |
+| `Pagination` | `Root` (`count`, `perPage`, `bind:page`), `Content`, `Item`, `Link` (`page`, `isActive`), `PrevButton`, `NextButton`, `Ellipsis` |
+| `InputOTP` | `Root` (`maxlength`, `bind:value`), `Group`, `Slot` (`cell`), `Separator`: Bits UI's PIN input |
+| `ScrollArea` | `orientation`: vertical, horizontal or both. `type`: hover, scroll, auto or always. `ScrollAreaScrollbar` for one of your own |
 | `Dialog` | `Root`, `Trigger`, `Content` (`showCloseButton`), `Header`, `Footer`, `Title`, `Description`, `Close`. `Content` brings the dark layer |
 | `AlertDialog` | The same, with `Cancel` and `Action`. `Action` doesn't close it: set `open` when what it does is done |
 | `Sheet` | A dialog that slides in: `side` is left, right, top or bottom |
@@ -33,6 +36,7 @@ component passes its `class` through it, so `<Button class="h-7">` is 28 px high
   button isn't drawn in Qt.
 - `[&>svg]:size-4`, `peer-*`, `has-*`, `focus-visible:` and `after:` do nothing in Qt.
   Keyboard focus has a ring of its own there.
+- `InputOTP` has a rounded cell for each digit, not one strip: Qt has no `first:` and `last:`.
 - Sizes don't animate (see [motion.md](motion.md)): the sidebar's panel slides, and the
   page beside it takes its new width at once.
 
@@ -104,9 +108,9 @@ look of their own.
 
 | State | Components |
 | --- | --- |
-| Like Bits UI | Accordion, Alert dialog, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Combobox, Command, Context menu, Dialog, Dropdown menu, Input, Label, Link preview, Menubar, Meter, Navigation menu, Popover, Progress, Radio group, Select, Separator, Slider, Switch, Tabs, Textarea, Toggle, Toggle group, Tooltip |
+| Like Bits UI | Accordion, Alert dialog, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Combobox, Command, Context menu, Dialog, Dropdown menu, Input, Label, Link preview, Menubar, Meter, Navigation menu, Pagination, PIN input, Popover, Progress, Radio group, Rating group, Scroll area, Select, Separator, Slider, Switch, Tabs, Textarea, Toggle, Toggle group, Toolbar, Tooltip |
 | Made of parts, but with a look, or parts missing | Calendar, Date picker |
-| Missing | Date field, Date range field, Date range picker, Pagination, PIN input, Range calendar, Rating group, Scroll area, Time field, Time range field, Toolbar |
+| Missing | Date field, Date range field, Date range picker, Range calendar, Time field, Time range field |
 
 - **`child` needs only `props`:** `{#snippet child({ props })}<box {...props} />{/snippet}`.
   Only Date picker's trigger still needs `{@attach attachTrigger}` too.
@@ -135,8 +139,14 @@ look of their own.
   A link closes the menu; `href` opens in the system's browser, as `Button`'s does.
 - **Writing one:** start from `src/bits/Part.svelte` and `context.js`. Pass attachments with
   `withAttachment`: Qt's engine drops symbols from `Object.assign` and `{ ...props, [key]: fn }`.
+- **PIN input:** `pasteTransformer={(text) => text.replace(/-/g, '')}`. Qt's JavaScript has
+  no `replaceAll`. `pushPasswordManagerStrategy` does nothing.
+- **Scroll area:** the parts have no size of their own: give a scrollbar `w-2.5` or `h-2.5`.
+  Its padding is kept around the thumb. A bar that goes does so at once; to fade it, use
+  `forceMount` and `data-[state=hidden]:opacity-0`.
 - **Tests:** `test/qml/ControlsApp.svelte` is one page for `test/controls.test.mjs` (Qt) and
   `e2e/controls.spec.ts` (browser). `MenusApp.svelte` is the same for the menus,
   `ListsApp.svelte` for Select and Combobox, `DialogsApp.svelte` for both dialogs,
-  `NavigationApp.svelte` for Navigation menu and Link preview, and `PickersApp.svelte` for
-  Popover, Tooltip, Command, Slider and the combobox above.
+  `NavigationApp.svelte` for Navigation menu and Link preview, `PickersApp.svelte` for
+  Popover, Tooltip, Command, Slider and the combobox above, and `LeftoversApp.svelte` for
+  Pagination, PIN input, Rating group, Scroll area and Toolbar.

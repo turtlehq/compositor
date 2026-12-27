@@ -394,7 +394,7 @@ function borders(node) {
 }
 
 // The space between a box's edge and its content: border plus padding.
-function paddings(node) {
+export function paddings(node) {
 	const s = node.layout;
 	const b = borders(node);
 	return {

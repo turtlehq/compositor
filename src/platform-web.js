@@ -80,15 +80,73 @@ export function textOf(node) {
 	return dom(node)?.textContent?.trim() ?? '';
 }
 
-/** How far down a node is scrolled, and how far it can go. */
+/** How far a node is scrolled, how far it can go, and how big the view and its content are. */
 export function getScroll(node) {
 	const el = dom(node);
-	return { y: el?.scrollTop ?? 0, max: Math.max(0, (el?.scrollHeight ?? 0) - (el?.clientHeight ?? 0)) };
+	const viewW = el?.clientWidth ?? 0;
+	const viewH = el?.clientHeight ?? 0;
+	const contentW = el?.scrollWidth ?? 0;
+	const contentH = el?.scrollHeight ?? 0;
+	return {
+		x: el?.scrollLeft ?? 0,
+		y: el?.scrollTop ?? 0,
+		maxX: Math.max(0, contentW - viewW),
+		max: Math.max(0, contentH - viewH),
+		viewW,
+		viewH,
+		contentW,
+		contentH
+	};
 }
 
 export function setScroll(node, y) {
 	const el = dom(node);
 	if (el) el.scrollTop = y;
+}
+
+export function setScrollX(node, x) {
+	const el = dom(node);
+	if (el) el.scrollLeft = x;
+}
+
+/** Calls `fn` when the wheel turns over a node that covers what it should scroll. */
+export function onWheelOver(node, fn) {
+	const el = dom(node);
+	el.addEventListener('wheel', fn, { passive: false });
+	return () => el.removeEventListener('wheel', fn);
+}
+
+/** What is selected in a text field. Both ends are the same where only the caret is. */
+export function getCaret(node) {
+	const el = dom(node);
+	return { start: el?.selectionStart ?? 0, end: el?.selectionEnd ?? 0 };
+}
+
+export function setCaret(node, start, end = start) {
+	dom(node)?.setSelectionRange?.(start, end);
+}
+
+/** Calls `fn` when the caret moves, or what is selected changes. */
+export function onCaretMoved(node, fn) {
+	const el = dom(node);
+	const tell = () => {
+		if (document.activeElement === el) fn();
+	};
+	document.addEventListener('selectionchange', tell);
+	return () => document.removeEventListener('selectionchange', tell);
+}
+
+/** Puts a text in a field, whatever was typed. It doesn't count as input. */
+export function setFieldText(node, text) {
+	const el = dom(node);
+	if (el && el.value !== text) el.value = text;
+}
+
+/** The space between the edge of a node and its content. */
+export function getPadding(node) {
+	const style = getComputedStyle(dom(node));
+	const side = (name) => (parseFloat(style[`padding${name}`]) || 0) + (parseFloat(style[`border${name}Width`]) || 0);
+	return { top: side('Top'), right: side('Right'), bottom: side('Bottom'), left: side('Left') };
 }
 
 export function onScroll(node, fn) {

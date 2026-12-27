@@ -51,8 +51,35 @@ export function mockOpenableCtx(overrides = {}) {
 	};
 }
 
+/** @param {Record<string, unknown>} [extra] */
+export function buildPaginationPageSpread(extra = {}) {
+	return mergeProps(
+		{
+			type: 'button',
+			'data-pagination-page': '',
+			'data-value': 1,
+			onclick: () => {},
+		},
+		extra,
+	);
+}
+
+/** @param {Record<string, unknown>} [extra] */
+export function buildToolbarButtonSpread(extra = {}) {
+	return mergeProps(
+		{
+			type: 'button',
+			'data-toolbar-button': '',
+			'data-toolbar-item': '',
+		},
+		extra,
+	);
+}
+
 /** Registered spreads exercised by bits-spread-contract.test.mjs */
 export const TRIGGER_SPREAD_BUILDERS = [
 	{ id: 'date-picker-trigger', element: 'button', build: () => buildDatePickerTriggerSpread(mockOpenableCtx()) },
 	{ id: 'collapsible-trigger', element: 'button', build: () => buildCollapsibleTriggerSpread(mockOpenableCtx()) },
+	{ id: 'pagination-page', element: 'button', build: () => buildPaginationPageSpread() },
+	{ id: 'toolbar-button', element: 'button', build: () => buildToolbarButtonSpread() },
 ];

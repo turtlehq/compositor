@@ -46,13 +46,21 @@ export class RovingFocus {
 
 	/**
 	 * An attachment that registers an element, again if its id changes. When the item that
-	 * Tab stops at goes away, the first one left takes over.
+	 * Tab stops at goes away or gets disabled, the first one left takes over.
 	 * @param {() => string} getId
 	 */
 	item(getId, opts) {
 		return (node) => {
 			const id = getId();
 			const off = untrack(() => this.register(id, () => node, opts));
+			// On its own, so that an item isn't registered again each time its props are read anew:
+			// a menu would lose its mark.
+			if (this.auto) $effect(() => {
+				const disabled = Boolean(opts?.disabled?.());
+				untrack(() => {
+					if (disabled ? this.activeId === id : this.activeId === null) this.activeId = this.getEnabled()[0]?.id ?? null;
+				});
+			});
 			return () => {
 				off();
 				untrack(() => {

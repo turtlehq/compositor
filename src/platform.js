@@ -13,7 +13,7 @@ import {
 } from './events.js';
 import { giveFocus } from './glass.js';
 import { keyWasLast } from './keys.js';
-import { getViewportSize, onLayoutFlush, onViewportResize } from './layout.js';
+import { getViewportSize, onLayoutFlush, onViewportResize, paddings } from './layout.js';
 import { holder } from './qt.js';
 import { collectSubtreeText, elementById } from './a11y.js';
 import { opens } from './runs.js';
@@ -82,27 +82,91 @@ export function textOf(node) {
 	return collectSubtreeText(node);
 }
 
-/** How far down a node is scrolled, and how far it can go. */
+/** How far a node is scrolled, how far it can go, and how big the view and its content are. */
 export function getScroll(node) {
 	const view = node?.scrollView;
-	return { y: view?.contentY || 0, max: Math.max(0, (view?.contentHeight || 0) - (view?.height || 0)) };
+	const viewW = view?.width || 0;
+	const viewH = view?.height || 0;
+	const contentW = view?.contentWidth || 0;
+	const contentH = view?.contentHeight || 0;
+	return {
+		x: view?.contentX || 0,
+		y: view?.contentY || 0,
+		maxX: Math.max(0, contentW - viewW),
+		max: Math.max(0, contentH - viewH),
+		viewW,
+		viewH,
+		contentW,
+		contentH
+	};
 }
 
 export function setScroll(node, y) {
 	if (node?.scrollView) node.scrollView.contentY = Math.max(0, Math.min(getScroll(node).max, y));
 }
 
+export function setScrollX(node, x) {
+	if (node?.scrollView) node.scrollView.contentX = Math.max(0, Math.min(getScroll(node).maxX, x));
+}
+
 export function onScroll(node, fn) {
 	const view = node?.scrollView;
-	view?.contentYChanged.connect(fn);
+	view?.contentYChanged?.connect(fn);
+	view?.contentXChanged?.connect(fn);
 	const off = onLayoutFlush(fn);
 	return () => {
 		// The view can be gone before this.
 		try {
-			view?.contentYChanged.disconnect(fn);
+			view?.contentYChanged?.disconnect(fn);
+			view?.contentXChanged?.disconnect(fn);
 		} catch {}
 		off();
 	};
+}
+
+/** For browsers. In Qt the wheel reaches what is under the node by itself. */
+export function onWheelOver() {
+	return () => {};
+}
+
+/** What is selected in a text field. Both ends are the same where only the caret is. */
+export function getCaret(node) {
+	const input = node?.textInput;
+	// With nothing selected, Qt still gives the ends of what was selected last.
+	if (!input?.selectedText) return { start: input?.cursorPosition ?? 0, end: input?.cursorPosition ?? 0 };
+	return { start: input.selectionStart, end: input.selectionEnd };
+}
+
+export function setCaret(node, start, end = start) {
+	const input = node?.textInput;
+	if (!input) return;
+	if (start === end) {
+		input.deselect();
+		input.cursorPosition = start;
+	} else input.select(start, end);
+}
+
+/** Calls `fn` when the caret moves, or what is selected changes. */
+export function onCaretMoved(node, fn) {
+	const input = node?.textInput;
+	const signals = [input?.cursorPositionChanged, input?.selectedTextChanged];
+	for (const signal of signals) signal?.connect(fn);
+	return () => {
+		// The field can be gone before this.
+		try {
+			for (const signal of signals) signal?.disconnect(fn);
+		} catch {}
+	};
+}
+
+/** Puts a text in a field, whatever was typed. It doesn't count as input. */
+export function setFieldText(node, text) {
+	if (node?.textInput && node.textInput.text !== text) node.textInput.text = text;
+}
+
+/** The space between the edge of a node and its content. */
+export function getPadding(node) {
+	return paddings(node);
 }
 
 export function getViewport() {
