@@ -1,4 +1,6 @@
 <script>
+  import { Button, Input } from '../../src/ui/index.js'
+
   // One question at a time. Approvals are a question with approve and deny.
   let { part, onanswer } = $props()
 
@@ -27,31 +29,33 @@
     </box>
     <box class={['flex gap-3', !approval && 'flex-col']}>
       {#each choices as choice (choice.value)}
-        <button
+        <Button
           objectName={choice.value}
+          variant={choice.value === 'approve' ? 'default' : 'secondary'}
           class={[
-            'flex h-14 items-center justify-center rounded-2xl px-4 transition-colors duration-150',
+            'h-14 rounded-2xl px-4',
             approval && 'flex-1',
-            choice.value === 'approve' ? 'bg-[#ff6a3d] hover:bg-[#ff8159]' : 'bg-[#2c312a] hover:bg-[#3a4037]'
+            choice.value === 'approve'
+              ? 'bg-[#ff6a3d] hover:bg-[#ff8159] text-[#171a16]'
+              : 'bg-[#2c312a] hover:bg-[#3a4037] text-[#f4f5ef]',
           ]}
           onclick={() => choose(choice.value)}>
           <text class={['text-base font-medium', choice.value === 'approve' ? 'text-[#171a16]' : 'text-[#f4f5ef]']}>{choice.label}</text>
-        </button>
+        </Button>
       {/each}
     </box>
     {#if item.input || !choices.length}
-      <input
-        class="h-12 w-full rounded-2xl bg-[#f4f5ef] px-4 text-base text-[#171a16] placeholder-[#5b6357]"
+      <Input
+        bind:value={typed}
+        class="h-12 rounded-2xl border-0 bg-[#f4f5ef] px-4 text-base text-[#171a16] placeholder-[#5b6357]"
         placeholder={item.input?.placeholder ?? item.input?.label ?? 'Type an answer'}
         aria-label={item.prompt}
-        value={typed}
-        oninput={(e) => (typed = e.target.value)}
         onkeydown={(e) => e.key === 'Enter' && typed.trim() && choose(typed.trim())} />
     {/if}
     {#if !approval}
-      <button class="flex h-11 items-center justify-center" onclick={() => onanswer(null)}>
+      <Button variant="ghost" class="h-11 hover:bg-[#2c312a]" onclick={() => onanswer(null)}>
         <text class="text-sm text-[#a9b0a2]">Skip</text>
-      </button>
+      </Button>
     {/if}
   </box>
 {/if}

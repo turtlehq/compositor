@@ -1,6 +1,6 @@
 // A chat client for the event types turtle-agent's server sends (`snapshot`,
-// `message`, `delta`, `status`). It knows nothing about where events come from:
-// a transport is `{ start(emit), send(text), answer(id, answers), cancel(), stop() }`.
+// `message`, `delta`, `status`, `chats`). It knows nothing about where events come from:
+// a transport is `{ start(emit), send(text), answer(id, answers), cancel(), stop(), open?, create?, remove? }`.
 // `cancel` ends the reply being written; `stop` ends the transport.
 
 const FLUSH_MS = 33;
@@ -9,6 +9,8 @@ const FLUSH_MS = 33;
 const last = (list) => list[list.length - 1];
 
 export class Chat {
+	chats = $state([]);
+	activeId = $state('');
 	messages = $state([]);
 	status = $state('connecting');
 	error = $state(null);
@@ -23,10 +25,30 @@ export class Chat {
 	start() {
 		this.#transport.start((event) => this.#receive(event));
 		return () => {
-			clearTimeout(this.#timer);
-			this.#timer = null;
+			this.#clearPending();
 			this.#transport.stop();
 		};
+	}
+
+	#clearPending() {
+		clearTimeout(this.#timer);
+		this.#timer = null;
+		this.#pending = [];
+	}
+
+	open(id) {
+		this.#clearPending();
+		this.#transport?.open?.(id);
+	}
+
+	create() {
+		this.#clearPending();
+		this.#transport?.create?.();
+	}
+
+	remove(id) {
+		if (id === this.activeId) this.#clearPending();
+		this.#transport?.remove?.(id);
 	}
 
 	send(text) {
@@ -69,7 +91,10 @@ export class Chat {
 			return;
 		}
 		this.#flush();
-		if (event.type === 'snapshot') {
+		if (event.type === 'chats') {
+			this.chats = event.chats;
+			if (event.activeId != null) this.activeId = event.activeId;
+		} else if (event.type === 'snapshot') {
 			this.messages = event.messages;
 			this.status = event.status;
 			this.error = event.error;

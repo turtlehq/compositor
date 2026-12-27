@@ -16,9 +16,12 @@ export function followEnd(node) {
 	const timer = setInterval(() => {
 		const now = read();
 		const goal = end();
-		// When the area grows (a sheet closes), the view is moved up to fit.
-		// That is not the reader scrolling.
-		if (goal < lastGoal) shrunkAt = Date.now();
+		// When the area grows (a sheet closes) or a shorter chat opens, the view
+		// moves up to fit. That is not the reader scrolling.
+		if (goal < lastGoal) {
+			shrunkAt = Date.now();
+			if (lastGoal - goal > 120) following = true;
+		}
 		lastGoal = goal;
 		if (now < last - 2 && Date.now() - shrunkAt > 250) following = false;
 		if (goal - now < 4) following = true;
