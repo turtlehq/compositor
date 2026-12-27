@@ -12,6 +12,7 @@ import {
 	setPointerCapture
 } from './events.js';
 import { giveFocus } from './glass.js';
+import { keyWasLast } from './keys.js';
 import { getViewportSize, onLayoutFlush, onViewportResize } from './layout.js';
 import { holder } from './qt.js';
 import { collectSubtreeText, elementById } from './a11y.js';
@@ -43,6 +44,11 @@ export function blur(node) {
 
 export function getActiveNode() {
 	return _getActiveNode();
+}
+
+/** Whether the focus is on a node because of a key, as `:focus-visible` says in browsers. */
+export function isFocusVisible() {
+	return keyWasLast();
 }
 
 export function getRect(node) {

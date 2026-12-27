@@ -279,13 +279,11 @@ function placeBox(node, w, h) {
 function orderedFlowChildren(node) {
 	const flow = node.children.filter(isFlowChild);
 	if (flow.length <= 1) return flow;
-	let hasOrder = false;
-	for (const c of flow) {
-		if (c.layout?.order) { hasOrder = true; break; }
-	}
-	if (!hasOrder) return flow;
+	// The attribute is for a component that sorts what is in it, such as Command.
+	const orderOf = (c) => c.attributes?.order ?? c.layout?.order ?? 0;
+	if (!flow.some(orderOf)) return flow;
 	return flow
-		.map((c, idx) => ({ c, order: c.layout?.order ?? 0, idx }))
+		.map((c, idx) => ({ c, order: orderOf(c), idx }))
 		.sort((a, b) => a.order - b.order || a.idx - b.idx)
 		.map((e) => e.c);
 }

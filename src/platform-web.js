@@ -31,6 +31,11 @@ export function getActiveNode() {
 	return document.activeElement ?? null;
 }
 
+/** Whether the focus is on a node because of a key. */
+export function isFocusVisible(node) {
+	return dom(node)?.matches?.(':focus-visible') ?? false;
+}
+
 export function getRect(node) {
 	const el = dom(node);
 	if (!el || typeof el.getBoundingClientRect !== 'function') {

@@ -64,6 +64,14 @@ function qmlType(name) {
 }
 
 const TRANSPARENT_RECT_TAGS = new Set(['box', 'label', 'button', 'view', 'input', 'textarea', 'svg', 'scroll']);
+/** In a text field: says when a press begins and ends, without taking it. */
+const PRESSES = `
+					signal pressTold(bool down, real x, real y)
+					PointHandler {
+						acceptedButtons: Qt.LeftButton
+						onActiveChanged: pressTold(active, point.position.x, point.position.y)
+					}`;
+
 const POINTER_EVENTS = new Set([
 	'click', 'dblclick', 'doubleclick', 'contextmenu',
 	'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'press', 'release'
@@ -430,6 +438,7 @@ export default createRenderer({
 					selectByMouse: true
 					font.pixelSize: 14
 					Keys.onPressed: (ev) => { keyEvent(ev.key, ev.text, ev.modifiers) }
+					${PRESSES}
 				}`,
 				item,
 				'svelte-qml:input'
@@ -459,6 +468,7 @@ export default createRenderer({
 					selectByMouse: true
 					font.pixelSize: 14
 					Keys.onPressed: (ev) => { keyEvent(ev.key, ev.text, ev.modifiers) }
+					${PRESSES}
 				}`,
 				item,
 				'svelte-qml:textarea'
@@ -485,6 +495,11 @@ export default createRenderer({
 			if (b) b.setRole(item, autoRole);
 		}
 		if (name === 'divider' || el.textInput) applyClasses(el, assign); // The default colors.
+		// A text field keeps a press to itself, so nothing else here would hear of it.
+		el.textInput?.pressTold?.connect((down, x, y) => {
+			const { clientX, clientY } = mapPointToStage(item, x, y);
+			dispatchEvent(el, down ? 'pointerdown' : 'pointerup', { x, y, clientX, clientY, button: 0, buttons: down ? 1 : 0 });
+		});
 		return el;
 	},
 	createText(data) {
@@ -515,6 +530,10 @@ export default createRenderer({
 			return;
 		}
 		if (name === 'style') return;
+		if (name === 'order') {
+			scheduleLayout(element);
+			return;
+		}
 		if (name === 'runs' && element.name === 'text') {
 			setRuns(element, value);
 			return;

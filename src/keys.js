@@ -18,6 +18,10 @@ const META = 0x10000000;
 const BACKTAB = 16777218;
 const NO_OUTLINE = /(^|\s)(focus(-visible)?:)?outline-none(\s|$)/;
 
+let keyLast = false;
+/** Whether a key was used last, and not the pointer. */
+export const keyWasLast = () => keyLast;
+
 /** Follow the focus inside `stage`, for the tree under `root`. Returns a function that stops it. */
 export function followFocus(root, stage) {
 	const listener = Qt.createQmlObject(
@@ -219,7 +223,7 @@ export function followFocus(root, stage) {
 		if (type === 'keyup' && event.isAutoRepeat) return;
 		const key = normalizeQtKey(code, text);
 		// Shift and the like have no name here, and do not count, as in a browser.
-		if (type === 'keydown' && key) byKeyboard = true;
+		if (type === 'keydown' && key) byKeyboard = keyLast = true;
 		const field = target.textInput;
 		if (field) target.value = field.text;
 		const sent = dispatchKeyEvent(target, type, {
@@ -248,7 +252,7 @@ export function followFocus(root, stage) {
 	listener.keyUp.connect((code, text, modifiers, event) => onKey('keyup', code, text, modifiers, event));
 	listener.focusedChanged.connect(follow);
 	const stopPointer = onWindowPointerDown(() => {
-		byKeyboard = false;
+		byKeyboard = keyLast = false;
 		showRing();
 	}, { capture: true });
 	setKeysFollowFocus(true);

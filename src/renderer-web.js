@@ -286,6 +286,10 @@ const webRenderer = createRenderer({
 			el.style.width = `${value}px`;
 			return;
 		}
+		if (name === 'order') {
+			el.style.order = value ?? '';
+			return;
+		}
 		if (name === 'height' && typeof value === 'number') {
 			el.style.height = `${value}px`;
 			return;
@@ -323,6 +327,8 @@ const webRenderer = createRenderer({
 			el.removeAttribute('disabled');
 		} else if (name === 'value' && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
 			el.value = '';
+		} else if (name === 'order') {
+			el.style.order = '';
 		} else el.removeAttribute(name);
 	},
 	hasAttribute(element, name) {
