@@ -179,6 +179,10 @@ test:
 check:
     npm run check
 
+# All tests on Linux, in the VM. `just test-vm menus` runs only those; `--repeat=3`, `--from=DIR`.
+test-vm *args:
+    zx scripts/test-vm.mjs {{args}}
+
 # Headless: mount, click four times, print the item tree after each click.
 # (Without a terminal, Qt logs to the journal unless forced to stderr.)
 selftest: sync

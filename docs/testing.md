@@ -4,8 +4,11 @@ How we catch regressions on **Node (mock renderer)**, **QV4 (real Qt JS engine)*
 
 ## Quick reference
 
+**Run tests in the VM:** `just test-vm`, or `just test-vm menus` for one name. See [In the VM](#in-the-vm).
+
 | Gate | Command | What it covers |
 | ---- | ------- | -------------- |
+| All but glass, on Linux | `just test-vm` | The unit, mount, touch, selftest and browser rows below, one run at a time |
 | Unit + mock renderer | `just test` / `pnpm test` | Layout, Tailwind, scroll, spread contract, passthrough allowlist, portal, phase-1b behaviors |
 | Bundle | `pnpm check` | `just test` + `node build.mjs` |
 | QML mount matrix | `just test-qml-mounts` | Every demo entry + full `App.svelte` tab tour under offscreen QV4 (`qmltestrunner`) |
@@ -14,6 +17,18 @@ How we catch regressions on **Node (mock renderer)**, **QV4 (real Qt JS engine)*
 | Web e2e | `pnpm test:e2e` | Bits dropdown in Chromium (DOM only) |
 
 `just selftest` on the VM is the same Counter + Bits hop as `local-selftest`, synced via `just sync`.
+
+## In the VM
+
+`just test-vm` copies the project as it is now to the `svelte-qml` VM and tests it there, so no test windows open on the Mac and turtleOS's own platform gets tested. It starts the VM if needed.
+
+- `just test-vm menus pickers` runs only `test/menus.test.mjs`, `e2e/menus.spec.ts` and so on. `--repeat=3` runs them three times; `--from=DIR` tests another copy, such as a plain HEAD to compare with.
+- One run at a time. A second one says that it waits, then starts.
+- Only what failed is printed. The full output stays in the VM, in the folder named on the last line.
+- The tests go before the VM's desktop, which otherwise keeps its processors busy. They use the Mac's Node version and Playwright's own browser, not the VM's.
+- The VM shares the Mac's processors. When the Mac is overloaded, tests with time limits fail there too: check `uptime` before you believe a timeout.
+
+Still on the Mac: `just test-glass`, and `just test` before a release, since fonts and text keys differ.
 
 ## Spread-attribute integrity (bits + QML)
 
