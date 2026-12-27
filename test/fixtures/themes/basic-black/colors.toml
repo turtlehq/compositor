@@ -1,0 +1,37 @@
+# Basic Black — solid black background with the standard 16 ANSI colors.
+# Palette is the classic "Linux"/xterm dark ANSI set: the normal colors are
+# bright enough to stay legible on a black background (dim VGA-on-light
+# values like #800000 would be nearly invisible here).
+mode = "dark"
+
+accent = "#5e81ac"
+selection = "#000080"
+muted = "#7f7f7f"          # bright black (gray)
+
+background = "#000000"
+dark_background = "#000000"
+darker_background = "#000000"
+lighter_background = "#1a1a1a"
+
+foreground = "#ffffff"
+dark_foreground = "#808080"
+light_foreground = "#ffffff"
+bright_foreground = "#ffffff"
+
+# Standard ANSI colors — normal (dark-mode readable)
+red = "#cd0000"
+yellow = "#cdcd00"
+orange = "#ff8000"
+green = "#00cd00"
+cyan = "#00cdcd"
+blue = "#5e81ac"
+magenta = "#cd00cd"
+brown = "#805000"
+
+# Standard ANSI colors — bright
+bright_red = "#ff0000"
+bright_yellow = "#ffff00"
+bright_green = "#00ff00"
+bright_cyan = "#00ffff"
+bright_blue = "#81a1c1"
+bright_magenta = "#ff00ff"

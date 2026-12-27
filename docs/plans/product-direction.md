@@ -4,12 +4,25 @@
 
 ## Direction
 
-- **Be the native target for Svelte.** Nothing maintained does this for Svelte 5 today.
+- **Be the native target for Svelte.** Another maintained one exists: see [gpuix-svelte](#gpuix-svelte-checked-2026-12-26).
 - **QML is the point.** The components are ordinary Svelte, so a component gallery doesn't show why this matters.
 - **Lead with the story and getting started,** backed by video and screenshots.
 - **Stay at layer 0.** Primitives first. Keep TurtleOS and Trellis out of the pitch.
 - **Use layer 2 for agent UI,** starting on Omarchy and Linux. Mobile comes later.
 - **Full docs are probably too early.** The draft site at `~/turtle/products/sites/svelte-qml` stays private for now.
+
+## gpuix-svelte (checked 2026-12-26)
+
+[khromov/gpuix-svelte](https://github.com/khromov/gpuix-svelte) draws Svelte 5 components
+through GPUI, Zed's UI library, with the same custom renderer API. MIT, on npm since
+2026-10-11. Compared from its docs and part of our source; neither was run for this.
+
+- **Theirs:** Node or Bun instead of V4; selection, Markdown, code and diff built in; signed
+  and notarized desktop builds; public.
+- **Ours:** loads into QML (Quickshell, the compositor); phones; OS colors, safe areas and
+  Liquid Glass; Tailwind and shadcn-style components.
+- **Not seen in theirs:** Tailwind, mobile, transforms.
+- **To do:** run the step 1 streaming check on it before investing more in the native host.
 
 ## Consolidation (2026-12-25)
 
@@ -108,7 +121,9 @@ looks first, and add Material and Windows only if the design holds.
 
 ## Pitch (proposed)
 
-> Svelte 5 for native Linux apps. No web view, no C++ to write. Save, and the window updates.
+> Svelte 5 inside Qt: your shell, your phone and your browser from one source.
+
+The earlier line ("native Linux apps, no web view, no C++") fits gpuix-svelte too (2026-12-26).
 
 Avoid the name "svelte-native". [Svelte Native](https://github.com/halfnelson/svelte-native) is an existing NativeScript project with about 1,800 stars. Its repo is archived, and the community fork requires Svelte 4.
 

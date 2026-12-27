@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -10,9 +10,8 @@ import { getTheme, onThemeChange, setSystemTheme, setTheme } from '../src/theme/
 
 const run = promisify(execFile);
 const cwd = fileURLToPath(new URL('..', import.meta.url));
-// From the real src/: the smoke runs these tests in a copy that only links to it.
-const src = realpathSync(fileURLToPath(new URL('../src', import.meta.url)));
-const themes = join(src, '../../../../config/omarchy/themes/');
+// Copies of Omarchy color files, so that the tests need nothing outside this folder.
+const themes = fileURLToPath(new URL('./fixtures/themes/', import.meta.url));
 const missing = spawnSync('qmltestrunner', ['-help']).error;
 
 function checkReadable(colors, what) {
@@ -36,7 +35,7 @@ test('theme: text can be read on every accent', () => {
 	}
 });
 
-test('theme: every Omarchy theme here is read, and its text can be read', () => {
+test('theme: every Omarchy theme in the fixtures is read, and its text can be read', () => {
 	const names = readdirSync(themes);
 	assert.ok(names.length >= 9);
 	for (const name of names) {

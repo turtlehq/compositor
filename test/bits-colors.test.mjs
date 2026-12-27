@@ -34,7 +34,7 @@ test('bits: text can be read in light, dark and every Omarchy theme', { skip: mi
 		QML_XHR_ALLOW_FILE_READ: '1'
 	};
 	await run(process.execPath, ['build.mjs'], { cwd, env });
-	const folder = join(src, '../../../../config/omarchy/themes');
+	const folder = fileURLToPath(new URL('./fixtures/themes', import.meta.url));
 	const themes = Object.fromEntries(globSync('*/colors.toml', { cwd: folder }).map((file) => [dirname(file), `file://${join(folder, file)}`]));
 	const names = Object.keys(themes);
 	assert.ok(names.length >= 9);
