@@ -1,20 +1,18 @@
 <script lang="ts">
-	import { Separator as SeparatorPrimitive } from 'bits-ui';
-	import { cn } from '../utils.js';
+	import { Separator } from "$ui/separator/index.js";
+	import { cn } from "$ui/utils.js";
+	import type { Separator as SeparatorPrimitive } from "bits-ui";
 
 	let {
 		ref = $bindable(null),
 		class: className,
 		...restProps
-	}: {
-		ref?: HTMLElement | null;
-		class?: string;
-		[key: string]: unknown;
-	} = $props();
+	}: SeparatorPrimitive.RootProps = $props();
 </script>
 
-<SeparatorPrimitive.Root
+<Separator
 	bind:ref
-	class={cn('bg-muted -mx-1 my-1 h-px', className)}
+	data-slot="select-separator"
+	class={cn("bg-border -mx-1 my-1 h-px pointer-events-none", className)}
 	{...restProps}
 />

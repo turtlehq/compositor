@@ -7,8 +7,11 @@
 		"baseColor": "slate"
 	},
 	"aliases": {
-		"components": "src/routes/ui",
-		"utils": "src/routes/ui/utils"
+		"lib": "$lib",
+		"components": "$ui",
+		"ui": "$ui",
+		"utils": "$ui/utils",
+		"hooks": "$lib/hooks"
 	},
 	"typescript": true
 }

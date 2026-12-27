@@ -1,6 +1,7 @@
 import type {
 	Id,
 	LayoutConfig,
+	MaximizeMode,
 	NodeConfig,
 	ParentEntry,
 	SplitConfig,
@@ -11,6 +12,30 @@ import { DEFAULT_MIN_WIDTH_RATIO, DEFAULT_MIN_HEIGHT_RATIO } from './internal-ut
 
 /** A directional command used by split operations and the layout handle. */
 export type PaneDirection = 'left' | 'right' | 'up' | 'down';
+
+/** φ⁻¹ — major pane fraction for Fibonacci tiling (existing pane keeps the larger share). */
+export const FIBONACCI_MAJOR_RATIO = 1 / ((1 + Math.sqrt(5)) / 2);
+
+export const FIBONACCI_MINOR_RATIO = 1 - FIBONACCI_MAJOR_RATIO;
+
+/**
+ * Dwindle-style spiral (Hyprland / i3-like): keep a large strip, tuck each new pane into
+ * the remaining corner. Root → split right; after a horizontal parent → up; after vertical → left.
+ */
+export function fibonacciPaneDirection(
+	tabGroup: TabGroupConfig,
+	nodeParentMap: ReturnType<typeof buildNodeParentMap>
+): PaneDirection {
+	const parent = nodeParentMap.get(tabGroup);
+	if (!parent) return 'right';
+	return parent.parent.direction === 'horizontal' ? 'up' : 'left';
+}
+
+/** Split point so the pane being split keeps the φ major share for this direction. */
+export function fibonacciSplitPointForDirection(direction: PaneDirection): number {
+	const isFirst = direction === 'left' || direction === 'up';
+	return isFirst ? FIBONACCI_MINOR_RATIO : FIBONACCI_MAJOR_RATIO;
+}
 
 /** A tab group's non-empty tab tuple. */
 type TabIds = TabGroupConfig['tabs'];
@@ -142,7 +167,8 @@ function splitSingleTabGroupInLayout(
 	tabGroup: TabGroupConfig,
 	direction: PaneDirection,
 	newViewId: Id,
-	options: LayoutOperationOptions = {}
+	options: LayoutOperationOptions = {},
+	initialSplitPoint = 0.5
 ): { config: LayoutConfig; newViewId: Id | null } {
 	if (!config.root) return { config, newViewId: null };
 
@@ -160,7 +186,7 @@ function splitSingleTabGroupInLayout(
 		const split: SplitConfig = {
 			direction: splitDirection,
 			views: isFirst ? [newGroup, tabGroup] : [tabGroup, newGroup],
-			splitPoints: [0.5]
+			splitPoints: [initialSplitPoint]
 		};
 		if (parent) {
 			parent.parent.views[parent.index] = split;
@@ -199,8 +225,8 @@ export function splitNewPaneInLayout(
 }
 
 /**
- * Fibonacci new-pane split: horizontal at odd depth, vertical at even depth,
- * so successive splits tile the space.
+ * Fibonacci / dwindle new-pane split: alternate axis from parent split and φ major share
+ * on the pane being split.
  */
 export function splitFibonacciNewPaneInLayout(
 	config: LayoutConfig,
@@ -217,9 +243,15 @@ export function splitFibonacciNewPaneInLayout(
 	if (!clonedGroup) return { config, newViewId: null };
 
 	const nodeParentMap = buildNodeParentMap(next.root!);
-	const depth = getNodeDepth(clonedGroup, nodeParentMap);
-	const direction: PaneDirection = depth % 2 === 1 ? 'right' : 'down';
-	return splitSingleTabGroupInLayout(next, clonedGroup, direction, newViewId, options);
+	const direction = fibonacciPaneDirection(clonedGroup, nodeParentMap);
+	return splitSingleTabGroupInLayout(
+		next,
+		clonedGroup,
+		direction,
+		newViewId,
+		options,
+		fibonacciSplitPointForDirection(direction)
+	);
 }
 
 /** Split `viewId` out of a multi-tab group into an adjacent pane. */
@@ -274,14 +306,82 @@ export function splitViewInLayout(
 	return next;
 }
 
-/** Toggle a view between maximized and normal. */
-export function toggleMaximizedView(config: LayoutConfig, viewId: Id): LayoutConfig {
+/** Whether `viewId` lives in the same tab group as `anchorId` (same pane). */
+export function viewsShareTabGroup(
+	root: NodeConfig | undefined,
+	anchorId: Id,
+	viewId: Id
+): boolean {
+	if (!root) return false;
+	const group = findTabGroupForViewId(root, anchorId);
+	return group ? group.tabs.includes(viewId) : false;
+}
+
+/** Whether a split/node subtree contains `viewId` (includes nested group layouts). */
+export function nodeContainsViewId(
+	node: NodeConfig,
+	viewId: Id,
+	groupLayouts?: Record<string, LayoutConfig>
+): boolean {
+	const walk = (n: NodeConfig): boolean => {
+		if (nodeConfigType(n) === 'tabGroup') {
+			const group = n as TabGroupConfig;
+			if (group.tabs.includes(viewId)) return true;
+			if (!groupLayouts) return false;
+			for (const tabId of group.tabs) {
+				const inner = resolveGroupLayout(groupLayouts, tabId);
+				if (inner?.root && walk(inner.root)) return true;
+			}
+			return false;
+		}
+		for (const child of (n as SplitConfig).views) {
+			if (walk(child)) return true;
+		}
+		return false;
+	};
+	return walk(node);
+}
+
+function resolveGroupLayout(
+	groupLayouts: Record<string, LayoutConfig>,
+	tabId: Id
+): LayoutConfig | undefined {
+	const plain = tabId.startsWith('group:') ? tabId.slice(6) : tabId;
+	return groupLayouts[plain] ?? groupLayouts[tabId] ?? groupLayouts[`group:${plain}`];
+}
+
+export function isMaximizedForView(
+	config: LayoutConfig,
+	viewId: Id,
+	mode: MaximizeMode
+): boolean {
+	if (!config.maximizedView || (config.maximizeMode ?? 'tab') !== mode) return false;
+	if (mode === 'tab') return config.maximizedView === viewId;
+	if (!config.root) return false;
+	return viewsShareTabGroup(config.root, config.maximizedView, viewId);
+}
+
+/** Toggle tab or pane fullscreen for `viewId` (default: tab). */
+export function toggleMaximizedView(
+	config: LayoutConfig,
+	viewId: Id,
+	mode: MaximizeMode = 'tab'
+): LayoutConfig {
 	const next = cloneConfig(config);
-	if (next.maximizedView === viewId) {
+	const activeMode = next.maximizeMode ?? 'tab';
+	if (
+		next.maximizedView &&
+		activeMode === mode &&
+		(mode === 'tab'
+			? next.maximizedView === viewId
+			: viewsShareTabGroup(next.root, next.maximizedView, viewId))
+	) {
 		delete next.maximizedView;
-	} else {
-		next.maximizedView = viewId;
+		delete next.maximizeMode;
+		return next;
 	}
+	next.maximizedView = viewId;
+	next.maximizeMode = mode;
 	return next;
 }
 
@@ -367,6 +467,24 @@ export function primaryActiveTabId(config: LayoutConfig): string | null {
 	return group.tabs[group.activeTabIndex] ?? group.tabs[0] ?? null;
 }
 
+/** True when `activeViewId` is a tab in this group or inside a nested group tab. */
+export function tabGroupContainsActiveView(
+	tabGroup: TabGroupConfig,
+	activeViewId: Id | undefined,
+	groupLayouts?: Readonly<Record<string, LayoutConfig>>
+): boolean {
+	if (!activeViewId) return false;
+	if (tabGroup.tabs.includes(activeViewId)) return true;
+	if (!groupLayouts) return false;
+	for (const tabId of tabGroup.tabs) {
+		const isPrefixed = tabId.startsWith(GROUP_VIEW_PREFIX);
+		const groupId = isPrefixed ? tabId.slice(GROUP_VIEW_PREFIX.length) : tabId;
+		const inner = groupLayouts[groupId] ?? groupLayouts[tabId];
+		if (inner?.root && findTabGroupForViewId(inner.root, activeViewId)) return true;
+	}
+	return false;
+}
+
 function resolveOuterScopeGroup(
 	config: LayoutConfig,
 	activeViewId: string,
@@ -376,18 +494,52 @@ function resolveOuterScopeGroup(
 	if (!config.root) return null;
 
 	if (activeGroupViewId && (activeGroupViewId.startsWith(GROUP_VIEW_PREFIX) || groupLayouts[activeGroupViewId])) {
-		return findTabGroupForViewId(config.root, activeGroupViewId);
+		const tg = findTabGroupForViewId(config.root, activeGroupViewId);
+		if (tg) return tg;
 	}
 	if (activeViewId.startsWith(GROUP_VIEW_PREFIX) || groupLayouts[activeViewId]) {
-		return findTabGroupForViewId(config.root, activeViewId);
+		const tg = findTabGroupForViewId(config.root, activeViewId);
+		if (tg) return tg;
 	}
-	for (const [groupId, inner] of Object.entries(groupLayouts)) {
-		if (!inner?.root || !findTabGroupForViewId(inner.root, activeViewId)) continue;
-		const groupViewId = groupId.startsWith(GROUP_VIEW_PREFIX) ? groupId : `${GROUP_VIEW_PREFIX}${groupId}`;
-		const found = findTabGroupForViewId(config.root, groupViewId) ?? findTabGroupForViewId(config.root, groupId);
-		if (found) return found;
+	let current = activeViewId;
+	const visited = new Set<string>();
+	while (current && !visited.has(current)) {
+		visited.add(current);
+		const tg = findTabGroupForViewId(config.root, current);
+		if (tg) return tg;
+		let nextCurrent: string | null = null;
+		for (const [groupId, inner] of Object.entries(groupLayouts)) {
+			if (inner?.root && findTabGroupForViewId(inner.root, current)) {
+				const groupViewId = groupId.startsWith(GROUP_VIEW_PREFIX) ? groupId : `${GROUP_VIEW_PREFIX}${groupId}`;
+				nextCurrent = groupViewId;
+				break;
+			}
+		}
+		if (!nextCurrent) break;
+		current = nextCurrent;
 	}
 	return findTabGroupForViewId(config.root, activeViewId);
+}
+
+function expandTabNav(
+	tabId: string,
+	parentGroupId: string | null,
+	groupLayouts: Readonly<Record<string, LayoutConfig>>,
+	seen = new Set<string>()
+): TabNavLeaf[] {
+	if (seen.has(tabId)) return [];
+	seen.add(tabId);
+	const isPrefixed = tabId.startsWith(GROUP_VIEW_PREFIX);
+	const groupId = isPrefixed ? tabId.slice(GROUP_VIEW_PREFIX.length) : tabId;
+	const inner = groupLayouts[groupId] ?? groupLayouts[tabId];
+	if (!inner?.root) {
+		return [{ viewId: tabId, groupViewId: parentGroupId }];
+	}
+	const result: TabNavLeaf[] = [];
+	for (const innerId of collectTabsInOrder(inner.root)) {
+		result.push(...expandTabNav(innerId, tabId, groupLayouts, seen));
+	}
+	return result;
 }
 
 /** Flatten one outer tab row, expanding each group into its container tab order. */
@@ -397,16 +549,7 @@ export function flattenTabNavigationOrder(
 ): TabNavLeaf[] {
 	const result: TabNavLeaf[] = [];
 	for (const tabId of scopeGroup.tabs) {
-		const isPrefixed = tabId.startsWith(GROUP_VIEW_PREFIX);
-		const groupId = isPrefixed ? tabId.slice(GROUP_VIEW_PREFIX.length) : tabId;
-		const inner = groupLayouts[groupId] ?? groupLayouts[tabId];
-		if (!inner?.root) {
-			result.push({ viewId: tabId, groupViewId: null });
-			continue;
-		}
-		for (const innerId of collectTabsInOrder(inner.root)) {
-			result.push({ viewId: innerId, groupViewId: tabId });
-		}
+		result.push(...expandTabNav(tabId, null, groupLayouts));
 	}
 	return result;
 }
@@ -419,6 +562,9 @@ function resolveTabNavCursor(
 ): TabNavLeaf | null {
 	if (order.length === 0) return null;
 
+	const exact = order.find((entry) => entry.viewId === activeViewId);
+	if (exact) return exact;
+
 	const groupContext =
 		activeGroupViewId && (activeGroupViewId.startsWith(GROUP_VIEW_PREFIX) || groupLayouts[activeGroupViewId])
 			? activeGroupViewId
@@ -427,31 +573,20 @@ function resolveTabNavCursor(
 				: null;
 
 	if (groupContext) {
-		const groupId = groupContext.startsWith(GROUP_VIEW_PREFIX)
-			? groupContext.slice(GROUP_VIEW_PREFIX.length)
-			: groupContext;
-		const inner = groupLayouts[groupId] ?? groupLayouts[groupContext];
-		const leafId =
-			activeViewId === groupContext || activeViewId.startsWith(GROUP_VIEW_PREFIX)
-				? (inner ? primaryActiveTabId(inner) : null)
-				: activeViewId;
-		if (leafId) {
-			const exact = order.find((entry) => entry.groupViewId === groupContext && entry.viewId === leafId);
-			if (exact) return exact;
-		}
-		return order.find((entry) => entry.groupViewId === groupContext) ?? null;
+		const match = order.find((entry) => entry.groupViewId === groupContext);
+		if (match) return match;
 	}
 
 	for (const [groupId, inner] of Object.entries(groupLayouts)) {
 		if (!inner?.root || !findTabGroupForViewId(inner.root, activeViewId)) continue;
 		const groupViewId = groupId.startsWith(GROUP_VIEW_PREFIX) ? groupId : `${GROUP_VIEW_PREFIX}${groupId}`;
-		const exact = order.find(
+		const match = order.find(
 			(entry) => (entry.groupViewId === groupViewId || entry.groupViewId === groupId) && entry.viewId === activeViewId
 		);
-		if (exact) return exact;
+		if (match) return match;
 	}
 
-	return order.find((entry) => entry.groupViewId === null && entry.viewId === activeViewId) ?? null;
+	return order[0] ?? null;
 }
 
 /**
@@ -490,34 +625,39 @@ export function selectAdjacentTabDrillingGroups(
 	if (!nextConfig.root) return null;
 	const groupUpdates: Record<string, LayoutConfig> = {};
 
-	if (nextLeaf.groupViewId) {
-		const targetGroup = findTabGroupForViewId(nextConfig.root, nextLeaf.groupViewId);
-		if (targetGroup) {
-			targetGroup.activeTabIndex = targetGroup.tabs.indexOf(nextLeaf.groupViewId);
-		}
-		if (nextConfig.maximizedView) nextConfig.maximizedView = nextLeaf.groupViewId;
-
-		const isPrefixed = nextLeaf.groupViewId.startsWith(GROUP_VIEW_PREFIX);
-		const groupId = isPrefixed ? nextLeaf.groupViewId.slice(GROUP_VIEW_PREFIX.length) : nextLeaf.groupViewId;
-		const source = groupLayouts[groupId] ?? groupLayouts[nextLeaf.groupViewId];
-		if (source?.root) {
-			const inner = cloneConfig(source);
-			if (inner.root) {
-				const innerGroup = findTabGroupForViewId(inner.root, nextLeaf.viewId);
-				if (innerGroup) {
-					innerGroup.activeTabIndex = innerGroup.tabs.indexOf(nextLeaf.viewId);
+	// Recursively activate tab in ancestors
+	let current = nextLeaf.viewId;
+	const visited = new Set<string>();
+	while (current && !visited.has(current)) {
+		visited.add(current);
+		let foundInGroup = false;
+		for (const [gid, glayout] of Object.entries(groupLayouts)) {
+			if (glayout?.root && findTabGroupForViewId(glayout.root, current)) {
+				const isPrefixed = gid.startsWith(GROUP_VIEW_PREFIX);
+				const plainGid = isPrefixed ? gid.slice(GROUP_VIEW_PREFIX.length) : gid;
+				const inner = groupUpdates[plainGid] ? cloneConfig(groupUpdates[plainGid]!) : cloneConfig(glayout);
+				if (inner.root) {
+					const tg = findTabGroupForViewId(inner.root, current);
+					if (tg) {
+						tg.activeTabIndex = tg.tabs.indexOf(current);
+					}
+					if (inner.maximizedView) inner.maximizedView = current;
+					groupUpdates[plainGid] = inner;
+					if (isPrefixed) groupUpdates[gid] = inner;
 				}
-				if (inner.maximizedView) inner.maximizedView = nextLeaf.viewId;
-				groupUpdates[groupId] = inner;
-				if (isPrefixed) groupUpdates[nextLeaf.groupViewId] = inner;
+				current = gid;
+				foundInGroup = true;
+				break;
 			}
 		}
-	} else {
-		const targetGroup = findTabGroupForViewId(nextConfig.root, nextLeaf.viewId);
-		if (targetGroup) {
-			targetGroup.activeTabIndex = targetGroup.tabs.indexOf(nextLeaf.viewId);
+		if (!foundInGroup) {
+			const tg = findTabGroupForViewId(nextConfig.root, current);
+			if (tg) {
+				tg.activeTabIndex = tg.tabs.indexOf(current);
+			}
+			if (nextConfig.maximizedView) nextConfig.maximizedView = current;
+			break;
 		}
-		if (nextConfig.maximizedView) nextConfig.maximizedView = nextLeaf.viewId;
 	}
 
 	return {
@@ -644,6 +784,181 @@ export function addPaneToLayout(
 	return next;
 }
 
+/** Split axis used by keyboard pane resize (`horizontal` = width). */
+export type PaneSizeAxis = 'horizontal' | 'vertical';
+
+/** Default keyboard resize step (fraction of split container). See ADR-0003. */
+export const PANE_KEYBOARD_NUDGE_STEP = 0.05;
+
+/** Which layout tree currently owns `viewId` (workspace root or a group inner layout). */
+export interface LayoutScope {
+	layout: LayoutConfig;
+	groupId: string | null;
+}
+
+export function resolveLayoutScopeForView(
+	outer: LayoutConfig,
+	viewId: Id,
+	getGroupLayout?: (groupId: string) => LayoutConfig | null | undefined,
+	activeGroupViewId?: string | null
+): LayoutScope | null {
+	if (!outer.root) return null;
+	if (findTabGroupForViewId(outer.root, viewId)) {
+		return { layout: outer, groupId: null };
+	}
+
+	const candidates: string[] = [];
+	if (activeGroupViewId) {
+		candidates.push(activeGroupViewId);
+		const plain = activeGroupViewId.replace(/^group:/, '');
+		candidates.push(plain, `group:${plain}`);
+	}
+
+	for (const gid of candidates) {
+		const inner = getGroupLayout?.(gid);
+		if (inner?.root && findTabGroupForViewId(inner.root, viewId)) {
+			return { layout: inner, groupId: gid };
+		}
+	}
+	return null;
+}
+
+function edgeTabGroupInSubtree(root: NodeConfig, direction: PaneDirection): TabGroupConfig {
+	if (nodeConfigType(root) === 'tabGroup') return root as TabGroupConfig;
+	const split = root as SplitConfig;
+	const isDirectionLeftOrUp = direction === 'left' || direction === 'up';
+	const index = isDirectionLeftOrUp ? split.views.length - 1 : 0;
+	return edgeTabGroupInSubtree(split.views[index]!, direction);
+}
+
+function findAdjacentPaneTabGroup(
+	tabGroup: TabGroupConfig,
+	direction: PaneDirection,
+	nodeParentMap: ReturnType<typeof buildNodeParentMap>
+): TabGroupConfig | null {
+	const directionAxis = splitAxis(direction);
+	const isDirectionLeftOrUp = direction === 'left' || direction === 'up';
+
+	const walk = (child: NodeConfig): TabGroupConfig | null => {
+		const parentData = nodeParentMap.get(child);
+		if (!parentData) return null;
+
+		if (parentData.parent.direction !== directionAxis) {
+			return walk(parentData.parent);
+		}
+
+		const targetIndex = parentData.index + (isDirectionLeftOrUp ? -1 : 1);
+		if (targetIndex < 0 || targetIndex >= parentData.parent.views.length) {
+			return walk(parentData.parent);
+		}
+
+		return edgeTabGroupInSubtree(parentData.parent.views[targetIndex]!, direction);
+	};
+
+	const dest = walk(tabGroup);
+	if (!dest || dest === tabGroup) return null;
+	return dest;
+}
+
+/**
+ * Spatial pane focus: activate the neighbor pane's current tab without moving tabs.
+ * See ADR-0003.
+ */
+export function focusAdjacentPaneInLayout(
+	config: LayoutConfig,
+	activeTabId: Id,
+	direction: PaneDirection
+): Id | null {
+	if (!config.root || (config.maximizedView && (config.maximizeMode ?? 'tab') === 'tab'))
+		return null;
+
+	const tabGroup = findTabGroupForViewId(config.root, activeTabId);
+	if (!tabGroup) return null;
+
+	const nodeParentMap = buildNodeParentMap(config.root);
+	const dest = findAdjacentPaneTabGroup(tabGroup, direction, nodeParentMap);
+	if (!dest) return null;
+
+	return dest.tabs[dest.activeTabIndex] ?? dest.tabs[0] ?? null;
+}
+
+function moveSplitPoint(
+	split: SplitConfig,
+	index: number,
+	ratio: number,
+	options: LayoutOperationOptions = {}
+): void {
+	const { minWidthRatio, minHeightRatio } = resolveOptions(options);
+	const minRatio = split.direction === 'horizontal' ? minWidthRatio : minHeightRatio;
+	const min = (split.splitPoints[index - 1] ?? 0) + minRatio;
+	const max = (split.splitPoints[index + 1] ?? 1) - minRatio;
+	const clamped = Number(Math.min(Math.max(ratio, min), max).toFixed(4));
+	if (clamped !== split.splitPoints[index]) split.splitPoints[index] = clamped;
+}
+
+function nudgePaneInSplit(
+	split: SplitConfig,
+	paneIndex: number,
+	delta: number,
+	options: LayoutOperationOptions
+): boolean {
+	const grow = delta > 0;
+	const step = Math.abs(delta);
+	if (paneIndex < split.views.length - 1) {
+		const i = paneIndex;
+		const current = split.splitPoints[i]!;
+		moveSplitPoint(split, i, current + (grow ? step : -step), options);
+		return true;
+	}
+	if (paneIndex > 0) {
+		const i = paneIndex - 1;
+		const current = split.splitPoints[i]!;
+		moveSplitPoint(split, i, current + (grow ? -step : step), options);
+		return true;
+	}
+	return false;
+}
+
+/** Nudge the active pane larger (`delta` > 0) or smaller along `axis`. See ADR-0003. */
+export function nudgeActivePaneSizeInLayout(
+	config: LayoutConfig,
+	activeTabId: Id,
+	axis: PaneSizeAxis,
+	delta: number,
+	options: LayoutOperationOptions = {}
+): LayoutConfig | null {
+	if (
+		!config.root ||
+		(config.maximizedView && (config.maximizeMode ?? 'tab') === 'tab') ||
+		delta === 0
+	)
+		return null;
+
+	const tabGroup = findTabGroupForViewId(config.root, activeTabId);
+	if (!tabGroup) return null;
+
+	const next = cloneConfig(config);
+	const clonedGroup = findTabGroupForViewId(next.root!, activeTabId);
+	if (!clonedGroup) return null;
+
+	const nodeParentMap = buildNodeParentMap(next.root!);
+	let child: NodeConfig = clonedGroup;
+
+	while (true) {
+		const parentData = nodeParentMap.get(child);
+		if (!parentData) return null;
+
+		if (parentData.parent.direction === axis) {
+			const split = parentData.parent;
+			if (!nudgePaneInSplit(split, parentData.index, delta, options)) return null;
+			if (next.root) repairSplitPoints(next.root, options);
+			return next;
+		}
+
+		child = parentData.parent;
+	}
+}
+
 /**
  * Imperative operations a consumer can expose to a global shortcut catalog.
  * All methods read/write through the bound `LayoutHandleDeps`.
@@ -658,6 +973,8 @@ export interface LayoutHandle {
 	appendActivePane(): void;
 	getActivePaneTabId(): Id | null;
 	focusActiveTab(): void;
+	focusAdjacentPane(direction: PaneDirection): void;
+	nudgeActivePaneSize(axis: PaneSizeAxis, delta: number): void;
 }
 
 export interface LayoutHandleDeps {
@@ -677,7 +994,8 @@ export interface LayoutHandleDeps {
 	getActiveGroupViewId?: () => string | null;
 }
 
-function focusView(id: Id) {
+/** Move keyboard focus to a view’s tab (or pane chrome) after selection changes. */
+export function focusViewTab(id: Id) {
 	if (typeof document === 'undefined') return;
 	requestAnimationFrame(() => {
 		const tab = document.querySelector(`[data-view-id="${CSS.escape(id)}"]`);
@@ -703,9 +1021,9 @@ export function createLayoutHandle(deps: LayoutHandleDeps): LayoutHandle {
 		if (!newViewId) return;
 		const result = splitNewPaneInLayout(deps.getConfig(), id, direction, newViewId, options);
 		if (!result.newViewId || result.config === deps.getConfig()) return;
-		deps.setConfig(result.config);
 		deps.setActiveTabId?.(result.newViewId);
-		focusView(result.newViewId);
+		deps.setConfig(result.config);
+		focusViewTab(result.newViewId);
 	};
 
 	return {
@@ -724,13 +1042,13 @@ export function createLayoutHandle(deps: LayoutHandleDeps): LayoutHandle {
 			if (!newViewId) return;
 			const result = splitFibonacciNewPaneInLayout(deps.getConfig(), id, newViewId, options);
 			if (!result.newViewId || result.config === deps.getConfig()) return;
-			deps.setConfig(result.config);
 			deps.setActiveTabId?.(result.newViewId);
-			focusView(result.newViewId);
+			deps.setConfig(result.config);
+			focusViewTab(result.newViewId);
 		},
 		frameActive() {
 			const id = deps.getActiveTabId();
-			if (id) deps.setConfig(toggleMaximizedView(deps.getConfig(), id));
+			if (id) deps.setConfig(toggleMaximizedView(deps.getConfig(), id, 'pane'));
 		},
 		selectAdjacentTab(delta) {
 			const id = deps.getActiveTabId();
@@ -758,7 +1076,7 @@ export function createLayoutHandle(deps: LayoutHandleDeps): LayoutHandle {
 						deps.setGroupLayout(groupId, layout);
 					}
 					deps.setActiveTabId?.(result.focusViewId);
-					focusView(result.focusViewId);
+					focusViewTab(result.focusViewId);
 					return;
 				}
 			}
@@ -778,13 +1096,51 @@ export function createLayoutHandle(deps: LayoutHandleDeps): LayoutHandle {
 			if (!newViewId) return;
 			const next = addPaneToLayout(deps.getConfig(), id, newViewId);
 			if (next === deps.getConfig()) return;
-			deps.setConfig(next);
 			deps.setActiveTabId?.(newViewId);
-			focusView(newViewId);
+			deps.setConfig(next);
+			focusViewTab(newViewId);
 		},
 		focusActiveTab() {
 			const id = deps.getActiveTabId();
-			if (id) focusView(id);
+			if (id) focusViewTab(id);
+		},
+		focusAdjacentPane(direction) {
+			const id = deps.getActiveTabId();
+			if (!id) return;
+			const scope = resolveLayoutScopeForView(
+				deps.getConfig(),
+				id,
+				deps.getGroupLayout,
+				deps.getActiveGroupViewId?.() ?? null
+			);
+			if (!scope) return;
+			const focusId = focusAdjacentPaneInLayout(scope.layout, id, direction);
+			if (!focusId) return;
+			deps.setActiveTabId?.(focusId);
+			focusViewTab(focusId);
+		},
+		nudgeActivePaneSize(axis, delta) {
+			const id = deps.getActiveTabId();
+			if (!id) return;
+			const scope = resolveLayoutScopeForView(
+				deps.getConfig(),
+				id,
+				deps.getGroupLayout,
+				deps.getActiveGroupViewId?.() ?? null
+			);
+			if (!scope) return;
+			const options: LayoutOperationOptions = {
+				maxDepth: deps.maxDepth,
+				minWidthRatio: deps.minWidthRatio,
+				minHeightRatio: deps.minHeightRatio
+			};
+			const next = nudgeActivePaneSizeInLayout(scope.layout, id, axis, delta, options);
+			if (!next || next === scope.layout) return;
+			if (scope.groupId && deps.setGroupLayout) {
+				deps.setGroupLayout(scope.groupId, next);
+			} else {
+				deps.setConfig(next);
+			}
 		}
 	};
 }

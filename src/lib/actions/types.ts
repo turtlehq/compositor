@@ -2,7 +2,14 @@ import type { ShortcutContext } from '../shortcuts/shortcutContext.ts';
 import type { ShortcutChord } from '../shortcuts/types.ts';
 import type { LayoutHandle } from '../operations.ts';
 
-export type ActionCategoryId = 'layout' | 'tab' | 'navigation' | 'editor' | 'system';
+export type ActionCategoryId =
+	| 'layout'
+	| 'tab'
+	| 'navigation'
+	| 'editor'
+	| 'system'
+	| 'workspace'
+	| 'browser';
 
 /**
  * A single command that can be surfaced as a keyboard shortcut, a command
@@ -35,10 +42,11 @@ export interface LayoutActionOptions {
 	chords?: Record<string, ShortcutChord | null>;
 	/** Register a new tab in the active group. Omit to hide `tab.new`. */
 	onNewTab?: () => void;
-	/** Open the host settings surface. Omit to hide `settings.open`. */
+	/** Register a new grouped tab in the active group. Omit to hide `tab.newGroup`. */
+	onNewGroup?: () => void;
+	/** @deprecated Shell chrome registers `settings.open` via `buildDemoShellActionCatalog`. */
 	onOpenSettings?: () => void;
-	/** Open the host command palette. Omit to hide `commandPalette.toggle`. */
+	/** @deprecated Shell chrome registers palette actions via `buildDemoShellActionCatalog`. */
 	onCommandPalette?: () => void;
-	/** Cycle the host appearance theme. Omit to hide `theme.toggle`. */
-	onToggleTheme?: () => void;
+	onToggleThemePalette?: () => void;
 }

@@ -1,0 +1,9 @@
+{
+	"name": "turtleos-stage-desktop",
+	"private": true,
+	"type": "module",
+	"description": "Electrobun wrapper for the turtleOS Stage compositor host",
+	"devDependencies": {
+		"@types/bun": "latest"
+	}
+}

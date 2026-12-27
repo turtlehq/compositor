@@ -1,13 +1,9 @@
 import { allowsShellShortcuts, resolveShortcutContext } from './shortcutContext.ts';
-import { matchShortcutKey } from './matchKey.ts';
-import { getNormalizedModifier, hasChordPrefix } from './mod.ts';
-import type { ShortcutChord, ShortcutRegistration, ShortcutRoot } from './types.ts';
+import { chordId, matchShortcutKey } from './matchKey.ts';
+import { getNormalizedModifier, hasChordPrefix, resolveModifier } from './mod.ts';
+import type { ShortcutRegistration, ShortcutRoot } from './types.ts';
 
 const DEDUP_MS = 100;
-
-function chordKey(chord: ShortcutChord): string {
-	return `${chord.modifier ?? ''}|${chord.key}`;
-}
 
 function isScoped(reg: ShortcutRegistration): boolean {
 	return reg.when !== undefined || reg.priority !== undefined;
@@ -17,7 +13,7 @@ function assertNoChordConflicts(registrations: ShortcutRegistration[]) {
 	const seen = new Map<string, ShortcutRegistration>();
 	for (const reg of registrations) {
 		for (const chord of reg.chords) {
-			const key = chordKey(chord);
+			const key = chordId(chord);
 			const existing = seen.get(key);
 			if (existing && existing.id !== reg.id && !isScoped(existing) && !isScoped(reg)) {
 				console.warn(
@@ -62,7 +58,7 @@ export function createShortcutRoot(): ShortcutRoot {
 
 		for (const reg of sorted()) {
 			for (const chord of reg.chords) {
-				if (chord.modifier !== modifier) continue;
+				if (resolveModifier(chord.modifier) !== modifier) continue;
 				if (!matchShortcutKey(event, chord.key)) continue;
 
 				if (reg.allowInContent !== true && !allowsShellShortcuts(context)) continue;

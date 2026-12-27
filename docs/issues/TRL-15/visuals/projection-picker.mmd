@@ -1,0 +1,10 @@
+flowchart LR
+  subgraph pure [compositor/projectionSelection.ts]
+    P[PRESETS_BY_MODE] --> H[defaultSelection / withMode / fromWorkspace / equal]
+  end
+  H --> C[CompositorProjectionChooser: owns Enter, Escape, Continue]
+  H --> M[WorkspaceDesktopModal: owns Apply + dirty check]
+  C -->|"variant=cards"| K[ProjectionPicker.svelte]
+  M -->|"variant=compact"| K
+  K -->|"bind:value"| C
+  K -->|"bind:value"| M

@@ -10,6 +10,7 @@
 	--inset: 8px;
 	--tab-gap: 4px;
 	--tab-h: 28px;
+	--hl-tab-fade-size: 58px;
 	--toolbar-h: 28px;
 	--radius: 3px;
 	--accent-w: 3px;
@@ -31,7 +32,9 @@
 	--hl-status-hover: color-mix(in srgb, var(--hl-fg) 12%, transparent);
 
 	--local-accent: var(--accent);
-	--active-bg: var(--panel);
+	/* Pane body surface: a touch darker than the panel, but lighter than the tab row. */
+	--active-bg: color-mix(in srgb, var(--hl-panel) 88%, black);
+	--tab-bar-bg: color-mix(in srgb, var(--hl-panel) 62%, black);
 
 	/* Namespaced Horizon Layout tokens */
 	--hl-bg: var(--bg);
@@ -45,11 +48,45 @@
 	--hl-inset: var(--inset);
 	--hl-tab-gap: var(--tab-gap);
 	--hl-tab-h: var(--tab-h);
+	/* Tab row outer height: matches rounded card tabs */
+	--hl-tab-bar-h: var(--hl-tab-h);
 	--hl-toolbar-h: var(--toolbar-h);
 	--hl-radius: var(--radius);
 	--hl-accent-w: var(--accent-w);
 	--hl-local-accent: var(--local-accent);
+	/* Theme primary — the active theme's own accent, unaffected by an app-level accent override. */
+	--hl-theme-accent: var(--local-accent);
 	--hl-active-bg: var(--active-bg);
+	--hl-tab-bar-bg: var(--tab-bar-bg);
+	/* Stable tab-row colour for backdrops (nested layouts do not remap it). */
+	--hl-tab-row-bg: var(--tab-bar-bg);
+	/* Nested/child tab strip — a lighter surface than the parent tab row. */
+	--hl-nested-tab-bar-bg: color-mix(in srgb, var(--hl-active-bg) 90%, white);
+	/* Gap between panes and between a pane's tab cards and its content card. */
+	--hl-pane-gap: var(--hl-pad);
+	--hl-pane-half-gap: calc(var(--hl-pane-gap) / 2);
+
+	/* Formal surface & inset hierarchy (ADR-0008): L0 (on-theme darkest) → L1 → L2 → L3 → active tab */
+	--hl-layer-0: color-mix(in srgb, var(--hl-panel) 28%, black);
+	--hl-layer-1: var(--hl-tab-row-bg);
+	--hl-layer-2: color-mix(in srgb, var(--hl-active-bg) 45%, var(--hl-tab-row-bg));
+	--hl-layer-3: var(--hl-active-bg);
+	--hl-layer-3-muted: color-mix(in srgb, var(--hl-active-bg) 55%, var(--hl-tab-bar-bg));
+	--hl-layer-3-hover: color-mix(in srgb, var(--hl-active-bg) 82%, var(--hl-tab-bar-bg));
+	--hl-tab-active-bg: color-mix(in srgb, var(--hl-active-bg) 88%, var(--hl-fg));
+
+	--hl-glass-blur: 16px;
+	--hl-glass-saturate: 145%;
+	--hl-glass-contrast: 106%;
+
+	--hl-border-subtle: color-mix(in srgb, var(--hl-frame) 55%, transparent);
+	--hl-border-hover: color-mix(in srgb, var(--hl-frame) 85%, transparent);
+	--hl-border-layer-1: color-mix(in srgb, var(--hl-frame) 75%, transparent);
+	--hl-border-layer-2: color-mix(in srgb, var(--hl-frame) 65%, transparent);
+
+	/* Positive Corner radius keeps concentric +3 / +5 (min 8) steps. 0 squares every layer. */
+	--hl-radius-layer-2: calc((var(--hl-radius) + 3px) * min(1, var(--hl-radius) / 1px));
+	--hl-radius-layer-1: calc(max(calc(var(--hl-radius) + 5px), 8px) * min(1, var(--hl-radius) / 1px));
 
 	/* Compatibility aliases */
 	--hl-background: var(--hl-bg);
@@ -61,8 +98,13 @@
 	--hl-secondary: color-mix(in srgb, var(--hl-panel) 75%, black);
 	--hl-muted-foreground: var(--hl-muted);
 	--hl-ring: var(--hl-local-accent);
-	--hl-glass-blur: 14px;
 	--hl-tab-inactive-color: var(--hl-muted);
+	/* Divider drawn between adjacent tabs (on either side of the active tab too). */
+	--hl-tab-divider: color-mix(in srgb, var(--hl-frame) 75%, transparent);
+	/* Unfocused pane chrome (tab edge + dimmed surfaces). */
+	--hl-pane-inactive-tab-edge: color-mix(in srgb, var(--hl-muted) 80%, var(--hl-frame));
+	--hl-pane-inactive-surface-mix: 58%;
+	--hl-pane-inactive-brightness: 0.86;
 	--hl-drop-hint-border: var(--hl-local-accent);
 	--hl-drop-hint-bg: color-mix(in srgb, var(--hl-local-accent) 20%, transparent);
 
@@ -76,6 +118,17 @@
 		sans-serif;
 	color: var(--hl-fg);
 	background: var(--hl-bg);
+}
+
+/* Re-resolve derived tokens on hosts that override pad / radius / tab metrics.
+   Custom properties inherit computed values, so :root defaults otherwise freeze. */
+.demo-root,
+.horizon-layout {
+	--hl-pane-gap: var(--hl-pad);
+	--hl-pane-half-gap: calc(var(--hl-pane-gap) / 2);
+	--hl-tab-bar-h: var(--hl-tab-h);
+	--hl-radius-layer-2: calc((var(--hl-radius) + 3px) * min(1, var(--hl-radius) / 1px));
+	--hl-radius-layer-1: calc(max(calc(var(--hl-radius) + 5px), 8px) * min(1, var(--hl-radius) / 1px));
 }
 
 .light,
@@ -94,8 +147,20 @@
 	--hl-fg: var(--fg);
 	--hl-muted: var(--muted);
 	--hl-accent: var(--accent);
-	--hl-active-bg: var(--panel);
+	--hl-active-bg: color-mix(in srgb, var(--hl-panel) 88%, black);
 	--hl-local-accent: var(--accent);
+	--hl-theme-accent: var(--accent);
+	--tab-bar-bg: color-mix(in srgb, var(--hl-panel) 84%, black);
+	--hl-tab-bar-bg: var(--tab-bar-bg);
+	--hl-tab-row-bg: var(--tab-bar-bg);
+
+	--hl-layer-0: color-mix(in srgb, var(--hl-bg) 94%, black);
+	--hl-layer-1: var(--hl-bg);
+	--hl-layer-2: color-mix(in srgb, var(--hl-panel) 72%, var(--hl-bg));
+	--hl-layer-3: var(--hl-panel);
+	--hl-layer-3-muted: color-mix(in srgb, var(--hl-panel) 60%, var(--hl-bg));
+	--hl-layer-3-hover: color-mix(in srgb, var(--hl-panel) 88%, var(--hl-bg));
+	--hl-tab-active-bg: color-mix(in srgb, var(--hl-panel) 92%, white);
 
 	--hl-background: var(--hl-bg);
 	--hl-foreground: var(--hl-fg);
@@ -108,21 +173,152 @@
 	--hl-ring: var(--hl-local-accent);
 }
 
+/* ── Brand Inset Hierarchy flag (~/turtle/company/brand/system/NOTES.md · ADR-0008) ──
+   Opt-in/toggleable via `data-hl-inset-layers="true"`: back layers darker, front
+   layers lighter (`L0 < L1 < L2 < L3-muted < L3 < active tab`); exact
+   `outer radius = inner radius + gap`; softened borders; no shadows on static chrome. */
+[data-hl-inset-layers='true'] {
+	--hl-layer-0: color-mix(in srgb, var(--hl-panel) 28%, black);
+	--hl-layer-1: color-mix(in srgb, var(--hl-panel) 62%, black);
+	--hl-layer-2: var(--hl-panel);
+	--hl-inset-l3: color-mix(in srgb, var(--hl-panel) 91%, var(--hl-fg));
+	--hl-layer-3: var(--hl-inset-l3);
+	--hl-layer-3-muted: color-mix(in srgb, var(--hl-panel) 95%, var(--hl-fg));
+	--hl-layer-3-hover: color-mix(in srgb, var(--hl-panel) 88%, var(--hl-fg));
+	--hl-tab-active-bg: color-mix(in srgb, var(--hl-panel) 83%, var(--hl-fg));
+
+	--hl-border-layer-1: color-mix(in srgb, var(--hl-frame) 45%, transparent);
+	--hl-border-layer-2: color-mix(in srgb, var(--hl-frame) 40%, transparent);
+	--hl-border-subtle: color-mix(in srgb, var(--hl-frame) 35%, transparent);
+	--hl-border-hover: color-mix(in srgb, var(--hl-frame) 65%, transparent);
+
+	--hl-radius-layer-2: calc(var(--hl-radius) + var(--hl-pad));
+	--hl-radius-layer-1: calc(var(--hl-radius) + var(--hl-pad) * 2);
+}
+
+.light[data-hl-inset-layers='true'],
+[data-theme='light'][data-hl-inset-layers='true'],
+.light [data-hl-inset-layers='true'],
+[data-theme='light'] [data-hl-inset-layers='true'] {
+	--hl-layer-0: color-mix(in srgb, var(--hl-bg) 88%, black);
+	--hl-layer-1: color-mix(in srgb, var(--hl-bg) 95%, black);
+	--hl-layer-2: var(--hl-bg);
+	--hl-inset-l3: color-mix(in srgb, var(--hl-panel) 96%, white);
+	--hl-layer-3: var(--hl-inset-l3);
+	--hl-layer-3-muted: color-mix(in srgb, var(--hl-panel) 60%, var(--hl-bg));
+	--hl-layer-3-hover: var(--hl-panel);
+	--hl-tab-active-bg: color-mix(in srgb, var(--hl-panel) 90%, white);
+}
+
+/* ── Ambient L0 backdrop presets (for solid or frosted glass refraction) ── */
+[data-hl-backdrop='aurora'] {
+	--hl-base-image:
+		radial-gradient(circle at 18% 22%, oklch(0.55 0.16 175 / 0.42), transparent 52%),
+		radial-gradient(circle at 82% 28%, oklch(0.52 0.17 245 / 0.38), transparent 54%),
+		radial-gradient(circle at 52% 88%, oklch(0.45 0.14 295 / 0.32), transparent 58%);
+}
+
+[data-hl-backdrop='ember'] {
+	--hl-base-image:
+		radial-gradient(circle at 22% 76%, oklch(0.56 0.18 42 / 0.42), transparent 54%),
+		radial-gradient(circle at 78% 24%, oklch(0.48 0.16 18 / 0.36), transparent 52%),
+		radial-gradient(circle at 56% 52%, oklch(0.42 0.1 65 / 0.28), transparent 58%);
+}
+
+[data-hl-backdrop='dusk'] {
+	--hl-base-image:
+		radial-gradient(circle at 15% 25%, oklch(0.5 0.17 280 / 0.44), transparent 52%),
+		radial-gradient(circle at 85% 75%, oklch(0.56 0.16 340 / 0.36), transparent 54%),
+		radial-gradient(circle at 50% 45%, oklch(0.42 0.14 235 / 0.3), transparent 60%);
+}
+
+/* ── Frosted glass surface mode (`data-hl-material="glass"`) ──
+   Alpha-stacking surfaces that naturally blend with the L0 base color, gradient, or wallpaper. */
+[data-hl-material='glass'] {
+	--hl-layer-1: color-mix(in srgb, var(--hl-fg) 3.5%, transparent);
+	--hl-layer-2: color-mix(in srgb, var(--hl-fg) 5.5%, transparent);
+	--hl-inset-l3: color-mix(in srgb, var(--hl-fg) 6.5%, transparent);
+	--hl-layer-3: var(--hl-inset-l3);
+	--hl-layer-3-muted: color-mix(in srgb, var(--hl-fg) 4.5%, transparent);
+	--hl-layer-3-hover: color-mix(in srgb, var(--hl-fg) 9.5%, transparent);
+	--hl-tab-active-bg: color-mix(in srgb, var(--hl-fg) 14%, transparent);
+
+	--hl-border-layer-1: color-mix(in srgb, var(--hl-fg) 14%, transparent);
+	--hl-border-layer-2: color-mix(in srgb, var(--hl-fg) 13%, transparent);
+	--hl-border-subtle: color-mix(in srgb, var(--hl-fg) 11%, transparent);
+	--hl-border-hover: color-mix(in srgb, var(--hl-fg) 24%, transparent);
+}
+
+.light[data-hl-material='glass'],
+[data-theme='light'][data-hl-material='glass'],
+.light [data-hl-material='glass'],
+[data-theme='light'] [data-hl-material='glass'] {
+	--hl-layer-1: rgb(255 255 255 / 0.28);
+	--hl-layer-2: rgb(255 255 255 / 0.44);
+	--hl-inset-l3: rgb(255 255 255 / 0.62);
+	--hl-layer-3: var(--hl-inset-l3);
+	--hl-layer-3-muted: rgb(255 255 255 / 0.42);
+	--hl-layer-3-hover: rgb(255 255 255 / 0.68);
+	--hl-tab-active-bg: rgb(255 255 255 / 0.86);
+
+	--hl-border-layer-1: rgb(0 0 0 / 0.1);
+	--hl-border-layer-2: rgb(0 0 0 / 0.1);
+	--hl-border-subtle: rgb(0 0 0 / 0.08);
+	--hl-border-hover: rgb(0 0 0 / 0.18);
+}
+
+[data-hl-material='glass'] .horizon-layout-tabgroup,
+[data-hl-material='glass'] .demo-sidebar,
+[data-hl-material='glass'] .floating-frame,
+[data-hl-material='glass'] .demo-bar__action,
+[data-hl-material='glass'] .demo-bar__clock,
+[data-hl-material='glass'] .horizon-layout-tabgroup__tab-scroll {
+	backdrop-filter: blur(var(--hl-glass-blur)) saturate(var(--hl-glass-saturate))
+		contrast(var(--hl-glass-contrast));
+	-webkit-backdrop-filter: blur(var(--hl-glass-blur)) saturate(var(--hl-glass-saturate))
+		contrast(var(--hl-glass-contrast));
+}
+
+[data-hl-material='glass']
+	.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout-tabgroup:not([data-hl-pane-focused])
+	.horizon-layout-tabgroup__body {
+	--hl-layer-3: var(--hl-inset-l3);
+	filter: brightness(var(--hl-pane-inactive-brightness));
+}
+
+[data-hl-inset-layers='true'] .horizon-layout-tabgroup__tab--active,
+[data-hl-inset-layers='true'] .tab.active {
+	box-shadow: none;
+}
+
+[data-hl-inset-layers='true']
+	.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout-tabgroup:not([data-hl-pane-focused])
+	.horizon-layout-tabgroup__body {
+	--hl-layer-3: var(--hl-inset-l3);
+	filter: brightness(var(--hl-pane-inactive-brightness));
+}
+
 /* Studio mapping preset / theme */
 [data-theme='studio'],
 .theme-studio,
 .studio-wrap {
 	--local-accent: var(--accent-studio);
 	--panel: #141517;
-	--active-bg: #141517;
+	--active-bg: color-mix(in srgb, #141517 88%, black);
 	--frame: #3a3d44;
 	--bg: #1b1c1f;
+	--tab-bar-bg: #0d0e10;
 
 	--hl-local-accent: var(--local-accent);
+	--hl-theme-accent: var(--local-accent);
 	--hl-panel: var(--panel);
 	--hl-active-bg: var(--active-bg);
 	--hl-frame: var(--frame);
 	--hl-bg: var(--bg);
+	--hl-tab-bar-bg: var(--tab-bar-bg);
+	--hl-tab-row-bg: var(--tab-bar-bg);
 	--hl-background: var(--hl-bg);
 	--hl-border: var(--hl-frame);
 	--hl-card: var(--hl-active-bg);
@@ -135,7 +331,14 @@
 [data-style='border'] .tab.active,
 .hl-style--border .horizon-layout-tabgroup__tab--active,
 .hl-style--border .tab.active {
-	border-top: 1px solid var(--hl-frame) !important;
+	border-color: var(--hl-frame);
+}
+
+[data-style='border'] .horizon-layout-tabgroup__tab--active::before,
+[data-style='border'] .tab.active::before,
+.hl-style--border .horizon-layout-tabgroup__tab--active::before,
+.hl-style--border .tab.active::before {
+	background: transparent;
 }
 
 /* Preset B: soft fill */
@@ -143,6 +346,8 @@
 .hl-style--soft {
 	--panel: #333940;
 	--hl-panel: #333940;
+	--tab-bar-bg: color-mix(in srgb, var(--hl-panel) 65%, black);
+	--hl-tab-bar-bg: var(--tab-bar-bg);
 }
 [data-style='soft'] .horizon-layout,
 [data-style='soft'] .nest,
@@ -164,34 +369,48 @@
 	background: color-mix(in srgb, var(--hl-bg) 55%, transparent);
 	border-color: color-mix(in srgb, var(--hl-frame) 40%, transparent);
 }
-[data-style='soft'] .nested .horizon-layout-tabgroup__body,
-[data-style='soft'] .nested .frame,
-[data-style='soft'] .nested .horizon-layout-tabgroup__tab--active,
-[data-style='soft'] .nested .tab.active,
-.hl-style--soft .nested .horizon-layout-tabgroup__body,
-.hl-style--soft .nested .frame,
-.hl-style--soft .nested .horizon-layout-tabgroup__tab--active,
-.hl-style--soft .nested .tab.active {
-	--active-bg: #2c3238;
-	--hl-active-bg: #2c3238;
+
+/* Preset C/D: accent top edge only on the focused pane (see pane-focus rules below). */
+[data-style='accent']
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active,
+[data-style='accent'] .hl-pane-focused.tab.active,
+.hl-style--accent
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active {
+	border-color: color-mix(in srgb, var(--hl-active-tab-edge) 40%, var(--hl-frame));
 }
 
-/* Preset C: strong accent (active tab top border) */
-.horizon-layout-tabgroup__tab--active,
-.tab.active,
-[data-style='accent'] .horizon-layout-tabgroup__tab--active,
-[data-style='accent'] .tab.active,
-.hl-style--accent .horizon-layout-tabgroup__tab--active,
-.hl-style--accent .tab.active {
-	border-top: var(--hl-accent-w) solid var(--hl-local-accent);
+[data-style='thin']
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active,
+.hl-style--thin
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active {
+	border-color: color-mix(in srgb, var(--hl-active-tab-edge) 32%, var(--hl-frame));
 }
 
-/* Preset D: thin accent */
+[data-style='thin']
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active::before,
+.hl-style--thin
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active::before {
+	height: 1px;
+	background: color-mix(in srgb, var(--hl-active-tab-edge) 72%, var(--hl-frame));
+}
+
 [data-style='thin'] .horizon-layout-tabgroup__tab--active,
 [data-style='thin'] .tab.active,
 .hl-style--thin .horizon-layout-tabgroup__tab--active,
 .hl-style--thin .tab.active {
-	border-top: 1.5px solid var(--hl-local-accent);
+	background-image: none;
 }
 
 /* ── Feature Toggles ── */
@@ -211,8 +430,12 @@
 
 [data-frames='off'] .horizon-layout-tabgroup__body,
 [data-frames='off'] .frame,
+[data-frames='off'] .horizon-layout-tabgroup__toolbar,
+[data-frames='off'] .toolbar,
 .hl-frames--off .horizon-layout-tabgroup__body,
-.hl-frames--off .frame {
+.hl-frames--off .frame,
+.hl-frames--off .horizon-layout-tabgroup__toolbar,
+.hl-frames--off .toolbar {
 	border-color: transparent !important;
 }
 
@@ -234,12 +457,15 @@
 .horizon-layout {
 	width: 100%;
 	height: 100%;
+	padding: var(--hl-pane-half-gap);
 	overflow: hidden;
-	background: var(--hl-bg);
+	background: var(--hl-layer-1);
 	font-family: inherit;
 	font-size: 0.8rem;
 	color: var(--hl-fg);
 	box-sizing: border-box;
+	/* Gutter around a nested group pane (see data-hl-inset-hierarchy). */
+	--hl-group-inset: calc(var(--hl-pad) / 2);
 }
 
 .horizon-layout * {
@@ -250,16 +476,170 @@
    `flush` (default) fuses tabs to the pane body. `card` detaches each pane as
    a rounded card. `inset` recesses the whole layout into a darker well. */
 .horizon-layout[data-surface='card'] {
-	padding: var(--hl-pad);
+	--hl-card-gap: var(--hl-pad);
+	--hl-card-inset: calc(var(--hl-card-gap) / 2);
+	--hl-card-well-bg: var(--hl-status-bg, var(--hl-bg));
+	--hl-card-chrome-bg: color-mix(in srgb, var(--hl-active-bg) 86%, black);
+	--hl-card-content-bg: color-mix(in srgb, var(--hl-active-bg) 90%, white);
+	padding: var(--hl-card-inset);
+	background: var(--hl-card-well-bg);
+}
+
+/* Spacing contract (multiplex pane-cards): shell padding + per-card margin inset.
+ * Split hosts stay padding-free so nested grids do not stack gutters. */
+.horizon-layout[data-surface='card'] .horizon-layout__content:not(.horizon-layout__content--maximized) {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+
+.horizon-layout[data-surface='card'] .horizon-layout-split {
+	gap: 0;
+}
+
+.horizon-layout[data-surface='card'] .horizon-layout-split__pane {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	box-sizing: border-box;
+	min-width: 0;
+	min-height: 0;
+}
+
+.horizon-layout[data-surface='card'] .horizon-layout-split__pane > .horizon-layout-split {
+	flex: 1 1 auto;
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+}
+
+.horizon-layout[data-surface='card'] .horizon-layout-tabgroup {
+	flex: 1 1 0;
+	width: auto;
+	height: auto;
+	min-width: 0;
+	min-height: 0;
+	align-self: stretch;
+	margin: var(--hl-card-inset);
+	padding: 0;
+	gap: 0;
+	border: 1px solid var(--hl-frame);
+	border-radius: var(--hl-radius);
+	overflow: hidden;
+	box-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+	background: var(--hl-card-chrome-bg);
+	--hl-tab-bar-h: calc(var(--hl-tab-h) + 2px);
+}
+
+.horizon-layout[data-surface='card'] .horizon-layout-tabgroup__tab-bar {
+	margin-bottom: 0;
+	border: none;
+	border-bottom: none;
+	border-radius: 0;
+	background: var(--hl-card-chrome-bg);
+}
+
+.horizon-layout[data-surface='card'] .horizon-layout-tabgroup__tab-bar-actions {
+	border: none;
+	border-radius: 0;
+	background: transparent;
+}
+
+.horizon-layout[data-surface='card'] .horizon-layout-tabgroup__tabs-wrap > .horizon-layout-tabgroup__tab-add {
+	border: none;
+	border-radius: var(--hl-radius);
+	background: transparent;
 }
 
 .horizon-layout[data-surface='card'] .horizon-layout-tabgroup__body {
-	border-radius: var(--hl-radius);
-	box-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+	background: var(--hl-card-chrome-bg);
+}
+
+/* Pane view area: gutter matches space between cards (--hl-card-gap). */
+.horizon-layout[data-surface='card'] .horizon-layout-tabgroup__body {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	box-sizing: border-box;
+}
+
+.horizon-layout[data-surface='card']
+	.horizon-layout-tabgroup__body
+	> .horizon-layout-tabgroup__toolbar {
+	flex-shrink: 0;
+	border-bottom: none;
+	box-sizing: border-box;
+	background: var(--hl-card-chrome-bg);
+}
+
+.horizon-layout[data-surface='card']
+	.horizon-layout-tabgroup__body
+	> .horizon-layout-tabgroup__content {
+	flex: 1 1 auto;
+	min-height: 0;
+	min-width: 0;
+	align-self: stretch;
+	width: auto;
+	margin: 0;
+	box-sizing: border-box;
+	border: none;
+	border-radius: 0;
+	background: var(--hl-card-content-bg);
+}
+
+.horizon-layout[data-surface='card'][data-hl-card-content-inset='true']
+	.horizon-layout-tabgroup__body
+	> .horizon-layout-tabgroup__toolbar {
+	padding-left: var(--hl-card-gap);
+	padding-right: var(--hl-card-gap);
+}
+
+.horizon-layout[data-surface='card'][data-hl-card-content-inset='true']
+	.horizon-layout-tabgroup__body
+	> .horizon-layout-tabgroup__content {
+	margin: 0 var(--hl-card-gap) var(--hl-card-gap);
+	border: 1px solid var(--hl-frame);
+	border-top: none;
+	border-radius: 0 0 var(--hl-radius) var(--hl-radius);
 }
 
 .horizon-layout[data-surface='card'] .horizon-layout-tabgroup__tab--active {
-	border-radius: var(--hl-radius) var(--hl-radius) 0 0;
+	border-radius: 0;
+}
+
+/* Card panes do not share flush collapsed borders (see -1px / 1px rules below). */
+.horizon-layout[data-surface='card'] .horizon-layout-split--horizontal
+	> .horizon-layout-split__pane:not([data-hl-pane-first]) {
+	margin-left: 0;
+	padding-left: 0;
+}
+
+.horizon-layout[data-surface='card'] .horizon-layout-split--vertical
+	> .horizon-layout-split__pane:not([data-hl-pane-first]) {
+	margin-top: 0;
+	padding-top: 0;
+}
+
+.horizon-layout[data-surface='card'] .horizon-layout__content--maximized .horizon-layout-tabgroup {
+	margin: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.horizon-layout[data-surface='card']
+	.horizon-layout__content--maximized
+	.horizon-layout-tabgroup__body
+	> .horizon-layout-tabgroup__content {
+	margin: 0;
+	border: none;
+	border-radius: 0;
+	background: var(--hl-active-bg);
 }
 
 /* Detached cards begin below the tab strip, so trim vertical split dividers to
@@ -268,7 +648,65 @@
 .horizon-layout[data-surface='card']
 	.horizon-layout-split:has(.horizon-layout-tabgroup__tab-bar)
 	.horizon-layout-split__resizer--horizontal::after {
-	top: calc(var(--hl-tab-h) + 1px);
+	top: var(--hl-tab-bar-h);
+}
+
+/* Nested group layouts (tauri-bun-react frame-body contract): the parent tabgroup is
+ * already the outer card; group-pane supplies inset padding and inner splits carry
+ * card chrome without a second root gutter. Group panes render inside an `.hl-host`
+ * wrapper, so match by descendant rather than direct child. */
+.horizon-layout[data-surface='card'] .horizon-layout-tabgroup__body .group-pane {
+	padding: var(--hl-card-inset);
+	box-sizing: border-box;
+	min-height: 0;
+	min-width: 0;
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+}
+
+/* Opt-in inset hierarchy: pad the nested group pane in `flush` / `inset` too,
+ * so a layout-within-a-layout reads as its own inset region. Card already
+ * insets via the rule above; this opts the other surfaces into the same gutter. */
+.horizon-layout[data-hl-inset-hierarchy='true'] .horizon-layout-tabgroup__body .group-pane {
+	padding: var(--hl-group-inset);
+	box-sizing: border-box;
+	min-width: 0;
+	min-height: 0;
+}
+
+.horizon-layout[data-surface='card'] .group-pane > .horizon-layout[data-surface='card'] {
+	padding: 0;
+	background: transparent;
+}
+
+/* Outer group tab is already the card shell — inner root tabgroup stays flush. */
+.horizon-layout[data-surface='card']
+	.group-pane
+	> .horizon-layout[data-surface='card']
+	> .horizon-layout__content
+	> .horizon-layout-tabgroup {
+	margin: 0;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+}
+
+.horizon-layout[data-surface='card'] .group-pane .horizon-layout-split__pane {
+	padding: 0;
+}
+
+.horizon-layout[data-surface='card']
+	.group-pane
+	.horizon-layout-split:has(.horizon-layout-tabgroup__tab-bar)
+	.horizon-layout-split__resizer--horizontal::after {
+	top: var(--hl-tab-bar-h);
+}
+
+.horizon-layout[data-surface='inset'] .horizon-layout-split__pane:not([data-hl-pane-first]) {
+	margin-left: 0;
+	margin-top: 0;
 }
 
 .horizon-layout[data-surface='inset'] {
@@ -282,8 +720,12 @@
 }
 
 .horizon-layout__content {
+	display: flex;
+	flex-direction: column;
 	width: 100%;
 	height: 100%;
+	min-width: 0;
+	min-height: 0;
 	overflow: hidden;
 }
 
@@ -311,7 +753,9 @@
 	align-items: center;
 	gap: 0.5rem;
 	flex: 0 0 auto;
-	width: 100%;
+	width: calc(100% + var(--hl-pane-gap));
+	margin: var(--hl-pane-half-gap) calc(-1 * var(--hl-pane-half-gap))
+		calc(-1 * var(--hl-pane-half-gap));
 	height: var(--hl-status-h);
 	min-height: var(--hl-status-h);
 	padding: 0 0.5rem;
@@ -323,7 +767,6 @@
 	user-select: none;
 }
 
-.horizon-layout[data-surface='card'] .horizon-layout__status-bar,
 .horizon-layout[data-surface='inset'] .horizon-layout__status-bar {
 	margin-top: var(--hl-pad);
 	border: 1px solid var(--hl-frame);
@@ -375,8 +818,8 @@
 }
 
 .horizon-layout__status-bar-item svg {
-	width: 13px;
-	height: 13px;
+	width: 12px;
+	height: 12px;
 	flex-shrink: 0;
 	fill: none;
 	stroke: currentColor;
@@ -473,7 +916,7 @@
 	min-height: var(--hl-toolbar-h);
 	padding: 0 var(--hl-pad);
 	background: var(--hl-active-bg);
-	border-bottom: 1px solid color-mix(in srgb, var(--hl-frame) 55%, transparent);
+	border-bottom: 1px solid var(--hl-frame);
 	color: var(--hl-muted);
 	font-size: 0.72rem;
 	flex-shrink: 0;
@@ -484,82 +927,171 @@
 	margin-left: auto;
 	appearance: none;
 	-webkit-appearance: none;
-	background: color-mix(in srgb, var(--hl-frame) 30%, transparent);
-	border: 1px solid color-mix(in srgb, var(--hl-frame) 60%, transparent);
+	width: calc(var(--hl-tab-h) + 1px);
+	height: calc(var(--hl-tab-h) + 1px);
+	padding: 0;
+	background: transparent;
+	border: none;
 	border-radius: var(--hl-radius);
-	color: var(--hl-fg);
-	font: inherit;
-	font-size: 0.72rem;
-	font-weight: 500;
-	padding: 2px 7px;
+	color: var(--hl-muted);
 	cursor: pointer;
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
+	justify-content: center;
+	flex-shrink: 0;
 	transition:
 		background 60ms ease,
-		color 60ms ease,
-		border-color 60ms ease;
+		color 60ms ease;
 }
 
 .horizon-layout__maximized-exit:hover {
-	background: color-mix(in srgb, var(--hl-local-accent) 20%, transparent);
-	border-color: var(--hl-local-accent);
+	background: color-mix(in srgb, var(--hl-fg) 8%, transparent);
 	color: var(--hl-fg);
 }
 
-/* ── Nested Inset & Stepping Darker ── */
+.horizon-layout__maximized-exit svg {
+	display: block;
+}
+
+/* ── Nested Layout & Grouped Surfaces ── */
 .nested,
 .horizon-layout--nested,
-.horizon-layout .horizon-layout {
+.horizon-layout .horizon-layout,
+.group-pane .horizon-layout {
 	width: 100%;
 	height: 100%;
 	min-width: 0;
 	min-height: 0;
 	flex: 1 1 auto;
 	margin-left: 0;
-	--active-bg: color-mix(in srgb, var(--hl-panel) 72%, black);
-	--hl-active-bg: var(--active-bg);
+	/* Backdrop behind a nested group is the tab-row colour. */
+	background: var(--hl-tab-row-bg);
+	/* Nested tab strip is lighter than the parent tab row. */
+	--tab-bar-bg: var(--hl-nested-tab-bar-bg);
+	--hl-tab-bar-bg: var(--hl-nested-tab-bar-bg);
 }
 
-[data-theme='studio'] .nested,
-[data-theme='studio'] .horizon-layout--nested,
-[data-theme='studio'] .horizon-layout .horizon-layout,
-.theme-studio .nested,
-.theme-studio .horizon-layout--nested,
-.theme-studio .horizon-layout .horizon-layout,
-.studio-wrap .nested,
-.studio-wrap .horizon-layout--nested,
-.studio-wrap .horizon-layout .horizon-layout {
-	--active-bg: #0f1011;
-	--hl-active-bg: #0f1011;
+/* Nested group panes (Option B, ADR-0008): the parent Group L2 pane card is the single
+ * outer container — strip the parent L3 content border, backdrop, and nested root padding. */
+.horizon-layout-tabgroup__content:has(.group-pane) {
+	border: none;
+	border-radius: 0;
+	background: transparent;
+	overflow: visible;
 }
 
-.light .nested,
-.light .horizon-layout--nested,
-.light .horizon-layout .horizon-layout,
-[data-theme='light'] .nested,
-[data-theme='light'] .horizon-layout--nested,
-[data-theme='light'] .horizon-layout .horizon-layout {
-	--active-bg: color-mix(in srgb, var(--hl-panel) 92%, black);
-	--hl-active-bg: var(--active-bg);
+.group-pane {
+	background: transparent;
+	border-radius: 0;
 }
 
-/* ── Tab Group ── */
+.group-pane > .horizon-layout {
+	padding: 0;
+	background: transparent;
+}
+
+.group-pane > .horizon-layout > .horizon-layout__content {
+	overflow: visible;
+}
+
+/* Unsplit single child pane inside a group keeps its L2 card border with zero outer gap. */
+.group-pane
+	> .horizon-layout
+	> .horizon-layout__content
+	> .horizon-layout-tabgroup {
+	margin: 0;
+}
+
+/* Split child panes inside a group align flush at the perimeter while keeping --hl-pane-gap between siblings. */
+.group-pane
+	> .horizon-layout
+	> .horizon-layout__content
+	> .horizon-layout-split {
+	margin: calc(-1 * var(--hl-pane-half-gap));
+	width: calc(100% + var(--hl-pane-gap));
+	height: calc(100% + var(--hl-pane-gap));
+}
+
+/* Nested/grouped tab row background is transparent so card tabs float in the pane gutter */
+.horizon-layout .horizon-layout .horizon-layout-tabgroup__tab-bar,
+.horizon-layout .horizon-layout .tabrow,
+.group-pane .horizon-layout-tabgroup__tab-bar,
+.group-pane .tabrow,
+.nested .horizon-layout-tabgroup__tab-bar,
+.nested .tabrow,
+.horizon-layout--nested .horizon-layout-tabgroup__tab-bar,
+.horizon-layout--nested .tabrow {
+	background: transparent;
+	box-shadow: none;
+}
+
+/* ── Tab Group (per-pane outer card) ── */
 .horizon-layout-tabgroup {
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	width: 100%;
-	height: 100%;
+	flex: 1 1 0;
+	width: auto;
+	height: auto;
+	margin: var(--hl-pane-half-gap);
+	padding: var(--hl-pane-gap);
+	gap: var(--hl-pane-gap);
 	min-width: 0;
 	min-height: 0;
 	overflow: hidden;
 	box-sizing: border-box;
-	background: transparent;
-	border: none;
+	background: var(--hl-layer-2);
+	border: 1px solid var(--hl-border-layer-2);
+	border-radius: var(--hl-radius-layer-2);
 	font-size: 0.75rem;
-	transition: opacity 140ms ease;
+}
+
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout-tabgroup[data-hl-pane-focused] {
+	border-color: var(--hl-frame);
+}
+
+/* Unfocused panes: muted tab edge + darker body (opt-in per layout). */
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout-tabgroup:not([data-hl-pane-focused]) {
+	--hl-pane-tab-edge: var(--hl-pane-inactive-tab-edge);
+}
+
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout-tabgroup:not([data-hl-pane-focused])
+	.horizon-layout-tabgroup__body {
+	--hl-active-bg: color-mix(
+		in srgb,
+		var(--hl-active-bg) var(--hl-pane-inactive-surface-mix),
+		black
+	);
+	--hl-layer-3: var(--hl-active-bg);
+	filter: brightness(var(--hl-pane-inactive-brightness));
+}
+
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout-tabgroup:not([data-hl-pane-focused])
+	.horizon-layout-tabgroup__tab-bar {
+	--hl-tab-bar-bg: color-mix(
+		in srgb,
+		var(--hl-tab-bar-bg) var(--hl-pane-inactive-surface-mix),
+		black
+	);
+}
+
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout-tabgroup:not([data-hl-pane-focused])
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active {
+	color: color-mix(in srgb, var(--hl-fg) 68%, var(--hl-muted));
+}
+
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout-tabgroup:not([data-hl-pane-focused])
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active
+	.horizon-layout-tabgroup__tab-icon {
+	opacity: 0.6;
 }
 
 /* ── Hover Dimming ──
@@ -567,85 +1099,178 @@
 .horizon-layout[data-dim-unhovered='true']:not([data-dragging='true']):has(
 		.horizon-layout-tabgroup:hover
 	)
-	.horizon-layout-tabgroup:not(:hover):not(:has(.horizon-layout-tabgroup:hover)) {
+	.horizon-layout-tabgroup:not(:hover):not(:has(.horizon-layout-tabgroup:hover))
+	.horizon-layout-tabgroup__body {
 	opacity: var(--hl-dim-opacity, 0.68);
 }
 
-/* Tab bar container (sits directly above frame body and overlaps top frame border by 1px) */
+/* Tab bar container: borderless flex row holding rounded tab cards and trailing action pill */
 .horizon-layout-tabgroup__tab-bar,
 .tabrow {
 	position: relative;
-	z-index: 2;
+	z-index: 4;
 	display: flex;
-	align-items: flex-end;
-	justify-content: space-between;
+	align-items: center;
+	justify-content: flex-start;
 	gap: var(--hl-tab-gap);
-	min-height: calc(var(--hl-tab-h) + 1px);
-	height: calc(var(--hl-tab-h) + 1px);
-	margin-bottom: -1px;
+	min-height: var(--hl-tab-h);
+	height: var(--hl-tab-h);
+	margin-bottom: 0;
 	padding: 0;
 	background: transparent;
-	border-bottom: none;
+	border: none;
 	flex-shrink: 0;
+	box-sizing: border-box;
+	overflow: visible;
 }
 
-/* Tabs scroll wrap (hosts overflow number indicators on the edges) */
+/* Tabs scroll wrap (hosts clipped tab viewport with overlaid counters + sticky +) */
 .horizon-layout-tabgroup__tabs-wrap {
 	position: relative;
 	display: flex;
-	align-items: flex-end;
+	align-items: center;
+	gap: var(--hl-tab-gap);
 	flex: 0 1 auto;
 	min-width: 0;
 	max-width: 100%;
-	height: calc(var(--hl-tab-h) + 1px);
+	height: var(--hl-tab-h);
+	overflow: visible;
+	margin-left: 0;
+}
+
+.horizon-layout-tabgroup__tabs-viewport {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
+	height: var(--hl-tab-h);
 	overflow: hidden;
+	border-radius: var(--hl-radius);
 }
 
 .horizon-layout-tabgroup__tabs {
 	display: flex;
-	align-items: flex-end;
+	align-items: center;
 	gap: var(--hl-tab-gap);
 	flex: 0 1 auto;
 	min-width: 0;
 	max-width: 100%;
-	min-height: calc(var(--hl-tab-h) + 1px);
-	height: calc(var(--hl-tab-h) + 1px);
+	min-height: var(--hl-tab-h);
+	height: var(--hl-tab-h);
 	overflow-x: auto;
 	overflow-y: hidden;
 	scrollbar-width: none;
 	outline: none;
 }
 
-/* Horizontal tab overflow buttons */
+/* Eased gradient mask fade on overflow edges (works in both solid and frosted glass modes). */
+.horizon-layout-tabgroup__tabs-viewport[data-overflow-left='true']:not([data-overflow-right='true'])
+	> .horizon-layout-tabgroup__tabs {
+	-webkit-mask-image: linear-gradient(
+		to right,
+		transparent 0,
+		rgb(0 0 0 / 0.14) 24px,
+		rgb(0 0 0 / 0.62) 42px,
+		black var(--hl-tab-fade-size)
+	);
+	mask-image: linear-gradient(
+		to right,
+		transparent 0,
+		rgb(0 0 0 / 0.14) 24px,
+		rgb(0 0 0 / 0.62) 42px,
+		black var(--hl-tab-fade-size)
+	);
+}
+
+.horizon-layout-tabgroup__tabs-viewport[data-overflow-right='true']:not([data-overflow-left='true'])
+	> .horizon-layout-tabgroup__tabs {
+	-webkit-mask-image: linear-gradient(
+		to left,
+		transparent 0,
+		rgb(0 0 0 / 0.14) 24px,
+		rgb(0 0 0 / 0.62) 42px,
+		black var(--hl-tab-fade-size)
+	);
+	mask-image: linear-gradient(
+		to left,
+		transparent 0,
+		rgb(0 0 0 / 0.14) 24px,
+		rgb(0 0 0 / 0.62) 42px,
+		black var(--hl-tab-fade-size)
+	);
+}
+
+.horizon-layout-tabgroup__tabs-viewport[data-overflow-left='true'][data-overflow-right='true']
+	> .horizon-layout-tabgroup__tabs {
+	-webkit-mask-image: linear-gradient(
+		to right,
+		transparent 0,
+		rgb(0 0 0 / 0.14) 24px,
+		black var(--hl-tab-fade-size),
+		black calc(100% - var(--hl-tab-fade-size)),
+		rgb(0 0 0 / 0.14) calc(100% - 24px),
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to right,
+		transparent 0,
+		rgb(0 0 0 / 0.14) 24px,
+		black var(--hl-tab-fade-size),
+		black calc(100% - var(--hl-tab-fade-size)),
+		rgb(0 0 0 / 0.14) calc(100% - 24px),
+		transparent 100%
+	);
+}
+
+/* Horizontal tab overflow buttons — overlaid on top of tabs (zero layout shift) with edge shadows */
 .horizon-layout-tabgroup__tab-scroll {
 	position: absolute;
 	top: 0;
 	bottom: 0;
-	z-index: 5;
+	z-index: 6;
 	display: inline-flex;
 	align-items: center;
 	gap: 3px;
 	padding: 0 6px;
 	cursor: pointer;
 	color: var(--hl-muted);
-	background: var(--hl-bg);
-	border: 1px solid var(--hl-frame);
+	background: var(--hl-layer-2);
+	border: 1px solid var(--hl-border-subtle);
 	box-sizing: border-box;
 	font-family: inherit;
 	font-size: 0.6875rem;
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
-	height: calc(var(--hl-tab-h) + 1px);
+	height: var(--hl-tab-h);
 	margin: 0;
-	box-shadow: none;
+	border-radius: var(--hl-radius);
 	transition:
 		color 60ms ease,
-		background 60ms ease;
+		background 60ms ease,
+		border-color 60ms ease;
+}
+
+.horizon-layout-tabgroup__tab-scroll--left {
+	left: 0;
+	box-shadow: 6px 0 14px -2px rgb(0 0 0 / 0.45);
+}
+
+.horizon-layout-tabgroup__tab-scroll--right {
+	right: 0;
+	box-shadow: -6px 0 14px -2px rgb(0 0 0 / 0.45);
 }
 
 .horizon-layout-tabgroup__tab-scroll:hover {
 	color: var(--hl-fg);
-	background: color-mix(in srgb, var(--hl-fg) 8%, var(--hl-bg));
+	border-color: var(--hl-border-hover);
+	background: var(--hl-layer-3-hover);
+}
+
+.horizon-layout-tabgroup__tab-scroll:focus-visible {
+	outline: 2px solid var(--hl-local-accent);
+	outline-offset: -2px;
 }
 
 .horizon-layout-tabgroup__tab-scroll svg {
@@ -653,29 +1278,105 @@
 	flex-shrink: 0;
 }
 
-.horizon-layout-tabgroup__tab-scroll--left {
-	left: 0;
-	border-right: 1px solid var(--hl-frame);
-	border-top: 1px solid var(--hl-frame);
-	border-bottom: 1px solid var(--hl-frame);
-	border-left: none;
-	border-radius: var(--hl-radius) 0 0 0;
-}
-
-.horizon-layout-tabgroup__tab-scroll--right {
-	right: 0;
-	border-left: 1px solid var(--hl-frame);
-	border-top: 1px solid var(--hl-frame);
-	border-bottom: 1px solid var(--hl-frame);
-	border-right: none;
-	border-radius: 0 var(--hl-radius) 0 0;
-}
-
 .horizon-layout-tabgroup__tabs::-webkit-scrollbar {
 	display: none;
 }
 
-/* Individual tab button */
+/* Full-width tabs: distribute evenly across the tab bar (see `fullWidthTabs` on HorizonLayout). */
+.horizon-layout[data-full-width-tabs='true'] .horizon-layout-tabgroup__tabs-wrap,
+.horizon-layout[data-full-width-tabs='true'] .horizon-layout-tabgroup__tabs-viewport {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.horizon-layout[data-full-width-tabs='true'] .horizon-layout-tabgroup__tabs {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-x: hidden;
+}
+
+.horizon-layout[data-full-width-tabs='true'] .horizon-layout-tabgroup__tab {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.horizon-layout[data-full-width-tabs='true'] .horizon-layout-tabgroup__tab-bar-drag {
+	display: none;
+}
+
+/* Single-tab panes when `singleTabFullWidth` is on: title + pane chrome in one stretched row. */
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tabs-wrap,
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tabs-viewport {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tabs {
+	flex: 1 1 auto;
+	width: 100%;
+	overflow-x: hidden;
+}
+
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tab {
+	flex: 1 1 auto;
+	width: 100%;
+	min-width: 0;
+	max-width: none;
+}
+
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tab-title {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tab-hit {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tab-toolbar {
+	display: inline-flex;
+	align-items: stretch;
+	margin-left: auto;
+	flex-shrink: 0;
+	height: 100%;
+}
+
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tab-bar-actions--in-tab {
+	display: inline-flex;
+	align-items: stretch;
+	flex-shrink: 0;
+	height: 100%;
+	margin-left: 0;
+	border: none;
+	border-left: 1px solid color-mix(in srgb, var(--hl-frame) 55%, transparent);
+	border-radius: 0;
+	background: transparent;
+}
+
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tab-toolbar .horizon-layout-tabgroup__tab-controls {
+	height: 100%;
+}
+
+.horizon-layout-tabgroup[data-hl-single-tab]
+	.horizon-layout-tabgroup__tab-toolbar
+	.horizon-layout-tabgroup__tab-control
+	> button {
+	width: calc(var(--hl-tab-h) + 1px);
+	height: 100%;
+	border-radius: 0;
+	opacity: 1;
+}
+
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tab-toolbar .horizon-layout-tabgroup__tab-close {
+	width: calc(var(--hl-tab-h) + 1px);
+	height: 100%;
+	margin-left: 0;
+	border-radius: 0;
+	opacity: 1;
+}
+
+/* Individual tab button — rounded mini-card */
 .horizon-layout-tabgroup__tab,
 .tab {
 	appearance: none;
@@ -687,14 +1388,14 @@
 	gap: 5px;
 	height: var(--hl-tab-h);
 	padding: 0 var(--hl-pad);
-	margin-bottom: 1px;
+	margin-bottom: 0;
 	font: inherit;
 	font-size: 0.71rem;
-	color: var(--hl-muted);
-	background: transparent;
-	border: 1px solid transparent;
-	border-bottom: none;
-	border-radius: var(--hl-radius) var(--hl-radius) 0 0;
+	color: var(--hl-tab-inactive-color);
+	background: var(--hl-layer-3-muted);
+	border: 1px solid var(--hl-border-subtle);
+	border-radius: var(--hl-radius);
+	overflow: hidden;
 	cursor: pointer;
 	white-space: nowrap;
 	user-select: none;
@@ -709,7 +1410,9 @@
 
 .horizon-layout-tabgroup__tab:hover,
 .tab:hover {
-	color: color-mix(in srgb, var(--hl-fg) 80%, var(--hl-muted));
+	color: color-mix(in srgb, var(--hl-fg) 88%, var(--hl-muted));
+	border-color: var(--hl-border-hover);
+	background: var(--hl-layer-3-hover);
 }
 
 .horizon-layout-tabgroup__tab:focus-visible,
@@ -718,46 +1421,90 @@
 	outline-offset: 1px;
 }
 
-/* Vertical divider between adjacent inactive tabs */
-.horizon-layout-tabgroup__tab[data-tab-inactive]:not([data-hl-tab-first]):not(
-		[data-hl-prev-active]
-	)::before,
-.tab:not(.active):not(:first-child):not([data-prev-active])::before {
-	content: '';
-	position: absolute;
-	left: calc(-1 * (var(--hl-tab-gap) / 2 + 0.25px));
-	top: 0;
-	height: 100%;
-	width: 0.5px;
-	background: color-mix(in srgb, var(--hl-frame) 80%, transparent);
-	pointer-events: none;
+.horizon-layout-tabgroup__tab-hit {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	flex: 1 1 auto;
+	align-self: stretch;
+	outline: none;
 }
 
-/* Active tab: matches frame background and seamlessly merges into frame border & toolbar */
+.horizon-layout-tabgroup__tab-hit:focus-visible {
+	outline: 1px solid var(--hl-local-accent);
+	outline-offset: 1px;
+}
+
+/* Active tab card: elevated lighter surface + neutral top edge unless this pane has focus. */
 .horizon-layout-tabgroup__tab--active,
 .tab.active {
 	z-index: 3;
 	color: var(--hl-fg);
-	background: var(--hl-active-bg);
+	background-color: var(--hl-tab-active-bg);
+	background-image: none;
+	--hl-pane-tab-edge: var(--hl-pane-inactive-tab-edge);
+	/* Colour of this active tab's top edge (theme primary, or neutral for groups). */
+	--hl-active-tab-edge: var(--hl-theme-accent);
 	border: 1px solid var(--hl-frame);
-	border-bottom: none;
-	height: calc(var(--hl-tab-h) + 1px);
+	box-shadow: 0 1px 2px rgb(0 0 0 / 0.24);
+	height: var(--hl-tab-h);
 	margin-bottom: 0;
+	border-radius: var(--hl-radius);
 	font-weight: 500;
 }
 
-/* Seamless bridge under active tab: covers frame/toolbar top border completely */
-.horizon-layout-tabgroup__tab--active::after,
-.tab.active::after {
+/* Active group tab: neutral (foreground) edge so the nested tab reads as active. */
+.horizon-layout-tabgroup__tab--active[data-hl-group],
+.tab.active[data-hl-group] {
+	--hl-active-tab-edge: var(--hl-fg);
+}
+
+/* Focused pane: accent top edge and tinted border on the selected tab only. */
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active {
+	--hl-pane-tab-edge: var(--hl-active-tab-edge);
+	border-color: color-mix(in srgb, var(--hl-active-tab-edge) 40%, var(--hl-frame));
+}
+
+/* Pane focus chrome off: every pane uses the accent active-tab edge. */
+.horizon-layout:not([data-pane-focus-chrome='true'])
+	.horizon-layout-tabgroup__tab--active,
+.horizon-layout:not([data-pane-focus-chrome='true'])
+	.tab.active {
+	--hl-pane-tab-edge: var(--hl-active-tab-edge);
+	background-image: none;
+	border-color: color-mix(in srgb, var(--hl-active-tab-edge) 40%, var(--hl-frame));
+}
+
+.horizon-layout:not([data-pane-focus-chrome='true'])
+	.horizon-layout-tabgroup__tab--active::before,
+.horizon-layout:not([data-pane-focus-chrome='true'])
+	.tab.active::before {
+	background: var(--hl-active-tab-edge);
+}
+
+/* Top edge bar — clipped neatly to rounded top corners via overflow: hidden */
+.horizon-layout-tabgroup__tab--active::before,
+.tab.active::before {
 	content: '';
 	position: absolute;
 	left: 0;
 	right: 0;
-	bottom: 0;
-	height: 2px;
-	background: var(--hl-active-bg);
+	top: 0;
+	height: 1px;
+	background: var(--hl-pane-tab-edge, var(--hl-pane-inactive-tab-edge));
 	pointer-events: none;
-	z-index: 4;
+	z-index: 5;
+}
+
+.horizon-layout[data-pane-focus-chrome='true']
+	.horizon-layout-tabgroup[data-hl-pane-focused]
+	> .horizon-layout-tabgroup__tab-bar
+	.horizon-layout-tabgroup__tab--active::before {
+	height: 2px;
 }
 
 .horizon-layout-tabgroup__tab-icon,
@@ -793,6 +1540,123 @@
 	font-size: 0.71rem;
 }
 
+.horizon-layout-tabgroup__tab-label {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.horizon-layout-tabgroup__tab-label-inner {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.horizon-layout-tabgroup__tab-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 12px;
+	height: 12px;
+	flex-shrink: 0;
+	font-size: 0.625rem;
+	font-weight: 600;
+	line-height: 1;
+	color: var(--hl-tone, var(--hl-muted));
+}
+
+/* Collapse inactive tabs to an icon chip; active tab keeps the title.
+   Width follows the label grid (0fr → 1fr) so the chip and title share one motion. */
+.horizon-layout[data-collapse-inactive-tabs='true'] .horizon-layout-tabgroup__tab {
+	transition:
+		color 60ms ease,
+		background 60ms ease,
+		border-color 60ms ease,
+		padding var(--hl-motion-dur) var(--hl-motion-ease),
+		gap var(--hl-motion-dur) var(--hl-motion-ease);
+}
+
+.horizon-layout[data-collapse-inactive-tabs='true'] .horizon-layout-tabgroup__tab-label {
+	display: grid;
+	grid-template-columns: 1fr;
+	overflow: hidden;
+	transition:
+		grid-template-columns var(--hl-motion-dur) var(--hl-motion-ease),
+		opacity var(--hl-motion-dur-fast) var(--hl-motion-ease);
+}
+
+.horizon-layout[data-collapse-inactive-tabs='true'] .horizon-layout-tabgroup__tab-label-inner {
+	overflow: hidden;
+}
+
+.horizon-layout[data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab[data-hl-tab-collapsed] {
+	gap: 0;
+	padding-inline: calc((var(--hl-tab-h) - 14px) / 2);
+	justify-content: center;
+}
+
+.horizon-layout[data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab[data-hl-tab-collapsed]
+	.horizon-layout-tabgroup__tab-close,
+.horizon-layout[data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab[data-hl-tab-collapsed]
+	.horizon-layout-tabgroup__tab-controls {
+	display: none;
+}
+
+.horizon-layout[data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab[data-hl-tab-collapsed]:hover
+	.horizon-layout-tabgroup__tab-close,
+.horizon-layout[data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab[data-hl-tab-collapsed]:focus-within
+	.horizon-layout-tabgroup__tab-close {
+	display: inline-flex;
+}
+
+.horizon-layout[data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab[data-hl-tab-collapsed]
+	.horizon-layout-tabgroup__tab-label {
+	grid-template-columns: 0fr;
+	opacity: 0;
+	flex: 0 0 0;
+}
+
+.horizon-layout[data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab[data-hl-tab-collapsed]
+	.horizon-layout-tabgroup__tab-icon,
+.horizon-layout[data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab[data-hl-tab-collapsed]
+	.horizon-layout-tabgroup__tab-mark,
+.horizon-layout[data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab[data-hl-tab-collapsed]
+	.horizon-layout-tabgroup__tab-spinner {
+	opacity: 1;
+}
+
+.horizon-layout[data-full-width-tabs='true'][data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab[data-hl-tab-collapsed] {
+	flex: 0 0 auto;
+}
+
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tab-label,
+.horizon-layout-tabgroup[data-hl-single-tab] .horizon-layout-tabgroup__tab-label-inner {
+	width: 100%;
+}
+
+/* Compact chips still need a mark when the host hides tab icons. */
+[data-icons='off']
+	.horizon-layout[data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab-icon,
+.hl-icons--off
+	.horizon-layout[data-collapse-inactive-tabs='true']
+	.horizon-layout-tabgroup__tab-icon {
+	display: inline-flex;
+}
+
 .horizon-layout-tabgroup__tab-controls {
 	display: inline-flex;
 	align-items: center;
@@ -806,27 +1670,92 @@
 	justify-content: center;
 }
 
-/* Tab Add button (+) — always borderless per design */
-.horizon-layout-tabgroup__tab-add,
-.tab.add {
+.horizon-layout-tabgroup__tab-control > button {
 	appearance: none;
 	-webkit-appearance: none;
-	width: var(--hl-tab-h);
-	height: var(--hl-tab-h);
+	box-sizing: border-box;
+	width: 1.125rem;
+	height: 1.125rem;
 	padding: 0;
-	margin-bottom: 1px;
+	margin: 0;
+	border: none;
+	border-radius: 2px;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	border: none !important;
-	background: transparent !important;
+	background: transparent;
+	color: color-mix(in srgb, var(--hl-fg) 55%, var(--hl-muted));
+	cursor: pointer;
+	opacity: 0;
+	transition:
+		opacity 60ms ease,
+		color 60ms ease,
+		background 60ms ease;
+}
+
+.horizon-layout-tabgroup__tab--active .horizon-layout-tabgroup__tab-control > button,
+.horizon-layout-tabgroup__tab:hover .horizon-layout-tabgroup__tab-control > button,
+.horizon-layout-tabgroup__tab-bar-actions .horizon-layout-tabgroup__tab-control > button {
+	opacity: 1;
+}
+
+.horizon-layout-tabgroup__tab-control > button:hover {
+	color: var(--hl-fg);
+	background: color-mix(in srgb, var(--hl-fg) 10%, transparent);
+}
+
+.horizon-layout-tabgroup__tab-control > button svg {
+	width: 11px;
+	height: 11px;
+	display: block;
+	flex-shrink: 0;
+}
+
+/* Trailing tab bar cluster: rounded mini-card pill for pane chrome controls and new tab (+) */
+.horizon-layout-tabgroup__tab-bar-actions {
+	display: inline-flex;
+	align-items: center;
+	flex-shrink: 0;
+	height: var(--hl-tab-h);
+	margin-left: 0;
+	border: 1px solid var(--hl-border-subtle);
+	border-radius: var(--hl-radius);
+	background: var(--hl-layer-3-muted);
+	overflow: hidden;
+	box-sizing: border-box;
+}
+
+.horizon-layout-tabgroup__tabs-wrap + .horizon-layout-tabgroup__tab-bar-actions {
+	margin-left: auto;
+}
+
+/* Tab Add button (+) */
+.horizon-layout-tabgroup__tab-add,
+.tab.add {
+	position: relative;
+	appearance: none;
+	-webkit-appearance: none;
+	width: var(--hl-tab-h);
+	height: 100%;
+	padding: 0;
+	margin: 0;
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: none;
+	background: transparent;
 	color: var(--hl-muted);
 	cursor: pointer;
 	flex-shrink: 0;
-	border-radius: var(--hl-radius);
+	border-radius: 0;
 	transition:
 		color 60ms ease,
 		background 60ms ease;
+}
+
+.horizon-layout-tabgroup__controls + .horizon-layout-tabgroup__tab-add {
+	border-left: 1px solid color-mix(in srgb, var(--hl-frame) 55%, transparent);
 }
 
 .horizon-layout-tabgroup__tab-add:hover,
@@ -835,17 +1764,39 @@
 	background: color-mix(in srgb, var(--hl-fg) 8%, transparent) !important;
 }
 
+.horizon-layout-tabgroup__tab-add:focus-visible,
+.tab.add:focus-visible {
+	outline: 2px solid var(--hl-local-accent);
+	outline-offset: -2px;
+}
+
+.horizon-layout-tabgroup__tabs-wrap > .horizon-layout-tabgroup__tab-add {
+	width: var(--hl-tab-h);
+	height: var(--hl-tab-h);
+	border: 1px solid var(--hl-border-subtle);
+	border-radius: var(--hl-radius);
+	background: var(--hl-layer-3-muted);
+}
+
+.horizon-layout-tabgroup__tabs-wrap > .horizon-layout-tabgroup__tab-add:hover {
+	border-color: var(--hl-border-hover);
+	background: var(--hl-layer-3-hover) !important;
+}
+
 .horizon-layout-tabgroup__tab-add-icon {
 	width: 12px;
 	height: 12px;
 	display: block;
+	flex-shrink: 0;
+	transition: transform var(--hl-motion-dur-fast) var(--hl-motion-ease);
 }
 
-/* Group drag handle: the empty fill between tabs and controls. */
+/* Group drag handle: flex fill between tab list and trailing actions (+, pane controls). */
 .horizon-layout-tabgroup__tab-bar-drag {
 	flex: 1 1 auto;
 	align-self: stretch;
-	min-width: 1.5rem;
+	margin-inline: calc(-0.5 * var(--hl-tab-gap));
+	min-width: 0;
 	min-height: 100%;
 	cursor: grab;
 	touch-action: none;
@@ -872,7 +1823,7 @@
 	top: 25%;
 	height: 50%;
 	width: 1px;
-	background: color-mix(in srgb, var(--hl-frame) 60%, transparent);
+	background: color-mix(in srgb, var(--hl-frame) 75%, transparent);
 	pointer-events: none;
 }
 
@@ -930,36 +1881,141 @@
 	display: none !important;
 }
 
-/* Tab group controls on right edge of tab bar */
+/* Pane chrome controls (split, maximize) — inside tab-bar-actions, left of + */
 .horizon-layout-tabgroup__controls {
-	display: flex;
-	align-items: center;
-	gap: 2px;
+	display: inline-flex;
+	align-items: stretch;
 	flex-shrink: 0;
-	margin-left: auto;
-	padding-left: 6px;
-	margin-bottom: 1px;
+	height: 100%;
 	position: relative;
-}
-
-.horizon-layout-tabgroup__controls::before {
-	content: '';
-	position: absolute;
-	left: 0;
-	top: 25%;
-	height: 50%;
-	width: 1px;
-	background: color-mix(in srgb, var(--hl-frame) 60%, transparent);
-	pointer-events: none;
 }
 
 .horizon-layout-tabgroup__control {
 	display: inline-flex;
-	align-items: center;
+	align-items: stretch;
 	justify-content: center;
 }
 
+.horizon-layout-tabgroup__control > button {
+	appearance: none;
+	-webkit-appearance: none;
+	box-sizing: border-box;
+	width: calc(var(--hl-tab-h) + 1px);
+	height: 100%;
+	padding: 0;
+	margin: 0;
+	border: none;
+	border-radius: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: transparent;
+	color: var(--hl-muted);
+	cursor: pointer;
+	transition:
+		color 60ms ease,
+		background 60ms ease;
+}
+
+.horizon-layout-tabgroup__control > button:hover {
+	color: var(--hl-fg);
+	background: color-mix(in srgb, var(--hl-fg) 8%, transparent);
+}
+
+.horizon-layout-tabgroup__control > button svg,
+.horizon-layout-tabgroup__control .hl-pane-split__trigger svg {
+	width: 12px;
+	height: 12px;
+	flex-shrink: 0;
+	display: block;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.hl-pane-split {
+	position: relative;
+	display: inline-flex;
+	align-self: stretch;
+	height: 100%;
+}
+
+.hl-pane-split__trigger {
+	appearance: none;
+	-webkit-appearance: none;
+	box-sizing: border-box;
+	width: var(--hl-tab-h);
+	height: 100%;
+	padding: 0;
+	margin: 0;
+	border: none;
+	border-radius: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: transparent;
+	color: var(--hl-muted);
+	cursor: pointer;
+	transition:
+		color 60ms ease,
+		background 60ms ease;
+}
+
+.hl-pane-split__trigger:hover,
+.hl-pane-split__trigger--open {
+	color: var(--hl-local-accent);
+	background: color-mix(in srgb, var(--hl-fg) 8%, transparent);
+}
+
+.hl-pane-split__menu {
+	position: absolute;
+	top: calc(100% + 4px);
+	right: 0;
+	z-index: 40;
+	/* --viewport variant in PaneSplitMenu.svelte uses position:fixed */
+	min-width: 11.5rem;
+	padding: 4px;
+	border-radius: var(--hl-radius);
+	background: var(--hl-popover);
+	border: 1px solid var(--hl-border);
+	box-shadow: 0 8px 24px color-mix(in srgb, black 35%, transparent);
+	backdrop-filter: blur(var(--hl-glass-blur));
+}
+
+.hl-pane-split__item {
+	appearance: none;
+	-webkit-appearance: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	width: 100%;
+	padding: 5px 8px;
+	border: none;
+	border-radius: calc(var(--hl-radius) - 1px);
+	background: transparent;
+	color: var(--hl-fg);
+	font: inherit;
+	font-size: 0.78rem;
+	text-align: left;
+	cursor: pointer;
+}
+
+.hl-pane-split__item:hover {
+	background: color-mix(in srgb, var(--hl-fg) 8%, transparent);
+}
+
+.hl-pane-split__hint {
+	font-size: 0.68rem;
+	color: var(--hl-muted);
+	font-family: inherit;
+	font-weight: 400;
+}
+
 /* ── Frame Body ── */
+/* Borderless wrapper; the inner content card (and optional toolbar) owns the card border. */
 .horizon-layout-tabgroup__body,
 .frame {
 	position: relative;
@@ -968,8 +2024,16 @@
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
-	border: 1px solid var(--hl-frame);
-	background: var(--hl-active-bg);
+	padding: 0;
+	border: none;
+	background: transparent;
+	transition: opacity var(--hl-motion-dur-fast) var(--hl-motion-ease);
+}
+
+.horizon-layout-tabgroup__body:has(> .horizon-layout-tabgroup__toolbar)
+	> .horizon-layout-tabgroup__content {
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
 }
 
 .frame-body {
@@ -979,13 +2043,16 @@
 	overflow: auto;
 }
 
+/* Inner content card — a rounded card inset by the body's gap. */
 .horizon-layout-tabgroup__content {
 	width: 100%;
 	height: 100%;
 	min-width: 0;
 	min-height: 0;
 	overflow: auto;
-	background: var(--hl-active-bg);
+	background: var(--hl-layer-3);
+	border: 1px solid var(--hl-frame);
+	border-radius: var(--hl-radius);
 	padding: 0;
 	display: flex;
 	flex-direction: column;
@@ -1013,11 +2080,20 @@
 	min-height: var(--hl-toolbar-h);
 	padding: 0 var(--hl-pad);
 	background: var(--hl-active-bg);
-	border-bottom: 1px solid color-mix(in srgb, var(--hl-frame) 55%, transparent);
+	border-bottom: 1px solid var(--hl-frame);
 	color: var(--hl-muted);
 	font-size: 0.72rem;
 	flex-shrink: 0;
 	box-sizing: border-box;
+}
+
+.horizon-layout-tabgroup__body > .horizon-layout-tabgroup__toolbar {
+	border: 1px solid var(--hl-frame);
+	border-bottom: none;
+	border-radius: var(--hl-radius) var(--hl-radius) 0 0;
+	margin-left: 0;
+	margin-right: 0;
+	width: 100%;
 }
 
 .horizon-layout-tabgroup__toolbar .tool,
@@ -1079,6 +2155,23 @@
 	flex-shrink: 0;
 }
 
+.horizon-layout-tabgroup__toolbar .hl-pane-split {
+	height: auto;
+	align-self: center;
+}
+
+.horizon-layout-tabgroup__toolbar .hl-pane-split__trigger {
+	width: 1.125rem;
+	height: 1.125rem;
+	border-radius: 2px;
+	color: color-mix(in srgb, var(--hl-fg) 55%, var(--hl-muted));
+}
+
+.horizon-layout-tabgroup__toolbar .hl-pane-split__trigger:hover,
+.horizon-layout-tabgroup__toolbar .hl-pane-split__trigger--open {
+	color: var(--hl-fg);
+}
+
 /* First-class per-tab close button (rendered with `onCloseTab`). */
 .horizon-layout-tabgroup__tab-close {
 	appearance: none;
@@ -1086,8 +2179,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 16px;
-	height: 16px;
+	width: 24px;
+	height: 24px;
 	padding: 0;
 	margin-left: 2px;
 	border: none;
@@ -1114,12 +2207,18 @@
 	background: color-mix(in srgb, var(--hl-fg) 12%, transparent);
 }
 
+.horizon-layout-tabgroup__tab-close:focus-visible {
+	outline: 2px solid var(--hl-local-accent);
+	outline-offset: -1px;
+	opacity: 1;
+}
+
 .horizon-layout-tabgroup__tab-close svg {
 	display: block;
 }
 
 .leaf {
-	color: var(--hl-muted);
+	color: color-mix(in srgb, var(--hl-fg) 76%, var(--hl-muted));
 	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 	font-size: 0.72rem;
 	line-height: 1.5;
@@ -1140,9 +2239,19 @@
 }
 
 .horizon-layout-split__pane {
+	display: flex;
+	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
 	overflow: hidden;
+}
+
+.horizon-layout-split__pane > .horizon-layout-split {
+	flex: 1 1 auto;
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
 }
 
 .horizon-layout-split__pane--horizontal {
@@ -1175,30 +2284,7 @@
 	display: none;
 }
 
-/* Split pane border sharing: where adjacent panes meet, use 0.5px borders so the joint is exactly 1px */
-.horizon-layout-split--horizontal
-	> .horizon-layout-split__pane:not([data-hl-pane-last])
-	.horizon-layout-tabgroup__body {
-	border-right-width: 0.5px;
-}
-
-.horizon-layout-split--horizontal
-	> .horizon-layout-split__pane:not([data-hl-pane-first])
-	.horizon-layout-tabgroup__body {
-	border-left-width: 0.5px;
-}
-
-.horizon-layout-split--vertical
-	> .horizon-layout-split__pane:not([data-hl-pane-last])
-	.horizon-layout-tabgroup__body {
-	border-bottom-width: 0.5px;
-}
-
-.horizon-layout-split--vertical
-	> .horizon-layout-split__pane:not([data-hl-pane-first])
-	.horizon-layout-tabgroup__body {
-	border-top-width: 0.5px;
-}
+/* Split panes use symmetric padding gutters instead of collapsed -1px borders. */
 
 .horizon-layout-split__resizer-handle {
 	position: absolute;
@@ -1290,6 +2376,11 @@
 }
 
 /* ── Drag & Drop Hints and Zones ── */
+.horizon-layout:not([data-dragging='true']) .horizon-layout-tabgroup__tab-drop-hint,
+.horizon-layout:not([data-dragging='true']) .horizon-layout-tabgroup__tab-drop-zone {
+	display: none !important;
+}
+
 .horizon-layout-tabgroup__tab-drop-hint {
 	display: none;
 	flex: 0 0 2px;
@@ -1349,11 +2440,22 @@
 	position: absolute;
 	inset: 0;
 	pointer-events: none;
+	/* Belt: pane split wedges only while the layout root is in tab-drag mode. */
+	display: none;
+}
+
+.horizon-layout[data-dragging='true'] .horizon-layout-tabgroup__drop-zones {
+	display: block;
 }
 
 .horizon-layout-tabgroup__drop-zone {
 	position: absolute;
 	inset: 0;
+	pointer-events: none;
+	background: transparent;
+}
+
+.horizon-layout[data-dragging='true'] .horizon-layout-tabgroup__drop-zone {
 	pointer-events: all;
 }
 
@@ -1413,16 +2515,19 @@
 .horizon-layout-tabgroup__tab[data-tone='success'] {
 	--hl-tone: var(--hl-tone-success);
 	--hl-local-accent: var(--hl-tone-success);
+	--hl-theme-accent: var(--hl-tone-success);
 }
 
 .horizon-layout-tabgroup__tab[data-tone='warning'] {
 	--hl-tone: var(--hl-tone-warning);
 	--hl-local-accent: var(--hl-tone-warning);
+	--hl-theme-accent: var(--hl-tone-warning);
 }
 
 .horizon-layout-tabgroup__tab[data-tone='danger'] {
 	--hl-tone: var(--hl-tone-danger);
 	--hl-local-accent: var(--hl-tone-danger);
+	--hl-theme-accent: var(--hl-tone-danger);
 }
 
 .horizon-layout-tabgroup__tab-icon {
@@ -1491,36 +2596,29 @@
 	animation: hl-spin 0.7s linear infinite !important;
 }
 
-/* Entry micro-interactions use the motion tokens. `reduced` keeps transitions
-   but drops the entry/zoom keyframes. */
-.horizon-layout-tabgroup {
+/* Structural entry — only when `data-hl-enter` is set (lifecycle-scoped, ADR-0006). */
+.horizon-layout-tabgroup[data-hl-enter] {
 	animation: hl-pane-in var(--hl-motion-dur) var(--hl-motion-ease);
 }
 
-.horizon-layout-tabgroup__tab {
+.horizon-layout-tabgroup__tab[data-hl-enter] {
 	animation: hl-tab-in var(--hl-motion-dur) var(--hl-motion-ease);
 }
 
-.horizon-layout-tabgroup__tab-add {
-	transition:
-		color var(--hl-motion-dur-fast) ease,
-		transform var(--hl-motion-dur-fast) var(--hl-motion-ease);
+.horizon-layout-tabgroup__tab-add:hover .horizon-layout-tabgroup__tab-add-icon {
+	transform: scale(1.15);
 }
 
-.horizon-layout-tabgroup__tab-add:hover {
-	transform: scale(1.12);
-}
-
-.horizon-layout-tabgroup__tab-add:active {
-	transform: scale(0.94);
+.horizon-layout-tabgroup__tab-add:active .horizon-layout-tabgroup__tab-add-icon {
+	transform: scale(0.92);
 }
 
 .horizon-layout-tabgroup__tab-close:hover {
 	transform: scale(1.15);
 }
 
-[data-motion='reduced'] .horizon-layout-tabgroup,
-[data-motion='reduced'] .horizon-layout-tabgroup__tab,
+[data-motion='reduced'] .horizon-layout-tabgroup[data-hl-enter],
+[data-motion='reduced'] .horizon-layout-tabgroup__tab[data-hl-enter],
 [data-motion='reduced'] .horizon-layout__content--maximized {
 	animation: none;
 }

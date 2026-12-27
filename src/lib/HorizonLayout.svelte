@@ -13,11 +13,13 @@
 	} from './types.ts';
 	import HorizonLayoutNode from './LayoutNode.svelte';
 	import HorizonPopoutContent from './PopoutContent.svelte';
+	import ZedExpandIcon from './icons/ZedExpandIcon.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import {
 		buildNodeParentMap,
 		simplifyTabGroup,
 		areConfigsEquivalent,
+		mirrorActiveTabIndices,
 		nodeConfigType,
 		cloneConfig,
 		validateConfig
@@ -25,6 +27,7 @@
 	import {
 		findFirstTabGroup,
 		findTabGroupForViewId,
+		focusViewTab,
 		selectAdjacentTabDrillingGroups,
 		primaryActiveTabId,
 		GROUP_VIEW_PREFIX
@@ -55,6 +58,7 @@
 		config = $bindable(),
 		views,
 		tabgroupControls = [],
+		activeTabControls = [],
 		disableResizeSplits = false,
 		disableDragAndDrop = false,
 		showSplitRatio = false,
@@ -62,6 +66,7 @@
 		minHeightRatio = DEFAULT_MIN_HEIGHT_RATIO,
 		maxDepth = 6,
 		hideTabBar = false,
+		keyboardEnabled = true,
 		keyboardControls = {
 			splitControls: [
 				// Escape deselects/Blurs the split resizer.
@@ -192,20 +197,33 @@
 					action: (tg) => moveTabToIndex(tg, tg.tabs.length - 1)
 				},
 				// Ctrl + Arrow moves the active tab to the nearest group in that direction.
+				// Ctrl + Shift + Arrow does too, for hosts that bind Ctrl + Arrow to pane focus.
 				{
-					shortcuts: [{ modifier: 'ctrl', key: 'ArrowRight' }],
+					shortcuts: [
+						{ modifier: 'ctrl', key: 'ArrowRight' },
+						{ modifier: 'ctrl+shift', key: 'ArrowRight' }
+					],
 					action: (tg) => moveActiveTabToClosestTabGroup(tg, 'right')
 				},
 				{
-					shortcuts: [{ modifier: 'ctrl', key: 'ArrowDown' }],
+					shortcuts: [
+						{ modifier: 'ctrl', key: 'ArrowDown' },
+						{ modifier: 'ctrl+shift', key: 'ArrowDown' }
+					],
 					action: (tg) => moveActiveTabToClosestTabGroup(tg, 'down')
 				},
 				{
-					shortcuts: [{ modifier: 'ctrl', key: 'ArrowLeft' }],
+					shortcuts: [
+						{ modifier: 'ctrl', key: 'ArrowLeft' },
+						{ modifier: 'ctrl+shift', key: 'ArrowLeft' }
+					],
 					action: (tg) => moveActiveTabToClosestTabGroup(tg, 'left')
 				},
 				{
-					shortcuts: [{ modifier: 'ctrl', key: 'ArrowUp' }],
+					shortcuts: [
+						{ modifier: 'ctrl', key: 'ArrowUp' },
+						{ modifier: 'ctrl+shift', key: 'ArrowUp' }
+					],
 					action: (tg) => moveActiveTabToClosestTabGroup(tg, 'up')
 				},
 				// Ctrl + Home/End moves the active tab to the first/last group in the layout.
@@ -246,6 +264,9 @@
 		paneToolbar,
 		keepAlive = false,
 		tabCycleButtons = false,
+		fullWidthTabs = false,
+		singleTabFullWidth = false,
+		collapseInactiveTabs = false,
 		groupLayouts,
 		onCycleTab,
 		onRenameTab,
@@ -253,19 +274,25 @@
 		toolbarEnd,
 		onCloseTab,
 		surface = 'flush',
+		cardContentInset = false,
+		insetHierarchy = false,
 		activeView = $bindable(undefined),
 		onActiveViewChange,
 		dimOtherPanes = true,
 		dimOtherPanesOnHover = undefined,
+		paneFocusChrome = true,
 		motion = 'full',
-		statusBar
+		statusBar,
+		inlinePaneChrome = true
 	}: {
 		/** The layout configuration. Bind this to keep it in sync with user interactions. */
 		config: LayoutConfig;
 		/** Map from view Id to its View descriptor. */
 		views: SvelteMap<Id, View>;
-		/** Snippets rendered in every tab-group's toolbar (e.g. a maximise button). */
+		/** Snippets on the right edge of each tab bar (e.g. split / pane maximize). */
 		tabgroupControls?: Snippet<[Id]>[];
+		/** On the active tab only — tab-level actions (e.g. tab fullscreen). */
+		activeTabControls?: Snippet<[Id]>[];
 		/** Prevent the user from dragging split dividers. */
 		disableResizeSplits?: boolean;
 		/** Prevent drag-and-drop tab rearrangement. */
@@ -309,6 +336,15 @@
 		keepAlive?: boolean;
 		/** Show prev/next cycle buttons on tab groups with more than one tab. */
 		tabCycleButtons?: boolean;
+		/** Stretch tabs evenly across the tab bar (sets `data-full-width-tabs` on the root). */
+		fullWidthTabs?: boolean;
+		/** Stretch a lone tab across the pane tab bar (`data-hl-single-tab`). */
+		singleTabFullWidth?: boolean;
+		/**
+		 * Collapse inactive tabs to an icon chip and expand the active tab with its title.
+		 * Sets `data-collapse-inactive-tabs` on the root.
+		 */
+		collapseInactiveTabs?: boolean;
 		/** Group layouts for nested group panes; enables drilling tab navigation. */
 		groupLayouts?: Record<string, LayoutConfig>;
 		/** Optional callback invoked when next/prev tab is cycled in a tab group. */
@@ -319,10 +355,19 @@
 		toolbarStart?: Snippet<[Id]>;
 		/** Content rendered at the end (right) of every pane toolbar. */
 		toolbarEnd?: Snippet<[Id]>;
+		/** When false, pane actions belong in `toolbarEnd` instead of tabs / tab bar. */
+		inlinePaneChrome?: boolean;
 		/** When provided, each tab gets a built-in close button. */
 		onCloseTab?: (viewId: Id) => void;
 		/** Chrome surface style. Default: 'flush' (tabs fused to the pane body). */
 		surface?: 'flush' | 'card' | 'inset';
+		/** Card surface: gutter margin around pane body below tabs. */
+		cardContentInset?: boolean;
+		/**
+		 * Pad nested group panes so a layout-within-a-layout reads as an inset
+		 * region. Card already insets; this extends the gutter to `flush` / `inset`.
+		 */
+		insetHierarchy?: boolean;
 		/** The active pane's view id. Updated on hover/focus and tab changes. */
 		activeView?: Id;
 		/** Called when the active pane changes. */
@@ -331,6 +376,8 @@
 		dimOtherPanes?: boolean;
 		/** Alias for dimOtherPanes. */
 		dimOtherPanesOnHover?: boolean;
+		/** When false, inactive panes are not dimmed and active tabs use the normal accent edge. */
+		paneFocusChrome?: boolean;
 		/**
 		 * Motion intensity for micro-interactions and animations. Also exposed as
 		 * a `data-motion` attribute on the root so consumers can gate their own
@@ -344,6 +391,13 @@
 		 * `__status-bar-item` helpers to build the bar.
 		 */
 		statusBar?: Snippet;
+		/**
+		 * When false, this instance ignores window-level keyboard shortcuts. Use
+		 * when mounting several instances at once (e.g. one per workspace) so only
+		 * the active instance reacts to window-level keys such as Escape.
+		 * Default: true.
+		 */
+		keyboardEnabled?: boolean;
 	} = $props();
 
 	let shouldDimOtherPanes = $derived(dimOtherPanesOnHover ?? dimOtherPanes);
@@ -359,14 +413,16 @@
 	// The active pane is the tab group under the pointer (hover) or keyboard
 	// focus. Its active tab is the target for the action catalog / layout handle,
 	// so consumers never re-implement focus tracking.
-	function resolveActiveLeaf(viewId: Id): Id {
+	function resolveActiveLeaf(viewId: Id, seen = new Set<Id>()): Id {
+		if (seen.has(viewId)) return viewId;
+		seen.add(viewId);
 		if (groupLayouts) {
 			const isPrefixed = viewId.startsWith(GROUP_VIEW_PREFIX);
 			const gid = isPrefixed ? viewId.slice(GROUP_VIEW_PREFIX.length) : viewId;
 			const inner = groupLayouts[gid] ?? groupLayouts[viewId];
 			if (inner?.root) {
 				const innerLeaf = primaryActiveTabId(inner);
-				if (innerLeaf) return innerLeaf;
+				if (innerLeaf) return resolveActiveLeaf(innerLeaf, seen);
 			}
 		}
 		return viewId;
@@ -382,6 +438,16 @@
 		}
 	}
 
+	/** After a split or drag-drop that creates or moves a pane, select and focus it. */
+	function selectActiveView(viewId: Id) {
+		const next = resolveActiveLeaf(viewId);
+		if (next !== activeView) {
+			activeView = next;
+			onActiveViewChange?.(next);
+		}
+		focusViewTab(next);
+	}
+
 	function handleCycleTab(tabGroup: TabGroupConfig, delta: -1 | 1) {
 		if (onCycleTab) {
 			onCycleTab(tabGroup, delta);
@@ -390,11 +456,28 @@
 		if (groupLayouts && internalConfig) {
 			const activeId = tabGroup.tabs[tabGroup.activeTabIndex] ?? activeView;
 			if (activeId) {
-				const result = selectAdjacentTabDrillingGroups(internalConfig, activeId, delta, groupLayouts);
+				const result = selectAdjacentTabDrillingGroups(
+					internalConfig,
+					activeId,
+					delta,
+					groupLayouts
+				);
 				if (result) {
-					internalConfig = result.config;
-					config = cloneConfig(result.config);
+					if (
+						!mirrorActiveTabIndices(internalConfig, result.config) ||
+						!areConfigsEquivalent(internalConfig, result.config)
+					) {
+						internalConfig = result.config;
+					}
 					for (const [gid, glayout] of Object.entries(result.groupUpdates)) {
+						const existing = groupLayouts[gid];
+						if (
+							existing &&
+							mirrorActiveTabIndices(existing, glayout) &&
+							areConfigsEquivalent(existing, glayout)
+						) {
+							continue;
+						}
 						groupLayouts[gid] = glayout;
 					}
 					if (result.focusViewId) {
@@ -411,7 +494,13 @@
 		}
 	}
 
-	function resolveOuterTabGroupForView(root: NodeConfig, viewId: Id): TabGroupConfig | null {
+	function resolveOuterTabGroupForView(
+		root: NodeConfig,
+		viewId: Id,
+		seen = new Set<Id>()
+	): TabGroupConfig | null {
+		if (seen.has(viewId)) return null;
+		seen.add(viewId);
 		const direct = findTabGroupForViewId(root, viewId);
 		if (direct) return direct;
 		if (groupLayouts) {
@@ -423,6 +512,7 @@
 							? findTabGroupForViewId(root, gid.slice(GROUP_VIEW_PREFIX.length))
 							: findTabGroupForViewId(root, `${GROUP_VIEW_PREFIX}${gid}`));
 					if (parent) return parent;
+					return resolveOuterTabGroupForView(root, gid, seen);
 				}
 			}
 		}
@@ -476,9 +566,20 @@
 	$effect(() => {
 		const inputConfig = config;
 
-		if (untrack(() => internalConfig && areConfigsEquivalent(internalConfig, inputConfig))) {
-			return;
-		}
+		// Read internal state untracked so tab clicks, which mutate internalConfig
+		// first, do not re-run this effect and snap the click back from stale external.
+		const applied = untrack(() => {
+			if (!internalConfig) return false;
+			if (areConfigsEquivalent(internalConfig, inputConfig)) return true;
+			// Tab switches, in-group reorders, and maximize-follow keep the same
+			// panes. Patch the live tree so Split keeps node identity; cloning would
+			// remount every pane and replay `hl-pane-in`.
+			return (
+				mirrorActiveTabIndices(internalConfig, inputConfig) &&
+				areConfigsEquivalent(internalConfig, inputConfig)
+			);
+		});
+		if (applied) return;
 
 		if (untrack(() => dragData)) {
 			dragData = null;
@@ -491,14 +592,16 @@
 	// Skipped while a drag is in progress to avoid propagating temporary intermediate states.
 	$effect(() => {
 		if (dragData || !internalConfig) return;
-		if (
-			!areConfigsEquivalent(
-				internalConfig,
-				untrack(() => config)
-			)
-		) {
-			config = cloneConfig(internalConfig);
+		const external = untrack(() => config);
+		if (areConfigsEquivalent(internalConfig, external)) return;
+
+		// Tab switches and in-group reorders only change activation or tab order.
+		// Patch in place so we do not replace the config tree.
+		if (external && mirrorActiveTabIndices(external, internalConfig)) {
+			if (areConfigsEquivalent(internalConfig, external)) return;
 		}
+
+		config = cloneConfig(internalConfig);
 	});
 
 	// Validates and deep-clones an external LayoutConfig.
@@ -686,6 +789,7 @@
 			// Split the target pane in half
 			parent.parent.splitPoints.splice(parent.index, 0, paneMidpoint(parent));
 		}
+		selectActiveView(tabToSplitOut);
 	}
 
 	function onHoverEnter(tabGroup: TabGroupConfig, target: DropTarget) {
@@ -753,6 +857,7 @@
 				const insertIndex = Math.min(Math.max(target.tabIndex, 0), tabGroup.tabs.length);
 				tabGroup.tabs.splice(insertIndex, 0, ...tabIds);
 				tabGroup.activeTabIndex = insertIndex + activeTabIndex;
+				selectActiveView(tabIds[activeTabIndex]!);
 			} else {
 				const { side } = target;
 				const splitDirection = side === 'left' || side === 'right' ? 'horizontal' : 'vertical';
@@ -781,11 +886,33 @@
 						splitPoints: [0.5]
 					};
 				}
+				selectActiveView(activeTabId);
 			}
 		} else {
 			internalConfig = configBeforeDrag;
 		}
 	}
+
+	$effect(() => {
+		if (!disableDragAndDrop) return;
+		if (untrack(() => dragData)) onDrop();
+	});
+
+	$effect(() => {
+		if (keyboardEnabled) return;
+		if (untrack(() => dragData)) onDrop();
+	});
+
+	$effect(() => {
+		if (!dragData) return;
+		const end = () => onDrop();
+		window.addEventListener('dragend', end);
+		window.addEventListener('drop', end);
+		return () => {
+			window.removeEventListener('dragend', end);
+			window.removeEventListener('drop', end);
+		};
+	});
 
 	const POPOUT_BLOCKED_TIMEOUT_MS = 500;
 
@@ -935,13 +1062,24 @@
 		if (!internalConfig?.maximizedView) return;
 		const next = cloneConfig(internalConfig);
 		delete next.maximizedView;
+		delete next.maximizeMode;
 		internalConfig = next;
 		config = cloneConfig(next);
 	}
 
+	const tabMaximized = $derived(
+		internalConfig?.maximizedView && (internalConfig.maximizeMode ?? 'tab') === 'tab'
+	);
+	const paneMaximizedViewId = $derived(
+		internalConfig?.maximizedView && internalConfig.maximizeMode === 'pane'
+			? internalConfig.maximizedView
+			: undefined
+	);
+
 	function handleWindowKeyDown(event: KeyboardEvent) {
+		if (!keyboardEnabled) return;
 		if (event.defaultPrevented) return;
-		if (event.key === 'Escape' && internalConfig?.maximizedView) {
+		if (event.key === 'Escape' && internalConfig?.maximizedView && keyboardEnabled) {
 			event.preventDefault();
 			exitMaximized();
 		}
@@ -953,13 +1091,18 @@
 <div
 	class={baseClass}
 	data-surface={surface}
+	data-hl-card-content-inset={surface === 'card' && cardContentInset ? 'true' : undefined}
+	data-hl-inset-hierarchy={insetHierarchy ? 'true' : undefined}
 	data-motion={motion}
 	data-dim-unhovered={shouldDimOtherPanes ? 'true' : undefined}
+	data-pane-focus-chrome={paneFocusChrome ? 'true' : undefined}
 	data-dragging={dragData !== null ? 'true' : undefined}
 	data-status-bar={statusBar ? 'true' : undefined}
+	data-full-width-tabs={fullWidthTabs ? 'true' : undefined}
+	data-collapse-inactive-tabs={collapseInactiveTabs ? 'true' : undefined}
 >
 	{#if internalConfig}
-		{#if internalConfig.maximizedView}
+		{#if tabMaximized && internalConfig.maximizedView}
 			{@const view = views.get(internalConfig.maximizedView)}
 			<div
 				class="{baseClass}__maximized-frame {baseClass}__content--maximized"
@@ -981,23 +1124,10 @@
 						type="button"
 						class="{baseClass}__maximized-exit"
 						onclick={exitMaximized}
-						title="Exit fullscreen (Esc)"
-						aria-label="Exit fullscreen"
+						title="Exit tab fullscreen (Esc)"
+						aria-label="Exit tab fullscreen"
 					>
-						<svg
-							viewBox="0 0 24 24"
-							width="12"
-							height="12"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" />
-						</svg>
-						<span>Exit fullscreen</span>
+						<ZedExpandIcon expanded />
 					</button>
 				</div>
 				<div class="{baseClass}__content">
@@ -1010,6 +1140,7 @@
 					bind:config={internalConfig.root}
 					{views}
 					{tabgroupControls}
+					{activeTabControls}
 					{disableResizeSplits}
 					{disableDragAndDrop}
 					isDragging={dragData !== null}
@@ -1030,12 +1161,19 @@
 					{paneToolbar}
 					{keepAlive}
 					{tabCycleButtons}
+					{singleTabFullWidth}
+					{collapseInactiveTabs}
 					{onRenameTab}
 					{toolbarStart}
 					{toolbarEnd}
 					{onCloseTab}
 					onActivate={activateGroup}
 					onCycleTab={handleCycleTab}
+					{activeView}
+					{groupLayouts}
+					maximizedPaneViewId={paneMaximizedViewId}
+					{motion}
+					{inlinePaneChrome}
 				></HorizonLayoutNode>
 			</div>
 		{/if}

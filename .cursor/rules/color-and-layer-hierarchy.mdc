@@ -1,0 +1,27 @@
+---
+description: Color discipline and 4-layer inset card hierarchy for horizon-layout UI
+globs:
+  - src/**/*.svelte
+  - src/**/*.css
+  - docs/artifacts/**
+alwaysApply: false
+---
+
+# Color & Layer Inset Hierarchy
+
+Precedence: `~/turtle/company/brand/system/NOTES.md` (Inset Hierarchy) wins over design skills and repo defaults.
+Single source of truth for UI taste rules: root `DESIGN.md`.
+Architectural rationale & full contract: `docs/adr/0008-surface-color-and-inset-hierarchy.md`.
+Toggleable flags: `settings.brandInsetLayers` (`data-hl-inset-layers="true"`), `settings.surfaceMaterial` (`data-hl-material="solid"|"glass"`), and `settings.baseBackdrop` (`theme` | `aurora` | `ember` | `dusk` | `custom`).
+Automated checks: `src/lib/design-taste.smoke.ts` (runs in `bun run test:unit-smoke`).
+
+## Token quick reference
+
+| Layer | Surface | Border | Radius |
+| ----- | ------- | ------ | ------ |
+| **L0** (root pane — on-theme darkest or wallpaper, carries root chrome) | `--hl-layer-0` | none | `0` |
+| **L1** (shell/workspace layer) | `--hl-layer-1` | `--hl-border-layer-1` | `--hl-radius-layer-1` |
+| **L2** (per-pane outer card and shell sidebars) | `--hl-layer-2` | `--hl-border-layer-2` (`--hl-frame` focused) | `--hl-radius-layer-2` |
+| **L3-muted** (inactive tabs, `+`, counters, ellipsis) | `--hl-layer-3-muted` (hover `--hl-layer-3-hover`) | `--hl-border-subtle` (hover `--hl-border-hover`) | `--hl-radius` |
+| **L3** (pane content card) | `--hl-layer-3` | `--hl-frame` | `--hl-radius` |
+| **Active tab** (frontmost focal tab card) | `--hl-tab-active-bg` | `--hl-frame` (accent-tinted when focused) | `--hl-radius` |

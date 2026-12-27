@@ -23,4 +23,15 @@ Thumbs.db
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
+/test-results/
+/playwright-report/
+.agent/last-smoke-fail.png
+/blob-report/
+
 .trellis/
+
+# Agent desk logs (stage-dev.sh); not product telemetry
+/rug/
+rug/
+.trellis/worktrees/
+.local

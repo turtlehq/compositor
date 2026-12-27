@@ -1,39 +1,30 @@
 <script lang="ts">
+	// @ts-nocheck -- bits-ui SliderRootProps discriminated union exceeds the TS 6 complexity limit
 	import { Slider as SliderPrimitive } from 'bits-ui';
-	import { cn } from '../utils.js';
+	import { cn, type WithoutChildrenOrChild } from '$ui/utils.js';
 
 	let {
 		ref = $bindable(null),
-		value = $bindable(0),
-		min = 0,
-		max = 100,
-		step = 1,
+		value = $bindable(),
 		orientation = 'horizontal',
 		class: className,
 		...restProps
-	}: {
-		ref?: HTMLElement | null;
-		value?: number;
-		min?: number;
-		max?: number;
-		step?: number;
-		orientation?: 'horizontal' | 'vertical';
-		class?: string;
-		[key: string]: unknown;
-	} = $props();
+	}: WithoutChildrenOrChild<SliderPrimitive.RootProps> = $props();
 </script>
 
+<!--
+Discriminated Unions + Destructing (required for bindable) do not
+get along, so we shut typescript up by casting `value` to `never`.
+-->
 <SliderPrimitive.Root
-	type="single"
 	bind:ref
-	bind:value
-	{min}
-	{max}
-	{step}
-	{orientation}
+	bind:value={value as never}
 	data-slot="slider"
+	{orientation}
+	data-horizontal={orientation === 'horizontal' ? '' : undefined}
+	data-vertical={orientation === 'vertical' ? '' : undefined}
 	class={cn(
-		'relative flex w-full touch-none select-none items-center data-[orientation=vertical]:min-h-40 data-[orientation=vertical]:h-full data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col data-disabled:opacity-50',
+		'data-vertical:min-h-40 relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:w-auto data-vertical:flex-col',
 		className
 	)}
 	{...restProps}
@@ -42,18 +33,22 @@
 		<span
 			data-slot="slider-track"
 			data-orientation={orientation}
-			class="bg-muted relative grow overflow-hidden rounded-full data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5"
+			data-horizontal={orientation === 'horizontal' ? '' : undefined}
+			data-vertical={orientation === 'vertical' ? '' : undefined}
+			class={cn(
+				'bg-foreground/20 rounded-full data-horizontal:h-1.5 data-horizontal:w-full data-vertical:h-full data-vertical:w-1.5 relative grow overflow-hidden'
+			)}
 		>
 			<SliderPrimitive.Range
 				data-slot="slider-range"
-				class="bg-primary absolute select-none data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"
+				class={cn('bg-primary absolute select-none data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full')}
 			/>
 		</span>
 		{#each thumbItems as thumb (thumb.index)}
 			<SliderPrimitive.Thumb
 				data-slot="slider-thumb"
 				index={thumb.index}
-				class="border-ring ring-ring/50 relative block size-3 shrink-0 select-none rounded-full border bg-white transition-[color,box-shadow] after:absolute after:-inset-2 hover:ring-3 focus-visible:outline-hidden focus-visible:ring-3 active:ring-3 disabled:pointer-events-none disabled:opacity-50"
+				class="border-ring ring-ring/50 relative size-4 rounded-full border bg-white transition-[color,box-shadow] after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 block shrink-0 select-none disabled:pointer-events-none disabled:opacity-50"
 			/>
 		{/each}
 	{/snippet}

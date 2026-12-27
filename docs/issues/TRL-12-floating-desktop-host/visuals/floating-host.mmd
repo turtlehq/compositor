@@ -1,0 +1,31 @@
+flowchart TB
+  subgraph chooser [CompositorProjectionChooser]
+    modeCards[Mode cards]
+    tilingPresets[Tiling starting layout]
+    floatingPresets[Floating starting desktop]
+  end
+
+  subgraph stage [Stage workspace layer]
+    pending{projectionSetupComplete?}
+    chooserUI[Chooser full stage]
+    tiling[HorizonLayout]
+    floating[FloatingDesktopHost]
+    empty[EmptyPane embed]
+    frames[FloatingFrame chrome x N]
+  end
+
+  subgraph state [Workspace state]
+    wsTiling[config.root + views]
+    wsFloat[frameOrder + frames map]
+  end
+
+  modeCards --> pending
+  pending -->|false| chooserUI
+  pending -->|true tiling| tiling
+  pending -->|true floating| floating
+  tiling --> wsTiling
+  floating --> empty
+  floating --> frames
+  frames --> wsFloat
+  tilingPresets -.->|tiling only| chooserUI
+  floatingPresets -.->|floating only| chooserUI

@@ -1,0 +1,27 @@
+---
+description: Agent UI smoke gate for horizon-layout Stage demo
+globs:
+  - src/**/*.svelte
+  - src/**/*.css
+  - src/routes/**
+alwaysApply: false
+---
+
+# Agent UI smoke (horizon-layout)
+
+When you edit Stage / compositor UI, the **stop hook** may run automated smoke if this session touched paths in `.agent/verify.json` `uiGlobs`.
+
+## Before you claim done (executor / misc)
+
+1. `pnpm dev` on port **7777** (or reuse existing).
+2. `bun run agent:smoke` — must exit **0** (subset of Playwright).
+3. Before reviewer HANDOFF on UI wedges: `pnpm run test:verify` (`test:unit-smoke` + full `test:e2e`).
+4. New workspace flows in e2e must use `e2e/helpers/workspace.ts` (dots hover-actions).
+
+## What smoke checks
+
+`e2e/agent-ui-smoke.spec.ts` — floating desktop has tab chrome, editor body visible, **no** `.horizon-layout-tabgroup__drop-zones` (stuck tab-drag overlay).
+
+## Disable once
+
+`TRELLIS_AGENT_SMOKE=0` for the session.

@@ -7,3 +7,13 @@ bun.lockb
 
 # Miscellaneous
 /static/
+
+# just has no prettier parser
+justfile
+
+# Electrobun wrapper build output
+desktop/dist/
+desktop/build/
+desktop/artifacts/
+desktop/.hutch/
+desktop/node_modules/

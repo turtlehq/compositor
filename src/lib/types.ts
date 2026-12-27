@@ -6,11 +6,11 @@ export type Id<T extends string = string> = T extends '' ? never : T;
 // Whether a split container lays its children side-by-side or stacked.
 export type SplitDirection = 'horizontal' | 'vertical';
 
-// Motion intensity for micro-interactions and animations. Consumers can read
-// the `data-motion` attribute (set from this value) to gate their own chrome.
-// - `full`: entry/zoom animations and hover micro-interactions.
-// - `reduced`: micro-transitions only, no entry/zoom animations.
-// - `none`: all transitions and animations disabled.
+// Motion intensity for micro-interactions and animations (see ADR-0006).
+// Set `data-motion` from `resolveEffectiveMotion(userPreference)` on layout + :root.
+// - `full`: structural entry + chrome micro-interactions; smooth programmatic scroll.
+// - `reduced`: short token transitions only; no structural keyframes.
+// - `none`: transitions/animations off (tab busy spinner exempt).
 export type Motion = 'full' | 'reduced' | 'none';
 
 // Semantic tone for a view's tab, driven by the state of the pane's content.
@@ -38,6 +38,9 @@ export interface View {
 	closable?: boolean;
 	// When true, the pane toolbar is suppressed when this view is active.
 	hideToolbar?: boolean;
+	// When true, this tab hosts a nested layout (a "group"). Its active edge uses
+	// a neutral colour so the nested tab reads as the truly-active one.
+	isGroup?: boolean;
 }
 
 // A node that splits its space among two or more children.
@@ -65,10 +68,20 @@ export interface TabGroupConfig {
 
 export type NodeConfig = SplitConfig | TabGroupConfig;
 
+/** How `maximizedView` is presented. */
+export type MaximizeMode =
+	| 'tab'
+	| 'pane';
+
 export interface LayoutConfig {
 	root?: NodeConfig;
-	// When set, this view fills the entire layout container, hiding everything else.
+	/**
+	 * When set with `maximizeMode: 'tab'`, only this tab's body is shown (no tab bar).
+	 * With `maximizeMode: 'pane'`, the split subtree for this tab's pane fills the layout
+	 * but keeps the tab bar (including nested group tab trees).
+	 */
 	maximizedView?: Id;
+	maximizeMode?: MaximizeMode;
 	// Views rendered in detached browser windows. HorizonLayout opens/closes
 	// the windows automatically as this array changes.
 	popouts?: Id[];

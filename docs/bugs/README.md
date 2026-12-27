@@ -1,0 +1,17 @@
+# Bug reports
+
+One file per fixed bug, so agents can learn from each other's mistakes. **Skim this table before debugging; add to it with every bug fix.**
+
+| Date       | Bug                                                                     | Lesson                                                           |
+| ---------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 2026-12-27 | [Command palette freezes on open](2026-12-27-command-palette-freeze.md) | `Command`'s `value` is the highlighted item, not the search text |
+
+## Writing one
+
+Name it `YYYY-MM-DD-short-slug.md` and add a row above. Cover:
+
+- **Symptom**: what the user saw
+- **Root cause**: mark what was confirmed and what was inferred
+- **Fix**: files changed
+- **Verification**: what was run, and what was not
+- **Lesson**: how to avoid or spot it next time, including wrong turns

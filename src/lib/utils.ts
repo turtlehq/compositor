@@ -88,6 +88,7 @@ export function buildNodeParentMap(root: NodeConfig): SvelteMap<NodeConfig, Pare
 /// returns true if the two configs are equivalent (i.e. they represent the same layout), false otherwise
 export function areConfigsEquivalent(config1: LayoutConfig, config2: LayoutConfig): boolean {
 	if (config1.maximizedView !== config2.maximizedView) return false;
+	if (config1.maximizeMode !== config2.maximizeMode) return false;
 	if ((config1.root === undefined) !== (config2.root === undefined)) return false;
 	const popouts1 = [...(config1.popouts ?? [])].sort();
 	const popouts2 = [...(config2.popouts ?? [])].sort();
@@ -135,6 +136,67 @@ export function areConfigsEquivalent(config1: LayoutConfig, config2: LayoutConfi
 	if (config1.root === undefined) return true;
 
 	return areNodeConfigsEquivalent(config1.root, config2.root!);
+}
+
+function copyLayoutActivation(dst: LayoutConfig, src: LayoutConfig) {
+	if (src.maximizedView) dst.maximizedView = src.maximizedView;
+	else delete dst.maximizedView;
+	if (src.maximizeMode) dst.maximizeMode = src.maximizeMode;
+	else delete dst.maximizeMode;
+}
+
+/**
+ * Copy tab activation and in-group tab order from `src` onto `dst` when the two
+ * trees match structurally. Tabs may be reordered inside the same group; a tab
+ * moving to another group is a shape change and returns false.
+ * Mutates `dst` in place, including `maximizedView` / `maximizeMode`.
+ */
+export function mirrorActiveTabIndices(dst: LayoutConfig, src: LayoutConfig): boolean {
+	if ((src.root === undefined) !== (dst.root === undefined)) return false;
+	if (!src.root || !dst.root) {
+		copyLayoutActivation(dst, src);
+		return true;
+	}
+
+	const mirrorNodes = (from: NodeConfig, to: NodeConfig): boolean => {
+		const fromType = nodeConfigType(from);
+		const toType = nodeConfigType(to);
+		if (fromType !== toType) return false;
+
+		if (fromType === 'tabGroup') {
+			const fromGroup = from as TabGroupConfig;
+			const toGroup = to as TabGroupConfig;
+			if ((fromGroup.locked ?? false) !== (toGroup.locked ?? false)) return false;
+			if (fromGroup.tabs.length !== toGroup.tabs.length) return false;
+			const liveIds = new Set(toGroup.tabs);
+			if (liveIds.size !== toGroup.tabs.length) return false;
+			for (const id of fromGroup.tabs) {
+				if (!liveIds.has(id)) return false;
+			}
+			for (let i = 0; i < fromGroup.tabs.length; i++) {
+				toGroup.tabs[i] = fromGroup.tabs[i]!;
+			}
+			toGroup.activeTabIndex = fromGroup.activeTabIndex;
+			return true;
+		}
+
+		const fromSplit = from as SplitConfig;
+		const toSplit = to as SplitConfig;
+		if (fromSplit.direction !== toSplit.direction) return false;
+		if (fromSplit.splitPoints.length !== toSplit.splitPoints.length) return false;
+		for (let i = 0; i < fromSplit.splitPoints.length; i++) {
+			if (fromSplit.splitPoints[i] !== toSplit.splitPoints[i]) return false;
+		}
+		if (fromSplit.views.length !== toSplit.views.length) return false;
+		for (let i = 0; i < fromSplit.views.length; i++) {
+			if (!mirrorNodes(fromSplit.views[i]!, toSplit.views[i]!)) return false;
+		}
+		return true;
+	};
+
+	if (!mirrorNodes(src.root, dst.root)) return false;
+	copyLayoutActivation(dst, src);
+	return true;
 }
 
 export interface ValidateConfigOptions {
@@ -263,10 +325,11 @@ function parseId(object: unknown, path: string): Id {
 /// throwing an error if the value does not match the expected shape.
 export function parseLayoutConfig(object: unknown): LayoutConfig {
 	if (typeof object !== 'object' || object === null) throw new Error('root: expected an object');
-	const { root, maximizedView, popouts } = object as Record<string, unknown>;
+	const { root, maximizedView, maximizeMode, popouts } = object as Record<string, unknown>;
 	const result: LayoutConfig = {};
 	if (root != null) result.root = parseNodeConfig(root, 'config.root');
 	if (maximizedView != null) result.maximizedView = parseId(maximizedView, 'config.maximizedView');
+	if (maximizeMode === 'tab' || maximizeMode === 'pane') result.maximizeMode = maximizeMode;
 	if (Array.isArray(popouts) && popouts.length > 0)
 		result.popouts = popouts.map((p, i) => parseId(p, `config.popouts[${i}]`));
 	return result;
@@ -299,6 +362,7 @@ export function cloneConfig(config: LayoutConfig): LayoutConfig {
 	return {
 		...(config.root ? { root: cloneNodeConfig(config.root) } : {}),
 		...(config.maximizedView ? { maximizedView: config.maximizedView } : {}),
+		...(config.maximizeMode ? { maximizeMode: config.maximizeMode } : {}),
 		...(config.popouts && config.popouts.length > 0 ? { popouts: [...config.popouts] } : {})
 	};
 }

@@ -1,0 +1,20 @@
+---
+description: Read native Stage (Electrobun) desk logs when debugging with the user — not compositor UI
+globs:
+  - desktop/**
+  - scripts/stage-dev.sh
+alwaysApply: false
+---
+
+# Stage desk logs (agent debugging)
+
+When the user runs `just run` / `pnpm desktop` / `scripts/stage-dev.sh`, logs are mirrored for **you** (the agent), not exposed in the compositor.
+
+| File | Contents |
+| ---- | -------- |
+| `rug/stage-desk.log` | Vite dev server + Hutch/Electrobun main process stdout/stderr (tee) |
+| `rug/stage-renderer.log` | WKWebView `console.*`, `window.onerror`, unhandled rejections (forwarded by `desktop/src/bun/agentDeskLog.ts`) |
+
+Read these files (tail or full) when investigating native Stage bugs, HMR, or renderer errors. DevTools (⌘⌥I) remain human-only unless the user pastes console output.
+
+Disable forwarding: unset `STAGE_AGENT_LOG_DIR` before launching the wrapper.

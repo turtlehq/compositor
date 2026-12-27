@@ -1,8 +1,17 @@
 <script lang="ts">
 	import type { SvelteMap } from 'svelte/reactivity';
-	import type { View, Id, SplitConfig, KeyboardControls, TabGroupConfig } from './types.ts';
+	import type {
+		View,
+		Id,
+		Motion,
+		SplitConfig,
+		KeyboardControls,
+		TabGroupConfig,
+		LayoutConfig
+	} from './types.ts';
 	import { getModifier } from './internal-utils.ts';
 	import HorizonLayoutNode from './LayoutNode.svelte';
+	import { nodeContainsViewId } from './operations.ts';
 	import { type Snippet } from 'svelte';
 	import type { DropTarget } from './internal-types.ts';
 
@@ -10,6 +19,7 @@
 		config = $bindable(),
 		views,
 		tabgroupControls,
+		activeTabControls = [],
 		disableResizeSplits,
 		disableDragAndDrop,
 		isDragging,
@@ -30,16 +40,24 @@
 		paneToolbar,
 		keepAlive,
 		tabCycleButtons,
+		singleTabFullWidth = false,
+		collapseInactiveTabs = false,
 		onRenameTab,
 		toolbarStart,
 		toolbarEnd,
 		onCloseTab,
 		onActivate,
-		onCycleTab
+		onCycleTab,
+		activeView,
+		groupLayouts,
+		maximizedPaneViewId,
+		motion = 'full',
+		inlinePaneChrome = true
 	}: {
 		config: SplitConfig;
 		views: SvelteMap<Id, View>;
 		tabgroupControls: Snippet<[Id]>[];
+		activeTabControls?: Snippet<[Id]>[];
 		disableResizeSplits: boolean;
 		disableDragAndDrop: boolean;
 		isDragging: boolean;
@@ -60,12 +78,19 @@
 		paneToolbar?: Snippet<[Id]>;
 		keepAlive?: boolean;
 		tabCycleButtons?: boolean;
+		singleTabFullWidth?: boolean;
+		collapseInactiveTabs?: boolean;
 		onRenameTab?: (tabId: Id, title: string) => void;
 		toolbarStart?: Snippet<[Id]>;
 		toolbarEnd?: Snippet<[Id]>;
 		onCloseTab?: (viewId: Id) => void;
 		onActivate?: (tabGroup: TabGroupConfig) => void;
 		onCycleTab?: (tabGroup: TabGroupConfig, delta: -1 | 1) => void;
+		activeView?: Id;
+		groupLayouts?: Record<string, LayoutConfig>;
+		maximizedPaneViewId?: Id;
+		motion?: Motion;
+		inlinePaneChrome?: boolean;
 	} = $props();
 
 	let splitContainer = $state<HTMLElement | null>(null);
@@ -155,46 +180,64 @@
 >
 	{#each config.views as view, i (view)}
 		{@const splitPoint = config.splitPoints[i]}
-		<div
-			class="{baseClass}-split__pane {baseClass}-split__pane--{config.direction}"
-			style={`flex: ${(splitPoint ?? 1) - (config.splitPoints[i - 1] ?? 0)} 1 0 !important;`}
-			data-hl-pane-first={i === 0 ? '' : undefined}
-			data-hl-pane-last={i === config.views.length - 1 ? '' : undefined}
-		>
-			<HorizonLayoutNode
-				bind:config={config.views[i]!}
-				{views}
-				{tabgroupControls}
-				{disableResizeSplits}
-				{disableDragAndDrop}
-				{onStartTabDrag}
-				{onHoverEnter}
-				{onHoverExit}
-				{canDrop}
-				{isDragging}
-				{remainingDepth}
-				{showSplitRatio}
-				{minWidthRatio}
-				{minHeightRatio}
-				{hideTabBar}
-				{keyboardControls}
-				{formatRatio}
-				{formatRatioForAria}
-				{baseClass}
-				{onAddTab}
-				{paneToolbar}
-				{keepAlive}
-				{tabCycleButtons}
-				{onRenameTab}
-				{toolbarStart}
-				{toolbarEnd}
-				{onCloseTab}
-				{onActivate}
-				{onCycleTab}
-			></HorizonLayoutNode>
-		</div>
+		{@const paneVisible =
+			!maximizedPaneViewId ||
+			nodeContainsViewId(config.views[i]!, maximizedPaneViewId, groupLayouts)}
+		{#if paneVisible}
+			<div
+				class="{baseClass}-split__pane {baseClass}-split__pane--{config.direction}{maximizedPaneViewId !==
+				undefined
+					? ` ${baseClass}-split__pane--maximized`
+					: ''}"
+				style={maximizedPaneViewId
+					? 'flex: 1 1 0 !important; min-width: 0; min-height: 0;'
+					: `flex: ${(splitPoint ?? 1) - (config.splitPoints[i - 1] ?? 0)} 1 0 !important;`}
+				data-hl-pane-first={i === 0 ? '' : undefined}
+				data-hl-pane-last={i === config.views.length - 1 ? '' : undefined}
+			>
+				<HorizonLayoutNode
+					bind:config={config.views[i]!}
+					{views}
+					{tabgroupControls}
+					{activeTabControls}
+					{disableResizeSplits}
+					{disableDragAndDrop}
+					{onStartTabDrag}
+					{onHoverEnter}
+					{onHoverExit}
+					{canDrop}
+					{isDragging}
+					{remainingDepth}
+					{showSplitRatio}
+					{minWidthRatio}
+					{minHeightRatio}
+					{hideTabBar}
+					{keyboardControls}
+					{formatRatio}
+					{formatRatioForAria}
+					{baseClass}
+					{onAddTab}
+					{paneToolbar}
+					{keepAlive}
+					{tabCycleButtons}
+					{singleTabFullWidth}
+					{collapseInactiveTabs}
+					{onRenameTab}
+					{toolbarStart}
+					{toolbarEnd}
+					{onCloseTab}
+					{onActivate}
+					{onCycleTab}
+					{activeView}
+					{groupLayouts}
+					{maximizedPaneViewId}
+					{motion}
+					{inlinePaneChrome}
+				></HorizonLayoutNode>
+			</div>
+		{/if}
 
-		{#if i < config.splitPoints.length}
+		{#if paneVisible && i < config.splitPoints.length && !maximizedPaneViewId}
 			{@const isActive = activeResizer === i}
 			{@const constraints = posConstraints[i]!}
 			<div

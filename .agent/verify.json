@@ -1,0 +1,14 @@
+{
+	"enabled": true,
+	"autoRunOnStop": true,
+	"devPort": 7777,
+	"healthUrl": "http://127.0.0.1:7777/",
+	"smoke": "scripts/agent-smoke.mjs",
+	"uiGlobs": [
+		"src/**/*.svelte",
+		"src/**/*.css",
+		"src/lib/**",
+		"src/routes/**"
+	],
+	"excludeGlobs": ["**/*.test.*", "**/*.spec.*", "**/*.d.ts", "**/*.smoke.ts"]
+}

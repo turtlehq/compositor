@@ -12,7 +12,7 @@ export function getNormalizedModifier(event: KeyboardEvent): Mod | null {
 	const { metaKey, ctrlKey, altKey, shiftKey } = event;
 	const mod = mac ? metaKey : ctrlKey;
 
-	if (mod && altKey && ctrlKey && !shiftKey) return 'mod+alt+ctrl';
+	if (mac && mod && altKey && ctrlKey && !shiftKey) return 'mod+alt+ctrl';
 	if (mod && altKey && shiftKey) return 'mod+alt+shift';
 	if (mod && altKey) return 'mod+alt';
 	if (mod && shiftKey) return 'mod+shift';
@@ -25,6 +25,12 @@ export function getNormalizedModifier(event: KeyboardEvent): Mod | null {
 	if (mod) return 'mod';
 	if (ctrlKey) return 'ctrl';
 	return null;
+}
+
+/** `ctrl` and `mod` are the same key off Apple platforms, where events report `mod`. */
+export function resolveModifier(modifier: Mod | undefined): Mod | undefined {
+	if (!modifier?.startsWith('ctrl') || isMacPlatform()) return modifier;
+	return modifier.replace('ctrl', 'mod') as Mod;
 }
 
 /** True when the event carries a modifier worth matching against a chord. */

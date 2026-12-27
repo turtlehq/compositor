@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>turtleOS — Floating desktop host (design mock)</title>
+	<!-- trellis-design-adopted: slug=floating-desktop-host -->
+	<style>
+		:root {
+			--bg: #25292e;
+			--panel: #2f353b;
+			--surface-raised: #292f34;
+			--fg: #e6e9ec;
+			--muted: #8b949e;
+			--frame: #5a6570;
+			--frame-inactive: #484f58;
+			--accent: #3db8ff;
+			--radius: 3px;
+			--radius-md: 6px;
+			--space-xs: 4px;
+			--space-sm: 6px;
+			--space-md: 12px;
+			--space-lg: 20px;
+			--tab-h: 28px;
+			--toolbar-h: 28px;
+			--hl-motion-dur: 150ms;
+			/* Stage parity (horizon-layout.css) */
+			--hl-bg: var(--bg);
+			--hl-panel: var(--panel);
+			--hl-active-bg: var(--surface-raised);
+			--hl-frame: var(--frame);
+			--hl-fg: var(--fg);
+			--hl-muted: var(--muted);
+			--hl-local-accent: var(--accent);
+			--hl-radius: var(--radius);
+			--hl-tab-h: var(--tab-h);
+			--hl-toolbar-h: var(--toolbar-h);
+			--hl-pane-inactive-brightness: 0.86;
+		}
+
+		* {
+			box-sizing: border-box;
+		}
+
+		body {
+			margin: 0;
+			min-height: 100vh;
+			font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+			font-size: 13px;
+			line-height: 1.45;
+			background: var(--bg);
+			color: var(--fg);
+		}
+
+		.mock-chrome {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			height: 40px;
+			padding: 0 12px;
+			border-bottom: 1px solid var(--frame);
+			background: color-mix(in srgb, var(--panel) 90%, black);
+			font-size: 12px;
+		}
+
+		.mock-chrome__title {
+			font-weight: 600;
+			opacity: 0.9;
+		}
+
+		.mock-chrome__toggle {
+			font: inherit;
+			font-size: 11px;
+			padding: 4px 10px;
+			border-radius: var(--radius);
+			border: 1px solid var(--frame);
+			background: transparent;
+			color: var(--muted);
+			cursor: pointer;
+		}
+
+		.mock-chrome__toggle:hover {
+			color: var(--fg);
+			border-color: color-mix(in srgb, var(--accent) 50%, var(--frame));
+		}
+
+		.ws-strip {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			height: 32px;
+			padding: 0 8px;
+			border-bottom: 1px solid var(--frame);
+			background: var(--panel);
+		}
+
+		.ws-tab {
+			padding: 4px 10px;
+			font-size: 12px;
+			border-radius: var(--radius);
+			background: color-mix(in srgb, var(--accent) 15%, var(--panel));
+			border-top: 2px solid var(--accent);
+		}
+
+		.chooser-rail {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			padding: 8px 12px;
+			border-bottom: 1px solid var(--hl-frame);
+			background: color-mix(in srgb, var(--hl-panel) 70%, var(--hl-bg));
+			font-size: 11px;
+		}
+
+		.chooser-rail__label {
+			color: var(--hl-muted);
+			font-weight: 600;
+			text-transform: uppercase;
+			letter-spacing: 0.04em;
+		}
+
+		.chooser-rail__preset {
+			font: inherit;
+			font-size: 12px;
+			padding: 6px 10px;
+			border-radius: var(--hl-radius);
+			border: 1px solid var(--hl-frame);
+			background: color-mix(in srgb, var(--hl-panel) 80%, var(--hl-bg));
+			color: var(--hl-fg);
+			cursor: pointer;
+		}
+
+		.chooser-rail__preset--active {
+			border-color: color-mix(in srgb, var(--hl-local-accent) 55%, var(--hl-frame));
+		}
+
+		.floating-desktop {
+			position: relative;
+			height: calc(100vh - 72px);
+			background: var(--bg);
+			overflow: hidden;
+		}
+
+		.floating-frame {
+			position: absolute;
+			display: flex;
+			flex-direction: column;
+			border: 1px solid var(--frame-inactive);
+			border-radius: var(--radius);
+			background: var(--surface-raised);
+			box-shadow: 0 8px 24px color-mix(in srgb, black 45%, transparent);
+			min-width: 200px;
+			min-height: 120px;
+			transition:
+				box-shadow var(--hl-motion-dur) ease,
+				border-color var(--hl-motion-dur) ease;
+		}
+
+		.floating-frame--focused {
+			border-color: color-mix(in srgb, var(--accent) 35%, var(--frame));
+			box-shadow: 0 12px 32px color-mix(in srgb, black 50%, transparent);
+		}
+
+		.floating-frame--dim {
+			filter: brightness(var(--hl-pane-inactive-brightness));
+		}
+
+		.floating-frame__titlebar {
+			display: flex;
+			align-items: center;
+			height: var(--tab-h);
+			padding: 0 8px;
+			gap: 8px;
+			background: color-mix(in srgb, var(--panel) 85%, black);
+			border-bottom: 1px solid var(--frame);
+			border-top: 2px solid transparent;
+			cursor: grab;
+			user-select: none;
+		}
+
+		.floating-frame--focused .floating-frame__titlebar {
+			border-top-color: var(--accent);
+		}
+
+		.floating-frame__title {
+			flex: 1;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font-size: 12px;
+		}
+
+		.floating-frame__close {
+			width: 20px;
+			height: 20px;
+			border: none;
+			border-radius: var(--radius);
+			background: transparent;
+			color: var(--muted);
+			cursor: pointer;
+			font-size: 14px;
+			line-height: 1;
+		}
+
+		.floating-frame__close:hover {
+			color: var(--fg);
+			background: color-mix(in srgb, var(--fg) 8%, transparent);
+		}
+
+		.floating-frame__toolbar {
+			display: flex;
+			align-items: center;
+			height: var(--toolbar-h);
+			padding: 0 6px;
+			gap: 4px;
+			border-bottom: 1px solid var(--frame);
+			color: var(--muted);
+			font-size: 11px;
+		}
+
+		.floating-frame__body {
+			flex: 1;
+			padding: 16px;
+			color: color-mix(in srgb, var(--fg) 75%, var(--muted));
+			font-family: ui-monospace, monospace;
+			font-size: 12px;
+		}
+
+		.frame-a {
+			left: 18%;
+			top: 14%;
+			width: 52%;
+			height: 58%;
+			z-index: 2;
+		}
+
+		.frame-b {
+			left: 8%;
+			top: 38%;
+			width: 38%;
+			height: 42%;
+			z-index: 1;
+		}
+
+		.empty-desktop {
+			display: none;
+			align-items: center;
+			justify-content: center;
+			height: 100%;
+			padding: 24px;
+		}
+
+		.empty-desktop--visible {
+			display: flex;
+		}
+
+		.empty-desktop__card {
+			max-width: 22rem;
+			width: 100%;
+		}
+
+		.empty-desktop h2 {
+			margin: 0 0 8px;
+			font-size: 14px;
+			font-weight: 600;
+			text-align: center;
+		}
+
+		.empty-desktop p {
+			margin: 0 0 16px;
+			text-align: center;
+			color: var(--muted);
+			font-size: 12px;
+		}
+
+		.empty-actions {
+			list-style: none;
+			margin: 0;
+			padding: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+		}
+
+		.empty-actions button {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			width: 100%;
+			padding: 8px 12px;
+			border: 1px solid color-mix(in srgb, var(--frame) 70%, transparent);
+			border-radius: var(--radius);
+			background: color-mix(in srgb, var(--panel) 80%, var(--bg));
+			color: var(--fg);
+			font: inherit;
+			font-size: 13px;
+			cursor: pointer;
+			text-align: left;
+		}
+
+		.empty-actions button:hover {
+			border-color: color-mix(in srgb, var(--accent) 45%, var(--frame));
+		}
+
+		.empty-actions kbd {
+			margin-left: auto;
+			font-size: 10px;
+			padding: 2px 5px;
+			border: 1px solid var(--frame);
+			border-radius: 2px;
+			color: var(--muted);
+		}
+
+		.legend {
+			position: fixed;
+			bottom: 12px;
+			right: 12px;
+			max-width: 220px;
+			padding: 10px 12px;
+			font-size: 11px;
+			color: var(--muted);
+			background: color-mix(in srgb, var(--panel) 92%, black);
+			border: 1px solid var(--frame);
+			border-radius: var(--radius);
+		}
+
+		.mock-chrome__toggle:focus-visible,
+		.chooser-rail__preset:focus-visible,
+		.floating-frame__titlebar:focus-visible,
+		.floating-frame__close:focus-visible,
+		.empty-actions button:focus-visible {
+			outline: 2px solid var(--hl-local-accent);
+			outline-offset: 2px;
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.floating-frame {
+				transition: none;
+			}
+		}
+	</style>
+</head>
+
+<body>
+	<header class="mock-chrome">
+		<span class="mock-chrome__title">turtleOS — Stage (design mock)</span>
+		<button type="button" class="mock-chrome__toggle" id="toggle-empty"
+			data-design-note="Toggle empty vs seeded desktop">
+			Toggle empty desktop
+		</button>
+	</header>
+	<div class="ws-strip" aria-hidden="true">
+		<span class="ws-tab">Desktop 3 — Floating</span>
+	</div>
+
+	<section class="chooser-rail" aria-label="Chooser preset rail (shown during desktop setup)"
+		data-design-note="Mirrors CompositorProjectionChooser presets when Floating selected">
+		<span class="chooser-rail__label">Starting desktop</span>
+		<button type="button" class="chooser-rail__preset">Empty desktop</button>
+		<button type="button" class="chooser-rail__preset chooser-rail__preset--active">Editor window</button>
+	</section>
+
+	<div class="floating-desktop" role="application" aria-label="Floating desktop">
+		<div id="frames-layer">
+			<div class="floating-frame floating-frame--focused frame-a" role="group"
+				aria-label="HorizonLayout.svelte window"
+				data-design-note="Focused frame: accent top edge, drag title bar">
+				<div class="floating-frame__titlebar" tabindex="0">
+					<span class="floating-frame__title">HorizonLayout.svelte</span>
+					<button type="button" class="floating-frame__close"
+						aria-label="Close HorizonLayout.svelte">×</button>
+				</div>
+				<div class="floating-frame__toolbar">pane toolbar (v0: no split controls)</div>
+				<div class="floating-frame__body">&lt;HorizonLayout bind:config /&gt;</div>
+			</div>
+			<div class="floating-frame floating-frame--dim frame-b" role="group" aria-label="Terminal window"
+				data-design-note="Unfocused: dimmed, lower z-index">
+				<div class="floating-frame__titlebar" tabindex="-1">
+					<span class="floating-frame__title">Terminal</span>
+					<button type="button" class="floating-frame__close" aria-label="Close Terminal">×</button>
+				</div>
+				<div class="floating-frame__toolbar">~</div>
+				<div class="floating-frame__body">$ pnpm check</div>
+			</div>
+		</div>
+
+		<div class="empty-desktop" id="empty-state" data-design-note="Empty preset: EmptyPane-style actions">
+			<div class="empty-desktop__card">
+				<h2>No windows yet</h2>
+				<p>Open a surface or use shortcuts below.</p>
+				<ul class="empty-actions" aria-label="Empty desktop actions">
+					<li>
+						<button type="button"><span>Editor</span><kbd>E</kbd></button>
+					</li>
+					<li>
+						<button type="button"><span>Terminal</span><kbd>T</kbd></button>
+					</li>
+					<li>
+						<button type="button"><span>Note</span><kbd>N</kbd></button>
+					</li>
+					<li>
+						<button type="button"><span>Group</span><kbd>G</kbd></button>
+					</li>
+				</ul>
+			</div>
+		</div>
+	</div>
+
+	<p class="legend">
+		<strong>Legend:</strong> Drag title bar to move (v0). Click frame to raise. Chooser adds Floating preset rail
+		(Empty desktop / Editor window) per ADR-0005.
+	</p>
+
+	<script>
+		const toggle = document.getElementById('toggle-empty');
+		const frames = document.getElementById('frames-layer');
+		const empty = document.getElementById('empty-state');
+		let showEmpty = false;
+		toggle.addEventListener('click', () => {
+			showEmpty = !showEmpty;
+			frames.style.display = showEmpty ? 'none' : 'block';
+			empty.classList.toggle('empty-desktop--visible', showEmpty);
+			toggle.textContent = showEmpty ? 'Show seeded windows' : 'Toggle empty desktop';
+		});
+	</script>
+</body>
+
+</html>
