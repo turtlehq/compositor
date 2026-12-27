@@ -1,62 +1,25 @@
 <script>
-  import { getCalendarContext } from './context.svelte.js'
-  import { samePlain } from './date-math.js'
+  import Part from '../Part.svelte'
+  import { calendarContext, cellContext, CellState } from './calendar.svelte.js'
 
-  let { date, class: className = '', children = undefined } = $props()
+  let {
+    ref = $bindable(null),
+    date,
+    /** The month it is drawn in: a grid also has days of the ones beside it. */
+    month,
+    child = undefined,
+    children = undefined,
+    ...rest
+  } = $props()
 
-  const ctx = getCalendarContext()
+  const root = calendarContext.get()
+  const cell = new CellState(root, {
+    get date() { return date },
+    get month() { return month },
+  })
+  cellContext.set(cell)
 
-  const day = $derived({ year: date.year, month: date.month, day: date.day })
-  const unavailable = $derived(ctx.isDateUnavailable?.(day) ?? false)
-  const selected = $derived(samePlain(ctx.value, day))
-  const outside = $derived(date.outsideMonth === true)
-
-  function select() {
-    if (unavailable) return
-    ctx.setValue(day)
-  }
-
-  function attachCell(node) {
-    return ctx.registerCellFocus(day, () => node)
-  }
-
-  function handleKeyDown(ev) {
-    if (unavailable) return
-    const arrows = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
-    if (arrows.includes(ev.key)) {
-      ctx.handleCellKeyDown(ev, day)
-      return
-    }
-    if (ev.key === 'Enter' || ev.key === ' ') {
-      ev.preventDefault()
-      select()
-    }
-  }
+  let own = $derived({ role: 'gridcell', 'aria-selected': cell.selected, ...cell.attributes, [root.part('cell')]: '', ...rest })
 </script>
 
-<button
-  {@attach attachCell}
-  type="button"
-  role="gridcell"
-  tabindex={unavailable ? -1 : ctx.isCellFocused(day) ? 0 : -1}
-  aria-selected={selected}
-  data-selected={selected ? '' : undefined}
-  data-disabled={unavailable ? '' : undefined}
-  data-outside-month={outside ? '' : undefined}
-  disabled={unavailable}
-  class={[
-    'flex flex-1 min-w-0 h-9 items-center justify-center rounded-md transition-colors duration-100',
-    'text-popover-foreground data-[selected]:bg-primary data-[selected]:text-primary-foreground',
-    'data-[outside-month]:opacity-60',
-    'data-[disabled]:opacity-30',
-    'hover:bg-accent data-[selected]:hover:bg-primary/90',
-    className,
-  ]}
-  onclick={select}
-  onkeydown={handleKeyDown}>
-  {#if children}
-    {@render children()}
-  {:else}
-    <text class={['text-xs font-medium', selected ? 'text-primary-foreground' : 'text-popover-foreground']}>{date.day}</text>
-  {/if}
-</button>
+<Part bind:ref props={own} told={cell.told} {child} {children} />

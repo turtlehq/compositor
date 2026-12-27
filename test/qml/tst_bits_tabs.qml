@@ -32,6 +32,12 @@ Item {
             for (let i = 0; i < item.children.length; i++) all(text, item.children[i], out)
             return out
         }
+        function named(name, item) {
+            item = item ?? stage
+            if (item.visible && item.Accessible.name === name) return item
+            for (let i = 0; i < item.children.length; i++) { const found = named(name, item.children[i]); if (found) return found }
+            return null
+        }
         function shows(text, count) {
             tryVerify(() => all(text).length === (count ?? 1), 5000, "shows " + text + " " + (count ?? 1) + " time(s)")
         }
@@ -75,10 +81,10 @@ Item {
         function test_calendarChangesMonthAndPicksADay() {
             click(all("Calendar")[0])
             shows(monthTitle(0))
-            click(all("›")[0])
+            click(named("Next"))
             shows(monthTitle(1))
-            click(all("‹")[0])
-            click(all("‹")[0])
+            click(named("Previous"))
+            click(named("Previous"))
             shows(monthTitle(-1))
             click(all("15")[0])
             shows(/^Selected:\s+\d{4}-\d\d-15$/)
@@ -87,11 +93,7 @@ Item {
         function test_datePickerPicksADayAndCloses() {
             click(all("Calendar")[0])
             shows(monthTitle(0))
-            // A prior test may have selected a day; the trigger shows the placeholder or formatPlain(value).
-            const triggers = all(/Pick a date|^[A-Z][a-z]{2} \d{1,2}, \d{4}$/)
-            compare(triggers.length, 1, "one DatePicker trigger on the Calendar tab")
-            // Hit the button chrome; a raw click on the Text label can miss the spread onclick handler.
-            click(triggers[0].parent)
+            click(all("Pick a date")[0])
             shows(monthTitle(0), 2)
             // The page's own calendar is behind it, with the same day in it.
             const days = all("15")
@@ -100,7 +102,7 @@ Item {
             click(picker)
             shows(monthTitle(0), 1)
             shows(/^Selected:\s+\d{4}-\d\d-15$/)
-            shows(new RegExp("^" + monthTitle(0).slice(0, 3) + " 15, \\d{4}$"))
+            shows(monthTitle(0).replace(" ", " 15, "))
         }
     }
 }

@@ -1,9 +1,8 @@
 <script>
 	// Every built-in component with its panel open, for looking at colors.
-	import {
-		Calendar, DatePicker, Splitter, Toast
-	} from '../../src/bits/index.js';
-	import { Checkbox, Command, Dialog, DropdownMenu, Popover, Slider, Switch, Tabs } from '../../src/ui/index.js';
+	import { CalendarDate } from '@internationalized/date';
+	import { Splitter, Toast } from '../../src/bits/index.js';
+	import { Calendar, Checkbox, Command, Dialog, DropdownMenu, Popover, Slider, Switch, Tabs } from '../../src/ui/index.js';
 	import { SURFACE_BODY } from '../../src/bits/surface-layout.js';
 	import ToastRoot from '../../src/bits/toast/Root.svelte';
 
@@ -12,8 +11,7 @@
 		{ id: 'n', label: 'Selected', icon: 'file', shortcut: '⌘N' },
 		{ id: 's', label: 'Settings', icon: 'settings', shortcut: '⌘,' }
 	];
-	const month = { year: 2026, month: 12, day: 1 };
-	const day = { year: 2026, month: 12, day: 26 };
+	const day = new CalendarDate(2026, 12, 26);
 	let menuOpen = $state(false);
 	let popoverOpen = $state(false);
 	let dateOpen = $state(false);
@@ -51,7 +49,7 @@
 				</Command.Root>
 			</box>
 			<box class="w-64">
-				<Calendar.Root value={day} placeholder={month}><Calendar.Header /><Calendar.Grid class="w-full" /></Calendar.Root>
+				<Calendar value={day} locale="en-US" />
 			</box>
 			<box class="flex flex-col gap-2 w-64">
 				<ToastRoot toast={{ id: '1', open: true, title: 'Saved', description: 'A normal toast' }} />
@@ -83,12 +81,12 @@
 				</Popover.Trigger>
 				<Popover.Content align="start" class="w-40"><text class={SURFACE_BODY}>Popover text</text></Popover.Content>
 			</Popover.Root>
-			<DatePicker.Root bind:open={dateOpen} value={day} placeholder={month}>
-				<DatePicker.Trigger>
-					{#snippet child({ props, attachTrigger })}<button {...props} {@attach attachTrigger} class="flex"><text class="text-foreground text-xs">Date</text></button>{/snippet}
-				</DatePicker.Trigger>
-				<DatePicker.Portal><DatePicker.Content /></DatePicker.Portal>
-			</DatePicker.Root>
+			<Popover.Root bind:open={dateOpen}>
+				<Popover.Trigger>
+					{#snippet child({ props })}<button {...props} class="flex"><text class="text-foreground text-xs">Date</text></button>{/snippet}
+				</Popover.Trigger>
+				<Popover.Content align="start" class="w-auto p-0"><Calendar value={day} locale="en-US" /></Popover.Content>
+			</Popover.Root>
 		</box>
 		<Dialog.Root bind:open={dialogOpen}>
 					<Dialog.Content>

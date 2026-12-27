@@ -1,95 +1,112 @@
 <script>
-  import { setDatePickerContext } from './context.svelte.js'
-  import { Presence } from '../behaviors/presence.svelte.js'
-  import { POPOVER_EXIT_MS } from '../mount-motion.js'
-  import { defaultPlaceholderMonth } from '../calendar/date-math.js'
+  // A date field and a calendar in a popover, with one value between them.
+  import { startingDate } from '../calendar/dates.js'
+  import DateField from '../date-field/Root.svelte'
+  import { pickerContext } from './context.js'
+  import Popover from '../popover/Root.svelte'
 
   let {
     open = $bindable(false),
-    value = $bindable(null),
-    placeholder = $bindable(defaultPlaceholderMonth()),
-    closeOnSelect = true,
-    side = 'bottom',
-    align = 'start',
-    sideOffset = 6,
     onOpenChange = undefined,
+    onOpenChangeComplete = undefined,
+    value = $bindable(),
     onValueChange = undefined,
+    placeholder = $bindable(),
+    onPlaceholderChange = undefined,
+    closeOnDateSelect = true,
+    initialFocus = false,
+    minValue = undefined,
+    maxValue = undefined,
+    disabled = false,
+    readonly = false,
+    locale = undefined,
+    validate = undefined,
+    onInvalid = undefined,
+    granularity = undefined,
+    readonlySegments = [],
+    hourCycle = undefined,
+    hideTimeZone = false,
+    errorMessageId = undefined,
+    isDateDisabled = () => false,
+    isDateUnavailable = () => false,
+    calendarLabel = 'Event',
+    disableDaysOutsideMonth = true,
+    preventDeselect = false,
+    pagedNavigation = false,
+    weekStartsOn = undefined,
+    weekdayFormat = 'narrow',
+    fixedWeeks = false,
+    numberOfMonths = 1,
+    monthFormat = 'long',
+    yearFormat = 'numeric',
     children = undefined,
   } = $props()
 
-  const presence = new Presence(false, POPOVER_EXIT_MS)
+  // svelte-ignore state_referenced_locally
+  const first = startingDate({ value, minValue, maxValue, granularity })
+  if (placeholder === undefined) placeholder = first
 
-  $effect(() => {
-    presence.setPresent(open)
-  })
-
-  $effect(() => () => presence.destroy())
-
-  let triggerAnchor = $state(null)
-
-  function setOpen(next) {
-    if (open === next) return
+  const setValue = (next) => {
+    value = next
+    onValueChange?.(next)
+  }
+  const setPlaceholder = (next) => {
+    placeholder = next
+    onPlaceholderChange?.(next)
+  }
+  const setOpen = (next) => {
     open = next
     onOpenChange?.(next)
   }
 
-  function toggleOpen() {
-    setOpen(!open)
-  }
-
-  function setTriggerAnchor(node) {
-    triggerAnchor = node
-  }
-
-  function clearTriggerAnchor(node) {
-    if (triggerAnchor === node) triggerAnchor = null
-  }
-
-  function pickDate(next) {
-    value = next
-    onValueChange?.(next)
-    if (closeOnSelect && next) setOpen(false)
-  }
-
-  function setPlaceholder(next) {
-    placeholder = next
-  }
-
-  setDatePickerContext({
-    get open() {
-      return open
+  pickerContext.set({
+    calendar: null,
+    props: {
+      get value() { return value },
+      set value(next) { setValue(next) },
+      get placeholder() { return placeholder ?? first },
+      set placeholder(next) { setPlaceholder(next) },
+      get minValue() { return minValue },
+      get maxValue() { return maxValue },
+      get disabled() { return disabled },
+      get readonly() { return readonly },
+      get locale() { return locale },
+      get isDateDisabled() { return isDateDisabled },
+      get isDateUnavailable() { return isDateUnavailable },
+      get calendarLabel() { return calendarLabel },
+      get disableDaysOutsideMonth() { return disableDaysOutsideMonth },
+      get preventDeselect() { return preventDeselect },
+      get pagedNavigation() { return pagedNavigation },
+      get weekStartsOn() { return weekStartsOn },
+      get weekdayFormat() { return weekdayFormat },
+      get fixedWeeks() { return fixedWeeks },
+      get numberOfMonths() { return numberOfMonths },
+      get monthFormat() { return monthFormat },
+      get yearFormat() { return yearFormat },
+      get initialFocus() { return initialFocus },
     },
-    get dataState() {
-      return presence.state
-    },
-    get presence() {
-      return presence
-    },
-    get value() {
-      return value
-    },
-    pickDate,
-    get placeholder() {
-      return placeholder
-    },
-    setPlaceholder,
-    get side() {
-      return side
-    },
-    get align() {
-      return align
-    },
-    get sideOffset() {
-      return sideOffset
-    },
-    setOpen,
-    toggleOpen,
-    setTriggerAnchor,
-    clearTriggerAnchor,
-    getAnchor() {
-      return triggerAnchor
+    /** A day was chosen in the calendar. */
+    chosen() {
+      if (closeOnDateSelect) setOpen(false)
     },
   })
 </script>
 
-{@render children?.()}
+<Popover bind:open={() => open, setOpen} {onOpenChangeComplete}>
+  <DateField
+    bind:value={() => value, setValue}
+    bind:placeholder={() => placeholder ?? first, setPlaceholder}
+    {minValue}
+    {maxValue}
+    {disabled}
+    {readonly}
+    {locale}
+    {validate}
+    {onInvalid}
+    {granularity}
+    {readonlySegments}
+    {hourCycle}
+    {hideTimeZone}
+    {errorMessageId}
+    {children} />
+</Popover>

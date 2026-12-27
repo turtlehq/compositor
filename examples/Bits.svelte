@@ -1,7 +1,7 @@
 <script>
-  import { Splitter, Toast, Calendar, DatePicker } from '../src/bits/index.js'
-  import { Checkbox, Command, ContextMenu, Dialog, DropdownMenu, Popover, Slider, Switch, Tabs, Tooltip } from '../src/ui/index.js'
-  import { formatPlain } from '../src/bits/calendar/date-math.js'
+  import { Splitter, Toast } from '../src/bits/index.js'
+  import { Button, Calendar, Checkbox, Command, ContextMenu, Dialog, DropdownMenu, Popover, Slider, Switch, Tabs, Tooltip } from '../src/ui/index.js'
+  import { dateFormat } from '#platform'
   import { SURFACE_BODY } from '../src/bits/surface-layout.js'
 
   let dialogOpen = $state(false)
@@ -15,8 +15,9 @@
   let splitSize = $state(42)
   let subTab = $state('controls')
   let lastCommand = $state('None')
-  /** @type {{ year: number, month: number, day: number } | null} */
-  let calendarValue = $state(null)
+  let calendarValue = $state.raw()
+  let dateOpen = $state(false)
+  const dates = dateFormat('en-US')
 
   const subTabs = [
     { id: 'controls', label: 'Controls' },
@@ -120,35 +121,22 @@
             </box>
           {:else if subTab === 'calendar'}
             <box class="flex flex-col gap-3 items-start">
-              <DatePicker.Root bind:value={calendarValue}>
-                <DatePicker.Trigger>
-                  {#snippet child({ props, attachTrigger, placeholderLabel })}
-                    <button
-                      {...props}
-                      {@attach attachTrigger}
-                      class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border transition duration-150 motion-safe:active:scale-[0.97]">
-                      <icon name="calendar" class="size-3.5 text-foreground" />
-                      <text class="text-foreground text-xs font-medium">
-                        {calendarValue ? formatPlain(calendarValue) : placeholderLabel}
-                      </text>
-                    </button>
+              <Popover.Root bind:open={dateOpen}>
+                <Popover.Trigger>
+                  {#snippet child({ props })}
+                    <Button {...props} variant="outline" size="sm" class="gap-2">
+                      <icon name="calendar" class="size-3.5" />
+                      <text>{calendarValue ? dates.long(calendarValue) : 'Pick a date'}</text>
+                    </Button>
                   {/snippet}
-                </DatePicker.Trigger>
-                <DatePicker.Portal>
-                  <DatePicker.Content />
-                </DatePicker.Portal>
-              </DatePicker.Root>
+                </Popover.Trigger>
+                <Popover.Content class="w-auto p-0" align="start">
+                  <Calendar bind:value={calendarValue} locale="en-US" onValueChange={() => (dateOpen = false)} />
+                </Popover.Content>
+              </Popover.Root>
 
-              <Calendar.Root bind:value={calendarValue}>
-                <Calendar.Header />
-                <Calendar.Grid class="w-full max-w-xs" />
-              </Calendar.Root>
-              <text class="text-muted-foreground text-xs font-mono">
-                Selected:
-                {calendarValue
-                  ? `${calendarValue.year}-${String(calendarValue.month).padStart(2, '0')}-${String(calendarValue.day).padStart(2, '0')}`
-                  : 'none'}
-              </text>
+              <Calendar bind:value={calendarValue} locale="en-US" class="border border-border" />
+              <text class="text-muted-foreground text-xs font-mono">Selected: {calendarValue ?? 'none'}</text>
             </box>
           {:else if subTab === 'command'}
             <box class="flex flex-col gap-2">

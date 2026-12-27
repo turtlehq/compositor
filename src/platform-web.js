@@ -217,6 +217,8 @@ export function getFocusableDescendants(root) {
 /** In a browser, relative URLs already resolve against the page. */
 export function setBaseUrl() {}
 
+export { dateFormat } from './dates/format-web.js';
+
 export { getTheme, onThemeChange, setTheme } from './theme/theme.js';
 
 /** Put text on the clipboard. */

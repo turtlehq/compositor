@@ -1,29 +1,9 @@
 <script>
-  import { getCalendarContext } from './context.svelte.js'
-  import { buildMonthGrid, weekdayLabels } from './date-math.js'
-  import HeadCell from './HeadCell.svelte'
-  import Cell from './Cell.svelte'
+  import Piece from './Piece.svelte'
+  import { calendarContext } from './calendar.svelte.js'
 
-  let { class: className = '', weekStartsOn: weekStartsOnProp = undefined } = $props()
-
-  const ctx = getCalendarContext()
-  const weekStartsOn = $derived(weekStartsOnProp ?? ctx.weekStartsOn)
-  const weekdays = $derived(weekdayLabels(weekStartsOn))
-  const cells = $derived(buildMonthGrid({ year: ctx.placeholder.year, month: ctx.placeholder.month }, weekStartsOn))
-  const weeks = $derived(Array.from({ length: 6 }, (_, row) => cells.slice(row * 7, row * 7 + 7)))
+  let { ref = $bindable(null), ...rest } = $props()
+  const root = calendarContext.get()
 </script>
 
-<box role="grid" class={['flex flex-col gap-0.5 p-2 rounded-xl bg-popover border border-border', className]}>
-  <box role="row" class="flex flex-row w-full">
-    {#each weekdays as label}
-      <HeadCell {label} />
-    {/each}
-  </box>
-  {#each weeks as week}
-    <box role="row" class="flex flex-row w-full">
-      {#each week as date}
-        <Cell {date} />
-      {/each}
-    </box>
-  {/each}
-</box>
+<Piece bind:ref part="grid" role="grid" aria-readonly={root.props.readonly} aria-disabled={root.props.disabled} {...rest} />

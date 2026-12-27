@@ -18,6 +18,8 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `Tooltip` | `Root`, `Trigger`, `Content` (with an arrow), and `Provider` for one delay for all of them. It also works without a `Provider` |
 | `Slider` | `bind:value`: a number, or a list for several thumbs. `step` can be a list of values; `orientation` |
 | `Command` | `Root`, `Input`, `List`, `Empty`, `Group` (`heading`), `Item`, `LinkItem`, `Separator`, `Shortcut`, `Loading`, and `Dialog` for one over the page |
+| `Calendar` | `bind:value`: a `CalendarDate`, or a list with `type="multiple"`. `captionLayout`: label, dropdown, dropdown-months or dropdown-years. `numberOfMonths`, `minValue`, `maxValue`, `isDateUnavailable`, `day` to draw a day yourself |
+| `RangeCalendar` | The same, with `{ start, end }` as its value |
 | `Select` | `Root` (`type`, `bind:value`, `items`), `Trigger` (`size`), `Value` (`placeholder`), `Content`, `Item`, `Group`, `GroupHeading`, `Separator` |
 | `Pagination` | `Root` (`count`, `perPage`, `bind:page`), `Content`, `Item`, `Link` (`page`, `isActive`), `PrevButton`, `NextButton`, `Ellipsis` |
 | `InputOTP` | `Root` (`maxlength`, `bind:value`), `Group`, `Slot` (`cell`), `Separator`: Bits UI's PIN input |
@@ -67,6 +69,26 @@ As in shadcn, it is a Popover with a Command in it:
 </Popover.Root>
 ```
 
+## Date picker
+
+As in shadcn, it is a Popover with a Calendar in it. For a date that can be typed too, use
+`DatePicker` from `src/bits`.
+
+```svelte
+<Popover.Root bind:open>
+  <Popover.Trigger>
+    {#snippet child({ props })}
+      <Button {...props} variant="outline"><text>{day ? dateFormat().long(day) : 'Pick a date'}</text></Button>
+    {/snippet}
+  </Popover.Trigger>
+  <Popover.Content class="w-auto p-0" align="start">
+    <Calendar bind:value={day} onValueChange={() => (open = false)} />
+  </Popover.Content>
+</Popover.Root>
+```
+
+`dateFormat()` comes from `#platform`.
+
 ## Sidebar
 
 ```svelte
@@ -108,12 +130,9 @@ look of their own.
 
 | State | Components |
 | --- | --- |
-| Like Bits UI | Accordion, Alert dialog, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Combobox, Command, Context menu, Dialog, Dropdown menu, Input, Label, Link preview, Menubar, Meter, Navigation menu, Pagination, PIN input, Popover, Progress, Radio group, Rating group, Scroll area, Select, Separator, Slider, Switch, Tabs, Textarea, Toggle, Toggle group, Toolbar, Tooltip |
-| Made of parts, but with a look, or parts missing | Calendar, Date picker |
-| Missing | Date field, Date range field, Date range picker, Range calendar, Time field, Time range field |
+| Like Bits UI: all 43 | Accordion, Alert dialog, Aspect ratio, Avatar, Button, Calendar, Checkbox, Collapsible, Combobox, Command, Context menu, Date field, Date picker, Date range field, Date range picker, Dialog, Dropdown menu, Input, Label, Link preview, Menubar, Meter, Navigation menu, Pagination, PIN input, Popover, Progress, Radio group, Range calendar, Rating group, Scroll area, Select, Separator, Slider, Switch, Tabs, Textarea, Time field, Time range field, Toggle, Toggle group, Toolbar, Tooltip |
 
 - **`child` needs only `props`:** `{#snippet child({ props })}<box {...props} />{/snippet}`.
-  Only Date picker's trigger still needs `{@attach attachTrigger}` too.
 - **Not there:** `name` and `form`, as there are no forms to send in Qt, and
   `hiddenUntilFound`. An accordion opens at once, as sizes don't animate in Qt.
 - **Menus and other panels** go in a `Portal`; a submenu brings its own. The size of what
@@ -144,9 +163,18 @@ look of their own.
 - **Scroll area:** the parts have no size of their own: give a scrollbar `w-2.5` or `h-2.5`.
   Its padding is kept around the thumb. A bar that goes does so at once; to fade it, use
   `forceMount` and `data-[state=hidden]:opacity-0`.
+- **Dates** are `CalendarDate`, `CalendarDateTime` and `Time` from `@internationalized/date`.
+  Keep them in `$state.raw`. They are written as the system's language has it, or as `locale`
+  says; Bits UI writes English unless told. Qt has no `Intl`, so in Qt the words come from
+  Qt itself: Western calendar only, and no time zones by name.
+- **Date and time fields:** a segment isn't a text field, so a phone doesn't open its
+  keyboard for one. In a range, `Input` needs `type="start"` or `type="end"`.
+- **Calendar:** `MonthSelect` and `YearSelect` give `{ items, selected, disabled, select }` to
+  their children, as Qt has no `<select>`. Several months: `pagedNavigation` turns them all.
 - **Tests:** `test/qml/ControlsApp.svelte` is one page for `test/controls.test.mjs` (Qt) and
   `e2e/controls.spec.ts` (browser). `MenusApp.svelte` is the same for the menus,
   `ListsApp.svelte` for Select and Combobox, `DialogsApp.svelte` for both dialogs,
   `NavigationApp.svelte` for Navigation menu and Link preview, `PickersApp.svelte` for
   Popover, Tooltip, Command, Slider and the combobox above, and `LeftoversApp.svelte` for
-  Pagination, PIN input, Rating group, Scroll area and Toolbar.
+  Pagination, PIN input, Rating group, Scroll area and Toolbar. `CalendarApp.svelte` has both
+  calendars, and `DatesApp.svelte` the date and time fields and both pickers.

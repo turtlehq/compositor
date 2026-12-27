@@ -14,20 +14,6 @@ import { mergeProps } from './merge-props.js';
  * @property {() => void} toggleOpen
  */
 
-/** @param {OpenableSpreadCtx} ctx @param {Record<string, unknown>} [extra] */
-export function buildDatePickerTriggerSpread(ctx, extra = {}) {
-	return mergeProps(
-		{
-			type: 'button',
-			'aria-haspopup': 'dialog',
-			'aria-expanded': ctx.open,
-			'data-state': ctx.dataState,
-			onclick: () => ctx.toggleOpen(),
-		},
-		extra,
-	);
-}
-
 /** @param {OpenableSpreadCtx & { disabled?: boolean }} ctx @param {Record<string, unknown>} [extra] */
 export function buildCollapsibleTriggerSpread(ctx, extra = {}) {
 	return mergeProps(
@@ -78,7 +64,6 @@ export function buildToolbarButtonSpread(extra = {}) {
 
 /** Registered spreads exercised by bits-spread-contract.test.mjs */
 export const TRIGGER_SPREAD_BUILDERS = [
-	{ id: 'date-picker-trigger', element: 'button', build: () => buildDatePickerTriggerSpread(mockOpenableCtx()) },
 	{ id: 'collapsible-trigger', element: 'button', build: () => buildCollapsibleTriggerSpread(mockOpenableCtx()) },
 	{ id: 'pagination-page', element: 'button', build: () => buildPaginationPageSpread() },
 	{ id: 'toolbar-button', element: 'button', build: () => buildToolbarButtonSpread() },

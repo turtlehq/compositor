@@ -1,20 +1,30 @@
 <script>
-  import { getDatePickerContext } from './context.svelte.js'
-  import { buildDatePickerTriggerSpread } from '../spread-contract.js'
+  // Among the segments, so Left and Right get to it too.
+  import { mergeProps } from '../merge-props.js'
+  import PopoverTrigger from '../popover/Trigger.svelte'
+  import { fieldsContext } from '../date-field/field.svelte.js'
 
-  let { child = undefined, placeholderLabel = 'Pick a date' } = $props()
-  const ctx = getDatePickerContext()
+  let { ref = $bindable(null), ...rest } = $props()
 
-  function attachTrigger(node) {
-    ctx.setTriggerAnchor(node)
-    return () => ctx.clearTriggerAnchor(node)
+  const fields = fieldsContext.get()
+  let node = null
+  function attach(el) {
+    node = el
+    return fields.segments.add(el)
   }
 
-  function triggerProps(extra = {}) {
-    return buildDatePickerTriggerSpread(ctx, extra)
-  }
+  let own = $derived(
+    mergeProps(
+      {
+        'data-segment': 'trigger',
+        onkeydown: (event) => {
+          if (event.key === 'ArrowLeft') fields.segments.back(node)
+          else if (event.key === 'ArrowRight') fields.segments.next(node)
+        },
+      },
+      rest,
+    ),
+  )
 </script>
 
-{#if child}
-  {@render child({ props: triggerProps(), attachTrigger, value: ctx.value, placeholderLabel })}
-{/if}
+<PopoverTrigger {@attach attach} bind:ref disabled={fields.props.disabled} {...own} />

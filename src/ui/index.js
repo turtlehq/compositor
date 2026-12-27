@@ -9,6 +9,8 @@ export { default as Skeleton } from './Skeleton.svelte';
 export { default as Slider } from './Slider.svelte';
 export { default as Switch } from './Switch.svelte';
 export * as AlertDialog from './alert-dialog/index.js';
+export { Calendar } from './calendar/index.js';
+export { RangeCalendar } from './range-calendar/index.js';
 export * as Command from './command/index.js';
 export * as Dialog from './dialog/index.js';
 export * as DropdownMenu from './dropdown-menu/index.js';

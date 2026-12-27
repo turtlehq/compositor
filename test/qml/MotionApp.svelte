@@ -1,5 +1,5 @@
 <script>
-  import { Calendar, Toast } from '../../src/bits/index.js'
+  import { Toast } from '../../src/bits/index.js'
   import { PRESS_ICON_MOTION } from '../../src/bits/mount-motion.js'
   import { Dialog, Popover, Switch } from '../../src/ui/index.js'
   let on = $state(false)
@@ -32,7 +32,6 @@
       <Popover.Content align={corner}><box objectName="popped" class="h-20 w-32"></box></Popover.Content>
     </Popover.Root>
   </box>
-  <box class="absolute left-40 top-60 w-48" objectName="month"><Calendar.Root><Calendar.Header /></Calendar.Root></box>
   <box class="absolute left-40 top-24 h-24 w-40 bg-gray-300" onclick={() => behind++}><text objectName="behind">{behind}</text></box>
   <button objectName="shrinks" class="absolute left-5 top-72 h-6 w-10 bg-black active:scale-90" onclick={() => behind++}></button>
   <Toast.Provider duration={0}>
