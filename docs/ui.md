@@ -12,6 +12,8 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `Switch`, `Checkbox` | `bind:checked`; `Checkbox` also has `bind:indeterminate` |
 | `Tabs` | `Root`, `List`, `Trigger`, `Content` |
 | `DropdownMenu`, `ContextMenu`, `Menubar` | `Root`, `Trigger`, `Content`, `Item` (`variant="destructive"`), `CheckboxItem`, `RadioGroup`, `RadioItem`, `Sub`, `SubTrigger`, `SubContent`, `Label`, `Separator`, `Shortcut` |
+| `NavigationMenu` | `Root` (`viewport={false}` gives each item a panel of its own), `List`, `Item`, `Trigger`, `Content`, `Link`, `Indicator`; `navigationMenuTriggerStyle()` for a link in the row |
+| `HoverCard` | `Root`, `Trigger`, `Content`: Bits UI's Link preview |
 | `Select` | `Root` (`type`, `bind:value`, `items`), `Trigger` (`size`), `Value` (`placeholder`), `Content`, `Item`, `Group`, `GroupHeading`, `Separator` |
 | `Dialog` | `Root`, `Trigger`, `Content` (`showCloseButton`), `Header`, `Footer`, `Title`, `Description`, `Close`. `Content` brings the dark layer |
 | `AlertDialog` | The same, with `Cancel` and `Action`. `Action` doesn't close it: set `open` when what it does is done |
@@ -71,10 +73,10 @@ look of their own.
 
 | State | Components |
 | --- | --- |
-| Like Bits UI | Accordion, Alert dialog, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Combobox, Context menu, Dialog, Dropdown menu, Input, Label, Menubar, Meter, Progress, Radio group, Select, Separator, Switch, Tabs, Textarea, Toggle, Toggle group |
+| Like Bits UI | Accordion, Alert dialog, Aspect ratio, Avatar, Button, Checkbox, Collapsible, Combobox, Context menu, Dialog, Dropdown menu, Input, Label, Link preview, Menubar, Meter, Navigation menu, Progress, Radio group, Select, Separator, Switch, Tabs, Textarea, Toggle, Toggle group |
 | Made of parts, but with a look, or parts missing | Calendar, Date picker, Popover, Tooltip |
 | One simple piece | Command, Slider |
-| Missing | Date field, Date range field, Date range picker, Link preview, Navigation menu, Pagination, PIN input, Range calendar, Rating group, Scroll area, Time field, Time range field, Toolbar |
+| Missing | Date field, Date range field, Date range picker, Pagination, PIN input, Range calendar, Rating group, Scroll area, Time field, Time range field, Toolbar |
 
 - **`child` needs only `props`:** `{#snippet child({ props })}<box {...props} />{/snippet}`.
   In the second and third rows a trigger still needs `{@attach attachTrigger}` too.
@@ -91,8 +93,12 @@ look of their own.
 - **Dialogs** take the focus, keep Tab inside and give the focus back. `Overlay` and
   `Content` go beside each other or one in the other, and have no place of their own. Without
   an `Overlay` the page behind still gets clicks.
+- **Navigation menu** also closes on a press outside. With a `Viewport`, a `Content` is
+  `absolute` in it, and its size is in `--bits-navigation-menu-viewport-width` and `-height`.
+  A link closes the menu; `href` opens in the system's browser, as `Button`'s does.
 - **Writing one:** start from `src/bits/Part.svelte` and `context.js`. Pass attachments with
   `withAttachment`: Qt's engine drops symbols from `Object.assign` and `{ ...props, [key]: fn }`.
 - **Tests:** `test/qml/ControlsApp.svelte` is one page for `test/controls.test.mjs` (Qt) and
   `e2e/controls.spec.ts` (browser). `MenusApp.svelte` is the same for the menus,
-  `ListsApp.svelte` for Select and Combobox, and `DialogsApp.svelte` for both dialogs.
+  `ListsApp.svelte` for Select and Combobox, `DialogsApp.svelte` for both dialogs, and
+  `NavigationApp.svelte` for Navigation menu and Link preview.

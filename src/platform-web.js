@@ -146,7 +146,7 @@ export function getFocusableDescendants(root) {
 	if (typeof around?.querySelectorAll !== 'function') return [];
 	return Array.from(
 		around.querySelectorAll(
-			'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [role="button"]:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])'
+			'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [role="button"]:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])'
 		)
 	);
 }
