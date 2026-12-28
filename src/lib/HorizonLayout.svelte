@@ -57,16 +57,20 @@
 		splitBoundsForIndex
 	} from './core/resize.ts';
 	import {
+		computePaneEntryFromRect,
 		computeReflowTransform,
-		easeOutExpo,
+		createSpringRectState,
 		GHOST_CLEANUP_GRACE_MS,
 		GHOST_LERP_SPEED,
-		LAYOUT_DURATION_MS,
+		inferPaneEntrySide,
 		lerpRect,
 		type MotionCause,
 		reflowTransformStyle,
+		resolveAnimationLeaf,
 		RETIRE_DURATION_MS,
-		shouldAnimateLayout
+		springParamsForCurve,
+		type SpringRectState,
+		stepSpringRect
 	} from './motion.ts';
 
 	interface Popout {
@@ -1189,6 +1193,10 @@
 
 	let reflowTransforms = $state<Map<Id, string>>(new Map());
 	let reflowRaf = 0;
+	let reflowLastTs = 0;
+	const livePaneSprings = new Map<Id, SpringRectState>();
+	const liveViewSprings = new Map<Id, SpringRectState>();
+	const enteringFadeStarts = new Map<Id, number>();
 
 	const shakingPanes = new SvelteSet<Id>();
 	const shakeTimers = new Map<Id, ReturnType<typeof setTimeout>>();
@@ -1258,6 +1266,9 @@
 			cancelAnimationFrame(reflowRaf);
 			reflowRaf = 0;
 		}
+		livePaneSprings.clear();
+		liveViewSprings.clear();
+		enteringFadeStarts.clear();
 		if (ghostRaf) {
 			cancelAnimationFrame(ghostRaf);
 			ghostRaf = 0;
@@ -1285,23 +1296,38 @@
 		);
 	}
 
+	function contentRectForActivePane(p: PaneRect): Rect {
+		return contentRectForPane(p, {
+			panePadding: surface === 'card' ? 0 : metrics.gap,
+			borderWidth: 1,
+			tabBarHeight: hideTabBar ? 0 : metrics.tabBarH,
+			headerGap: surface === 'card' ? 0 : metrics.gap,
+			toolbarHeight: hasToolbarForActivePane(p) ? metrics.toolbarH : 0,
+			contentInsetSide: surface === 'card' && cardContentInset ? metrics.cardGap : 0,
+			contentInsetBottom: surface === 'card' && cardContentInset ? metrics.cardGap : 0
+		});
+	}
+
 	function snapshotRects(): { panes: Map<Id, Rect>; views: Map<Id, Rect> } {
 		const panes = new Map<Id, Rect>();
 		const viewsMap = new Map<Id, Rect>();
 		for (const p of solved.paneList) {
-			panes.set(p.id, { x: p.x, y: p.y, w: p.w, h: p.h });
+			const livePane = livePaneSprings.get(p.id);
+			panes.set(
+				p.id,
+				livePane
+					? { x: livePane.x, y: livePane.y, w: livePane.w, h: livePane.h }
+					: { x: p.x, y: p.y, w: p.w, h: p.h }
+			);
 			const activeId = p.config.tabs[p.config.activeTabIndex];
 			if (activeId) {
-				const cr = contentRectForPane(p, {
-					panePadding: surface === 'card' ? 0 : metrics.gap,
-					borderWidth: 1,
-					tabBarHeight: hideTabBar ? 0 : metrics.tabBarH,
-					headerGap: surface === 'card' ? 0 : metrics.gap,
-					toolbarHeight: hasToolbarForActivePane(p) ? metrics.toolbarH : 0,
-					contentInsetSide: surface === 'card' && cardContentInset ? metrics.cardGap : 0,
-					contentInsetBottom: surface === 'card' && cardContentInset ? metrics.cardGap : 0
-				});
-				viewsMap.set(activeId, cr);
+				const liveView = liveViewSprings.get(activeId);
+				viewsMap.set(
+					activeId,
+					liveView
+						? { x: liveView.x, y: liveView.y, w: liveView.w, h: liveView.h }
+						: contentRectForActivePane(p)
+				);
 			}
 		}
 		return { panes, views: viewsMap };
@@ -1311,56 +1337,144 @@
 		before: { panes: Map<Id, Rect>; views: Map<Id, Rect> },
 		cause: 'pointer' | 'keyboard'
 	) {
-		if (reflowRaf) {
-			cancelAnimationFrame(reflowRaf);
-			reflowRaf = 0;
-		}
-		if (!shouldAnimateLayout(motion, cause) || !hasMeasuredStage) {
+		const moveSpec = resolveAnimationLeaf('panesMove', motion, cause);
+		const inSpec = resolveAnimationLeaf('panesIn', motion, cause);
+
+		if ((!moveSpec.enabled && !inSpec.enabled) || !hasMeasuredStage) {
+			if (reflowRaf) {
+				cancelAnimationFrame(reflowRaf);
+				reflowRaf = 0;
+			}
+			livePaneSprings.clear();
+			liveViewSprings.clear();
+			enteringFadeStarts.clear();
 			reflowTransforms = new Map();
 			return;
 		}
 
-		const startedAt = performance.now();
+		const now0 = performance.now();
+		const activePaneIds = new Set<Id>();
+		const activeViewIds = new Set<Id>();
+
+		for (const pane of solved.paneList) {
+			activePaneIds.add(pane.id);
+			const prevPane = before.panes.get(pane.id);
+			if (prevPane) {
+				if (moveSpec.enabled && !livePaneSprings.has(pane.id)) {
+					livePaneSprings.set(pane.id, createSpringRectState(prevPane));
+				} else if (!moveSpec.enabled) {
+					livePaneSprings.delete(pane.id);
+				}
+			} else if (inSpec.enabled && before.panes.size > 0) {
+				const side = inferPaneEntrySide(pane, before.panes);
+				const entryFrom = computePaneEntryFromRect(pane, side, inSpec.minRatio);
+				livePaneSprings.set(pane.id, createSpringRectState(entryFrom));
+				if (inSpec.style === 'slidefade') enteringFadeStarts.set(pane.id, now0);
+			}
+
+			const activeId = pane.config.tabs[pane.config.activeTabIndex];
+			if (!activeId) continue;
+			activeViewIds.add(activeId);
+			const prevView = before.views.get(activeId);
+			if (prevView) {
+				if (moveSpec.enabled && !liveViewSprings.has(activeId)) {
+					liveViewSprings.set(activeId, createSpringRectState(prevView));
+				} else if (!moveSpec.enabled) {
+					liveViewSprings.delete(activeId);
+				}
+			} else if (!prevPane && inSpec.enabled && before.panes.size > 0) {
+				const side = inferPaneEntrySide(pane, before.panes);
+				const toView = contentRectForActivePane(pane);
+				const viewFrom = computePaneEntryFromRect(toView, side, inSpec.minRatio);
+				liveViewSprings.set(activeId, createSpringRectState(viewFrom));
+				if (inSpec.style === 'slidefade') enteringFadeStarts.set(activeId, now0);
+			}
+		}
+
+		for (const id of [...livePaneSprings.keys()]) {
+			if (!activePaneIds.has(id)) {
+				livePaneSprings.delete(id);
+				enteringFadeStarts.delete(id);
+			}
+		}
+		for (const id of [...liveViewSprings.keys()]) {
+			if (!activeViewIds.has(id)) {
+				liveViewSprings.delete(id);
+				enteringFadeStarts.delete(id);
+			}
+		}
+
+		const springParams = springParamsForCurve(moveSpec.curve);
+		const fadeDurMs = Math.max(90, Math.round(inSpec.durationMs * 0.65));
+
 		const step = (now: number) => {
-			const raw = Math.min(1, (now - startedAt) / LAYOUT_DURATION_MS);
-			const p = easeOutExpo(raw);
+			const dt = reflowLastTs > 0 ? (now - reflowLastTs) / 1000 : 0.016;
+			reflowLastTs = now;
 			const next = new Map<Id, string>();
 
 			for (const pane of solved.paneList) {
-				const from = before.panes.get(pane.id);
-				if (!from) continue;
-				const tf = computeReflowTransform(from, pane, p);
-				if (tf.active) next.set(pane.id, reflowTransformStyle(tf));
-			}
+				const st = livePaneSprings.get(pane.id);
+				const fadeStart = enteringFadeStarts.get(pane.id);
+				let style = '';
+				if (st) {
+					const res = stepSpringRect(st, pane, dt, springParams);
+					if (res.settled) {
+						livePaneSprings.delete(pane.id);
+					} else {
+						livePaneSprings.set(pane.id, res.state);
+						style += reflowTransformStyle(computeReflowTransform(res.rect, pane, 0));
+					}
+				}
+				if (fadeStart !== undefined) {
+					const op = Math.min(1, (now - fadeStart) / fadeDurMs);
+					if (op >= 1) {
+						enteringFadeStarts.delete(pane.id);
+					} else {
+						style += `opacity: ${op.toFixed(3)};`;
+					}
+				}
+				if (style) next.set(pane.id, style);
 
-			for (const pane of solved.paneList) {
 				const activeId = pane.config.tabs[pane.config.activeTabIndex];
 				if (!activeId) continue;
-				const from = before.views.get(activeId);
-				if (!from) continue;
-				const to = contentRectForPane(pane, {
-					panePadding: surface === 'card' ? 0 : metrics.gap,
-					borderWidth: 1,
-					tabBarHeight: hideTabBar ? 0 : metrics.tabBarH,
-					headerGap: surface === 'card' ? 0 : metrics.gap,
-					toolbarHeight: hasToolbarForActivePane(pane) ? metrics.toolbarH : 0,
-					contentInsetSide: surface === 'card' && cardContentInset ? metrics.cardGap : 0,
-					contentInsetBottom: surface === 'card' && cardContentInset ? metrics.cardGap : 0
-				});
-				const tf = computeReflowTransform(from, to, p);
-				if (tf.active) next.set(activeId, reflowTransformStyle(tf));
+				const vst = liveViewSprings.get(activeId);
+				const vFadeStart = enteringFadeStarts.get(activeId);
+				let vStyle = '';
+				if (vst) {
+					const toView = contentRectForActivePane(pane);
+					const vRes = stepSpringRect(vst, toView, dt, springParams);
+					if (vRes.settled) {
+						liveViewSprings.delete(activeId);
+					} else {
+						liveViewSprings.set(activeId, vRes.state);
+						vStyle += reflowTransformStyle(computeReflowTransform(vRes.rect, toView, 0));
+					}
+				}
+				if (vFadeStart !== undefined) {
+					const op = Math.min(1, (now - vFadeStart) / fadeDurMs);
+					if (op >= 1) {
+						enteringFadeStarts.delete(activeId);
+					} else {
+						vStyle += `opacity: ${op.toFixed(3)};`;
+					}
+				}
+				if (vStyle) next.set(activeId, vStyle);
 			}
 
-			if (raw >= 1 || next.size === 0) {
+			if (next.size === 0 && livePaneSprings.size === 0 && liveViewSprings.size === 0) {
 				reflowTransforms = new Map();
 				reflowRaf = 0;
+				reflowLastTs = 0;
 				return;
 			}
 			reflowTransforms = next;
 			reflowRaf = requestAnimationFrame(step);
 		};
 
-		reflowRaf = requestAnimationFrame(step);
+		if (!reflowRaf) {
+			reflowLastTs = performance.now();
+			reflowRaf = requestAnimationFrame(step);
+		}
 	}
 
 	function stepGhost(now: number) {
@@ -1607,12 +1721,14 @@
 		action: () => void,
 		cause: MotionCause
 	) {
-		if (!shouldAnimateLayout(motion, cause) || !hasMeasuredStage) {
+		const outSpec = resolveAnimationLeaf('panesOut', motion, cause);
+		const moveSpec = resolveAnimationLeaf('panesMove', motion, cause);
+		if ((!outSpec.enabled && !moveSpec.enabled) || !hasMeasuredStage) {
 			action();
 			return;
 		}
 		const before = snapshotRects();
-		const candidates = snapshotRetiringCandidates();
+		const candidates = outSpec.enabled ? snapshotRetiringCandidates() : new Map();
 		action();
 		await tick();
 		const survivingIds = new Set(solved.paneList.map((p) => p.id));
@@ -1623,8 +1739,8 @@
 				removedAny = true;
 			}
 		}
-		if (removedAny) {
-			startReflowAnimation(before, 'pointer');
+		if (removedAny || moveSpec.enabled) {
+			startReflowAnimation(before, cause);
 		}
 	}
 
