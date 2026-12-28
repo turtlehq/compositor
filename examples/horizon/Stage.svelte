@@ -89,7 +89,23 @@
     minPaneH = HORIZON_METRICS.minPaneH,
     resizerHitSize = HORIZON_METRICS.resizerHitSize,
     benchMode = false,
+    clock = null,
   } = $props()
+
+  // Optional virtual clock (deterministic keyframe capture); browser/Qt default to real time.
+  const nowMs = () => (clock && typeof clock.now === 'function' ? clock.now() : Date.now())
+  const requestFrame = (cb) =>
+    clock && typeof clock.requestAnimationFrame === 'function'
+      ? clock.requestAnimationFrame(cb)
+      : requestAnimationFrame(cb)
+  const cancelFrame = (id) =>
+    clock && typeof clock.cancelAnimationFrame === 'function'
+      ? clock.cancelAnimationFrame(id)
+      : cancelAnimationFrame(id)
+  const clockSetTimeout = (fn, ms) =>
+    clock && typeof clock.setTimeout === 'function' ? clock.setTimeout(fn, ms) : setTimeout(fn, ms)
+  const clockClearTimeout = (id) =>
+    clock && typeof clock.clearTimeout === 'function' ? clock.clearTimeout(id) : clearTimeout(id)
 
   let stageNode = null
   let stageSize = $state({ width: 1024, height: 620 })
@@ -172,7 +188,7 @@
   let suppressPillGlide = false
 
   function scheduleTimer(fn, ms) {
-    const id = setTimeout(() => {
+    const id = clockSetTimeout(() => {
       pendingTimers.delete(id)
       fn()
     }, ms)
@@ -182,27 +198,27 @@
 
   function stopAllAnimations() {
     if (reflowRaf) {
-      cancelAnimationFrame(reflowRaf)
+      cancelFrame(reflowRaf)
       reflowRaf = 0
     }
     if (ghostRaf) {
-      cancelAnimationFrame(ghostRaf)
+      cancelFrame(ghostRaf)
       ghostRaf = 0
     }
     if (pillRaf) {
-      cancelAnimationFrame(pillRaf)
+      cancelFrame(pillRaf)
       pillRaf = 0
     }
     if (flipRaf) {
-      cancelAnimationFrame(flipRaf)
+      cancelFrame(flipRaf)
       flipRaf = 0
     }
     if (shakeRaf) {
-      cancelAnimationFrame(shakeRaf)
+      cancelFrame(shakeRaf)
       shakeRaf = 0
     }
     if (scrollRaf) {
-      cancelAnimationFrame(scrollRaf)
+      cancelFrame(scrollRaf)
       scrollRaf = 0
     }
     reflowLastTs = 0
@@ -210,7 +226,7 @@
     livePaneSprings.clear()
     liveViewSprings.clear()
     livePillSprings.clear()
-    for (const id of [...pendingTimers]) clearTimeout(id)
+    for (const id of [...pendingTimers]) clockClearTimeout(id)
     pendingTimers.clear()
     reflowPanes = new Map()
     reflowViews = new Map()
@@ -860,17 +876,17 @@ Component {
     const to = Math.max(0, Math.min(entry.maxScroll, targetX))
     if (Math.abs(to - from) < 0.5) return
     if (scrollRaf) {
-      cancelAnimationFrame(scrollRaf)
+      cancelFrame(scrollRaf)
       scrollRaf = 0
     }
     const dur = effectiveMotion === 'full' ? 160 : 0
-    const startedAt = Date.now()
+    const startedAt = nowMs()
     const step = () => {
-      const raw = dur > 0 ? Math.min(1, (Date.now() - startedAt) / dur) : 1
+      const raw = dur > 0 ? Math.min(1, (nowMs() - startedAt) / dur) : 1
       const x = from + (to - from) * easeTab(raw)
       setPaneScroll(paneId, x)
       if (raw < 1) {
-        scrollRaf = requestAnimationFrame(step)
+        scrollRaf = requestFrame(step)
       } else {
         scrollRaf = 0
         setPaneScroll(paneId, to)
@@ -1035,7 +1051,7 @@ Component {
 
     if (!moveSpec.enabled && !inSpec.enabled) {
       if (reflowRaf) {
-        cancelAnimationFrame(reflowRaf)
+        cancelFrame(reflowRaf)
         reflowRaf = 0
       }
       reflowLastTs = 0
@@ -1112,7 +1128,7 @@ Component {
 
     const springParams = springParamsForCurve(moveSpec.enabled ? moveSpec.curve : inSpec.curve)
     const step = () => {
-      const now = Date.now()
+      const now = nowMs()
       const dt = reflowLastTs > 0 ? (now - reflowLastTs) / 1000 : 0.016
       reflowLastTs = now
 
@@ -1142,12 +1158,12 @@ Component {
         reflowLastTs = 0
         return
       }
-      reflowRaf = requestAnimationFrame(step)
+      reflowRaf = requestFrame(step)
     }
 
     if (!reflowRaf) {
-      reflowLastTs = Date.now()
-      reflowRaf = requestAnimationFrame(step)
+      reflowLastTs = nowMs()
+      reflowRaf = requestFrame(step)
     }
   }
 
@@ -1235,7 +1251,7 @@ Component {
   // ── Sibling tab FLIP animation (`tabsMove`) ──
   function startTabFlipAnimation(beforeTabLefts, cause) {
     if (flipRaf) {
-      cancelAnimationFrame(flipRaf)
+      cancelFrame(flipRaf)
       flipRaf = 0
     }
     const moveSpec = resolveAnimationLeaf('tabsMove', effectiveMotion, cause)
@@ -1259,10 +1275,10 @@ Component {
       tabFlipDx = new Map()
       return
     }
-    const startedAt = Date.now()
+    const startedAt = nowMs()
     const dur = Math.max(1, moveSpec.durationMs)
     const step = () => {
-      const raw = Math.min(1, (Date.now() - startedAt) / dur)
+      const raw = Math.min(1, (nowMs() - startedAt) / dur)
       const rem = 1 - easeTab(raw)
       if (raw >= 1 || rem <= 0.005) {
         tabFlipDx = new Map()
@@ -1275,7 +1291,7 @@ Component {
         if (cur !== 0) next.set(key, cur)
       })
       tabFlipDx = next
-      flipRaf = requestAnimationFrame(step)
+      flipRaf = requestFrame(step)
     }
     step()
   }
@@ -1283,7 +1299,7 @@ Component {
   // ── Interruptible spring active-tab pill (`tabsMove`) ──
   function snapAllActivePills() {
     if (pillRaf) {
-      cancelAnimationFrame(pillRaf)
+      cancelFrame(pillRaf)
       pillRaf = 0
     }
     pillLastTs = 0
@@ -1308,7 +1324,7 @@ Component {
     if (suppressPillGlide || !moveSpec.enabled || pillRects.size === 0) {
       suppressPillGlide = false
       if (pillRaf) {
-        cancelAnimationFrame(pillRaf)
+        cancelFrame(pillRaf)
         pillRaf = 0
       }
       pillLastTs = 0
@@ -1346,7 +1362,7 @@ Component {
 
     const springParams = springParamsForCurve(moveSpec.curve)
     const step = () => {
-      const now = Date.now()
+      const now = nowMs()
       const dt = pillLastTs > 0 ? (now - pillLastTs) / 1000 : 0.016
       pillLastTs = now
       const curTargets = new Map()
@@ -1377,18 +1393,18 @@ Component {
         pillLastTs = 0
         return
       }
-      pillRaf = requestAnimationFrame(step)
+      pillRaf = requestFrame(step)
     }
     if (!pillRaf) {
-      pillLastTs = Date.now()
-      pillRaf = requestAnimationFrame(step)
+      pillLastTs = nowMs()
+      pillRaf = requestFrame(step)
     }
   }
 
   // ── Blocked min-size split red-border shake (340ms) ──
   function triggerPaneShake(paneId) {
     if (shakeRaf) {
-      cancelAnimationFrame(shakeRaf)
+      cancelFrame(shakeRaf)
       shakeRaf = 0
     }
     if (effectiveMotion !== 'full') {
@@ -1399,18 +1415,18 @@ Component {
       }, SHAKE_DURATION_MS)
       return
     }
-    const startedAt = Date.now()
+    const startedAt = nowMs()
     const step = () => {
-      const raw = Math.min(1, (Date.now() - startedAt) / SHAKE_DURATION_MS)
+      const raw = Math.min(1, (nowMs() - startedAt) / SHAKE_DURATION_MS)
       if (raw >= 1) {
         shakeState = null
         shakeRaf = 0
         return
       }
       shakeState = { paneId, dx: computeShakeOffset(raw, 5) }
-      shakeRaf = requestAnimationFrame(step)
+      shakeRaf = requestFrame(step)
     }
-    shakeRaf = requestAnimationFrame(step)
+    shakeRaf = requestFrame(step)
   }
 
   // ── Gliding drop ghost via pure core lerpRect ──
@@ -1422,7 +1438,7 @@ Component {
       ghostRaf = 0
       return
     }
-    const now = Date.now()
+    const now = nowMs()
     if (!ghostPos || effectiveMotion !== 'full') {
       ghostPos = { ...target }
       ghostLastTs = now
@@ -1433,26 +1449,26 @@ Component {
     ghostLastTs = now
     const res = lerpRect(ghostPos, target, dtSec, GHOST_LERP_SPEED, 0.5)
     ghostPos = res.rect
-    ghostRaf = res.settled ? 0 : requestAnimationFrame(stepGhost)
+    ghostRaf = res.settled ? 0 : requestFrame(stepGhost)
   }
 
   function updateGhostTarget(target) {
     if (!target) {
       ghostPos = null
       if (ghostRaf) {
-        cancelAnimationFrame(ghostRaf)
+        cancelFrame(ghostRaf)
         ghostRaf = 0
       }
       return
     }
     if (!ghostPos || effectiveMotion !== 'full') {
       ghostPos = { ...target }
-      ghostLastTs = Date.now()
+      ghostLastTs = nowMs()
       return
     }
     if (!ghostRaf) {
-      ghostLastTs = Date.now()
-      ghostRaf = requestAnimationFrame(stepGhost)
+      ghostLastTs = nowMs()
+      ghostRaf = requestFrame(stepGhost)
     }
   }
 
@@ -1586,7 +1602,10 @@ Component {
               }
             }
           }
-          if (pillsStale) snapAllActivePills()
+          if (pillsStale) {
+            snapAllActivePills()
+            suppressPillGlide = false
+          }
         }, 0)
       })
     }
