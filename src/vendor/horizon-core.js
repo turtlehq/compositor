@@ -1,5 +1,5 @@
 // generated, do not edit
-// Source: horizon-layout @ babf6af4eb0e3fe7a561d2b74e0f875344728f0d
+// Source: horizon-layout @ 5a189ff31f7f4abe379079c2a1c68064921407a9
 // Command: node scripts/sync-horizon-core.mjs
 var __defProp = Object.defineProperty;
 var __defProps = Object.defineProperties;
@@ -1497,6 +1497,104 @@ function computeDropHover(input) {
     blocked: false
   };
 }
+function commitDropHover(input) {
+  const hover = input.hover;
+  if (!input.config.root || input.tabIds.length === 0) {
+    return { committed: false, blocked: false, samePaneReorder: false, activeViewId: null };
+  }
+  if (hover.blocked) {
+    return { committed: false, blocked: true, samePaneReorder: false, activeViewId: null };
+  }
+  const source = input.source;
+  const dest = hover.pane.config;
+  const tabIds = [...input.tabIds];
+  const activeIdxInMoved = Math.max(0, tabIds.indexOf(input.activeTabId));
+  if (hover.kind === "tabbar" && source === dest) {
+    const rawInsert = hover.tabIndex !== void 0 ? hover.tabIndex : dest.tabs.length;
+    let removedCountBefore = 0;
+    for (let i = 0; i < tabIds.length; i++) {
+      const idx = dest.tabs.indexOf(tabIds[i]);
+      if (idx !== -1 && idx < rawInsert) removedCountBefore++;
+    }
+    for (let i = dest.tabs.length - 1; i >= 0; i--) {
+      if (tabIds.indexOf(dest.tabs[i]) !== -1) dest.tabs.splice(i, 1);
+    }
+    const insertAt = Math.min(Math.max(0, rawInsert - removedCountBefore), dest.tabs.length);
+    dest.tabs.splice(insertAt, 0, ...tabIds);
+    dest.activeTabIndex = insertAt + activeIdxInMoved;
+    return {
+      committed: true,
+      blocked: false,
+      samePaneReorder: true,
+      activeViewId: tabIds[activeIdxInMoved]
+    };
+  }
+  const nodeParentMap = buildNodeParentMap(input.config.root);
+  if (hover.kind === "tabbar" || hover.kind === "center") {
+    for (let i = source.tabs.length - 1; i >= 0; i--) {
+      if (tabIds.indexOf(source.tabs[i]) !== -1) source.tabs.splice(i, 1);
+    }
+    if (source.tabs.length > 0) {
+      source.activeTabIndex = Math.min(source.activeTabIndex, source.tabs.length - 1);
+    } else {
+      simplifyTabGroup(source, nodeParentMap, input.config);
+    }
+    const targetIdx = hover.kind === "tabbar" ? hover.tabIndex !== void 0 ? hover.tabIndex : dest.tabs.length : dest.tabs.length;
+    const insertAt = Math.min(Math.max(0, targetIdx), dest.tabs.length);
+    dest.tabs.splice(insertAt, 0, ...tabIds);
+    dest.activeTabIndex = insertAt + activeIdxInMoved;
+    ensureTabGroupIds(input.config.root);
+    return {
+      committed: true,
+      blocked: false,
+      samePaneReorder: false,
+      activeViewId: tabIds[activeIdxInMoved]
+    };
+  }
+  if (hover.kind === "edge" && hover.side) {
+    const side = hover.side;
+    const splitDirection = side === "left" || side === "right" ? "horizontal" : "vertical";
+    const isAfter = side === "right" || side === "bottom";
+    const movedGroup = { tabs: tabIds, activeTabIndex: activeIdxInMoved };
+    for (let i = source.tabs.length - 1; i >= 0; i--) {
+      if (tabIds.indexOf(source.tabs[i]) !== -1) source.tabs.splice(i, 1);
+    }
+    if (source.tabs.length > 0) {
+      source.activeTabIndex = Math.min(source.activeTabIndex, source.tabs.length - 1);
+    } else {
+      simplifyTabGroup(source, nodeParentMap, input.config);
+    }
+    const updatedParentMap = input.config.root ? buildNodeParentMap(input.config.root) : /* @__PURE__ */ new Map();
+    const parent = updatedParentMap.get(dest);
+    if (parent) {
+      if (parent.parent.direction === splitDirection) {
+        const insertIndex = parent.index + (isAfter ? 1 : 0);
+        parent.parent.views.splice(insertIndex, 0, movedGroup);
+        parent.parent.splitPoints.splice(parent.index, 0, paneMidpoint(parent));
+      } else {
+        parent.parent.views[parent.index] = {
+          direction: splitDirection,
+          views: isAfter ? [dest, movedGroup] : [movedGroup, dest],
+          splitPoints: [0.5]
+        };
+      }
+    } else {
+      input.config.root = {
+        direction: splitDirection,
+        views: isAfter ? [dest, movedGroup] : [movedGroup, dest],
+        splitPoints: [0.5]
+      };
+    }
+    ensureTabGroupIds(input.config.root);
+    return {
+      committed: true,
+      blocked: false,
+      samePaneReorder: false,
+      activeViewId: input.activeTabId
+    };
+  }
+  return { committed: false, blocked: false, samePaneReorder: false, activeViewId: null };
+}
 
 // ../../../../../lab/sandbox/horizon/horizon-layout/src/lib/core/resize.ts
 function roundSplitRatio(ratio) {
@@ -1559,6 +1657,7 @@ export {
   clampSplitRatio,
   cloneConfig,
   collectTabViewIds,
+  commitDropHover,
   computeDropHover,
   computeLayoutRects,
   computeReflowTransform,

@@ -4,6 +4,7 @@ import {
 	applySplitRatio,
 	canSplitRect,
 	clampSplitRatio,
+	commitDropHover,
 	computeDropHover,
 	computeLayoutRects,
 	computeReflowTransform,
@@ -323,6 +324,59 @@ export function runHorizonParitySuite() {
 		}))
 	};
 
+	// 3b. commitDropHover mutations
+	var cdReorderPane = { id: 'cdr', tabs: ['rt0', 'rt1', 'rt2'], activeTabIndex: 0 };
+	var cdReorderCfg = { root: cdReorderPane };
+	var cdReorderS = computeLayoutRects(cdReorderCfg.root, { width: 600, height: 400 }, opts);
+	var cdReorderRes = commitDropHover({
+		config: cdReorderCfg, source: cdReorderPane,
+		hover: { pane: cdReorderS.paneList[0], kind: 'tabbar', tabIndex: 3, ghostRect: { x: 0, y: 0, w: 3, h: 28 }, blocked: false },
+		tabIds: ['rt0'], activeTabId: 'rt0'
+	});
+
+	var cdCrossSrc = { id: 'cds', tabs: ['cs0'], activeTabIndex: 0 };
+	var cdCrossDst = { id: 'cdd', tabs: ['cd0', 'cd1'], activeTabIndex: 0 };
+	var cdCrossCfg = { root: { direction: 'horizontal', views: [cdCrossSrc, cdCrossDst], splitPoints: [0.5] } };
+	var cdCrossS = computeLayoutRects(cdCrossCfg.root, { width: 800, height: 400 }, opts);
+	var cdCrossRes = commitDropHover({
+		config: cdCrossCfg, source: cdCrossSrc,
+		hover: { pane: cdCrossS.paneList[1], kind: 'tabbar', tabIndex: 1, ghostRect: { x: 0, y: 0, w: 3, h: 28 }, blocked: false },
+		tabIds: ['cs0'], activeTabId: 'cs0'
+	});
+
+	var cdMergeA = { id: 'cma', tabs: ['ma0'], activeTabIndex: 0 };
+	var cdMergeB = { id: 'cmb', tabs: ['mb0'], activeTabIndex: 0 };
+	var cdMergeCfg = { root: { direction: 'horizontal', views: [cdMergeA, cdMergeB], splitPoints: [0.5] } };
+	var cdMergeS = computeLayoutRects(cdMergeCfg.root, { width: 800, height: 400 }, opts);
+	var cdMergeRes = commitDropHover({
+		config: cdMergeCfg, source: cdMergeA,
+		hover: { pane: cdMergeS.paneList[1], kind: 'center', ghostRect: { x: 400, y: 0, w: 400, h: 400 }, blocked: false },
+		tabIds: ['ma0'], activeTabId: 'ma0'
+	});
+
+	var cdEdgeA = { id: 'cea', tabs: ['ea0', 'ea1'], activeTabIndex: 0 };
+	var cdEdgeB = { id: 'ceb', tabs: ['eb0'], activeTabIndex: 0 };
+	var cdEdgeCfg = { root: { direction: 'horizontal', views: [cdEdgeA, cdEdgeB], splitPoints: [0.5] } };
+	var cdEdgeS = computeLayoutRects(cdEdgeCfg.root, { width: 800, height: 400 }, opts);
+	var cdBlockedRes = commitDropHover({
+		config: cdEdgeCfg, source: cdEdgeA,
+		hover: { pane: cdEdgeS.paneList[1], kind: 'edge', side: 'bottom', ghostRect: { x: 400, y: 200, w: 400, h: 200 }, blocked: true },
+		tabIds: ['ea1'], activeTabId: 'ea1'
+	});
+	var cdEdgeRes = commitDropHover({
+		config: cdEdgeCfg, source: cdEdgeA,
+		hover: { pane: cdEdgeS.paneList[1], kind: 'edge', side: 'bottom', ghostRect: { x: 400, y: 200, w: 400, h: 200 }, blocked: false },
+		tabIds: ['ea1'], activeTabId: 'ea1'
+	});
+
+	var dropCommits = {
+		reorder: { res: cdReorderRes, tabs: cdReorderPane.tabs.slice(), active: cdReorderPane.activeTabIndex },
+		crossCollapse: { res: cdCrossRes, collapsed: cdCrossCfg.root === cdCrossDst, tabs: cdCrossDst.tabs.slice(), active: cdCrossDst.activeTabIndex },
+		centerMerge: { res: cdMergeRes, collapsed: cdMergeCfg.root === cdMergeB, tabs: cdMergeB.tabs.slice() },
+		blocked: cdBlockedRes,
+		edgeSplit: { res: cdEdgeRes, solved: snapSolved(computeLayoutRects(cdEdgeCfg.root, { width: 800, height: 400 }, opts)) }
+	};
+
 	// 4. Resize fixtures
 	var rzH = sTwoH.resizers[0];
 	var rzV0 = sThreeV.resizers[0];
@@ -440,8 +494,10 @@ export function runHorizonParitySuite() {
 		solver: solver,
 		hits: hits,
 		drops: drops,
+		dropCommits: dropCommits,
 		resize: resize,
 		motion: motion,
 		checkpoints: checkpoints
 	});
 }
+
