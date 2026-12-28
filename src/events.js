@@ -17,7 +17,10 @@ export const QT_KEYS = {
 	16777237: 'ArrowDown',
 	16777238: 'PageUp',
 	16777239: 'PageDown',
-	32: ' '
+	32: ' ',
+	44: ',',
+	46: '.',
+	47: '/'
 };
 
 const NON_BUBBLING = new Set(['pointerenter', 'pointerleave', 'focus', 'blur', 'mouseenter', 'mouseleave']);

@@ -9,10 +9,10 @@ import QtQuick.Window
 
 Window {
     id: win
-    width: 1024
-    height: 680
+    width: 1440
+    height: 900
     visible: true
-    color: "#060606"
+    color: "#0a0909"
     title: "Horizon Stage (svelte-qml)"
 
     readonly property var args: Qt.application.arguments
@@ -128,7 +128,7 @@ Window {
     }
 
     Timer {
-        interval: 500
+        interval: 1500
         running: win.shotPath !== "" && !win.bench
         repeat: false
         onTriggered: {
