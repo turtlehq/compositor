@@ -177,6 +177,38 @@ agent *args:
 agent-web:
     APP=examples/agent/App.svelte OUT_DIR=dist/agent PORT=4174 node build.mjs --web --watch --serve
 
+# dashboard-01 dual-renderer demo: Qt window + browser on :4174 with web hot reload.
+# `--no-browser` (or SVELTE_QML_NO_BROWSER=1) skips the browser; PORT overrides 4174.
+dashboard-01 *args:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    export PORT="${PORT:-4174}"
+    export APP=examples/dashboard-01/App.svelte
+    export OUT_DIR=dist/dashboard-01
+    node build.mjs
+    node build.mjs --web --watch --serve &
+    pid_web=$!
+    cleanup() {
+        kill "$pid_web" 2>/dev/null || true
+        wait "$pid_web" 2>/dev/null || true
+    }
+    trap cleanup EXIT INT TERM
+    url="http://127.0.0.1:${PORT}/examples/dashboard-01/web.html"
+    for _ in {1..50}; do
+        curl -sf -o /dev/null "$url" && break
+        sleep 0.1
+    done
+    echo "dashboard-01 web: $url"
+    if [[ " {{args}} " != *" --no-browser "* ]] && [[ -z "${SVELTE_QML_NO_BROWSER:-}" ]]; then
+        if command -v xdg-open >/dev/null; then
+            xdg-open "$url" >/dev/null 2>&1 &
+        elif command -v open >/dev/null; then
+            open "$url"
+        fi
+    fi
+    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} examples/dashboard-01/main.qml
+    cleanup
+
 # Horizon flat-layout stage in Qt (panes + resizing, ADR-0012).
 horizon *args:
     APP=examples/horizon/App.svelte OUT_DIR=dist/horizon node build.mjs
