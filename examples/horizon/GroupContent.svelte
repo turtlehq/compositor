@@ -5,8 +5,6 @@
     canSplitRect,
     cloneConfig,
     computeLayoutRects,
-    contentRectForPane,
-    easeTab,
     equalizeSplitRatio,
     ensureTabGroupIds,
     nudgeSplitRatio,
@@ -15,6 +13,7 @@
     removeViewFromLayout,
     splitNewPaneInLayout,
   } from '../../src/vendor/horizon-core.js'
+  import { contentRectForPane, easeTab } from '../../src/vendor/formula-motion.js'
   import { HL, HL_GLASS, HL_NESTED, HORIZON_METRICS } from './tokens.js'
   import GroupContentRecursive from './GroupContent.svelte'
 

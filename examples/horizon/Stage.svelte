@@ -17,30 +17,32 @@
     canSplitRect,
     collectTabViewIds,
     commitDropHover,
-    computeClippedReflowBox,
     computeDropHover,
     computeLayoutRects,
+    ensureTabGroupIds,
+    equalizeSplitRatio,
+    GHOST_CLEANUP_GRACE_MS,
+    inferPaneEntrySide,
+    nudgeSplitRatio,
+    PANE_KEYBOARD_NUDGE_STEP,
+    pointerToSplitRatio,
+    resolveEffectiveMotion,
+    SHAKE_DURATION_MS,
+  } from '../../src/vendor/horizon-core.js'
+  import {
+    computeClippedReflowBox,
     computePaneEntryFromRect,
     computeShakeOffset,
     computeTabFlipDeltas,
     contentRectForPane,
     createSpringRectState,
     easeTab,
-    ensureTabGroupIds,
-    equalizeSplitRatio,
-    GHOST_CLEANUP_GRACE_MS,
     GHOST_LERP_SPEED,
-    inferPaneEntrySide,
     lerpRect,
-    nudgeSplitRatio,
-    PANE_KEYBOARD_NUDGE_STEP,
-    pointerToSplitRatio,
     resolveAnimationLeaf,
-    resolveEffectiveMotion,
-    SHAKE_DURATION_MS,
     springParamsForCurve,
     stepSpringRect,
-  } from '../../src/vendor/horizon-core.js'
+  } from '../../src/vendor/formula-motion.js'
   import ViewCard from './ViewCard.svelte'
   import GroupContent from './GroupContent.svelte'
   import { HL, HL_GLASS, HORIZON_METRICS } from './tokens.js'

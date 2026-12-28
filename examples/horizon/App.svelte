@@ -13,7 +13,6 @@
     cloneConfig,
     collectTabViewIds,
     computeLayoutRects,
-    easeLayout,
     ensureTabGroupIds,
     findFirstTabGroup,
     findTabGroupForViewId,
@@ -21,6 +20,7 @@
     removeViewFromLayout,
     splitNewPaneInLayout
   } from '../../src/vendor/horizon-core.js'
+  import { easeLayout } from '../../src/vendor/formula-motion.js'
   import Stage from './Stage.svelte'
   import { HL, HL_GLASS, HORIZON_METRICS, HORIZON_THEME } from './tokens.js'
 
