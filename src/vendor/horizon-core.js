@@ -1,5 +1,5 @@
 // generated, do not edit
-// Source: horizon-layout @ 5a189ff31f7f4abe379079c2a1c68064921407a9
+// Source: horizon-layout @ ac02a86e215b8e79aa9fe8ca33bbaa71228d0e8b
 // Command: node scripts/sync-horizon-core.mjs
 var __defProp = Object.defineProperty;
 var __defProps = Object.defineProperties;
@@ -230,6 +230,8 @@ var RETIRE_DURATION_MS = 150;
 var TAB_EXIT_DURATION_MS = 136;
 var TAB_FLIP_THRESHOLD_PX = 1;
 var GHOST_CLEANUP_GRACE_MS = 80;
+var SHAKE_DURATION_MS = 340;
+var GHOST_LERP_SPEED = 24;
 function resolveEffectiveMotion(preference, systemReducedMotion = false) {
   if (!systemReducedMotion) return preference;
   return preference === "full" ? "reduced" : preference;
@@ -302,6 +304,44 @@ function computeReflowTransform(from, to, easedProgress) {
 function reflowTransformStyle(tf) {
   if (!tf.active) return "";
   return `transform: translate3d(${tf.tx.toFixed(2)}px, ${tf.ty.toFixed(2)}px, 0); clip-path: inset(0px ${tf.clipRight.toFixed(2)}px ${tf.clipBottom.toFixed(2)}px 0px);`;
+}
+function computeClippedReflowBox(from, to, easedProgress) {
+  const tf = computeReflowTransform(from, to, easedProgress);
+  return {
+    x: to.x + tf.tx,
+    y: to.y + tf.ty,
+    w: Math.max(0, to.w - tf.clipRight),
+    h: Math.max(0, to.h - tf.clipBottom),
+    active: tf.active
+  };
+}
+function lerpRect(current, target, dtSec, speed = GHOST_LERP_SPEED, epsilon = 0.5) {
+  const dt = Math.min(0.05, Math.max(1e-3, dtSec));
+  const k = 1 - Math.exp(-dt * speed);
+  const nx = current.x + (target.x - current.x) * k;
+  const ny = current.y + (target.y - current.y) * k;
+  const nw = current.w + (target.w - current.w) * k;
+  const nh = current.h + (target.h - current.h) * k;
+  const maxDelta = Math.max(
+    Math.abs(nx - target.x),
+    Math.abs(ny - target.y),
+    Math.abs(nw - target.w),
+    Math.abs(nh - target.h)
+  );
+  if (maxDelta < epsilon) {
+    return {
+      rect: { x: target.x, y: target.y, w: target.w, h: target.h },
+      settled: true
+    };
+  }
+  return {
+    rect: { x: nx, y: ny, w: nw, h: nh },
+    settled: false
+  };
+}
+function computeShakeOffset(progress, amplitudePx = 5) {
+  if (progress <= 0 || progress >= 1) return 0;
+  return Math.sin(progress * Math.PI * 5) * (1 - progress) * amplitudePx;
 }
 function computeTabFlipDeltas(prevLefts, nextLefts, thresholdPx = TAB_FLIP_THRESHOLD_PX) {
   const deltas = /* @__PURE__ */ new Map();
@@ -1640,10 +1680,12 @@ export {
   FIBONACCI_MAJOR_RATIO,
   FIBONACCI_MINOR_RATIO,
   GHOST_CLEANUP_GRACE_MS,
+  GHOST_LERP_SPEED,
   GROUP_VIEW_PREFIX,
   LAYOUT_DURATION_MS,
   PANE_KEYBOARD_NUDGE_STEP,
   RETIRE_DURATION_MS,
+  SHAKE_DURATION_MS,
   TAB_DURATION_MS,
   TAB_EXIT_DURATION_MS,
   TAB_FLIP_THRESHOLD_PX,
@@ -1658,9 +1700,11 @@ export {
   cloneConfig,
   collectTabViewIds,
   commitDropHover,
+  computeClippedReflowBox,
   computeDropHover,
   computeLayoutRects,
   computeReflowTransform,
+  computeShakeOffset,
   computeTabFlipDeltas,
   computeTabInsertSlot,
   contentRectForPane,
@@ -1683,6 +1727,7 @@ export {
   insertViewAfterInLayout,
   isGroupViewId,
   isMaximizedForView,
+  lerpRect,
   minSpanForNode,
   mirrorActiveTabIndices,
   moveActiveTabInLayout,

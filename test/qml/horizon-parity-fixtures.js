@@ -5,9 +5,11 @@ import {
 	canSplitRect,
 	clampSplitRatio,
 	commitDropHover,
+	computeClippedReflowBox,
 	computeDropHover,
 	computeLayoutRects,
 	computeReflowTransform,
+	computeShakeOffset,
 	computeTabFlipDeltas,
 	computeTabInsertSlot,
 	contentRectForPane,
@@ -16,7 +18,9 @@ import {
 	easeTab,
 	ensureTabGroupIds,
 	equalizeSplitRatio,
+	GHOST_LERP_SPEED,
 	hitTestLayout,
+	lerpRect,
 	minSpanForNode,
 	moveActiveTabInLayout,
 	nudgeSplitRatio,
@@ -27,6 +31,7 @@ import {
 	resolveEffectiveMotion,
 	roundSplitRatio,
 	selectAdjacentTabInLayout,
+	SHAKE_DURATION_MS,
 	shouldAnimateLayout,
 	shouldAnimateTab,
 	splitBoundsForIndex,
@@ -415,6 +420,19 @@ export function runHorizonParitySuite() {
 		curves.push([r4(easeOutExpo(t)), r4(easeLayout(t)), r4(easeTab(t))]);
 	}
 	var tf0 = computeReflowTransform({ x: 100, y: 20, w: 300, h: 400 }, { x: 0, y: 20, w: 500, h: 300 }, 0.35);
+	var cb0 = computeClippedReflowBox({ x: 100, y: 20, w: 300, h: 400 }, { x: 0, y: 20, w: 500, h: 300 }, 0);
+	var cbMid = computeClippedReflowBox({ x: 100, y: 20, w: 300, h: 400 }, { x: 0, y: 20, w: 500, h: 300 }, 0.5);
+	var cb1 = computeClippedReflowBox({ x: 100, y: 20, w: 300, h: 400 }, { x: 0, y: 20, w: 500, h: 300 }, 1);
+	var lrMid = lerpRect({ x: 0, y: 10, w: 100, h: 80 }, { x: 120, y: 30, w: 240, h: 160 }, 0.016, GHOST_LERP_SPEED, 0.5);
+	var lrSnap = lerpRect({ x: 119.7, y: 30.2, w: 239.9, h: 160 }, { x: 120, y: 30, w: 240, h: 160 }, 0.016, GHOST_LERP_SPEED, 0.5);
+	var shakeSamples = [
+		r4(computeShakeOffset(0)),
+		r4(computeShakeOffset(0.1)),
+		r4(computeShakeOffset(0.3)),
+		r4(computeShakeOffset(0.6)),
+		r4(computeShakeOffset(0.9)),
+		r4(computeShakeOffset(1))
+	];
 	var flipMap = computeTabFlipDeltas(
 		new Map([['a', 10], ['b', 110], ['c', 210]]),
 		new Map([['a', 10.4], ['b', 60], ['c', 260]])
@@ -425,6 +443,17 @@ export function runHorizonParitySuite() {
 		curves: curves,
 		reflow: { tx: r4(tf0.tx), ty: r4(tf0.ty), clipRight: r4(tf0.clipRight), clipBottom: r4(tf0.clipBottom), active: tf0.active },
 		reflowStyle: reflowTransformStyle(tf0),
+		clippedBoxes: [
+			{ x: r4(cb0.x), y: r4(cb0.y), w: r4(cb0.w), h: r4(cb0.h), active: cb0.active },
+			{ x: r4(cbMid.x), y: r4(cbMid.y), w: r4(cbMid.w), h: r4(cbMid.h), active: cbMid.active },
+			{ x: r4(cb1.x), y: r4(cb1.y), w: r4(cb1.w), h: r4(cb1.h), active: cb1.active }
+		],
+		lerp: {
+			mid: { rect: snapRect(lrMid.rect), settled: lrMid.settled },
+			snap: { rect: snapRect(lrSnap.rect), settled: lrSnap.settled }
+		},
+		shakeDuration: SHAKE_DURATION_MS,
+		shakeSamples: shakeSamples,
 		flip: flipPairs,
 		gates: [
 			resolveEffectiveMotion('full', false),
