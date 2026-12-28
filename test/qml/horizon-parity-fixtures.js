@@ -8,18 +8,22 @@ import {
 	computeClippedReflowBox,
 	computeDropHover,
 	computeLayoutRects,
+	computePaneEntryFromRect,
 	computeReflowTransform,
 	computeShakeOffset,
 	computeTabFlipDeltas,
 	computeTabInsertSlot,
 	contentRectForPane,
+	createSpringRectState,
 	easeLayout,
 	easeOutExpo,
 	easeTab,
 	ensureTabGroupIds,
 	equalizeSplitRatio,
+	evaluateSpring,
 	GHOST_LERP_SPEED,
 	hitTestLayout,
+	inferPaneEntrySide,
 	lerpRect,
 	minSpanForNode,
 	moveActiveTabInLayout,
@@ -28,12 +32,19 @@ import {
 	programmaticScrollBehavior,
 	reflowTransformStyle,
 	removeViewFromLayout,
+	resolveAnimationLeaf,
 	resolveEffectiveMotion,
 	roundSplitRatio,
 	selectAdjacentTabInLayout,
 	SHAKE_DURATION_MS,
 	shouldAnimateLayout,
 	shouldAnimateTab,
+	SPRING_LAYOUT,
+	SPRING_RUBBER,
+	SPRING_TAB,
+	springDampingRatio,
+	springFromResponse,
+	stepSpringRect,
 	splitBoundsForIndex,
 	splitFibonacciNewPaneInLayout,
 	splitNewPaneInLayout
@@ -454,6 +465,48 @@ export function runHorizonParitySuite() {
 		},
 		shakeDuration: SHAKE_DURATION_MS,
 		shakeSamples: shakeSamples,
+		springs: (function () {
+			var overS = springFromResponse(0.3, 1.4);
+			var st = createSpringRectState({ x: 0, y: 10, w: 400, h: 300 });
+			for (var si = 0; si < 5; si++) {
+				st = stepSpringRect(st, { x: 200, y: 10, w: 400, h: 300 }, 0.016, SPRING_LAYOUT).state;
+			}
+			var ret = stepSpringRect(st, { x: 350, y: 40, w: 300, h: 260 }, 0.016, SPRING_LAYOUT);
+			return {
+				ratios: [
+					r4(springDampingRatio(SPRING_LAYOUT)),
+					r4(springDampingRatio(SPRING_TAB)),
+					r4(springDampingRatio(SPRING_RUBBER)),
+					r4(springDampingRatio(overS))
+				],
+				samples: [
+					r4(evaluateSpring(0.08, SPRING_LAYOUT).position),
+					r4(evaluateSpring(0.16, SPRING_LAYOUT).position),
+					r4(evaluateSpring(0.16, SPRING_RUBBER).position),
+					r4(evaluateSpring(0.16, overS).position)
+				],
+				retarget: { rect: snapRect(ret.rect), vx: r4(ret.state.vx), settled: ret.settled }
+			};
+		})(),
+		animTree: [
+			resolveAnimationLeaf('panesIn', 'full', 'pointer'),
+			resolveAnimationLeaf('panesIn', 'full', 'keyboard'),
+			resolveAnimationLeaf('panesIn', 'reduced', 'pointer'),
+			resolveAnimationLeaf('overlaysIn', 'reduced', 'pointer'),
+			resolveAnimationLeaf('panesOut', 'full', 'pointer', { panes: { enabled: false } })
+		],
+		panesInEntry: (function () {
+			var donors = new Map([['d0', { x: 6, y: 6, w: 1000, h: 600 }]]);
+			var rc = { x: 512, y: 6, w: 494, h: 600 };
+			var bc = { x: 6, y: 312, w: 1000, h: 294 };
+			var s1 = inferPaneEntrySide(rc, donors);
+			var s2 = inferPaneEntrySide(bc, donors);
+			return {
+				sides: [s1, s2],
+				rightFrom: snapRect(computePaneEntryFromRect(rc, s1, 0.16)),
+				bottomFrom: snapRect(computePaneEntryFromRect(bc, s2, 0.16))
+			};
+		})(),
 		flip: flipPairs,
 		gates: [
 			resolveEffectiveMotion('full', false),

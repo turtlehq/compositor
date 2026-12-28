@@ -1,5 +1,5 @@
 // generated, do not edit
-// Source: horizon-layout @ ac02a86e215b8e79aa9fe8ca33bbaa71228d0e8b
+// Source: horizon-layout @ 608763a9fd4eec92dda86a12eb41c3512c4dc03d
 // Command: node scripts/sync-horizon-core.mjs
 var __defProp = Object.defineProperty;
 var __defProps = Object.defineProperties;
@@ -342,6 +342,377 @@ function lerpRect(current, target, dtSec, speed = GHOST_LERP_SPEED, epsilon = 0.
 function computeShakeOffset(progress, amplitudePx = 5) {
   if (progress <= 0 || progress >= 1) return 0;
   return Math.sin(progress * Math.PI * 5) * (1 - progress) * amplitudePx;
+}
+function springFromResponse(responseSec, dampingRatio, mass = 1) {
+  const safeResp = Math.max(0.02, responseSec);
+  const safeMass = Math.max(0.01, mass);
+  const safeZeta = Math.max(0.05, dampingRatio);
+  const omega = 2 * Math.PI / safeResp;
+  const stiffness = safeMass * omega * omega;
+  const damping = 2 * safeZeta * Math.sqrt(stiffness * safeMass);
+  return { mass: safeMass, stiffness, damping };
+}
+function springDampingRatio(params) {
+  const denom = 2 * Math.sqrt(Math.max(1e-6, params.stiffness * params.mass));
+  return params.damping / denom;
+}
+function evaluateSpring(tSec, params, initialVelocity = 0) {
+  if (tSec <= 0) return { position: 0, velocity: initialVelocity };
+  const m = Math.max(1e-4, params.mass);
+  const k = Math.max(1e-4, params.stiffness);
+  const c = Math.max(0, params.damping);
+  const omega = Math.sqrt(k / m);
+  const zeta = c / (2 * Math.sqrt(k * m));
+  const y0 = -1;
+  const v0 = initialVelocity;
+  if (zeta < 1 - 1e-4) {
+    const omegaD = omega * Math.sqrt(1 - zeta * zeta);
+    const decay = Math.exp(-zeta * omega * tSec);
+    const cos = Math.cos(omegaD * tSec);
+    const sin = Math.sin(omegaD * tSec);
+    const a = y0;
+    const b = (v0 + zeta * omega * y0) / omegaD;
+    const y2 = decay * (a * cos + b * sin);
+    const dy2 = decay * ((-zeta * omega * a + omegaD * b) * cos + (-zeta * omega * b - omegaD * a) * sin);
+    return { position: 1 + y2, velocity: dy2 };
+  }
+  if (zeta <= 1 + 1e-4) {
+    const decay = Math.exp(-omega * tSec);
+    const a = y0;
+    const b = v0 + omega * y0;
+    const y2 = decay * (a + b * tSec);
+    const dy2 = decay * (b - omega * (a + b * tSec));
+    return { position: 1 + y2, velocity: dy2 };
+  }
+  const root = Math.sqrt(zeta * zeta - 1);
+  const r1 = -omega * (zeta - root);
+  const r2 = -omega * (zeta + root);
+  const denom = r1 - r2;
+  const c1 = (v0 - r2 * y0) / denom;
+  const c2 = (r1 * y0 - v0) / denom;
+  const e1 = Math.exp(r1 * tSec);
+  const e2 = Math.exp(r2 * tSec);
+  const y = c1 * e1 + c2 * e2;
+  const dy = c1 * r1 * e1 + c2 * r2 * e2;
+  return { position: 1 + y, velocity: dy };
+}
+function stepSpring1D(current, velocity, target, dtSec, params, posEpsilon = 0.35, velEpsilon = 2) {
+  const delta = target - current;
+  if (Math.abs(delta) < posEpsilon && Math.abs(velocity) < velEpsilon) {
+    return { value: target, velocity: 0, settled: true };
+  }
+  const dt = Math.min(0.05, Math.max(1e-3, dtSec));
+  const m = Math.max(1e-4, params.mass);
+  const k = Math.max(1e-4, params.stiffness);
+  const c = Math.max(0, params.damping);
+  const omega = Math.sqrt(k / m);
+  const zeta = c / (2 * Math.sqrt(k * m));
+  const y0 = -delta;
+  const v0 = velocity;
+  let y = 0;
+  let dy = 0;
+  if (zeta < 1 - 1e-4) {
+    const omegaD = omega * Math.sqrt(1 - zeta * zeta);
+    const decay = Math.exp(-zeta * omega * dt);
+    const cos = Math.cos(omegaD * dt);
+    const sin = Math.sin(omegaD * dt);
+    const a = y0;
+    const b = (v0 + zeta * omega * y0) / omegaD;
+    y = decay * (a * cos + b * sin);
+    dy = decay * ((-zeta * omega * a + omegaD * b) * cos + (-zeta * omega * b - omegaD * a) * sin);
+  } else if (zeta <= 1 + 1e-4) {
+    const decay = Math.exp(-omega * dt);
+    const a = y0;
+    const b = v0 + omega * y0;
+    y = decay * (a + b * dt);
+    dy = decay * (b - omega * (a + b * dt));
+  } else {
+    const root = Math.sqrt(zeta * zeta - 1);
+    const r1 = -omega * (zeta - root);
+    const r2 = -omega * (zeta + root);
+    const denom = r1 - r2;
+    const c1 = (v0 - r2 * y0) / denom;
+    const c2 = (r1 * y0 - v0) / denom;
+    const e1 = Math.exp(r1 * dt);
+    const e2 = Math.exp(r2 * dt);
+    y = c1 * e1 + c2 * e2;
+    dy = c1 * r1 * e1 + c2 * r2 * e2;
+  }
+  const nextVal = target + y;
+  if (Math.abs(target - nextVal) < posEpsilon && Math.abs(dy) < velEpsilon) {
+    return { value: target, velocity: 0, settled: true };
+  }
+  return { value: nextVal, velocity: dy, settled: false };
+}
+function createSpringRectState(rect) {
+  return {
+    x: rect.x,
+    y: rect.y,
+    w: rect.w,
+    h: rect.h,
+    vx: 0,
+    vy: 0,
+    vw: 0,
+    vh: 0
+  };
+}
+function stepSpringRect(state, target, dtSec, params, posEpsilon = 0.4, velEpsilon = 2) {
+  const sx = stepSpring1D(state.x, state.vx, target.x, dtSec, params, posEpsilon, velEpsilon);
+  const sy = stepSpring1D(state.y, state.vy, target.y, dtSec, params, posEpsilon, velEpsilon);
+  const sw = stepSpring1D(state.w, state.vw, target.w, dtSec, params, posEpsilon, velEpsilon);
+  const sh = stepSpring1D(state.h, state.vh, target.h, dtSec, params, posEpsilon, velEpsilon);
+  const settled = sx.settled && sy.settled && sw.settled && sh.settled;
+  const nextState = {
+    x: sx.value,
+    y: sy.value,
+    w: sw.value,
+    h: sh.value,
+    vx: sx.velocity,
+    vy: sy.velocity,
+    vw: sw.velocity,
+    vh: sh.velocity
+  };
+  return {
+    state: nextState,
+    rect: { x: sx.value, y: sy.value, w: sw.value, h: sh.value },
+    settled
+  };
+}
+var SPRING_LAYOUT = springFromResponse(0.26, 1);
+var SPRING_TAB = springFromResponse(0.17, 1);
+var SPRING_RUBBER = springFromResponse(0.32, 0.78);
+var ANIMATION_TREE_PARENTS = {
+  global: null,
+  panes: "global",
+  panesIn: "panes",
+  panesMove: "panes",
+  panesOut: "panes",
+  tabs: "global",
+  tabsIn: "tabs",
+  tabsMove: "tabs",
+  tabsOut: "tabs",
+  overlays: "global",
+  overlaysIn: "overlays",
+  overlaysOut: "overlays",
+  workspaces: "global",
+  fadeSwitch: "global"
+};
+var DEFAULT_ANIMATION_TREE = {
+  global: {
+    enabled: true,
+    durationMs: LAYOUT_DURATION_MS,
+    curve: "outExpo",
+    style: "slide",
+    minRatio: 1,
+    pointerOnly: false
+  },
+  panes: {
+    durationMs: LAYOUT_DURATION_MS,
+    curve: "springLayout",
+    style: "slide",
+    pointerOnly: true
+  },
+  panesIn: {
+    style: "slidefade",
+    minRatio: 0.16
+  },
+  panesMove: {
+    style: "slide",
+    minRatio: 1
+  },
+  panesOut: {
+    durationMs: RETIRE_DURATION_MS,
+    curve: "outExpo",
+    style: "popin",
+    minRatio: 0.96
+  },
+  tabs: {
+    durationMs: TAB_DURATION_MS,
+    curve: "tab",
+    style: "slide",
+    pointerOnly: true
+  },
+  tabsIn: {
+    style: "popin",
+    minRatio: 0.88
+  },
+  tabsMove: {
+    curve: "springTab",
+    style: "slide",
+    minRatio: 1
+  },
+  tabsOut: {
+    durationMs: TAB_EXIT_DURATION_MS,
+    style: "popin",
+    minRatio: 0.86
+  },
+  overlays: {
+    durationMs: 200,
+    curve: "layout",
+    style: "popin",
+    minRatio: 0.95,
+    pointerOnly: false
+  },
+  overlaysIn: {
+    durationMs: 200
+  },
+  overlaysOut: {
+    durationMs: 150
+  },
+  workspaces: {
+    durationMs: 240,
+    curve: "layout",
+    style: "slidefade",
+    minRatio: 0.2,
+    pointerOnly: true
+  },
+  fadeSwitch: {
+    durationMs: 150,
+    curve: "outExpo",
+    style: "fade",
+    minRatio: 1,
+    pointerOnly: false
+  }
+};
+function resolveAnimationLeaf(leaf, motion, cause = "pointer", overrides) {
+  const chain = [];
+  let cur = leaf;
+  while (cur !== null) {
+    chain.push(cur);
+    cur = ANIMATION_TREE_PARENTS[cur];
+  }
+  let enabled = true;
+  let durationMs = LAYOUT_DURATION_MS;
+  let curve = "outExpo";
+  let style = "slide";
+  let minRatio = 1;
+  let pointerOnly = false;
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const id = chain[i];
+    if (!id) continue;
+    const base = DEFAULT_ANIMATION_TREE[id];
+    if (base) {
+      if (base.enabled !== void 0) enabled = base.enabled;
+      if (base.durationMs !== void 0) durationMs = base.durationMs;
+      if (base.curve !== void 0) curve = base.curve;
+      if (base.style !== void 0) style = base.style;
+      if (base.minRatio !== void 0) minRatio = base.minRatio;
+      if (base.pointerOnly !== void 0) pointerOnly = base.pointerOnly;
+    }
+    const ov = overrides ? overrides[id] : void 0;
+    if (ov) {
+      if (ov.enabled !== void 0) enabled = ov.enabled;
+      if (ov.durationMs !== void 0) durationMs = ov.durationMs;
+      if (ov.curve !== void 0) curve = ov.curve;
+      if (ov.style !== void 0) style = ov.style;
+      if (ov.minRatio !== void 0) minRatio = ov.minRatio;
+      if (ov.pointerOnly !== void 0) pointerOnly = ov.pointerOnly;
+    }
+  }
+  if (motion === "none" || !enabled || pointerOnly && cause === "keyboard") {
+    return {
+      leaf,
+      enabled: false,
+      durationMs: 0,
+      curve,
+      style: "none",
+      minRatio: 1,
+      pointerOnly
+    };
+  }
+  if (motion === "reduced") {
+    if (leaf === "panesIn" || leaf === "panesMove" || leaf === "panesOut" || leaf === "tabsIn" || leaf === "tabsMove" || leaf === "tabsOut" || leaf === "workspaces") {
+      return {
+        leaf,
+        enabled: false,
+        durationMs: 0,
+        curve,
+        style: "none",
+        minRatio: 1,
+        pointerOnly
+      };
+    }
+    return {
+      leaf,
+      enabled: true,
+      durationMs: Math.min(80, durationMs),
+      curve: "outExpo",
+      style: "fade",
+      minRatio: 1,
+      pointerOnly
+    };
+  }
+  return {
+    leaf,
+    enabled: true,
+    durationMs,
+    curve,
+    style,
+    minRatio,
+    pointerOnly
+  };
+}
+function springParamsForCurve(curve) {
+  if (curve === "springTab") return SPRING_TAB;
+  if (curve === "springRubber") return SPRING_RUBBER;
+  return SPRING_LAYOUT;
+}
+function rectOverlapArea(a, b) {
+  const xOverlap = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const yOverlap = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  return xOverlap * yOverlap;
+}
+function inferPaneEntrySide(newPane, beforePanes) {
+  let bestDonor = null;
+  let bestArea = 0;
+  beforePanes.forEach((prev) => {
+    const area = rectOverlapArea(newPane, prev);
+    if (area > bestArea) {
+      bestArea = area;
+      bestDonor = prev;
+    }
+  });
+  if (!bestDonor) {
+    let bestDist = Infinity;
+    const ncx2 = newPane.x + newPane.w * 0.5;
+    const ncy2 = newPane.y + newPane.h * 0.5;
+    beforePanes.forEach((prev) => {
+      const dx = ncx2 - (prev.x + prev.w * 0.5);
+      const dy = ncy2 - (prev.y + prev.h * 0.5);
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestDist) {
+        bestDist = d2;
+        bestDonor = prev;
+      }
+    });
+  }
+  if (!bestDonor) return "right";
+  const donor = bestDonor;
+  const ncx = newPane.x + newPane.w * 0.5;
+  const ncy = newPane.y + newPane.h * 0.5;
+  const dcx = donor.x + donor.w * 0.5;
+  const dcy = donor.y + donor.h * 0.5;
+  const normDx = (ncx - dcx) / Math.max(1, donor.w);
+  const normDy = (ncy - dcy) / Math.max(1, donor.h);
+  if (Math.abs(normDx) >= Math.abs(normDy)) {
+    return normDx >= 0 ? "right" : "left";
+  }
+  return normDy >= 0 ? "bottom" : "top";
+}
+function computePaneEntryFromRect(to, side, startRatio = 0.16) {
+  const r = Math.min(0.95, Math.max(0.05, startRatio));
+  if (side === "right") {
+    const w = to.w * r;
+    return { x: to.x + (to.w - w), y: to.y, w, h: to.h };
+  }
+  if (side === "left") {
+    return { x: to.x, y: to.y, w: to.w * r, h: to.h };
+  }
+  if (side === "bottom") {
+    const h = to.h * r;
+    return { x: to.x, y: to.y + (to.h - h), w: to.w, h };
+  }
+  return { x: to.x, y: to.y, w: to.w, h: to.h * r };
 }
 function computeTabFlipDeltas(prevLefts, nextLefts, thresholdPx = TAB_FLIP_THRESHOLD_PX) {
   const deltas = /* @__PURE__ */ new Map();
@@ -1675,6 +2046,8 @@ function applySplitRatio(split, index, ratio, bounds) {
   return { ratio: clamped, changed };
 }
 export {
+  ANIMATION_TREE_PARENTS,
+  DEFAULT_ANIMATION_TREE,
   DEFAULT_MIN_HEIGHT_RATIO,
   DEFAULT_MIN_WIDTH_RATIO,
   FIBONACCI_MAJOR_RATIO,
@@ -1686,6 +2059,9 @@ export {
   PANE_KEYBOARD_NUDGE_STEP,
   RETIRE_DURATION_MS,
   SHAKE_DURATION_MS,
+  SPRING_LAYOUT,
+  SPRING_RUBBER,
+  SPRING_TAB,
   TAB_DURATION_MS,
   TAB_EXIT_DURATION_MS,
   TAB_FLIP_THRESHOLD_PX,
@@ -1703,12 +2079,14 @@ export {
   computeClippedReflowBox,
   computeDropHover,
   computeLayoutRects,
+  computePaneEntryFromRect,
   computeReflowTransform,
   computeShakeOffset,
   computeTabFlipDeltas,
   computeTabInsertSlot,
   contentRectForPane,
   createLayoutHandle,
+  createSpringRectState,
   cubicBezier,
   dropTargetType,
   easeLayout,
@@ -1716,6 +2094,7 @@ export {
   easeTab,
   ensureTabGroupIds,
   equalizeSplitRatio,
+  evaluateSpring,
   fibonacciPaneDirection,
   fibonacciSplitPointForDirection,
   findFirstTabGroup,
@@ -1724,6 +2103,7 @@ export {
   focusAdjacentPaneInLayout,
   getNodeDepth,
   hitTestLayout,
+  inferPaneEntrySide,
   insertViewAfterInLayout,
   isGroupViewId,
   isMaximizedForView,
@@ -1742,6 +2122,7 @@ export {
   programmaticScrollBehavior,
   reflowTransformStyle,
   removeViewFromLayout,
+  resolveAnimationLeaf,
   resolveEffectiveMotion,
   resolveLayoutScopeForView,
   roundSplitRatio,
@@ -1754,6 +2135,11 @@ export {
   splitFibonacciNewPaneInLayout,
   splitNewPaneInLayout,
   splitViewInLayout,
+  springDampingRatio,
+  springFromResponse,
+  springParamsForCurve,
+  stepSpring1D,
+  stepSpringRect,
   tabGroupContainsActiveView,
   toGroupId,
   toGroupViewId,

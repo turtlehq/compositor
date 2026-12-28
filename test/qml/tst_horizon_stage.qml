@@ -297,5 +297,40 @@ Item {
             compare(find("pane-count").text, "4 panes")
             tryVerify(() => Math.abs(find("pane-p-top").x - restX) < 0.5, 1000, "pane returned to rest x after shake")
         }
+
+        function test_panesInSplitSeamRevealAndRapidInterrupt() {
+            // 1. panesIn: splitting Editor (v-main) horizontally spawns new pane clipped narrow (< 200px), then unclips to full width (~240px)
+            const splitHBtn = find("split-h-v-main")
+            verify(splitHBtn !== null)
+            mouseClick(splitHBtn, splitHBtn.width / 2, splitHBtn.height / 2)
+            let newPane = null
+            tryVerify(() => {
+                for (let i = 0; i < find("horizon-stage").children.length; i++) {
+                    const ch = find("horizon-stage").children[i]
+                    const nm = ch.objectName || ""
+                    if (nm.indexOf("pane-") === 0 && nm !== "pane-p-main" && nm !== "pane-p-top" && nm !== "pane-p-bot") {
+                        newPane = ch
+                        return true
+                    }
+                }
+                return false
+            }, 600, "new split pane mounted")
+            const midW = newPane.width
+            verify(midW > 0 && midW < 200, "expected panesIn clipped mid-flight width (< 200), got " + midW)
+            tryVerify(() => newPane.width >= 230, 1200, "expected panesIn to unclip to full width (~240), got " + newPane.width)
+
+            // 2. Rapid mid-flight interruption: two back-to-back root splits 30ms apart preserve mount m:1 and settle cleanly
+            const splitBtn = find("btn-split-root")
+            verify(splitBtn !== null)
+            mouseClick(splitBtn, splitBtn.width / 2, splitBtn.height / 2)
+            wait(30)
+            mouseClick(splitBtn, splitBtn.width / 2, splitBtn.height / 2)
+            tryVerify(() => find("pane-count").text === "6 panes", 1000)
+            compare(find("mount-v-main").text, "m:1")
+            compare(find("mount-v-top").text, "m:1")
+            compare(find("mount-v-bot").text, "m:1")
+            wait(420)
+            compare(find("mount-v-main").text, "m:1")
+        }
     }
 }

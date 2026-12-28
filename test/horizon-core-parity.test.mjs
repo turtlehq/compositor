@@ -44,9 +44,23 @@ test('horizon-core parity: Node vs Qt JSON matches identically', { skip: missing
 
 const hRoot = resolveHorizonRoot();
 const hExists = existsSync(path.join(hRoot, 'src/lib/core/index.ts'));
+const hCoreDirty =
+	hExists &&
+	(spawnSync('git', ['-C', hRoot, 'status', '--porcelain', '--', 'src/lib/core'], {
+		encoding: 'utf8'
+	}).stdout || '').trim().length > 0;
 
-test('vendored horizon-core.js matches fresh bundle from horizon-layout', { skip: !hExists && `horizon-layout not found at ${hRoot}` }, async () => {
-	const expected = (await bundleHorizonCore(hRoot)).code;
-	const actual = readFileSync(OUT_FILE, 'utf8');
-	assert.equal(actual, expected, 'src/vendor/horizon-core.js is stale — run node scripts/sync-horizon-core.mjs');
-});
+test(
+	'vendored horizon-core.js matches fresh bundle from horizon-layout',
+	{
+		skip:
+			(!hExists && `horizon-layout not found at ${hRoot}`) ||
+			(hCoreDirty && `horizon-layout src/lib/core has uncommitted WIP at ${hRoot}`)
+	},
+	async () => {
+		const expected = (await bundleHorizonCore(hRoot)).code;
+		const actual = readFileSync(OUT_FILE, 'utf8');
+		assert.equal(actual, expected, 'src/vendor/horizon-core.js is stale — run node scripts/sync-horizon-core.mjs');
+	}
+);
+

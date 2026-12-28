@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte'
   import {
     getRect,
     getSize,
@@ -7,7 +8,7 @@
     onWindowKeyDown,
     pointOf,
     releasePointerCapture,
-    setPointerCapture
+    setPointerCapture,
   } from '#platform'
   import { PRESS_ICON_MOTION } from '../../src/bits/mount-motion.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
@@ -19,27 +20,26 @@
     computeClippedReflowBox,
     computeDropHover,
     computeLayoutRects,
+    computePaneEntryFromRect,
     computeShakeOffset,
     computeTabFlipDeltas,
     contentRectForPane,
-    easeOutExpo,
+    createSpringRectState,
     easeTab,
     ensureTabGroupIds,
     equalizeSplitRatio,
     GHOST_CLEANUP_GRACE_MS,
     GHOST_LERP_SPEED,
-    LAYOUT_DURATION_MS,
+    inferPaneEntrySide,
     lerpRect,
     nudgeSplitRatio,
     PANE_KEYBOARD_NUDGE_STEP,
     pointerToSplitRatio,
+    resolveAnimationLeaf,
     resolveEffectiveMotion,
-    RETIRE_DURATION_MS,
     SHAKE_DURATION_MS,
-    shouldAnimateLayout,
-    shouldAnimateTab,
-    TAB_DURATION_MS,
-    TAB_EXIT_DURATION_MS
+    springParamsForCurve,
+    stepSpringRect,
   } from '../../src/vendor/horizon-core.js'
   import ViewCard from './ViewCard.svelte'
   import { HORIZON_METRICS } from './tokens.js'
@@ -65,7 +65,7 @@
     minPaneW = HORIZON_METRICS.minPaneW,
     minPaneH = HORIZON_METRICS.minPaneH,
     resizerHitSize = HORIZON_METRICS.resizerHitSize,
-    benchMode = false
+    benchMode = false,
   } = $props()
 
   let stageNode = null
@@ -87,14 +87,20 @@
 
   // ── Motion state (all rAF & timeout handles tracked for clean teardown) ──
   let reflowRaf = 0
+  let reflowLastTs = 0
   let ghostRaf = 0
   let pillRaf = 0
+  let pillLastTs = 0
   let flipRaf = 0
   let shakeRaf = 0
   const pendingTimers = new Set()
+  const livePaneSprings = new Map() // paneId -> SpringRectState
+  const liveViewSprings = new Map() // viewId -> SpringRectState
+  const livePillSprings = new Map() // paneId -> SpringRectState
 
   let reflowPanes = $state(new Map()) // paneId -> ClippedReflowBox
   let reflowViews = $state(new Map()) // viewId -> ClippedReflowBox
+  let enteringPanes = $state(new Set()) // paneId -> opacity-0 on frame 0 for slidefade
   let retiringGhosts = $state([]) // [{ key, paneId, x, y, w, h, title, exiting }]
   let tabExitClones = $state([]) // [{ key, tabId, x, y, w, h, title, wasActive, exiting }]
   let ghostPos = $state(null) // Rect | null
@@ -109,7 +115,7 @@
   let enteringTabs = $state(new Set())
 
   let cloneSeq = 0
-  let pendingBefore = null // snapshot captured right before a mutation
+  let pendingBefore = $state(null) // snapshot captured right before a mutation (read on frame 0!)
   let suppressPillGlide = false
 
   function scheduleTimer(fn, ms) {
@@ -122,15 +128,36 @@
   }
 
   function stopAllAnimations() {
-    if (reflowRaf) { cancelAnimationFrame(reflowRaf); reflowRaf = 0 }
-    if (ghostRaf) { cancelAnimationFrame(ghostRaf); ghostRaf = 0 }
-    if (pillRaf) { cancelAnimationFrame(pillRaf); pillRaf = 0 }
-    if (flipRaf) { cancelAnimationFrame(flipRaf); flipRaf = 0 }
-    if (shakeRaf) { cancelAnimationFrame(shakeRaf); shakeRaf = 0 }
+    if (reflowRaf) {
+      cancelAnimationFrame(reflowRaf)
+      reflowRaf = 0
+    }
+    if (ghostRaf) {
+      cancelAnimationFrame(ghostRaf)
+      ghostRaf = 0
+    }
+    if (pillRaf) {
+      cancelAnimationFrame(pillRaf)
+      pillRaf = 0
+    }
+    if (flipRaf) {
+      cancelAnimationFrame(flipRaf)
+      flipRaf = 0
+    }
+    if (shakeRaf) {
+      cancelAnimationFrame(shakeRaf)
+      shakeRaf = 0
+    }
+    reflowLastTs = 0
+    pillLastTs = 0
+    livePaneSprings.clear()
+    liveViewSprings.clear()
+    livePillSprings.clear()
     for (const id of [...pendingTimers]) clearTimeout(id)
     pendingTimers.clear()
     reflowPanes = new Map()
     reflowViews = new Map()
+    enteringPanes = new Set()
     retiringGhosts = []
     tabExitClones = []
     tabFlipDx = new Map()
@@ -225,7 +252,7 @@
       outerPadding,
       minPaneW,
       minPaneH,
-      resizerHitSize
+      resizerHitSize,
     })
   })
 
@@ -240,7 +267,7 @@
         ownerMap.set(vid, {
           pane,
           tabIndex: t,
-          isActive: t === pane.config.activeTabIndex
+          isActive: t === pane.config.activeTabIndex,
         })
       }
     }
@@ -260,7 +287,7 @@
       panePadding,
       borderWidth,
       tabBarHeight,
-      headerGap
+      headerGap,
     })
   }
 
@@ -303,7 +330,7 @@
           y: tr.y - stageRect.y,
           w: tr.width,
           h: tr.height,
-          title: viewTitle(tid)
+          title: viewTitle(tid),
         })
       }
     }
@@ -323,7 +350,7 @@
       x: tr.x - br.x,
       y: tr.y - br.y,
       w: tr.width,
-      h: tr.height
+      h: tr.height,
     }
   }
 
@@ -334,10 +361,14 @@
     const allTabs = new Set()
     for (let i = 0; i < solved.paneList.length; i++) {
       const p = solved.paneList[i]
-      panes.set(p.id, { x: p.x, y: p.y, w: p.w, h: p.h })
+      const liveP = livePaneSprings.get(p.id)
+      panes.set(p.id, liveP ? { x: liveP.x, y: liveP.y, w: liveP.w, h: liveP.h } : { x: p.x, y: p.y, w: p.w, h: p.h })
       const activeId = p.config.tabs[p.config.activeTabIndex]
       paneTitles.set(p.id, activeId ? viewTitle(activeId) : p.id)
-      if (activeId) views.set(activeId, contentRect(p))
+      if (activeId) {
+        const liveV = liveViewSprings.get(activeId)
+        views.set(activeId, liveV ? { x: liveV.x, y: liveV.y, w: liveV.w, h: liveV.h } : contentRect(p))
+      }
       for (let t = 0; t < p.config.tabs.length; t++) allTabs.add(p.config.tabs[t])
     }
     const activeKeys = new Map()
@@ -353,7 +384,7 @@
       allTabs,
       tabLefts: measureTabLefts(),
       tabRectsInStage: measureAllTabRectsInStage(),
-      activeKeys
+      activeKeys,
     }
   }
 
@@ -369,56 +400,159 @@
       runAnimated: (fn, cause = 'pointer') => {
         captureBefore(cause)
         fn?.()
-      }
+      },
     })
   })
 
-  // ── Reflow animation (Translate + Clip outer wrapper, final size inner) ──
+  // ── Interruptible spring reflow (`panesMove`) + split-seam entrance (`panesIn`) ──
+  function syncReflowBoxesFromSprings() {
+    const nextPanes = new Map()
+    const nextViews = new Map()
+    for (let i = 0; i < solved.paneList.length; i++) {
+      const pane = solved.paneList[i]
+      const pst = livePaneSprings.get(pane.id)
+      if (pst) {
+        const box = computeClippedReflowBox(pst, pane, 0)
+        if (box.active) nextPanes.set(pane.id, box)
+      }
+      const activeId = pane.config.tabs[pane.config.activeTabIndex]
+      if (!activeId) continue
+      const vst = liveViewSprings.get(activeId)
+      if (vst) {
+        const vBox = computeClippedReflowBox(vst, contentRect(pane), 0)
+        if (vBox.active) nextViews.set(activeId, vBox)
+      }
+    }
+    reflowPanes = nextPanes
+    reflowViews = nextViews
+  }
+
   function startReflowAnimation(before, cause) {
-    if (reflowRaf) { cancelAnimationFrame(reflowRaf); reflowRaf = 0 }
-    if (!shouldAnimateLayout(effectiveMotion, cause)) {
+    const moveSpec = resolveAnimationLeaf('panesMove', effectiveMotion, cause)
+    const inSpec = resolveAnimationLeaf('panesIn', effectiveMotion, cause)
+
+    if (!moveSpec.enabled && !inSpec.enabled) {
+      if (reflowRaf) {
+        cancelAnimationFrame(reflowRaf)
+        reflowRaf = 0
+      }
+      reflowLastTs = 0
+      livePaneSprings.clear()
+      liveViewSprings.clear()
       reflowPanes = new Map()
       reflowViews = new Map()
+      enteringPanes = new Set()
       return
     }
-    const startedAt = Date.now()
+
+    const activePaneIds = new Set()
+    const activeViewIds = new Set()
+    const newlyEnteredPanes = []
+
+    for (let i = 0; i < solved.paneList.length; i++) {
+      const pane = solved.paneList[i]
+      activePaneIds.add(pane.id)
+      const prevPane = before.panes.get(pane.id)
+      if (prevPane) {
+        if (moveSpec.enabled && !livePaneSprings.has(pane.id)) {
+          livePaneSprings.set(pane.id, createSpringRectState(prevPane))
+        } else if (!moveSpec.enabled) {
+          livePaneSprings.delete(pane.id)
+        }
+      } else if (inSpec.enabled && before.panes.size > 0) {
+        const side = inferPaneEntrySide(pane, before.panes)
+        const entryFrom = computePaneEntryFromRect(pane, side, inSpec.minRatio)
+        livePaneSprings.set(pane.id, createSpringRectState(entryFrom))
+        if (inSpec.style === 'slidefade') newlyEnteredPanes.push(pane.id)
+      }
+
+      const activeId = pane.config.tabs[pane.config.activeTabIndex]
+      if (!activeId) continue
+      activeViewIds.add(activeId)
+      const prevView = before.views.get(activeId)
+      if (prevView) {
+        if (moveSpec.enabled && !liveViewSprings.has(activeId)) {
+          liveViewSprings.set(activeId, createSpringRectState(prevView))
+        } else if (!moveSpec.enabled) {
+          liveViewSprings.delete(activeId)
+        }
+      } else if (!prevPane && inSpec.enabled && before.panes.size > 0) {
+        const side = inferPaneEntrySide(pane, before.panes)
+        const toView = contentRect(pane)
+        const viewFrom = computePaneEntryFromRect(toView, side, inSpec.minRatio)
+        liveViewSprings.set(activeId, createSpringRectState(viewFrom))
+      }
+    }
+
+    for (const id of [...livePaneSprings.keys()]) {
+      if (!activePaneIds.has(id)) livePaneSprings.delete(id)
+    }
+    for (const id of [...liveViewSprings.keys()]) {
+      if (!activeViewIds.has(id)) liveViewSprings.delete(id)
+    }
+
+    if (newlyEnteredPanes.length > 0) {
+      const prevEnt = untrack(() => enteringPanes)
+      const nextEnt = new Set(prevEnt)
+      for (let i = 0; i < newlyEnteredPanes.length; i++) nextEnt.add(newlyEnteredPanes[i])
+      enteringPanes = nextEnt
+      scheduleTimer(() => {
+        const curEnt = untrack(() => enteringPanes)
+        const cleared = new Set(curEnt)
+        for (let i = 0; i < newlyEnteredPanes.length; i++) cleared.delete(newlyEnteredPanes[i])
+        enteringPanes = cleared
+      }, 20)
+    }
+
+    // Apply frame-0 clipped boxes synchronously so Qt never flashes unclipped on frame 0.
+    syncReflowBoxesFromSprings()
+    if (livePaneSprings.size === 0 && liveViewSprings.size === 0) return
+
+    const springParams = springParamsForCurve(moveSpec.enabled ? moveSpec.curve : inSpec.curve)
     const step = () => {
-      const raw = Math.min(1, (Date.now() - startedAt) / LAYOUT_DURATION_MS)
-      const p = easeOutExpo(raw)
-      const nextPanes = new Map()
-      const nextViews = new Map()
+      const now = Date.now()
+      const dt = reflowLastTs > 0 ? (now - reflowLastTs) / 1000 : 0.016
+      reflowLastTs = now
 
       for (let i = 0; i < solved.paneList.length; i++) {
         const pane = solved.paneList[i]
-        const from = before.panes.get(pane.id)
-        if (!from) continue
-        const box = computeClippedReflowBox(from, pane, p)
-        if (box.active) nextPanes.set(pane.id, box)
-
+        const pst = livePaneSprings.get(pane.id)
+        if (pst) {
+          const res = stepSpringRect(pst, pane, dt, springParams)
+          if (res.settled) livePaneSprings.delete(pane.id)
+          else livePaneSprings.set(pane.id, res.state)
+        }
         const activeId = pane.config.tabs[pane.config.activeTabIndex]
         if (!activeId) continue
-        const vFrom = before.views.get(activeId)
-        if (!vFrom) continue
-        const vBox = computeClippedReflowBox(vFrom, contentRect(pane), p)
-        if (vBox.active) nextViews.set(activeId, vBox)
+        const vst = liveViewSprings.get(activeId)
+        if (vst) {
+          const vRes = stepSpringRect(vst, contentRect(pane), dt, springParams)
+          if (vRes.settled) liveViewSprings.delete(activeId)
+          else liveViewSprings.set(activeId, vRes.state)
+        }
       }
 
-      if (raw >= 1 || (nextPanes.size === 0 && nextViews.size === 0)) {
+      syncReflowBoxesFromSprings()
+      if (livePaneSprings.size === 0 && liveViewSprings.size === 0) {
         reflowPanes = new Map()
         reflowViews = new Map()
         reflowRaf = 0
+        reflowLastTs = 0
         return
       }
-      reflowPanes = nextPanes
-      reflowViews = nextViews
       reflowRaf = requestAnimationFrame(step)
     }
-    reflowRaf = requestAnimationFrame(step)
+
+    if (!reflowRaf) {
+      reflowLastTs = Date.now()
+      reflowRaf = requestAnimationFrame(step)
+    }
   }
 
-  // ── Retiring pane fade-out ghosts (Layer 0 behind live panes) ──
+  // ── Retiring pane fade-out ghosts (`panesOut`, Layer 0 behind live panes) ──
   function spawnRetiringGhosts(beforePanes, beforeTitles, nextPaneList, cause) {
-    if (!shouldAnimateLayout(effectiveMotion, cause)) return
+    const outSpec = resolveAnimationLeaf('panesOut', effectiveMotion, cause)
+    if (!outSpec.enabled) return
     const nextIds = new Set()
     for (let i = 0; i < nextPaneList.length; i++) nextIds.add(nextPaneList[i].id)
     const spawned = []
@@ -432,7 +566,7 @@
         w: rect.w,
         h: rect.h,
         title: beforeTitles.get(paneId) ?? paneId,
-        exiting: false
+        exiting: false,
       })
     })
     if (spawned.length === 0) return
@@ -443,12 +577,13 @@
     }, 16)
     scheduleTimer(() => {
       retiringGhosts = retiringGhosts.filter((g) => !keys.has(g.key))
-    }, RETIRE_DURATION_MS + GHOST_CLEANUP_GRACE_MS)
+    }, outSpec.durationMs + GHOST_CLEANUP_GRACE_MS)
   }
 
-  // ── Closing tab exit clones (Layer 4) ──
+  // ── Closing tab exit clones (`tabsOut`, Layer 4) ──
   function spawnTabExitClones(before, nextAllTabs, cause) {
-    if (cause !== 'pointer' || !shouldAnimateTab(effectiveMotion)) return
+    const outSpec = resolveAnimationLeaf('tabsOut', effectiveMotion, cause)
+    if (!outSpec.enabled) return
     const spawned = []
     before.tabRectsInStage.forEach((info, tabId) => {
       if (nextAllTabs.has(tabId)) return
@@ -462,7 +597,7 @@
         h: info.h,
         title: info.title,
         wasActive: info.wasActive,
-        exiting: false
+        exiting: false,
       })
     })
     if (spawned.length === 0) return
@@ -473,12 +608,13 @@
     }, 16)
     scheduleTimer(() => {
       tabExitClones = tabExitClones.filter((c) => !keys.has(c.key))
-    }, TAB_EXIT_DURATION_MS + GHOST_CLEANUP_GRACE_MS)
+    }, outSpec.durationMs + GHOST_CLEANUP_GRACE_MS)
   }
 
-  // ── Entering tab animation ──
+  // ── Entering tab animation (`tabsIn`) ──
   function markEnteringTabs(beforeAllTabs, nextAllTabs, cause) {
-    if (cause !== 'pointer' || !shouldAnimateTab(effectiveMotion)) return
+    const inSpec = resolveAnimationLeaf('tabsIn', effectiveMotion, cause)
+    if (!inSpec.enabled) return
     const added = []
     nextAllTabs.forEach((tid) => {
       if (!beforeAllTabs.has(tid)) added.push(tid)
@@ -494,10 +630,14 @@
     }, 24)
   }
 
-  // ── Sibling tab FLIP animation (computeTabFlipDeltas over 170ms easeTab) ──
+  // ── Sibling tab FLIP animation (`tabsMove`) ──
   function startTabFlipAnimation(beforeTabLefts, cause) {
-    if (flipRaf) { cancelAnimationFrame(flipRaf); flipRaf = 0 }
-    if (cause !== 'pointer' || !shouldAnimateTab(effectiveMotion)) {
+    if (flipRaf) {
+      cancelAnimationFrame(flipRaf)
+      flipRaf = 0
+    }
+    const moveSpec = resolveAnimationLeaf('tabsMove', effectiveMotion, cause)
+    if (!moveSpec.enabled) {
       tabFlipDx = new Map()
       return
     }
@@ -518,8 +658,9 @@
       return
     }
     const startedAt = Date.now()
+    const dur = Math.max(1, moveSpec.durationMs)
     const step = () => {
-      const raw = Math.min(1, (Date.now() - startedAt) / TAB_DURATION_MS)
+      const raw = Math.min(1, (Date.now() - startedAt) / dur)
       const rem = 1 - easeTab(raw)
       if (raw >= 1 || rem <= 0.005) {
         tabFlipDx = new Map()
@@ -537,8 +678,14 @@
     step()
   }
 
-  // ── Sliding active-tab pill ──
+  // ── Interruptible spring active-tab pill (`tabsMove`) ──
   function snapAllActivePills() {
+    if (pillRaf) {
+      cancelAnimationFrame(pillRaf)
+      pillRaf = 0
+    }
+    pillLastTs = 0
+    livePillSprings.clear()
     const next = new Map()
     for (let i = 0; i < solved.paneList.length; i++) {
       const pane = solved.paneList[i]
@@ -549,29 +696,31 @@
   }
 
   function animateActivePills(cause) {
-    if (pillRaf) { cancelAnimationFrame(pillRaf); pillRaf = 0 }
+    const moveSpec = resolveAnimationLeaf('tabsMove', effectiveMotion, cause)
     const targets = new Map()
     for (let i = 0; i < solved.paneList.length; i++) {
       const pane = solved.paneList[i]
       const rect = measureActiveTabLocalRect(pane)
       if (rect) targets.set(pane.id, rect)
     }
-    if (
-      suppressPillGlide ||
-      cause !== 'pointer' ||
-      !shouldAnimateTab(effectiveMotion) ||
-      pillRects.size === 0
-    ) {
+    if (suppressPillGlide || !moveSpec.enabled || pillRects.size === 0) {
       suppressPillGlide = false
+      if (pillRaf) {
+        cancelAnimationFrame(pillRaf)
+        pillRaf = 0
+      }
+      pillLastTs = 0
+      livePillSprings.clear()
       pillRects = targets
       return
     }
-    const starts = new Map()
-    let anyMove = false
+
+    const nextImmediate = new Map(pillRects)
     targets.forEach((t, paneId) => {
+      if (livePillSprings.has(paneId)) return
       const prev = pillRects.get(paneId)
       if (!prev) {
-        starts.set(paneId, t)
+        nextImmediate.set(paneId, t)
         return
       }
       if (
@@ -580,42 +729,66 @@
         Math.abs(prev.y - t.y) > 0.5 ||
         Math.abs(prev.h - t.h) > 0.5
       ) {
-        anyMove = true
+        livePillSprings.set(paneId, createSpringRectState(prev))
+      } else {
+        nextImmediate.set(paneId, t)
       }
-      starts.set(paneId, prev)
     })
-    if (!anyMove) {
+    for (const id of [...livePillSprings.keys()]) {
+      if (!targets.has(id)) livePillSprings.delete(id)
+    }
+    if (livePillSprings.size === 0) {
       pillRects = targets
       return
     }
-    const startedAt = Date.now()
+
+    const springParams = springParamsForCurve(moveSpec.curve)
     const step = () => {
-      const raw = Math.min(1, (Date.now() - startedAt) / TAB_DURATION_MS)
-      const p = easeTab(raw)
-      if (raw >= 1) {
-        pillRects = targets
-        pillRaf = 0
-        return
+      const now = Date.now()
+      const dt = pillLastTs > 0 ? (now - pillLastTs) / 1000 : 0.016
+      pillLastTs = now
+      const curTargets = new Map()
+      for (let i = 0; i < solved.paneList.length; i++) {
+        const pane = solved.paneList[i]
+        const rect = measureActiveTabLocalRect(pane)
+        if (rect) curTargets.set(pane.id, rect)
       }
       const next = new Map()
-      targets.forEach((t, paneId) => {
-        const s = starts.get(paneId) ?? t
-        next.set(paneId, {
-          x: s.x + (t.x - s.x) * p,
-          y: s.y + (t.y - s.y) * p,
-          w: s.w + (t.w - s.w) * p,
-          h: s.h + (t.h - s.h) * p
-        })
+      curTargets.forEach((t, paneId) => {
+        const st = livePillSprings.get(paneId)
+        if (!st) {
+          next.set(paneId, t)
+          return
+        }
+        const res = stepSpringRect(st, t, dt, springParams, 0.35, 2)
+        if (res.settled) {
+          livePillSprings.delete(paneId)
+          next.set(paneId, t)
+        } else {
+          livePillSprings.set(paneId, res.state)
+          next.set(paneId, res.rect)
+        }
       })
       pillRects = next
+      if (livePillSprings.size === 0) {
+        pillRaf = 0
+        pillLastTs = 0
+        return
+      }
       pillRaf = requestAnimationFrame(step)
     }
-    pillRaf = requestAnimationFrame(step)
+    if (!pillRaf) {
+      pillLastTs = Date.now()
+      pillRaf = requestAnimationFrame(step)
+    }
   }
 
   // ── Blocked min-size split red-border shake (340ms) ──
   function triggerPaneShake(paneId) {
-    if (shakeRaf) { cancelAnimationFrame(shakeRaf); shakeRaf = 0 }
+    if (shakeRaf) {
+      cancelAnimationFrame(shakeRaf)
+      shakeRaf = 0
+    }
     if (effectiveMotion !== 'full') {
       // Non-full motion: brief red border flash with zero displacement.
       shakeState = { paneId, dx: 0 }
@@ -642,7 +815,8 @@
   function stepGhost() {
     const target = dragState?.active ? dragState.hover?.ghostRect : null
     if (!target) {
-      ghostPos = null
+      ghostPos = nulls
+
       ghostRaf = 0
       return
     }
@@ -663,7 +837,10 @@
   function updateGhostTarget(target) {
     if (!target) {
       ghostPos = null
-      if (ghostRaf) { cancelAnimationFrame(ghostRaf); ghostRaf = 0 }
+      if (ghostRaf) {
+        cancelAnimationFrame(ghostRaf)
+        ghostRaf = 0
+      }
       return
     }
     if (!ghostPos || effectiveMotion !== 'full') {
@@ -677,56 +854,116 @@
     }
   }
 
-  // Consume pending snapshots after layout/tab state updates & measure pills on mount.
+  // Frame-0 synchronous fallback from `pendingBefore` so newly mounted/moved panes
+  // never flash at their final unclipped rect between microtasks in Qt or Web.
+  function resolvePaneClipBox(pane) {
+    const active = reflowPanes.get(pane.id)
+    if (active) return active
+    if (!pendingBefore) return null
+    const prev = pendingBefore.panes.get(pane.id)
+    if (prev) {
+      const moveSpec = resolveAnimationLeaf('panesMove', effectiveMotion, pendingBefore.cause)
+      if (!moveSpec.enabled) return null
+      const box = computeClippedReflowBox(prev, pane, 0)
+      return box.active ? box : null
+    }
+    if (pendingBefore.panes.size > 0) {
+      const inSpec = resolveAnimationLeaf('panesIn', effectiveMotion, pendingBefore.cause)
+      if (!inSpec.enabled) return null
+      const side = inferPaneEntrySide(pane, pendingBefore.panes)
+      const entryFrom = computePaneEntryFromRect(pane, side, inSpec.minRatio)
+      const box = computeClippedReflowBox(entryFrom, pane, 0)
+      return box.active ? box : null
+    }
+    return null
+  }
+
+  function resolveViewClipBox(viewId, owner, toRect) {
+    if (!owner || !owner.isActive) return null
+    const active = reflowViews.get(viewId)
+    if (active) return active
+    if (!pendingBefore) return null
+    const prevV = pendingBefore.views.get(viewId)
+    if (prevV) {
+      const moveSpec = resolveAnimationLeaf('panesMove', effectiveMotion, pendingBefore.cause)
+      if (!moveSpec.enabled) return null
+      const box = computeClippedReflowBox(prevV, toRect, 0)
+      return box.active ? box : null
+    }
+    if (!pendingBefore.panes.has(owner.pane.id) && pendingBefore.panes.size > 0) {
+      const inSpec = resolveAnimationLeaf('panesIn', effectiveMotion, pendingBefore.cause)
+      if (!inSpec.enabled) return null
+      const side = inferPaneEntrySide(owner.pane, pendingBefore.panes)
+      const entryFrom = computePaneEntryFromRect(toRect, side, inSpec.minRatio)
+      const box = computeClippedReflowBox(entryFrom, toRect, 0)
+      return box.active ? box : null
+    }
+    return null
+  }
+
+  function isPaneEnteringNow(paneId) {
+    if (enteringPanes.has(paneId)) return true
+    if (!pendingBefore || pendingBefore.panes.size === 0 || pendingBefore.panes.has(paneId)) return false
+    const inSpec = resolveAnimationLeaf('panesIn', effectiveMotion, pendingBefore.cause)
+    return inSpec.enabled && inSpec.style === 'slidefade'
+  }
+
+  // Consume pending snapshots after frame-0 render & launch spring/ghost animations.
   $effect(() => {
     // Track solved pane list, tab lists, active indices, and stage size.
     const _sig = solved.paneList
-      .map((p) => `${p.id}:${Math.round(p.x)}:${Math.round(p.y)}:${Math.round(p.w)}:${Math.round(p.h)}:${p.config.activeTabIndex}:${p.config.tabs.join(',')}`)
+      .map(
+        (p) =>
+          `${p.id}:${Math.round(p.x)}:${Math.round(p.y)}:${Math.round(p.w)}:${Math.round(p.h)}:${p.config.activeTabIndex}:${p.config.tabs.join(',')}`,
+      )
       .join('|')
     const _sz = `${stageSize.width}x${stageSize.height}`
     void _sig
     void _sz
 
-    const before = pendingBefore
-    pendingBefore = null
-
+    const before = untrack(() => pendingBefore)
     if (before) {
-      const nextAllTabs = new Set(viewOwnership.ids)
-      const layoutChanged =
-        before.panes.size !== solved.paneList.length ||
-        solved.paneList.some((p) => {
-          const prev = before.panes.get(p.id)
-          return (
-            !prev ||
-            Math.abs(prev.x - p.x) > 0.5 ||
-            Math.abs(prev.y - p.y) > 0.5 ||
-            Math.abs(prev.w - p.w) > 0.5 ||
-            Math.abs(prev.h - p.h) > 0.5
-          )
-        })
-      const tabsChanged =
-        before.allTabs.size !== nextAllTabs.size ||
-        solved.paneList.some((p) => {
-          const prevL = before.tabLefts.get(p.id)
-          return !prevL || prevL.size !== p.config.tabs.length
-        })
+      untrack(() => {
+        const nextAllTabs = new Set(viewOwnership.ids)
+        const layoutChanged =
+          before.panes.size !== solved.paneList.length ||
+          solved.paneList.some((p) => {
+            const prev = before.panes.get(p.id)
+            return (
+              !prev ||
+              Math.abs(prev.x - p.x) > 0.5 ||
+              Math.abs(prev.y - p.y) > 0.5 ||
+              Math.abs(prev.w - p.w) > 0.5 ||
+              Math.abs(prev.h - p.h) > 0.5
+            )
+          })
+        const tabsChanged =
+          before.allTabs.size !== nextAllTabs.size ||
+          solved.paneList.some((p) => {
+            const prevL = before.tabLefts.get(p.id)
+            return !prevL || prevL.size !== p.config.tabs.length
+          })
 
-      if (layoutChanged) {
-        startReflowAnimation(before, before.cause)
-        spawnRetiringGhosts(before.panes, before.paneTitles, solved.paneList, before.cause)
-      }
-      if (tabsChanged || before.allTabs.size !== nextAllTabs.size) {
-        spawnTabExitClones(before, nextAllTabs, before.cause)
-        markEnteringTabs(before.allTabs, nextAllTabs, before.cause)
-      }
-      scheduleTimer(() => {
-        if (tabsChanged) startTabFlipAnimation(before.tabLefts, before.cause)
-        animateActivePills(before.cause)
-      }, 0)
+        if (layoutChanged) {
+          startReflowAnimation(before, before.cause)
+          spawnRetiringGhosts(before.panes, before.paneTitles, solved.paneList, before.cause)
+        }
+        if (tabsChanged || before.allTabs.size !== nextAllTabs.size) {
+          spawnTabExitClones(before, nextAllTabs, before.cause)
+          markEnteringTabs(before.allTabs, nextAllTabs, before.cause)
+        }
+        pendingBefore = null
+        scheduleTimer(() => {
+          if (tabsChanged) startTabFlipAnimation(before.tabLefts, before.cause)
+          animateActivePills(before.cause)
+        }, 0)
+      })
     } else if (!resizeState) {
-      scheduleTimer(() => {
-        if (!resizeState && pillRects.size === 0) snapAllActivePills()
-      }, 0)
+      untrack(() => {
+        scheduleTimer(() => {
+          if (!resizeState && pillRects.size === 0) snapAllActivePills()
+        }, 0)
+      })
     }
   })
 
@@ -745,7 +982,7 @@
     const nextRatio = pointerToSplitRatio(rz, baseX + dx, gap)
     const res = applySplitRatio(rz.split, rz.index, nextRatio, {
       min: rz.minRatio,
-      max: rz.maxRatio
+      max: rz.maxRatio,
     })
     if (res.changed) bumpConfig()
     benchMoved += 1
@@ -774,7 +1011,8 @@
   function handleSplitFromView(viewId, direction) {
     const owner = viewOwnership.ownerMap.get(viewId)
     if (owner) {
-      const side = direction === 'right' ? 'right' : direction === 'left' ? 'left' : direction === 'up' ? 'top' : 'bottom'
+      const side =
+        direction === 'right' ? 'right' : direction === 'left' ? 'left' : direction === 'up' ? 'top' : 'bottom'
       if (!canSplitRect(owner.pane, side, { gap, outerPadding, minPaneW, minPaneH })) {
         triggerPaneShake(owner.pane.id)
         return
@@ -833,7 +1071,7 @@
         x: tr.x - stageRect.x,
         y: tr.y - stageRect.y,
         w: tr.width,
-        h: tr.height
+        h: tr.height,
       })
     }
     return {
@@ -841,9 +1079,9 @@
         x: sr.x - stageRect.x,
         y: sr.y - stageRect.y,
         w: sr.width,
-        h: sr.height
+        h: sr.height,
       },
-      tabRects
+      tabRects,
     }
   }
 
@@ -877,7 +1115,7 @@
       grabOffsetX: pt.x - tabRect.x,
       grabOffsetY: pt.y - tabRect.y,
       active: false,
-      hover: null
+      hover: null,
     }
   }
 
@@ -907,14 +1145,14 @@
       minPaneW,
       minPaneH,
       canDropSide: () => true,
-      measureTabStrip: measureTabStripInStage
+      measureTabStrip: measureTabStripInStage,
     })
     dragState = {
       ...dragState,
       active,
       px,
       py,
-      hover
+      hover,
     }
     updateGhostTarget(hover ? hover.ghostRect : null)
   }
@@ -934,7 +1172,7 @@
       source: current.sourceGroup,
       hover: current.hover,
       tabIds: current.tabIds,
-      activeTabId: current.activeTabId
+      activeTabId: current.activeTabId,
     })
     if (res.committed) bumpConfig()
     else pendingBefore = null
@@ -957,7 +1195,7 @@
     const nextRatio = pointerToSplitRatio(rz, posInStage, gap)
     const res = applySplitRatio(rz.split, rz.index, nextRatio, {
       min: rz.minRatio,
-      max: rz.maxRatio
+      max: rz.maxRatio,
     })
     if (res.changed) {
       suppressPillGlide = true
@@ -978,7 +1216,7 @@
     const nextRatio = equalizeSplitRatio(rz)
     const res = applySplitRatio(rz.split, rz.index, nextRatio, {
       min: rz.minRatio,
-      max: rz.maxRatio
+      max: rz.maxRatio,
     })
     if (res.changed) {
       captureBefore('pointer')
@@ -995,7 +1233,7 @@
     const nextRatio = nudgeSplitRatio(rz, delta)
     const res = applySplitRatio(rz.split, rz.index, nextRatio, {
       min: rz.minRatio,
-      max: rz.maxRatio
+      max: rz.maxRatio,
     })
     if (res.changed) {
       suppressPillGlide = true
@@ -1025,7 +1263,7 @@
 
   <!-- Layer 1: Flat keyed panes (Translate + Clip outer wrapper, final-size inner card) -->
   {#each solved.paneList as pane (pane.id)}
-    {@const pClip = reflowPanes.get(pane.id)}
+    {@const pClip = resolvePaneClipBox(pane)}
     {@const isShaking = shakeState && shakeState.paneId === pane.id}
     {@const shakeDx = isShaking ? shakeState.dx : 0}
     {@const px = (pClip ? pClip.x : pane.x) + shakeDx}
@@ -1034,10 +1272,13 @@
     {@const ph = pClip ? pClip.h : pane.h}
     {@const pill = pillRects.get(pane.id)}
     {@const activeTabId = pane.config.tabs[pane.config.activeTabIndex]}
-    {@const activeIsDragging = Boolean(dragState && dragState.active && activeTabId && dragState.tabIds.indexOf(activeTabId) !== -1)}
+    {@const activeIsDragging = Boolean(
+      dragState && dragState.active && activeTabId && dragState.tabIds.indexOf(activeTabId) !== -1,
+    )}
+    {@const isPaneEntering = isPaneEnteringNow(pane.id)}
     <box
       objectName={`pane-${pane.id}`}
-      class="absolute overflow-hidden"
+      class={`absolute overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : 'opacity-100'}`}
       x={px}
       y={py}
       width={pw}
@@ -1089,7 +1330,9 @@
                 onkeydown={(ev) => onTabKeyDown(ev, pane, idx, tabId)}>
                 <text
                   objectName={`tab-label-${tabId}`}
-                  class={`text-xs ${isActive ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>{viewTitle(tabId)}</text>
+                  class={`text-xs ${isActive ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>
+                  {viewTitle(tabId)}
+                </text>
                 {#if viewOwnership.totalTabs > 1}
                   <button
                     objectName={`tab-close-${tabId}`}
@@ -1120,22 +1363,18 @@
   {#each viewOwnership.ids as viewId (viewId)}
     {@const owner = viewOwnership.ownerMap.get(viewId)}
     {@const rect = owner ? contentRect(owner.pane) : { x: 0, y: 0, w: 0, h: 0 }}
-    {@const vClip = owner && owner.isActive ? reflowViews.get(viewId) : null}
+    {@const vClip = resolveViewClipBox(viewId, owner, rect)}
     {@const isShaking = owner && shakeState && shakeState.paneId === owner.pane.id}
     {@const shakeDx = isShaking ? shakeState.dx : 0}
+    {@const isViewPaneEntering = Boolean(owner && isPaneEnteringNow(owner.pane.id))}
     <box
       objectName={`view-${viewId}`}
       x={(vClip ? vClip.x : rect.x) + shakeDx}
       y={vClip ? vClip.y : rect.y}
       width={vClip ? vClip.w : rect.w}
       height={vClip ? vClip.h : rect.h}
-      class={`absolute overflow-hidden${!owner || !owner.isActive ? ' hidden' : ''}`}>
-      <box
-        class="absolute"
-        x={0}
-        y={0}
-        width={rect.w}
-        height={rect.h}>
+      class={`absolute overflow-hidden transition-opacity duration-150 ease-out ${isViewPaneEntering ? 'opacity-0' : 'opacity-100'}${!owner || !owner.isActive ? ' hidden' : ''}`}>
+      <box class="absolute" x={0} y={0} width={rect.w} height={rect.h}>
         <ViewCard
           {viewId}
           title={viewTitle(viewId)}
@@ -1171,8 +1410,7 @@
       onpointercancel={onResizerPointerUp}
       ondblclick={() => onResizerDoubleClick(rz)}
       onkeydown={(ev) => onResizerKeyDown(ev, rz)}>
-      <box
-        class={`rounded-full ${isActive ? 'bg-ring' : 'bg-border/60'} ${isHoriz ? 'w-0.5 h-8' : 'h-0.5 w-8'}`} />
+      <box class={`rounded-full ${isActive ? 'bg-ring' : 'bg-border/60'} ${isHoriz ? 'w-0.5 h-8' : 'h-0.5 w-8'}`} />
     </box>
   {/each}
 
@@ -1217,11 +1455,10 @@
       y={0}
       width={1}
       height={1}
-      onclick={runBenchStep}></button>
-    <text
-      objectName="bench-stats"
-      class="absolute opacity-0"
-      x={0}
-      y={0}>{`moved=${benchMoved} ratioRange=${benchMinR.toFixed(4)}..${benchMaxR.toFixed(4)}`}</text>
+      onclick={runBenchStep}>
+    </button>
+    <text objectName="bench-stats" class="absolute opacity-0" x={0} y={0}>
+      {`moved=${benchMoved} ratioRange=${benchMinR.toFixed(4)}..${benchMaxR.toFixed(4)}`}
+    </text>
   {/if}
 </box>
