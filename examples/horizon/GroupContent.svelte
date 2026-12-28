@@ -14,8 +14,14 @@
     splitNewPaneInLayout,
   } from '../../src/vendor/horizon-core.js'
   import { contentRectForPane, easeTab } from '../../src/vendor/formula-motion.js'
-  import { HL, HL_GLASS, HL_NESTED, HORIZON_METRICS } from './tokens.js'
+  import { HL_GLASS, HL_NESTED, HORIZON_METRICS } from './tokens.js'
   import GroupContentRecursive from './GroupContent.svelte'
+  import {
+    applyJunctionResize,
+    computeResizeJunctions,
+    equalizeJunction,
+    nudgeJunction
+  } from './junctions.js'
 
   // Nested Group tab content: a full Horizon layout instance inside the outer
   // pane's content well. Panes step one surface notch lighter than the parent L2.
@@ -25,14 +31,13 @@
     width = 600,
     height = 400,
     material = 'glass',
-    rim = 'lit',
+    rim = 'hairline',
     collapseInactiveTabs = true,
+    collapseAllTabs = false,
     groupLayouts = {},
     groupFocusMap = {},
-    viewValues = {},
     viewTitles = {},
     viewIcons = {},
-    onValueChange,
     onGroupConfigChange,
     onGroupAllocateView,
     onGroupClose,
@@ -45,6 +50,7 @@
     onTabDragMove,
     onTabDragUp,
     onTabDragCancel,
+    onContextMenu,
   } = $props()
 
   const CONTENT_OPTS = {
@@ -59,6 +65,8 @@
   let menuPaneId = $state(null)
   let activeResizerId = $state(null)
   let resizeState = null
+  let activeJunctionId = $state(null)
+  let junctionState = null
 
   // Nested tab overflow (same ghost counters + gradient mask as the outer strip).
   const TAB_COUNTER_PAD = 42
@@ -75,6 +83,10 @@
 
   const isGlass = $derived(material === 'glass')
   const isLitRim = $derived(rim === 'lit')
+  // Active nested tabs and the L3 well beneath them share one hairline border.
+  const wellBorder = $derived(isGlass ? `border-[${HL_GLASS.borderSubtle}]` : 'border-[#5e5854]/35')
+  const tabHClass = `h-[${HORIZON_METRICS.tabBarHeight}px]`
+  const tabWClass = `w-[${HORIZON_METRICS.tabBarHeight}px]`
   const nestedLayer2 = $derived(isGlass ? HL_NESTED.glass.layer2 : HL_NESTED.solid.layer2)
   const nestedLayer3 = $derived(isGlass ? HL_NESTED.glass.layer3 : HL_NESTED.solid.layer3)
   const nestedLayer3Dim = $derived(isGlass ? HL_NESTED.glass.layer3Dim : HL_NESTED.solid.layer3Dim)
@@ -105,6 +117,13 @@
       }
     )
   })
+
+  // Omnidirectional resize where perpendicular nested gutters meet 3+ panes.
+  const junctions = $derived.by(() =>
+    computeResizeJunctions(solved.resizers, solved.paneList, {
+      tolerance: Math.max(HORIZON_METRICS.gap / 2 + 1, 2)
+    })
+  )
 
   const effectiveFocusedPaneId = $derived.by(() => {
     const list = solved.paneList
@@ -521,6 +540,12 @@ Component {
     return viewIcons[id] ?? 'file'
   }
 
+  function emitGroupContextMenu(ev, info) {
+    ev.preventDefault?.()
+    ev.stopPropagation?.()
+    onContextMenu?.({ ...info, groupId, x: ev.clientX ?? 0, y: ev.clientY ?? 0 })
+  }
+
   function focusPane(paneId) {
     focusedPaneId = paneId
     onOuterFocus?.()
@@ -595,10 +620,8 @@ Component {
   }
 
   function handleSplitFromView(viewId, direction) {
-    const owner = ownerOf(viewId)
-    const side =
-      direction === 'right' ? 'right' : direction === 'left' ? 'left' : direction === 'up' ? 'top' : 'bottom'
-    if (owner && !canSplit(owner.pane, side)) return
+    // Match the old per-view H/V triggers: let splitNewPaneInLayout apply the
+    // layout's own min-ratio/max-depth rules (the ⋯ menu owns these actions now).
     const newId = onGroupAllocateView?.(groupId, 'split')
     if (!newId) return
     const next = cloneConfig(config)
@@ -661,6 +684,42 @@ Component {
     })
     if (res.changed) onGroupConfigChange?.(groupId, { ...config })
   }
+
+  // ── Nested junctions: both split points move together ──
+  function onJunctionDown(ev, j) {
+    menuPaneId = null
+    activeJunctionId = j.id
+    const target = ev.currentTarget
+    junctionState = { j, target, pointerId: ev.pointerId }
+    setPointerCapture(target, ev.pointerId)
+  }
+
+  function onJunctionMove(ev, j) {
+    if (!junctionState || junctionState.j.id !== j.id || !rootNode) return
+    const rr = getRect(rootNode)
+    const pt = pointOf(ev)
+    if (applyJunctionResize(j, pt.x - rr.x, pt.y - rr.y, HORIZON_METRICS.gap)) {
+      onGroupConfigChange?.(groupId, { ...config })
+    }
+  }
+
+  function onJunctionUp() {
+    if (!junctionState) return
+    const { target, pointerId } = junctionState
+    junctionState = null
+    activeJunctionId = null
+    releasePointerCapture(target, pointerId)
+  }
+
+  function onJunctionDoubleClick(j) {
+    if (equalizeJunction(j)) onGroupConfigChange?.(groupId, { ...config })
+  }
+
+  function onJunctionKeyDown(ev, j) {
+    if (!nudgeJunction(j, ev.key, Boolean(ev.shiftKey), PANE_KEYBOARD_NUDGE_STEP)) return
+    ev.preventDefault?.()
+    onGroupConfigChange?.(groupId, { ...config })
+  }
 </script>
 
 <box
@@ -700,9 +759,7 @@ Component {
       : paneFocused
         ? HL_GLASS.solidRimTopFocused
         : HL_GLASS.solidRimTop}
-    {@const wellClass = isGlass
-      ? `absolute rounded border border-[${HL_GLASS.borderSubtle}] ${paneFocused ? `bg-[${nestedLayer3}]` : `bg-[${nestedLayer3Dim}]`}`
-      : `absolute rounded border border-[#5e5854]/35 ${paneFocused ? `bg-[${nestedLayer3}]` : `bg-[${nestedLayer3Dim}]`}`}
+    {@const wellClass = `absolute rounded border ${wellBorder} ${paneFocused ? `bg-[${nestedLayer3}]` : `bg-[${nestedLayer3Dim}]`}`}
     <box
       objectName={`group-pane-${pane.id}`}
       x={pane.x}
@@ -714,6 +771,10 @@ Component {
       onpointerdown={() => {
         focusPane(pane.id)
         menuPaneId = null
+      }}
+      oncontextmenu={(ev) => {
+        const activeTab = pane.config.tabs[pane.config.activeTabIndex]
+        emitGroupContextMenu(ev, { region: 'pane', paneId: pane.id, tabId: activeTab })
       }}>
       <box
         class={`absolute rounded-[10px] border bg-[${nestedLayer2}] overflow-hidden ${faceBorder}`}
@@ -738,20 +799,24 @@ Component {
           x={HORIZON_METRICS.panePadding}
           y={HORIZON_METRICS.panePadding}
           width={Math.max(0, pane.w - 14)}
-          height={28}
-          class="absolute flex flex-row items-center gap-1 min-w-0">
+          height={HORIZON_METRICS.tabBarHeight}
+          class="absolute flex flex-row items-center gap-1 min-w-0"
+          oncontextmenu={(ev) => {
+            const activeTab = pane.config.tabs[pane.config.activeTabIndex]
+            emitGroupContextMenu(ev, { region: 'tabbar', paneId: pane.id, tabId: activeTab })
+          }}>
           <box
             {@attach attachViewport(pane.id)}
             objectName={`group-tabviewport-${pane.id}`}
-            class="relative flex flex-row items-center h-7 min-w-0 shrink overflow-hidden">
+            class={`relative flex flex-row items-center ${tabHClass} min-w-0 shrink overflow-hidden`}>
             <box
               {@attach attachStrip(pane.id)}
               objectName={`group-tabs-${pane.id}`}
               role="tablist"
-              class={`relative flex flex-row items-center gap-1 h-7 shrink-0 ${nscroll > 0.5 ? `translate-x-[-${nscroll.toFixed(2)}px]` : ''}`}>
+              class={`relative flex flex-row items-center gap-1 ${tabHClass} shrink-0 ${nscroll > 0.5 ? `translate-x-[-${nscroll.toFixed(2)}px]` : ''}`}>
                 {#each pane.config.tabs as tabId, idx (tabId)}
                   {@const isActive = idx === pane.config.activeTabIndex}
-                  {@const isCollapsed = collapseInactiveTabs && (!isActive || collapseActiveTab)}
+                  {@const isCollapsed = collapseAllTabs || (collapseInactiveTabs && (!isActive || collapseActiveTab))}
                   {@const title = viewTitle(tabId)}
                   {@const longTitle = title.length > 16}
                   {@const tabRest = isGlass
@@ -762,11 +827,12 @@ Component {
                     objectName={`group-tab-${tabId}`}
                     role="tab"
                     aria-selected={isActive}
-                    class={`group relative flex flex-row items-center h-7 shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? 'justify-center gap-0 px-[7px] w-7' : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? `border-[#5e5854]/65 bg-[${nestedTabActive}]` : tabRest}`}
+                    class={`group relative flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? `justify-center gap-0 px-[7px] ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? `${wellBorder} bg-[${nestedTabActive}]` : tabRest}`}
                     onpointerdown={(ev) => handleTabPointerDown(ev, pane, idx, tabId)}
                     onpointermove={onTabDragMove}
                     onpointerup={onTabDragUp}
-                    onpointercancel={onTabDragCancel}>
+                    onpointercancel={onTabDragCancel}
+                    oncontextmenu={(ev) => emitGroupContextMenu(ev, { region: 'tab', paneId: pane.id, tabId })}>
                     <icon name={viewIcon(tabId)} class={`w-3 h-3 shrink-0 text-[${groupLayouts[tabId] ? '#56c271' : '#5ab6f8'}]`} />
                     {#if !isCollapsed}
                       <text
@@ -790,14 +856,14 @@ Component {
             <button
               objectName={`group-scroll-left-${pane.id}`}
               aria-label="Scroll nested tabs left"
-              class={`group absolute z-2 left-0 top-0 h-7 w-[10px] flex items-center justify-center transition-opacity duration-150 ${nov && nov.leftCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+              class={`group absolute z-2 left-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${nov && nov.leftCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
               onclick={() => scrollTabsStep(pane, -1)}>
               <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[#ece7e2]/35 group-hover:bg-[#ece7e2]/75' : 'bg-[#5e5854] group-hover:bg-[#ece7e2]/60'}`} />
             </button>
             <button
               objectName={`group-scroll-right-${pane.id}`}
               aria-label="Scroll nested tabs right"
-              class={`group absolute z-2 right-0 top-0 h-7 w-[10px] flex items-center justify-center transition-opacity duration-150 ${nov && nov.rightCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+              class={`group absolute z-2 right-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${nov && nov.rightCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
               onclick={() => scrollTabsStep(pane, 1)}>
               <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[#ece7e2]/35 group-hover:bg-[#ece7e2]/75' : 'bg-[#5e5854] group-hover:bg-[#ece7e2]/60'}`} />
             </button>
@@ -805,16 +871,16 @@ Component {
           {#if !minimalHeader}
             <button
               objectName={`group-add-${pane.id}`}
-              class={`flex items-center justify-center w-7 h-7 rounded border border-transparent ${barHover} shrink-0`}
+              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'border-[#5e5854]/35 bg-[#2e2b2a] hover:bg-[#3c3937] hover:border-[#5e5854]/65'}`}
               onclick={() => handleAddTab(pane)}>
               <icon name="plus" class="w-3 h-3 text-[#9a918a]" />
             </button>
           {/if}
-          <box class="flex-1 min-w-0 h-7" />
+          <box class={`flex-1 min-w-0 ${tabHClass}`} />
           <button
             objectName={`group-menu-${pane.id}`}
             aria-expanded={menuPaneId === pane.id}
-            class={`flex items-center justify-center w-7 h-7 rounded border shrink-0 ${menuPaneId === pane.id ? menuOpenLook : `border-transparent ${barHover}`}`}
+            class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${menuPaneId === pane.id ? menuOpenLook : `border-transparent ${barHover}`}`}
             onclick={() => { menuPaneId = menuPaneId === pane.id ? null : pane.id }}>
             <icon name="more-horizontal" class="w-3 h-3 text-[#9a918a]" />
           </button>
@@ -822,7 +888,7 @@ Component {
             <button
               objectName={`group-pin-${pane.id}`}
               aria-label="Pin active tab"
-              class={`flex items-center justify-center w-7 h-7 rounded border border-transparent ${barHover} shrink-0`}
+              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border border-transparent ${barHover} shrink-0`}
               onclick={() => {
                 menuPaneId = null
                 const activeId = pane.config.tabs[pane.config.activeTabIndex]
@@ -833,7 +899,7 @@ Component {
             <button
               objectName={`group-close-pane-${pane.id}`}
               aria-label="Close pane"
-              class="flex items-center justify-center w-7 h-7 rounded border border-transparent shrink-0 hover:bg-[#f06a62]/18 hover:border-[#f06a62]/55"
+              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border border-transparent shrink-0 hover:bg-[#f06a62]/18 hover:border-[#f06a62]/55`}
               onclick={() => handleClosePane(pane)}>
               <icon name="x" class="w-3 h-3 text-[#9a918a]" />
             </button>
@@ -863,13 +929,12 @@ Component {
             {material}
             {rim}
             {collapseInactiveTabs}
+            {collapseAllTabs}
             {groupLayouts}
             {groupFocusMap}
             {onGroupFocusChange}
-            {viewValues}
             {viewTitles}
             {viewIcons}
-            {onValueChange}
             {onGroupConfigChange}
             {onGroupAllocateView}
             {onGroupClose}
@@ -880,7 +945,8 @@ Component {
             {onGroupTabDragStart}
             {onTabDragMove}
             {onTabDragUp}
-            {onTabDragCancel} />
+            {onTabDragCancel}
+            {onContextMenu} />
         </box>
       </box>
     {/if}
@@ -907,7 +973,30 @@ Component {
       onpointercancel={onResizerUp}
       ondblclick={() => onResizerDoubleClick(rz)}
       onkeydown={(ev) => onResizerKeyDown(ev, rz)}>
-      <box class={`rounded-full bg-[#5ab6f8] ${isHoriz ? 'w-0.5 h-7' : 'h-0.5 w-7'} ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+      <box class={`rounded-full bg-[#5ab6f8] ${isHoriz ? `w-0.5 ${tabHClass}` : `h-0.5 ${tabWClass}`} ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+    </box>
+  {/each}
+
+  <!-- Nested junctions: both axes resize where 3+ nested panes meet -->
+  {#each junctions as j (j.id)}
+    {@const isActive = activeJunctionId === j.id}
+    <box
+      objectName={`group-junction-${j.id}`}
+      role="separator"
+      tabindex={0}
+      aria-label={`Resize ${j.paneCount} pane nested junction`}
+      x={j.x}
+      y={j.y}
+      width={j.w}
+      height={j.h}
+      class="group absolute z-2 flex items-center justify-center bg-transparent cursor-move"
+      onpointerdown={(ev) => onJunctionDown(ev, j)}
+      onpointermove={(ev) => onJunctionMove(ev, j)}
+      onpointerup={onJunctionUp}
+      onpointercancel={onJunctionUp}
+      ondblclick={() => onJunctionDoubleClick(j)}
+      onkeydown={(ev) => onJunctionKeyDown(ev, j)}>
+      <box class={`w-1.5 h-1.5 rounded-full bg-[#5ab6f8] ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
     </box>
   {/each}
 
@@ -918,7 +1007,7 @@ Component {
     {@const canH = mp ? canSplit(mp, 'right') : false}
     {@const canV = mp ? canSplit(mp, 'bottom') : false}
     {@const menuX = mp ? Math.max(4, mp.x + mp.w - 7 - 184) : 0}
-    {@const menuY = mp ? Math.min(mp.y + 39, Math.max(4, height - 128)) : 0}
+    {@const menuY = mp ? Math.min(mp.y + HORIZON_METRICS.tabBarHeight + 11, Math.max(4, height - 128)) : 0}
     {@const rootRect = rootNode ? getRect(rootNode) : { x: 0, y: 0 }}
     <portal>
       <box
@@ -926,20 +1015,21 @@ Component {
         x={rootRect.x + menuX}
         y={rootRect.y + menuY}
         width={184}
-        class={`flex flex-col p-1 rounded-lg border bg-[${HL.popover}] shadow-xl ${isGlass ? `border-[${HL_GLASS.borderHover}]` : 'border-[#5e5854]/65'}`}>
+        class={`flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[#1f1d1c]/82 backdrop-blur-[12px]` : 'border-[#5e5854]/65 bg-[#1f1d1c]'}`}>
+      <!-- H / V split actions moved here from the view cards. -->
       <button
         objectName="group-menu-split-right"
         class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
         onclick={() => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'right') }}>
-        <text class="text-xs text-[#ece7e2]">Split Right</text>
-        <text class={`text-[10px] font-mono ${canH ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canH ? 'animated' : 'min'}</text>
+        <text class="text-xs text-[#ece7e2]">Split H</text>
+        <text class={`text-[10px] font-mono ${canH ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canH ? 'right' : 'min'}</text>
       </button>
       <button
         objectName="group-menu-split-down"
         class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
         onclick={() => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'down') }}>
-        <text class="text-xs text-[#ece7e2]">Split Down</text>
-        <text class={`text-[10px] font-mono ${canV ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canV ? 'animated' : 'min'}</text>
+        <text class="text-xs text-[#ece7e2]">Split V</text>
+        <text class={`text-[10px] font-mono ${canV ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canV ? 'down' : 'min'}</text>
       </button>
       {#if mp}
         <button

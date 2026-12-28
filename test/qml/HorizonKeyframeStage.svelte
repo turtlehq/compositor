@@ -18,7 +18,6 @@
   let config = $state(cloneConfig(fixture.layout))
   let viewTitles = $state({ ...data.viewTitles })
   let viewIcons = $state({ ...data.viewIcons })
-  const viewValues = data.viewValues
 
   let stageApi = null
   let started = false
@@ -179,6 +178,8 @@
   }
 </script>
 
+<!-- Minimal workspace-card host for one contract fixture (solid material, no app chrome).
+     Keyframe goldens were captured against the contract's 28px LAYOUT_TOKENS.tabH. -->
 <box objectName={`keyframe-root-${name}`} class="relative" width={vw} height={vh}>
   <box
     class={`absolute rounded-[16px] border border-[#5e5854]/45 bg-[${HL.layer1}] overflow-hidden`}
@@ -194,9 +195,9 @@
       material={fixture.material?.mode ?? 'solid'}
       rim={fixture.material?.rim ?? 'hairline'}
       collapseInactiveTabs={false}
+      tabBarHeight={28}
       viewTitles={viewTitles}
       viewIcons={viewIcons}
-      viewValues={viewValues}
       onStageReady={onStageReady} />
   </box>
   <text objectName={`keyframe-status-${name}`} class="absolute opacity-0">{done ? 'done' : 'pending'}</text>

@@ -37,6 +37,13 @@ export const HL = {
 	glassScrim: '#000000'
 };
 
+// Wallpaper used by the L0 bed and by every frosted overlay/menu plate. QML
+// resolves it against the app bundle; the browser uses the served example path.
+export const WALLPAPER_SRC =
+	typeof Qt !== 'undefined' && typeof Qt.resolvedUrl === 'function'
+		? Qt.resolvedUrl('examples/horizon/assets/mountain-dusk.jpg')
+		: '/examples/horizon/assets/mountain-dusk.jpg';
+
 // Qt hex colour is #AARRGGBB (unlike CSS #RRGGBBAA).
 export function alphaQml(hex, pct) {
 	const a = Math.max(0, Math.min(255, Math.round((pct / 100) * 255)))
@@ -152,10 +159,10 @@ export const HORIZON_METRICS = {
 	outerPadding: 6,
 	panePadding: 6,
 	borderWidth: 1,
-	tabBarHeight: 28,
+	tabBarHeight: 24,
 	headerGap: 6,
 	tabGap: 4,
-	tabHeight: 28,
+	tabHeight: 24,
 	tabMaxWidth: 168,
 	radius: 4,
 	radiusLayer2: 10,

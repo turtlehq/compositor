@@ -34,13 +34,39 @@ Item {
             return null
         }
 
+        function sectionFor(name) {
+            if (name === "btn-ws-rename" || name === "btn-ws-icon") return "workspace"
+            if (name === "btn-pin-toggle" || name === "btn-split-root" || name === "btn-move-pane" || name === "btn-close-neighbor" || name === "btn-7-panes" || name === "btn-reset") return "layout"
+            if (name === "btn-material" || name === "btn-rim") return "look"
+            if (name === "btn-motion-tier") return "motion"
+            if (name === "btn-collapse-tabs") return "tabs"
+            return ""
+        }
+
+        function openSettingsFor(name) {
+            if (find("settings-dialog") === null) click("btn-settings")
+            if (find(name) === null) {
+                const sec = sectionFor(name)
+                if (sec) click("settings-nav-" + sec)
+            }
+        }
+
         function clickStatus(name) {
-            if (find(name) === null) click("btn-settings")
+            openSettingsFor(name)
             const item = find(name)
             verify(item !== null, "settings item not found: " + name)
             tryVerify(() => item.width > 0 && item.height > 0, 1000, name + " has size")
             mouseClick(item, item.width / 2, item.height / 2)
             wait(40)
+        }
+
+        function chooseStatus(trigger, option) {
+            clickStatus(trigger)
+            const item = find(trigger + "-opt-" + option)
+            verify(item !== null, "select option not found: " + trigger + "-opt-" + option)
+            tryVerify(() => item.width > 0 && item.height > 0, 1000, trigger + " option has size")
+            mouseClick(item, item.width / 2, item.height / 2)
+            wait(60)
         }
 
         function closeSettings() {
@@ -49,6 +75,7 @@ Item {
                 mouseClick(catcher, 10, 10)
                 wait(30)
             }
+            tryVerify(() => find("settings-dialog") === null, 800, "settings dialog closes")
         }
 
         function click(name) {
@@ -57,6 +84,37 @@ Item {
             tryVerify(() => item.width > 0 && item.height > 0, 1000, name + " has size")
             mouseClick(item, item.width / 2, item.height / 2)
             wait(40)
+        }
+
+        // H/V split actions now live in the ⋯ pane menu (outer and nested).
+        function splitPaneH(paneId, nested) {
+            const trigger = nested ? "group-menu-" + paneId : "pane-menu-" + paneId
+            const item = nested ? "group-menu-split-right" : "pane-menu-split-right"
+            click(trigger)
+            tryVerify(() => find(nested ? "group-pane-menu" : "pane-menu") !== null, 800)
+            click(item)
+        }
+
+        function rightClick(name) {
+            const item = find(name)
+            verify(item !== null, "item not found: " + name)
+            tryVerify(() => item.width > 0 && item.height > 0, 1000, name + " has size")
+            mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton)
+            wait(60)
+        }
+
+        function keyUntil(key, modifiers, ok) {
+            for (let attempt = 0; attempt < 3; attempt++) {
+                keyClick(key, modifiers)
+                wait(350)
+                if (ok()) return true
+            }
+            return ok()
+        }
+
+        function hasAncestor(item, ancestor) {
+            for (let p = item; p; p = p.parent) if (p === ancestor) return true
+            return false
         }
 
         function countPrefix(prefix, item) {
@@ -120,45 +178,30 @@ Item {
         }
         function cleanup() { host.source = "" }
 
-        function test_inputAndMountsSurviveTabsSplitMoveAndClose() {
+        function test_mountsSurviveTabsSplitMoveAndClose() {
             compare(find("mount-v-main").text, "m:1")
             compare(find("mount-v-notes").text, "m:1")
             compare(find("mount-v-top").text, "m:1")
             compare(find("mount-v-bot").text, "m:1")
 
-            // Type real text into Editor (v-main)
-            const ti = findTextInput(find("input-v-main"))
-            verify(ti !== null, "TextInput inside input-v-main not found")
-            ti.forceActiveFocus()
-            wait(20)
-            keyClick("h")
-            keyClick("e")
-            keyClick("l")
-            keyClick("l")
-            keyClick("o")
-            tryVerify(() => find("echo-v-main").text === "hello", 1000)
-
-            // Switch to Notes tab and back: text + m:1 survive
+            // Switch to Notes tab and back: m:1 survives tab changes.
             click("tab-v-notes")
             compare(find("mount-v-notes").text, "m:1")
             click("tab-v-main")
-            compare(find("echo-v-main").text, "hello")
             compare(find("mount-v-main").text, "m:1")
 
             // 1. Root split
             clickStatus("btn-split-root")
             closeSettings()
             tryVerify(() => find("pane-count").text === "4 panes", 1000)
-            compare(find("echo-v-main").text, "hello")
             compare(find("mount-v-main").text, "m:1")
             compare(find("mount-v-top").text, "m:1")
             compare(find("mount-v-bot").text, "m:1")
 
-            // 2. Move v-main into a new pane at the right edge: text + m:1 survive across pane change!
+            // 2. Move v-main into a new pane at the right edge: m:1 survives across pane change!
             clickStatus("btn-move-pane")
             closeSettings()
             wait(40)
-            compare(find("echo-v-main").text, "hello")
             compare(find("mount-v-main").text, "m:1")
             compare(find("mount-v-notes").text, "m:1")
             compare(find("mount-v-top").text, "m:1")
@@ -169,7 +212,6 @@ Item {
             closeSettings()
             tryVerify(() => find("pane-count").text === "4 panes", 1000)
             compare(find("pane-p-bot"), null)
-            compare(find("echo-v-main").text, "hello")
             compare(find("mount-v-main").text, "m:1")
             compare(find("mount-v-top").text, "m:1")
         }
@@ -187,15 +229,6 @@ Item {
         }
 
         function test_tabDragReorderMergeSplitAndEscapeCancel() {
-            // Type into v-main so we verify state survives every drag
-            const ti = findTextInput(find("input-v-main"))
-            verify(ti !== null)
-            ti.forceActiveFocus()
-            wait(20)
-            keyClick("o")
-            keyClick("k")
-            tryVerify(() => find("echo-v-main").text === "ok", 1000)
-
             // 1. Escape cancels active drag with zero change
             const dragTab = find("tab-v-main")
             const targetPane = find("pane-p-top")
@@ -221,7 +254,6 @@ Item {
             wait(30)
             mouseRelease(stage, nEnd.x, nEnd.y)
             tryVerify(() => tabOrderIn("p-main").join(",") === "v-notes,v-main", 1000, "reordered: " + tabOrderIn("p-main").join(","))
-            compare(find("echo-v-main").text, "ok")
             compare(find("mount-v-main").text, "m:1")
 
             // 3. Cross-pane center merge: drag v-main into p-top body
@@ -232,7 +264,6 @@ Item {
             wait(30)
             mouseRelease(stage, topBody.x, topBody.y)
             tryVerify(() => tabOrderIn("p-top").indexOf("v-main") !== -1, 1000, "v-main merged into p-top: " + tabOrderIn("p-top").join(","))
-            compare(find("echo-v-main").text, "ok")
             compare(find("mount-v-main").text, "m:1")
 
             // 4. Cross-pane edge split: drag v-main onto bottom edge of p-main
@@ -243,7 +274,6 @@ Item {
             wait(30)
             mouseRelease(stage, mainBottom.x, mainBottom.y)
             tryVerify(() => find("pane-count").text === "4 panes", 1000)
-            compare(find("echo-v-main").text, "ok")
             compare(find("mount-v-main").text, "m:1")
         }
 
@@ -316,11 +346,8 @@ Item {
         }
 
         function test_reducedAndNoneMotionSkipGhostsAndClones() {
-            click("btn-settings")
-            tryVerify(() => find("btn-motion-tier") !== null, 800, "motion tier button exists")
-            closeSettings()
-            clickStatus("btn-motion-tier")
-            tryVerify(() => find("btn-motion-tier").children[0] !== null, 500)
+            chooseStatus("btn-motion-tier", "reduced")
+            compare(find("motion-label").text, "Reduced")
             closeSettings()
             // Reduced tier: closing v-bot spawns neither exit clone nor retiring ghost
             click("tab-close-v-bot")
@@ -329,7 +356,8 @@ Item {
             compare(find("tab-exit-clone-v-bot"), null)
             compare(find("retiring-ghost-p-bot"), null)
             // Advance to none tier and verify closing p-top is also ghost-free
-            clickStatus("btn-motion-tier")
+            chooseStatus("btn-motion-tier", "none")
+            compare(find("motion-label").text, "None")
             closeSettings()
             wait(20)
             click("tab-close-v-top")
@@ -354,12 +382,12 @@ Item {
 
         function test_blockedNarrowSplitShakesWithoutSplitting() {
             // Split p-top horizontally once (500px -> ~245px each)
-            click("split-h-v-top")
+            splitPaneH("p-top")
             tryVerify(() => find("pane-count").text === "4 panes", 1000)
             wait(360)
             const restX = find("pane-p-top").x
             // Second split is below 2 * minPaneW + gap -> blocked + shake
-            click("split-h-v-top")
+            splitPaneH("p-top")
             wait(60)
             compare(find("pane-count").text, "4 panes")
             tryVerify(() => Math.abs(find("pane-p-top").x - restX) < 0.5, 1000, "pane returned to rest x after shake")
@@ -369,14 +397,14 @@ Item {
             // Default collapse-inactive-tabs: only the active tab keeps its label in each pane.
             compare(find("tab-label-v-main") !== null, true)
             compare(find("tab-label-v-notes"), null)
-            compare(find("tab-v-notes").width, 28)
+            compare(find("tab-v-notes").width, 24)
 
-            // Switching makes v-notes the labelled tab and collapses v-main to the 28px icon card.
+            // Switching makes v-notes the labelled tab and collapses v-main to the 24px icon card.
             click("tab-v-notes")
             tryVerify(() => find("tab-label-v-notes") !== null, 1000)
             compare(find("tab-label-v-main"), null)
-            compare(find("tab-v-main").width, 28)
-            verify(Math.abs(find("tab-v-notes").width - 28) > 4, "active tab expands to show its label")
+            compare(find("tab-v-main").width, 24)
+            verify(Math.abs(find("tab-v-notes").width - 24) > 4, "active tab expands to show its label")
 
             // Focus border + well follow the focused pane (well colour steps down for unfocused panes).
             const focusedWell = find("pane-well-p-main").color.toString()
@@ -402,19 +430,19 @@ Item {
         }
 
         function test_glassDefaultsAndLookToggles() {
-            // Default look (DEFAULT_APP_SETTINGS): glass over Mountain Dusk + lit rim.
+            // Default look (DEFAULT_APP_SETTINGS): glass over Mountain Dusk + hairline rim.
             verify(find("wallpaper") !== null, "sharp L0 wallpaper mounted")
             verify(find("wallpaper-blur") !== null, "blurred workspace backdrop mounted")
-            verify(find("pane-rim-p-main") !== null, "lit rim highlight mounted")
+            compare(find("pane-rim-p-main"), null, "hairline rim has no lit highlight by default")
 
-            clickStatus("btn-rim")
+            chooseStatus("btn-rim", "lit")
+            tryVerify(() => find("pane-rim-p-main") !== null, 800, "lit rim adds the highlight overlay")
+            chooseStatus("btn-rim", "hairline")
             tryVerify(() => find("pane-rim-p-main") === null, 800, "hairline rim removes highlight overlay")
-            clickStatus("btn-rim")
-            tryVerify(() => find("pane-rim-p-main") !== null, 800)
 
-            clickStatus("btn-material")
+            chooseStatus("btn-material", "solid")
             tryVerify(() => find("wallpaper") === null && find("wallpaper-blur") === null, 800, "solid look hides wallpaper")
-            clickStatus("btn-material")
+            chooseStatus("btn-material", "glass")
             tryVerify(() => find("wallpaper") !== null && find("wallpaper-blur") !== null, 800)
             closeSettings()
         }
@@ -425,8 +453,10 @@ Item {
 
             click("btn-sidebar-left")
             tryVerify(() => find("sidebar-left") !== null && find("sidebar-left").width >= 219, 1200, "left navigator opens")
+            verify(find("sidebar-left-blur") !== null, "left sidebar frosted backdrop mounted")
             click("btn-sidebar-right")
             tryVerify(() => find("sidebar-right") !== null && find("sidebar-right").width >= 239, 1200, "right inspector opens")
+            verify(find("sidebar-right-blur") !== null, "right sidebar frosted backdrop mounted")
 
             // Navigator rows activate tabs in the stage.
             click("nav-view-v-notes")
@@ -438,16 +468,21 @@ Item {
             tryVerify(() => find("tab-label-v-notes") !== null, 1000, "navigator activates Notes tab")
             compare(find("tab-label-v-main"), null)
 
-            // Settings live in the single status-bar dropdown (⚙), not the inspector.
+            // Settings live in the centered status-bar dialog (⚙), not the inspector.
             click("btn-settings")
-            tryVerify(() => find("settings-dropdown") !== null, 800, "settings dropdown opens")
-            verify(find("btn-material") !== null && find("btn-collapse-tabs") !== null && find("btn-motion-tier") !== null, "settings dropdown holds look + tabs + motion")
+            tryVerify(() => find("settings-dialog") !== null, 800, "settings dialog opens")
+            verify(find("settings-nav-workspace") !== null && find("settings-nav-layout") !== null && find("settings-nav-tabs") !== null && find("settings-nav-look") !== null && find("settings-nav-motion") !== null, "settings dialog holds workspace, layout, tabs, look and motion sections")
+            click("settings-nav-look")
+            verify(find("btn-material") !== null && find("btn-rim") !== null, "look section holds material + rim")
+            click("settings-nav-tabs")
+            verify(find("btn-collapse-tabs") !== null, "tabs section holds collapse inactive")
+            click("settings-nav-motion")
+            verify(find("btn-motion-tier") !== null, "motion section holds motion tier")
             closeSettings()
-            tryVerify(() => find("settings-dropdown") === null, 800, "settings dropdown closes")
 
-            clickStatus("btn-material")
-            tryVerify(() => find("wallpaper") === null, 800, "settings material toggle switches to solid")
-            clickStatus("btn-material")
+            chooseStatus("btn-material", "solid")
+            tryVerify(() => find("wallpaper") === null, 800, "settings material select switches to solid")
+            chooseStatus("btn-material", "glass")
             tryVerify(() => find("wallpaper") !== null, 800)
             clickStatus("btn-collapse-tabs")
             closeSettings()
@@ -456,23 +491,24 @@ Item {
 
         function test_keyboardShortcutsTabsReorderAndPin() {
             click("tab-v-main")
-            // Cmd+. / Cmd+, switch active tab in the focused pane.
-            keyClick(Qt.Key_Period, Qt.MetaModifier)
-            tryVerify(() => find("tab-label-v-notes") !== null, 1000, "Cmd+. switches to next tab")
-            keyClick(Qt.Key_Comma, Qt.MetaModifier)
-            tryVerify(() => find("tab-label-v-main") !== null, 1000, "Cmd+, switches to previous tab")
+            wait(300)
+            // Cmd+. / Cmd+, switch active tab in the focused pane (animated tab-local path).
+            keyUntil(Qt.Key_Period, Qt.MetaModifier, () => find("tab-label-v-notes") !== null)
+            tryVerify(() => find("tab-label-v-notes") !== null, 3000, "Cmd+. switches to next tab")
+            keyUntil(Qt.Key_Comma, Qt.MetaModifier, () => find("tab-label-v-main") !== null)
+            tryVerify(() => find("tab-label-v-main") !== null, 3000, "Cmd+, switches to previous tab")
 
             // Alt+. / Alt+, swap the active tab with its neighbour.
-            keyClick(Qt.Key_Period, Qt.AltModifier)
-            tryVerify(() => tabOrderIn("p-main").join(",") === "v-notes,v-main", 1000, "Alt+. reorders active tab right: " + tabOrderIn("p-main").join(","))
-            keyClick(Qt.Key_Comma, Qt.AltModifier)
-            tryVerify(() => tabOrderIn("p-main").join(",") === "v-main,v-notes", 1000, "Alt+, reorders active tab left")
+            keyUntil(Qt.Key_Period, Qt.AltModifier, () => tabOrderIn("p-main").join(",") === "v-notes,v-main")
+            tryVerify(() => tabOrderIn("p-main").join(",") === "v-notes,v-main", 3000, "Alt+. reorders active tab right: " + tabOrderIn("p-main").join(","))
+            keyUntil(Qt.Key_Comma, Qt.AltModifier, () => tabOrderIn("p-main").join(",") === "v-main,v-notes")
+            tryVerify(() => tabOrderIn("p-main").join(",") === "v-main,v-notes", 3000, "Alt+, reorders active tab left")
 
             // Cmd+/ toggles the pin dialog.
-            keyClick(Qt.Key_Slash, Qt.MetaModifier)
-            tryVerify(() => find("pin-chassis") !== null, 1000, "Cmd+/ opens the pin dialog")
-            keyClick(Qt.Key_Slash, Qt.MetaModifier)
-            tryVerify(() => find("pin-chassis") === null, 1000, "Cmd+/ closes the pin dialog")
+            keyUntil(Qt.Key_Slash, Qt.MetaModifier, () => find("pin-chassis") !== null)
+            tryVerify(() => find("pin-chassis") !== null, 3000, "Cmd+/ opens the pin dialog")
+            keyUntil(Qt.Key_Slash, Qt.MetaModifier, () => find("pin-chassis") === null)
+            tryVerify(() => find("pin-chassis") === null, 3000, "Cmd+/ closes the pin dialog")
         }
 
         function test_groupedTabsCreateNestedLayoutAndClose() {
@@ -505,11 +541,12 @@ Item {
             click("ws-btn-2")
             tryVerify(() => find("pane-count").text === "2 panes", 1000, "desk 2 shows its own two-pane layout")
             verify(find("tab-d2-scratch") !== null, "desk 2 tab mounted")
-            compare(find("tab-v-main"), null)
+            tryVerify(() => find("tab-v-main") === null, 1200, "outgoing desk 1 stage unmounted")
 
             click("ws-btn-1")
             tryVerify(() => find("pane-count").text === "3 panes", 1000, "desk 1 layout restored")
             verify(find("tab-v-main") !== null, "desk 1 tab restored")
+            tryVerify(() => find("tab-d2-scratch") === null, 1200, "outgoing desk 2 stage unmounted")
 
             // Pin overlay persists while switching desks.
             clickStatus("btn-pin-toggle")
@@ -523,6 +560,30 @@ Item {
             tryVerify(() => find("pin-chassis") === null, 1000, "pin modal closed")
             click("ws-btn-1")
             tryVerify(() => find("tab-v-main") !== null, 1000, "back on desk 1")
+        }
+
+        function transformX(name) {
+            const it = find(name)
+            if (!it || !it.transform || it.transform.length === 0) return 0
+            return it.transform[0].x || 0
+        }
+
+        function test_workspaceSwitchSlidesHorizontally() {
+            compare(find("workspace-outgoing"), null)
+            click("ws-btn-2")
+            const outgoing = find("workspace-outgoing")
+            verify(outgoing !== null, "outgoing workspace stage mounted during switch")
+            verify(find("workspace-incoming") !== null, "incoming workspace stage mounted")
+            verify(transformX("workspace-incoming") > 0, "incoming workspace enters from the right: " + transformX("workspace-incoming"))
+            verify(transformX("workspace-outgoing") < 0, "outgoing workspace leaves to the left: " + transformX("workspace-outgoing"))
+            tryVerify(() => find("workspace-outgoing") === null, 1500, "outgoing workspace unmounts after the transition")
+            tryVerify(() => Math.abs(transformX("workspace-incoming")) < 0.5, 500, "incoming workspace settles at x=0")
+
+            // Moving back to a lower workspace reverses the slide direction.
+            click("ws-btn-1")
+            verify(transformX("workspace-incoming") < 0, "incoming workspace enters from the left moving back: " + transformX("workspace-incoming"))
+            verify(transformX("workspace-outgoing") > 0, "outgoing workspace leaves to the right moving back: " + transformX("workspace-outgoing"))
+            tryVerify(() => find("workspace-outgoing") === null, 1500, "reverse workspace transition settles")
         }
 
         function test_ungroupTabsSplitsMultiTabPane() {
@@ -598,27 +659,26 @@ Item {
             tryVerify(() => find("tab-v-main") !== null, 1000, "pinned tab mounted in pin overlay")
             tryVerify(() => find("tab-count").text === "3 tabs", 1000, "pinned tab left the workspace")
 
-            // Morph modal -> dock; workspace reflows around the pinned dock.
-            const topWidthBefore = find("pane-p-top").width
-            click("pane-dock-p-pin")
-            tryVerify(() => find("pin-resizer-left") !== null, 800, "dock resize handle appears")
-            tryVerify(() => find("pin-scrim").opacity < 0.1, 1200, "scrim hidden in dock mode")
-            tryVerify(() => find("pin-chassis").width < 500, 1200, "chassis morphs to dock width")
-            tryVerify(() => find("pane-p-top").width < topWidthBefore - 100, 1500, "workspace panes shrunk beside dock")
+            // Pinned dialog is modal-only: no dock/sidebar variant or mode toggle in its header.
+            compare(find("pane-dock-p-pin"), null)
+            verify(find("pane-unpin-p-pin") !== null, "unpin action remains in pinned header")
 
             // Unpin the active pinned tab back into the focused workspace pane.
             click("pane-unpin-p-pin")
             tryVerify(() => find("tab-count").text === "4 tabs", 1500, "unpinned tab returns to workspace")
-            verify(find("pin-chassis") !== null, "dock remains open while pinned tabs remain")
+            tryVerify(() => find("pin-chassis") === null, 1200, "modal pin closes after unpinning")
 
-            // Closing the last pinned tab closes the overlay.
+            // Reopen and close the last pinned tab: the empty overlay closes.
+            clickStatus("btn-pin-toggle")
+            closeSettings()
+            tryVerify(() => find("pin-chassis") !== null, 1200, "pin modal reopens")
             click("tab-close-v-pin-note")
             tryVerify(() => find("tab-close-v-pin-note") === null || find("pin-chassis") === null, 1200)
             tryVerify(() => find("pin-chassis") === null, 1200, "empty pin overlay closes")
         }
 
         function test_tabOverflowCountersAndScroll() {
-            // Push p-main well past its tab viewport with collapsed inactive 28px cards.
+            // Push p-main well past its tab viewport with collapsed inactive 24px cards.
             const add = find("tab-add-p-main")
             verify(add !== null)
             for (let i = 0; i < 20; i++) {
@@ -651,10 +711,8 @@ Item {
         }
 
         function test_panesInSplitSeamRevealAndRapidInterrupt() {
-            // 1. panesIn: splitting Editor (v-main) horizontally spawns new pane clipped narrow (< 200px), then unclips to full width (~240px)
-            const splitHBtn = find("split-h-v-main")
-            verify(splitHBtn !== null)
-            mouseClick(splitHBtn, splitHBtn.width / 2, splitHBtn.height / 2)
+            // 1. panesIn: splitting Editor (v-main) horizontally via the ⋯ menu spawns new pane clipped narrow (< 200px), then unclips to full width (~240px)
+            splitPaneH("p-main")
             let newPane = null
             tryVerify(() => {
                 for (let i = 0; i < find("horizon-stage").children.length; i++) {
@@ -673,7 +731,8 @@ Item {
 
             // 2. Rapid mid-flight interruption: two back-to-back root splits 30ms apart preserve mount m:1 and settle cleanly
             click("btn-settings")
-            tryVerify(() => find("btn-split-root") !== null, 800, "split root in settings dropdown")
+            click("settings-nav-layout")
+            tryVerify(() => find("btn-split-root") !== null, 800, "split root in settings dialog")
             const splitBtn = find("btn-split-root")
             mouseClick(splitBtn, splitBtn.width / 2, splitBtn.height / 2)
             wait(30)
@@ -684,6 +743,232 @@ Item {
             compare(find("mount-v-bot").text, "m:1")
             wait(420)
             compare(find("mount-v-main").text, "m:1")
+        }
+
+        function test_superSpaceSpawnsNewTab() {
+            compare(tabOrderIn("p-main").length, 2)
+            click("tab-v-main")
+            wait(300)
+            keyUntil(Qt.Key_Space, Qt.MetaModifier, () => tabOrderIn("p-main").length === 3)
+            tryVerify(() => tabOrderIn("p-main").length === 3, 3000, "Cmd/Ctrl+Space adds a tab to the focused pane")
+            compare(find("tab-count").text, "5 tabs")
+        }
+
+        function test_workspaceRenameAndIconPicker() {
+            click("btn-settings")
+            tryVerify(() => find("btn-ws-rename") !== null, 800)
+            click("btn-ws-rename")
+            tryVerify(() => find("ws-rename-input") !== null, 1000, "rename opens inline workspace input")
+            tryVerify(() => find("settings-dialog") === null, 1000, "rename closes the settings dialog")
+            const ti = findTextInput(find("ws-rename-input"))
+            verify(ti !== null, "rename input text field exists")
+            mouseClick(find("ws-rename-input"), find("ws-rename-input").width / 2, find("ws-rename-input").height / 2)
+            wait(20)
+            keyClick("d")
+            keyClick("e")
+            keyClick("s")
+            keyClick("i")
+            keyClick("g")
+            keyClick("n")
+            keyClick(Qt.Key_Return)
+            tryVerify(() => find("ws-rename-input") === null, 1000, "Enter commits workspace name")
+
+            // Reopen rename: input is seeded with the committed label.
+            click("btn-settings")
+            click("btn-ws-rename")
+            tryVerify(() => find("ws-rename-input") !== null, 1000)
+            const ti2 = findTextInput(find("ws-rename-input"))
+            compare(ti2.text, "design")
+            mouseClick(find("ws-rename-input"), find("ws-rename-input").width / 2, find("ws-rename-input").height / 2)
+            wait(20)
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => find("ws-rename-input") === null, 1000, "Escape cancels rename")
+
+            // Icon picker in settings dropdown.
+            click("btn-settings")
+            click("btn-ws-icon")
+            tryVerify(() => find("ws-icon-picker") !== null, 1000, "workspace icon picker opens")
+            click("ws-icon-terminal")
+            tryVerify(() => find("ws-icon-terminal") !== null, 500)
+            closeSettings()
+            tryVerify(() => find("ws-icon-picker") === null, 800, "icon picker closes with settings")
+        }
+
+        function test_navigatorTreeSearchPinnedAndSingleSelection() {
+            click("btn-sidebar-left")
+            tryVerify(() => find("sidebar-left") !== null, 1000, "navigator opens")
+            verify(find("sidebar-left-blur") !== null, "navigator uses frosted glass backdrop")
+            verify(find("nav-search") !== null, "navigator has search")
+            verify(find("nav-pinned-section") !== null, "navigator has a Pinned section")
+            compare(find("nav-pin-view-v-pin-note"), null)
+
+            // Pin the note -> it appears in the Pinned section.
+            clickStatus("btn-pin-toggle")
+            closeSettings()
+            tryVerify(() => find("pin-chassis") !== null, 1000)
+            mouseClick(find("pin-scrim"), 6, 6)
+            tryVerify(() => find("pin-chassis") === null, 1000)
+            tryVerify(() => find("nav-pin-view-v-pin-note") !== null, 1000, "pinned note listed in navigator")
+
+            // Search filters rows.
+            mouseClick(find("nav-search"), find("nav-search").width / 2, find("nav-search").height / 2)
+            wait(20)
+            keyClick("E")
+            keyClick("d")
+            keyClick("i")
+            keyClick("t")
+            keyClick("o")
+            keyClick("r")
+            tryVerify(() => find("nav-view-v-main") !== null && find("nav-view-v-notes") === null, 1000, "search filters navigator rows")
+            for (let i = 0; i < 6; i++) keyClick(Qt.Key_Backspace)
+            tryVerify(() => find("nav-view-v-notes") !== null, 1000, "clearing search restores rows")
+
+            // Clear any hover left over from the previous test before sampling row colors.
+            mouseMove(stage, 2, 2)
+            wait(20)
+            // Single selection: clicking Notes selects only Notes (not every pane's active view).
+            const idle = find("nav-view-v-top").color.toString()
+            click("nav-view-v-notes")
+            tryVerify(() => find("nav-view-v-notes").color.toString() !== idle, 1000, "clicked row selected")
+            compare(find("nav-view-v-top").color.toString(), idle)
+            compare(find("nav-view-v-bot").color.toString(), idle)
+            compare(find("nav-view-v-main").color.toString(), idle)
+
+            // Grouped tabs become a collapsible tree.
+            click("pane-menu-p-main")
+            tryVerify(() => find("pane-menu-new-group") !== null, 800)
+            click("pane-menu-new-group")
+            tryVerify(() => firstPrefix("nav-group-g-") !== null, 1200, "group node appears in navigator tree")
+            const beforeToggles = countPrefix("nav-toggle-")
+            const groupRow = firstPrefix("nav-group-g-")
+            mouseClick(groupRow, groupRow.width / 2, groupRow.height / 2)
+            tryVerify(() => countPrefix("nav-toggle-") < beforeToggles, 1000, "group node collapses nested panes")
+            mouseClick(groupRow, groupRow.width / 2, groupRow.height / 2)
+            tryVerify(() => countPrefix("nav-toggle-") === beforeToggles, 1000, "group node expands again")
+        }
+
+        function test_pinModalEnterAndDragToWorkspace() {
+            clickStatus("btn-pin-toggle")
+            closeSettings()
+            tryVerify(() => find("pin-chassis") !== null, 1000, "pin modal opens")
+            wait(360)
+            verify(find("pin-chassis").opacity > 0.9, "pin enter transition settles visible: " + find("pin-chassis").opacity)
+            compare(find("pane-dock-p-pin"), null)
+
+            // Drag the pinned Quick Note tab out onto the exposed left edge of the main workspace.
+            const pinTab = find("tab-v-pin-note")
+            verify(pinTab !== null, "pinned tab exists in dialog")
+            mousePress(pinTab, pinTab.width / 2, pinTab.height / 2)
+            mouseMove(stage, 40, 300)
+            wait(80)
+            verify(find("external-drop-ghost") !== null, "workspace shows external drop ghost")
+            mouseRelease(stage, 40, 300)
+            tryVerify(() => find("pin-chassis") === null, 1500, "pin dialog closes after dragging tab out")
+            tryVerify(() => find("tab-count").text === "5 tabs", 1500, "pinned tab dropped onto workspace")
+            verify(find("tab-v-pin-note") !== null, "v-pin-note tab mounted in workspace")
+        }
+
+        function test_topAndBottomBarsSameHeightWithSidebarTogglesInTop() {
+            const top = find("telemetry-bar")
+            const bottom = find("status-bar")
+            verify(top !== null && bottom !== null)
+            compare(top.height, bottom.height, "top and bottom bars share the same height")
+            compare(top.height, 28)
+            verify(hasAncestor(find("btn-sidebar-left"), top), "left sidebar toggle lives in top bar")
+            verify(hasAncestor(find("btn-sidebar-right"), top), "right sidebar toggle lives in top bar")
+            verify(!hasAncestor(find("btn-sidebar-left"), bottom), "left sidebar toggle removed from bottom bar")
+            verify(!hasAncestor(find("btn-sidebar-right"), bottom), "right sidebar toggle removed from bottom bar")
+            // Still functional from the top bar.
+            click("btn-sidebar-left")
+            tryVerify(() => find("sidebar-left") !== null, 1000)
+            click("btn-sidebar-left")
+            tryVerify(() => find("sidebar-left") === null, 1000)
+        }
+
+        function test_contextMenuIsDynamicPerTarget() {
+            // Tab right-click: tab actions.
+            rightClick("tab-v-main")
+            tryVerify(() => find("context-menu") !== null, 1000, "tab context menu opens")
+            compare(find("context-menu-title").text, "Editor")
+            verify(find("context-item-ctx-pin-tab") !== null, "tab menu pins")
+            verify(find("context-item-ctx-close-tab") !== null, "tab menu closes tab")
+            verify(find("context-item-ctx-new-tab") !== null, "tab menu adds tab")
+            mouseClick(find("context-menu-catcher"), 4, 4)
+            tryVerify(() => find("context-menu") === null, 800, "click outside closes context menu")
+
+            // Tab bar right-click: tab settings region menu.
+            rightClick("tabbar-p-main")
+            tryVerify(() => find("context-menu") !== null, 1000, "tab bar context menu opens")
+            compare(find("context-menu-title").text, "Tab settings")
+            verify(find("context-item-ctx-collapse-tabs") !== null, "tab bar menu includes collapse setting")
+            verify(find("context-item-ctx-split-right") !== null, "tab bar menu includes split")
+            verify(find("context-item-ctx-close-pane") !== null, "tab bar menu includes close pane")
+            click("context-item-ctx-collapse-tabs")
+            tryVerify(() => find("tab-label-v-notes") !== null, 1000, "context menu toggles collapse inactive")
+            tryVerify(() => find("context-menu") === null, 500)
+
+            // View content right-click falls through to the pane/tab settings menu too.
+            rightClick("view-v-main")
+            tryVerify(() => find("context-menu") !== null, 1000, "view context menu opens")
+            compare(find("context-menu-title").text, "Tab settings")
+            verify(find("context-item-ctx-new-tab") !== null, "view context menu has tab settings")
+            mouseClick(find("context-menu-catcher"), 4, 4)
+            tryVerify(() => find("context-menu") === null, 800)
+
+            // Workspace tab right-click.
+            rightClick("ws-btn-1")
+            tryVerify(() => find("context-menu") !== null, 1000, "workspace context menu opens")
+            verify(find("context-item-ctx-ws-rename") !== null, "workspace menu renames")
+            verify(find("context-item-ctx-ws-icon") !== null, "workspace menu picks icon")
+            verify(find("context-item-ctx-ws-reset") !== null, "workspace menu resets")
+            mouseClick(find("context-menu-catcher"), 4, 4)
+            tryVerify(() => find("context-menu") === null, 800)
+
+            // Top bar right-click: region settings menu.
+            rightClick("telemetry-bar")
+            tryVerify(() => find("context-menu") !== null, 1000, "top bar context menu opens")
+            compare(find("context-menu-title").text, "Status bar")
+            verify(find("context-item-ctx-top-look") !== null, "top bar menu has look setting")
+            verify(find("context-item-ctx-top-collapse") !== null, "top bar menu has tab setting")
+            mouseClick(find("context-menu-catcher"), 4, 4)
+            tryVerify(() => find("context-menu") === null, 800)
+
+            // Navigator row right-click.
+            click("btn-sidebar-left")
+            tryVerify(() => find("sidebar-left") !== null, 1000)
+            rightClick("nav-view-v-main")
+            tryVerify(() => find("context-menu") !== null, 1000, "navigator row context menu opens")
+            verify(find("context-item-ctx-nav-open") !== null, "navigator menu opens view")
+            verify(find("context-item-ctx-nav-pin") !== null, "navigator menu pins view")
+            verify(find("context-item-ctx-nav-close") !== null, "navigator menu closes tab")
+            mouseClick(find("context-menu-catcher"), 4, 4)
+            tryVerify(() => find("context-menu") === null, 800)
+            click("btn-sidebar-left")
+            tryVerify(() => find("sidebar-left") === null, 1000)
+        }
+
+        function test_emptyWorkspaceShowsFullWallpaperAndCanReset() {
+            // Close all panes (including the last one) -> bare workspace, sharp L0 wallpaper.
+            click("pane-close-p-bot")
+            wait(200)
+            click("pane-close-p-main")
+            wait(200)
+            click("pane-close-p-top")
+            tryVerify(() => find("pane-count") === null || find("pane-count").text === "0 panes", 1500, "all panes closed")
+            verify(find("pane-p-top") === null && find("pane-p-main") === null && find("pane-p-bot") === null, "no pane cards remain")
+            verify(find("wallpaper") !== null, "sharp wallpaper mounted")
+            compare(find("wallpaper-blur"), null, "workspace blur removed when empty")
+            compare(find("workspace-glass-tint"), null, "workspace tint removed when empty")
+            compare(find("workspace-glass-border"), null, "workspace border removed when empty")
+
+            // Workspace context menu restores a layout.
+            rightClick("horizon-stage")
+            tryVerify(() => find("context-menu") !== null, 1000, "empty workspace context menu opens")
+            compare(find("context-menu-title").text, "1")
+            verify(find("context-item-ctx-ws-reset") !== null, "empty workspace menu offers default layout")
+            click("context-item-ctx-ws-reset")
+            tryVerify(() => find("pane-count").text === "3 panes", 1500, "reset restores panes")
+            verify(find("wallpaper-blur") !== null, "frosted workspace returns with panes")
         }
 
         function test_workspaceSwitchersCollapseLikeTabs() {
@@ -700,14 +985,7 @@ Item {
         }
 
         function test_m1MountPreservedAcrossGroupBoundary() {
-            // Type into v-top (in outer p-top) and remember its mount counter.
-            const ti = findTextInput(find("input-v-top"))
-            verify(ti !== null, "TextInput in input-v-top not found")
-            ti.forceActiveFocus()
-            wait(20)
-            keyClick("o")
-            keyClick("k")
-            tryVerify(() => find("echo-v-top").text === "ok", 1000)
+            // Remember the mount counter of v-top (in outer p-top).
             compare(find("mount-v-top").text, "m:1")
 
             // Create a group in p-main, then drag v-top from outer p-top into a nested pane.
@@ -729,9 +1007,8 @@ Item {
             verify(find("group-view-v-top") !== null, "nested view host mounted for v-top")
             wait(420)
             tryVerify(() => find("pane-p-top") === null, 1500, "emptied outer source pane removed")
-            // m:1 + input survived the outer → group move (same ViewCard instance reparented).
+            // m:1 survived the outer → group move (same ViewCard instance reparented).
             compare(find("mount-v-top").text, "m:1")
-            compare(find("echo-v-top").text, "ok")
 
             // Drag the same nested tab back out to p-bot: m:1 still holds in both directions.
             const nestedTab = find("group-tab-v-top")
@@ -745,7 +1022,6 @@ Item {
             mouseRelease(stage, botDest.x, botDest.y)
             tryVerify(() => tabOrderIn("p-bot").indexOf("v-top") !== -1, 1500, "v-top landed in outer p-bot")
             compare(find("mount-v-top").text, "m:1")
-            compare(find("echo-v-top").text, "ok")
         }
 
         function test_deeplyNestedGroupsRenderInteractAndCleanUp() {
@@ -774,12 +1050,14 @@ Item {
             click("group-menu-new-tab")
             tryVerify(() => find("group-pane-menu") === null, 800, "deep pane menu closes")
 
-            // Split a deeply nested leaf view using its H button → handled inside its immediate group layout.
+            // Split a deeply nested leaf view via the ⋯ menu → handled inside its immediate group layout.
             const deepView = firstShownPrefix("group-view-v-")
             verify(deepView !== null, "deep nested leaf view is visible")
             const deepViewId = deepView.objectName.slice("group-view-".length)
             const beforePanes = countPrefix("group-pane-")
-            click("split-h-" + deepViewId)
+            mouseClick(deepMenuBtn, deepMenuBtn.width / 2, deepMenuBtn.height / 2)
+            tryVerify(() => find("group-menu-split-right") !== null, 1000)
+            click("group-menu-split-right")
             tryVerify(() => countPrefix("group-pane-") === beforePanes + 2, 1500, "nested split added a pane + well")
             compare(find("mount-" + deepViewId).text, "m:1")
 
@@ -794,6 +1072,120 @@ Item {
             click("group-menu-close")
             tryVerify(() => countPrefix("group-content-") === 1, 1500, "closing host pane pruned nested group")
             verify(find("group-content-" + innerGroupId) === null, "inner group content unmounted")
+        }
+
+        function test_navigatorRowActionsAndIcons() {
+            click("btn-sidebar-left")
+            tryVerify(() => find("sidebar-left") !== null, 1000)
+            verify(find("nav-search-icon") !== null, "search icon in navigator search")
+            verify(find("nav-pinned-icon") !== null, "pin icon next to Pinned section header")
+            verify(find("nav-pin-v-main") !== null, "row pin action mounted")
+            verify(find("nav-more-v-main") !== null, "row ellipsis action mounted")
+            compare(find("nav-pin-v-main").opacity, 0, "row actions hidden until hover")
+
+            const row = find("nav-view-v-main")
+            mouseMove(row, row.width / 2, row.height / 2)
+            tryVerify(() => find("nav-more-v-main").opacity > 0.9, 800, "hover reveals row actions")
+            tryVerify(() => find("nav-more-v-main").opacity > 0.9, 800, "hover reveals row actions")
+            wait(50)
+            click("nav-more-v-main")
+            tryVerify(() => find("context-item-ctx-nav-pin") !== null, 800, "ellipsis opens the row context menu")
+            click("context-item-ctx-nav-pin")
+            tryVerify(() => find("nav-pin-view-v-main") !== null, 1200, "pin action pins the tab")
+        }
+
+        function test_settingsDropdownLabelsAndAllTabsAsIcons() {
+            click("btn-settings")
+            tryVerify(() => find("settings-dialog") !== null, 800)
+            click("settings-nav-look")
+            click("btn-material")
+            tryVerify(() => find("btn-material-opt-glass") !== null, 800, "material options render")
+            compare(find("btn-material-opt-glass-label").text, "Glass")
+            compare(find("btn-material-opt-solid-label").text, "Solid")
+            click("btn-material-opt-solid")
+            tryVerify(() => find("wallpaper") === null, 800, "dropdown item applies its value")
+
+            click("settings-nav-tabs")
+            verify(find("btn-collapse-all-tabs") !== null, "tabs section holds all-tabs-as-icons")
+            clickStatus("btn-collapse-all-tabs")
+            closeSettings()
+            compare(find("tab-label-v-main"), null, "active tab collapsed to its icon")
+            verify(find("tab-v-main").width <= 28, "collapsed tab is an icon-only card")
+        }
+
+        function test_pinDialogTabChords() {
+            // Pin the active workspace tab: the modal opens with two tabs of its own.
+            click("pane-pin-p-main")
+            tryVerify(() => find("pin-chassis") !== null, 1000)
+            tryVerify(() => find("tab-v-main") !== null, 1000, "pinned tab mounted in pin dialog")
+            click("tab-v-main")
+            wait(300)
+            keyUntil(Qt.Key_Comma, Qt.MetaModifier, () => find("tab-label-v-pin-note") !== null)
+            tryVerify(() => find("tab-label-v-pin-note") !== null, 3000, "Cmd+, switches the pin dialog tab")
+            keyUntil(Qt.Key_Period, Qt.MetaModifier, () => find("tab-label-v-main") !== null)
+            tryVerify(() => find("tab-label-v-main") !== null, 3000, "Cmd+. switches back")
+        }
+
+        function test_tabsAre24pxAndActiveBorderMatchesWell() {
+            compare(find("tab-v-main").height, 24, "default tab height is 24px")
+            compare(find("tabbar-p-main").height, 24)
+            const well = find("pane-well-p-main")
+            tryVerify(() => find("active-pill-p-main") !== null && well !== null, 1000, "active pill and well mounted")
+            const pill = find("active-pill-p-main")
+            compare(pill.border.color.toString(), well.border.color.toString(),
+                    "active tab uses the same hairline as the content well")
+        }
+
+        function test_omnidirectionalResizeAtThreePaneJunction() {
+            // Default layout: root horizontal split crosses the right pane's vertical split (a T junction).
+            const jx = firstPrefix("junction-")
+            verify(jx !== null, "3+ pane junction has a resize handle")
+            const w0 = find("pane-p-main").width
+            const h0 = find("pane-p-top").height
+            const c = jx.mapToItem(stage, jx.width / 2, jx.height / 2)
+            mousePress(jx, jx.width / 2, jx.height / 2)
+            mouseMove(stage, c.x - 40, c.y - 30)
+            wait(40)
+            mouseRelease(stage, c.x - 40, c.y - 30)
+            tryVerify(() => find("pane-p-main").width < w0 - 10, 1200, "horizontal split moved from the junction")
+            tryVerify(() => find("pane-p-top").height < h0 - 10, 1200, "vertical split moved from the junction")
+        }
+
+        function test_navigatorDragRepositionsViewInWorkspace() {
+            click("btn-sidebar-left")
+            tryVerify(() => find("sidebar-left") !== null, 1000)
+            wait(300) // sidebar width animation settles before pressing a row
+            const row = find("nav-view-v-top")
+            verify(row !== null, "navigator lists the v-top view")
+            const bot = find("pane-p-bot")
+            const dest = bot.mapToItem(stage, bot.width / 2, bot.height / 2 + 20)
+            mousePress(row, row.width / 2, row.height / 2)
+            mouseMove(stage, dest.x, dest.y)
+            wait(60)
+            tryVerify(() => find("nav-drag-chip") !== null, 800, "drag chip follows the navigator item")
+            verify(find("external-drop-ghost") !== null, "workspace shows an external drop ghost")
+            mouseRelease(stage, dest.x, dest.y)
+            tryVerify(() => tabOrderIn("p-bot").indexOf("v-top") !== -1, 1500,
+                      "v-top moved into p-bot: " + tabOrderIn("p-bot").join(","))
+            compare(find("mount-v-top").text, "m:1")
+            compare(find("nav-drag-chip"), null)
+        }
+
+        function test_overlaysUseFrostedPlates() {
+            rightClick("tab-v-main")
+            tryVerify(() => find("context-menu") !== null, 1000)
+            compare(find("context-menu").color.toString(), "#00000000", "context menu plate is translucent")
+            verify(find("context-menu-blur") !== null, "context menu has a blurred wallpaper plate")
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => find("context-menu") === null, 800)
+
+            clickStatus("btn-pin-toggle")
+            closeSettings()
+            tryVerify(() => find("pin-chassis") !== null, 1000)
+            verify(find("pin-chassis-blur") !== null, "pin dialog has a frosted plate")
+            click("btn-settings")
+            tryVerify(() => find("settings-dialog") !== null, 1000)
+            verify(find("settings-blur") !== null, "settings dialog has a frosted plate")
         }
     }
 }

@@ -22,7 +22,11 @@
   } from '../../src/vendor/horizon-core.js'
   import { easeLayout } from '../../src/vendor/formula-motion.js'
   import Stage from './Stage.svelte'
-  import { HL, HL_GLASS, HORIZON_METRICS, HORIZON_THEME } from './tokens.js'
+  import SettingsDialog from './SettingsDialog.svelte'
+  import GlassPlate from './GlassPlate.svelte'
+  import { Input } from '../../src/ui/index.js'
+  import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
+  import { HL, HL_GLASS, HORIZON_METRICS, HORIZON_THEME, WALLPAPER_SRC } from './tokens.js'
 
   setTheme(HORIZON_THEME)
 
@@ -73,12 +77,8 @@
   }
 
   // Default material/backdrop from the mockup (DEFAULT_APP_SETTINGS):
-  // glass over Mountain Dusk with the lit rim. Toggles in the status bar flip
-  // back to the solid/hairline fixture look.
-  const WALLPAPER_SRC =
-    typeof Qt !== 'undefined' && typeof Qt.resolvedUrl === 'function'
-      ? Qt.resolvedUrl('examples/horizon/assets/mountain-dusk.jpg')
-      : '/examples/horizon/assets/mountain-dusk.jpg'
+  // glass over Mountain Dusk (WALLPAPER_SRC in tokens.js). Panes use the hairline
+  // rim by default; the lit highlight ring is opt-in from the status bar / Settings > Look.
 
   // Sidebar widths
   const LEFT_SIDEBAR_W = 220
@@ -201,6 +201,20 @@
 
   const DESK_COUNT = 5
   const DESK_ICONS = ['layers', 'file', 'terminal', 'folder', 'code']
+  const WS_ICON_CHOICES = [
+    'layers',
+    'file',
+    'terminal',
+    'folder',
+    'code',
+    'pin',
+    'sliders',
+    'square',
+    'circle',
+    'info',
+    'alert-triangle',
+    'maximize'
+  ]
 
   function makeDeskConfig(index) {
     if (index === 0) {
@@ -249,20 +263,42 @@
   let desks = $state(Array.from({ length: DESK_COUNT }, (_, i) => makeDeskConfig(i)))
   let activeDesk = $state(0)
   let config = $state(makeDeskConfig(0))
-  let viewValues = $state({})
   let viewTitles = $state(startOverflow ? { ...INITIAL_TITLES, ...OVERFLOW_TITLES } : { ...INITIAL_TITLES })
   let viewIcons = $state(startOverflow ? { ...INITIAL_ICONS, ...OVERFLOW_ICONS } : { ...INITIAL_ICONS })
   let motionTier = $state('full')
   let material = $state('glass')
-  let rim = $state('lit')
+  let rim = $state('hairline')
   let collapseInactiveTabs = $state(!startOverflow)
+  let collapseAllTabs = $state(false)
   let settingsOpen = $state(false)
+  let contextMenu = $state(null)
+  let deskIcons = $state([...DESK_ICONS])
+  let deskNames = $state(['1', '2', '3', '4', '5'])
+  let wsRenaming = $state(null)
+  let wsRenameDraft = $state('')
+  let navSearch = $state('')
+  let navCollapsed = $state(new Set())
+  let navSelectedId = $state('v-main')
+  // Keyboard focus reveals the row actions that hover reveals with the pointer.
+  let navRevealId = $state(null)
+  let navDrag = $state(null)
+  let skipNextNavClick = false
   let leftOpen = $state(startSidebars)
   let rightOpen = $state(startSidebars)
   let leftW = $state(startSidebars ? LEFT_SIDEBAR_W : 0)
   let rightW = $state(startSidebars ? RIGHT_SIDEBAR_W : 0)
   const sidebarAnims = { left: 0, right: 0 }
   let stageApi = null
+  let pinStageApi = null
+  let systemReduced = $state(prefersReducedMotion())
+
+  // Workspace switch transition: the outgoing stage slides out while the
+  // incoming stage slides in from the opposite edge, both ease-out-circ.
+  const WS_TRANSITION_MS = 400
+  let wsOutgoing = $state(null)
+  let wsOffset = $state(0)
+  let wsDir = $state(0)
+  let wsAnimRaf = 0
 
   // Persistent pinned overlay (modal ↔ dock) with its own full layout stage.
   let pinOpen = $state(false)
@@ -273,6 +309,8 @@
   let pinResize = null
   let pinAnimRaf = 0
   let pinBootstrapped = false
+  let pinEnterShown = $state(false)
+  let pinEnterTimer = 0
 
   // Group tabs: group view id -> nested LayoutConfig.
   let groupLayouts = $state({})
@@ -285,8 +323,15 @@
   let wsNode = null
   let rootSize = $state({ width: 1440, height: 900 })
   let wsRect = $state({ x: 6, y: 40, w: 1428, h: 830 })
+  let leftRect = $state({ x: 6, y: 40, w: 220, h: 830 })
+  let rightRect = $state({ x: 1214, y: 40, w: 240, h: 830 })
+
+  const wsShift = $derived(wsDir * wsOffset * Math.max(0, wsRect.w))
+  const incomingX = $derived(Math.abs(wsShift) > 0.01 ? Math.round(wsShift * 1000) / 1000 : 0)
+  const outgoingX = $derived(incomingX ? -incomingX : 0)
 
   const isGlass = $derived(material === 'glass')
+  const hasPanes = $derived(Boolean(config?.root))
   const statusBtnClass = $derived(
     isGlass
       ? `group flex flex-row items-center gap-[5px] h-7 px-[7px] rounded border border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}] shrink-0`
@@ -299,7 +344,7 @@
   )
   const sidebarLook = $derived(
     isGlass
-      ? `border border-[${HL_GLASS.borderLayer1}] bg-[#141313]/72`
+      ? 'relative border border-transparent'
       : `border border-[#5e5854]/45 bg-[${HL.layer1}]`
   )
   const sideBtnLook = $derived(
@@ -370,6 +415,30 @@
     }
   }
 
+  function attachSidebar(side) {
+    return (node) => {
+      const measure = () => {
+        const r = getRect(node)
+        if (r.width > 0.5 && r.height > 0.5) {
+          const prev = side === 'left' ? leftRect : rightRect
+          if (
+            Math.abs(prev.x - r.x) > 0.5 ||
+            Math.abs(prev.y - r.y) > 0.5 ||
+            Math.abs(prev.w - r.width) > 0.5 ||
+            Math.abs(prev.h - r.height) > 0.5
+          ) {
+            const next = { x: r.x, y: r.y, w: r.width, h: r.height }
+            if (side === 'left') leftRect = next
+            else rightRect = next
+          }
+        }
+      }
+      measure()
+      const off = onMoved(node, measure)
+      return () => off?.()
+    }
+  }
+
   function cycleMaterial() {
     material = material === 'glass' ? 'solid' : 'glass'
   }
@@ -421,11 +490,88 @@
     stageApi?.activateView?.(viewId)
   }
 
+  function easeOutCirc(t) {
+    if (t <= 0) return 0
+    if (t >= 1) return 1
+    return Math.sqrt(1 - (t - 1) * (t - 1))
+  }
+
+  function stopWorkspaceTransition() {
+    if (wsAnimRaf) {
+      cancelAnimationFrame(wsAnimRaf)
+      wsAnimRaf = 0
+    }
+    wsOutgoing = null
+    wsOffset = 0
+    wsDir = 0
+  }
+
   function switchDesk(index) {
     if (index === activeDesk || index < 0 || index >= DESK_COUNT) return
-    desks[activeDesk] = config
+    stopWorkspaceTransition()
+    const oldIndex = activeDesk
+    const oldConfig = config
+    desks[oldIndex] = oldConfig
     activeDesk = index
     config = desks[index]
+    if (motionTier !== 'full' || systemReduced || !(wsRect.w > 0)) return
+    wsOutgoing = { config: oldConfig }
+    wsDir = index > oldIndex ? 1 : -1
+    wsOffset = 1
+    const startedAt = Date.now()
+    const step = () => {
+      const raw = Math.min(1, (Date.now() - startedAt) / WS_TRANSITION_MS)
+      wsOffset = 1 - easeOutCirc(raw)
+      if (raw < 1) {
+        wsAnimRaf = requestAnimationFrame(step)
+      } else {
+        wsAnimRaf = 0
+        wsOffset = 0
+        wsOutgoing = null
+        wsDir = 0
+      }
+    }
+    step()
+  }
+
+  function setWorkspaceName(name) {
+    const next = [...deskNames]
+    next[activeDesk] = name && name.trim().length > 0 ? name.trim() : String(activeDesk + 1)
+    deskNames = next
+  }
+
+  function wsLabel(index) {
+    const name = deskNames[index]
+    return name && name.length > 0 ? name : String(index + 1)
+  }
+
+  function beginRenameDesk(index) {
+    const di = index ?? activeDesk
+    if (di !== activeDesk) switchDesk(di)
+    wsRenaming = di
+    const cur = deskNames[di]
+    wsRenameDraft = cur && cur !== String(di + 1) ? cur : ''
+    settingsOpen = false
+  }
+
+  function commitRenameDesk() {
+    if (wsRenaming === null) return
+    const i = wsRenaming
+    const next = [...deskNames]
+    const v = wsRenameDraft.trim()
+    next[i] = v.length > 0 ? v : String(i + 1)
+    deskNames = next
+    wsRenaming = null
+  }
+
+  function cancelRenameDesk() {
+    wsRenaming = null
+  }
+
+  function chooseDeskIcon(name) {
+    const next = [...deskIcons]
+    next[activeDesk] = name
+    deskIcons = next
   }
 
   // ── Pin overlay (modal ↔ dock) ──
@@ -495,15 +641,37 @@
     }
   }
 
+  function beginPinEnter() {
+    if (pinEnterTimer) {
+      clearTimeout(pinEnterTimer)
+      pinEnterTimer = 0
+    }
+    pinEnterShown = false
+    pinEnterTimer = setTimeout(() => {
+      pinEnterTimer = 0
+      pinEnterShown = true
+    }, 20)
+  }
+
+  function cancelPinEnter() {
+    if (pinEnterTimer) {
+      clearTimeout(pinEnterTimer)
+      pinEnterTimer = 0
+    }
+    pinEnterShown = false
+  }
+
   function togglePinOpen() {
     if (!pinOpen) {
       ensurePinConfig()
       if (pinMode === 'dock') stageApi?.captureBefore('pointer')
       pinOpen = true
       pinRect = pinTargetRect(pinMode)
+      beginPinEnter()
     } else {
       if (pinMode === 'dock') stageApi?.captureBefore('pointer')
       cancelPinAnim()
+      cancelPinEnter()
       pinOpen = false
     }
   }
@@ -515,6 +683,7 @@
       stageApi?.captureBefore('pointer')
       pinOpen = true
       pinRect = pinTargetRect('dock')
+      beginPinEnter()
       return
     }
     const nextMode = pinMode === 'modal' ? 'dock' : 'modal'
@@ -547,6 +716,7 @@
     if (!wasOpen) {
       pinOpen = true
       pinRect = pinTargetRect(pinMode)
+      beginPinEnter()
     }
   }
 
@@ -628,6 +798,65 @@
     dropGroupLayouts(tabIds)
   }
 
+  function handlePinDragMove(clientX, clientY, payload) {
+    stageApi?.externalDragMove?.(clientX, clientY, payload)
+  }
+
+  function handlePinDragCancel() {
+    stageApi?.externalDragCancel?.()
+  }
+
+  function handlePinDropToWorkspace(clientX, clientY, payload) {
+    if (!payload || !payload.tabIds || payload.tabIds.length === 0) return false
+    const drop = stageApi?.externalDragEnd?.(clientX, clientY, payload)
+    if (!drop) return false
+    const tabIds = [...payload.tabIds]
+    const activeTabId = payload.activeTabId
+
+    let nextPin = cloneConfig(pinConfig)
+    for (let i = 0; i < tabIds.length; i++) {
+      const res = removeViewFromLayout(nextPin, tabIds[i])
+      if (!res.root) {
+        nextPin = { root: null }
+        break
+      }
+      nextPin = res
+    }
+
+    let nextOuter = null
+    const nextGroups = { ...groupLayouts }
+    if (drop.targetKind === 'group') {
+      const gcfg = groupLayouts[drop.targetGroupId]
+      if (!gcfg?.root) return false
+      const nextT = cloneConfig(gcfg)
+      if (!insertTabsIntoConfig(nextT, drop.targetPaneId, drop.hoverKind, drop.side, drop.tabIndex, tabIds, activeTabId)) return false
+      ensureTabGroupIds(nextT.root, gcfg.root)
+      nextGroups[drop.targetGroupId] = nextT
+    } else {
+      nextOuter = cloneConfig(config)
+      if (!nextOuter.root) return false
+      if (!insertTabsIntoConfig(nextOuter, drop.targetPaneId, drop.hoverKind, drop.side, drop.tabIndex, tabIds, activeTabId)) return false
+      ensureTabGroupIds(nextOuter.root, config.root)
+    }
+
+    stageApi?.captureBefore('pointer')
+    if (nextOuter) config = nextOuter
+    groupLayouts = nextGroups
+    if (nextPin.root) {
+      ensureTabGroupIds(nextPin.root, pinConfig.root)
+      pinConfig = nextPin
+      if (pinMode === 'modal') {
+        cancelPinEnter()
+        pinOpen = false
+      }
+    } else {
+      pinConfig = { root: null }
+      cancelPinEnter()
+      pinOpen = false
+    }
+    return true
+  }
+
   function onPinResizeDown(ev) {
     if (pinMode !== 'dock') return
     pinResize = { node: ev.currentTarget, pointerId: ev.pointerId }
@@ -654,6 +883,26 @@
     releasePointerCapture(node, pointerId)
   }
 
+  function pinNavView(viewId) {
+    const loc = locateView(viewId)
+    if (!loc) return
+    if (loc.groupId) handleGroupPinView(loc.groupId, loc.paneId, viewId)
+    else handlePinActiveTab(loc.paneId, viewId)
+  }
+
+  function unpinNavView(viewId) {
+    const grp = pinConfig?.root ? findFirstTabGroup(pinConfig.root) : null
+    if (grp) handleUnpinActiveTab(grp.id, viewId)
+  }
+
+  function unpinFocusedPinTab() {
+    const pid = pinStageApi?.getFocusedPaneId?.()
+    const pane =
+      findPaneById(pinConfig?.root, pid) ?? (pinConfig?.root ? findFirstTabGroup(pinConfig.root) : null)
+    const vid = pane?.tabs[pane.activeTabIndex]
+    if (vid) handleUnpinActiveTab(pane.id, vid)
+  }
+
   function pinFocusedWorkspaceTab() {
     const pid = stageApi?.getFocusedPaneId?.()
     const group =
@@ -662,6 +911,13 @@
     const vid = group.tabs[group.activeTabIndex]
     if (vid) handlePinActiveTab(group.id, vid)
   }
+
+  $effect(() => {
+    const off = onMotionChange(() => {
+      systemReduced = prefersReducedMotion()
+    })
+    return () => off?.()
+  })
 
   $effect(() => {
     if (startGroup && !groupBootstrapped) {
@@ -673,6 +929,21 @@
   $effect(() => {
     const off = onWindowKeyDown((ev) => {
       const k = ev.key
+      if (contextMenu && k === 'Escape') {
+        ev.preventDefault?.()
+        contextMenu = null
+        return
+      }
+      if (navDrag && k === 'Escape') {
+        ev.preventDefault?.()
+        onNavRowCancel()
+        skipNextNavClick = true
+        setTimeout(() => { skipNextNavClick = false }, 0)
+        return
+      }
+      // The pin dialog is a stage of its own: while it is open, tab chords act
+      // on its focused pane instead of the workspace stage underneath it.
+      const tabApi = pinOpen && pinStageApi ? pinStageApi : stageApi
       // Qt swaps Ctrl/Meta on macOS: Command arrives as ctrlKey there.
       const cmd = (ev.metaKey || ev.ctrlKey) && !ev.altKey
       if (cmd) {
@@ -681,14 +952,19 @@
           togglePinOpen()
           return
         }
+        if (k === ' ' || k === 'Space') {
+          ev.preventDefault?.()
+          tabApi?.addFocusedTab?.()
+          return
+        }
         if (k === ',') {
           ev.preventDefault?.()
-          stageApi?.switchFocusedTab?.(-1)
+          tabApi?.switchFocusedTab?.(-1)
           return
         }
         if (k === '.') {
           ev.preventDefault?.()
-          stageApi?.switchFocusedTab?.(1)
+          tabApi?.switchFocusedTab?.(1)
           return
         }
         return
@@ -701,18 +977,20 @@
       }
       if (k === ',') {
         ev.preventDefault?.()
-        stageApi?.moveFocusedTab?.(-1)
+        tabApi?.moveFocusedTab?.(-1)
         return
       }
       if (k === '.') {
         ev.preventDefault?.()
-        stageApi?.moveFocusedTab?.(1)
+        tabApi?.moveFocusedTab?.(1)
         return
       }
       if (k === 'p' || k === 'P') {
         ev.preventDefault?.()
-        if (ev.shiftKey) pinFocusedWorkspaceTab()
-        else togglePinMode()
+        if (ev.shiftKey) {
+          if (pinOpen) unpinFocusedPinTab()
+          else pinFocusedWorkspaceTab()
+        }
       }
     })
     return () => off?.()
@@ -732,18 +1010,210 @@
     }
   })
 
-  const paneGroups = $derived.by(() => {
+  const navTree = $derived.by(() => {
     if (!config?.root) return []
-    const solved = computeLayoutRects(config.root, { width: 1024, height: 620 }, HORIZON_METRICS)
-    return solved.paneList.map((p) => ({
-      id: p.id,
-      activeId: p.config.tabs[p.config.activeTabIndex] ?? null,
-      tabs: [...p.config.tabs]
-    }))
+    const walkConfig = (cfg, prefix, depth) => {
+      if (!cfg?.root) return []
+      const solvedNav = computeLayoutRects(
+        cfg.root,
+        depth === 0 ? { width: 1024, height: 620 } : { width: 800, height: 500 },
+        HORIZON_METRICS
+      )
+      return solvedNav.paneList.map((p, idx) => {
+        const paneKey = `${prefix}-${p.id}`
+        return {
+          kind: 'pane',
+          id: paneKey,
+          label: `Pane ${idx + 1}`,
+          depth,
+          tabs: p.config.tabs.length,
+          children: p.config.tabs.map((vid) => {
+            const isGroup = Boolean(groupLayouts[vid])
+            return {
+              kind: isGroup ? 'group' : 'view',
+              id: `${paneKey}-${vid}`,
+              viewId: vid,
+              label: viewTitles[vid] ?? vid,
+              icon: isGroup ? 'layers' : viewIcons[vid] ?? 'file',
+              color: isGroup ? '#56c271' : '#5ab6f8',
+              depth: depth + 1,
+              children: isGroup ? walkConfig(groupLayouts[vid], `${paneKey}-${vid}`, depth + 2) : []
+            }
+          })
+        }
+      })
+    }
+    return walkConfig(config, 'root', 0)
   })
 
-  function setValue(viewId, value) {
-    viewValues = { ...viewValues, [viewId]: value }
+  const pinnedViewIds = $derived.by(() => {
+    if (!pinConfig?.root) return []
+    const solvedPin = computeLayoutRects(pinConfig.root, { width: 420, height: 320 }, HORIZON_METRICS)
+    const out = []
+    for (let i = 0; i < solvedPin.paneList.length; i++) {
+      const tabs = solvedPin.paneList[i].config.tabs
+      for (let t = 0; t < tabs.length; t++) if (out.indexOf(tabs[t]) === -1) out.push(tabs[t])
+    }
+    return out
+  })
+
+  function navMatches(node, q) {
+    return (
+      String(node.label ?? '').toLowerCase().indexOf(q) !== -1 ||
+      String(node.viewId ?? node.id ?? '').toLowerCase().indexOf(q) !== -1
+    )
+  }
+
+  const navRows = $derived.by(() => {
+    const q = navSearch.trim().toLowerCase()
+    const filter = (nodes) => {
+      if (!q) return nodes
+      const out = []
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i]
+        const self = navMatches(node, q)
+        const kids = node.children?.length ? filter(node.children) : []
+        if (self || kids.length) {
+          out.push({ ...node, children: self && node.kind !== 'view' ? node.children : kids })
+        }
+      }
+      return out
+    }
+    const rows = []
+    const walk = (nodes) => {
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i]
+        const hasChildren = Boolean(node.children?.length)
+        const collapsed = navCollapsed.has(node.id) && !q
+        rows.push({ ...node, hasChildren, collapsed })
+        if (hasChildren && !collapsed) walk(node.children)
+      }
+    }
+    walk(filter(navTree))
+    return rows
+  })
+
+  const pinnedNavRows = $derived.by(() => {
+    const q = navSearch.trim().toLowerCase()
+    const rows = []
+    for (let i = 0; i < pinnedViewIds.length; i++) {
+      const vid = pinnedViewIds[i]
+      const row = { viewId: vid, label: viewTitles[vid] ?? vid, icon: viewIcons[vid] ?? 'file' }
+      if (!q || navMatches(row, q)) rows.push(row)
+    }
+    return rows
+  })
+
+  function toggleNav(nodeId) {
+    const next = new Set(navCollapsed)
+    if (next.has(nodeId)) next.delete(nodeId)
+    else next.add(nodeId)
+    navCollapsed = next
+  }
+
+  // Row actions ride along on hover; keyboard focus reveals them too.
+  function navActionsLook(viewId) {
+    return navRevealId === viewId ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+  }
+
+  function navReveal(viewId) {
+    navRevealId = viewId
+  }
+
+  function navHideReveal(viewId) {
+    if (navRevealId === viewId) navRevealId = null
+  }
+
+  function navRowMenu(ev, node) {
+    if (node.kind === 'group') contextGroupNavMenu(ev, node)
+    else contextNavViewMenu(ev, node.viewId)
+  }
+
+  // ── Navigator → workspace drag: reuse the external drop-hover path from the pin overlay ──
+  const NAV_DRAG_THRESHOLD = 4
+
+  function navDragPayload(viewId) {
+    return { active: true, sourceGroup: null, tabIds: [viewId], activeTabId: viewId }
+  }
+
+  function onNavRowDown(ev, viewId, source) {
+    const pt = pointOf(ev)
+    const target = ev.currentTarget
+    navDrag = {
+      viewId,
+      source,
+      startX: pt.x,
+      startY: pt.y,
+      x: pt.x,
+      y: pt.y,
+      active: false,
+      target,
+      pointerId: ev.pointerId
+    }
+    setPointerCapture(target, ev.pointerId)
+  }
+
+  function onNavRowMove(ev) {
+    if (!navDrag || !stageApi) return
+    const pt = pointOf(ev)
+    navDrag.x = pt.x
+    navDrag.y = pt.y
+    if (!navDrag.active) {
+      const dx = pt.x - navDrag.startX
+      const dy = pt.y - navDrag.startY
+      if (Math.sqrt(dx * dx + dy * dy) < NAV_DRAG_THRESHOLD) return
+      navDrag.active = true
+    }
+    stageApi.externalDragMove?.(pt.x, pt.y, navDragPayload(navDrag.viewId))
+  }
+
+  function onNavRowUp() {
+    if (!navDrag) return
+    const { target, pointerId, active, viewId, x, y, source } = navDrag
+    releasePointerCapture(target, pointerId)
+    navDrag = null
+    if (!active) return
+    // A drag also produces a click on release; don't activate the row.
+    skipNextNavClick = true
+    setTimeout(() => { skipNextNavClick = false }, 0)
+    if (source === 'pinned') {
+      handlePinDropToWorkspace(x, y, navDragPayload(viewId))
+      return
+    }
+    const drop = stageApi?.externalDragEnd?.(x, y, navDragPayload(viewId))
+    if (drop) moveNavigatorView(viewId, drop)
+    else stageApi?.externalDragCancel?.()
+  }
+
+  function onNavRowCancel() {
+    if (!navDrag) return
+    const { target, pointerId, active } = navDrag
+    releasePointerCapture(target, pointerId)
+    navDrag = null
+    if (active) stageApi?.externalDragCancel?.()
+  }
+
+  function moveNavigatorView(viewId, drop) {
+    const loc = locateView(viewId)
+    if (!loc) return
+    handleCrossBoundaryDrop({
+      tabIds: [viewId],
+      activeTabId: viewId,
+      sourceKind: loc.groupId ? 'group' : 'outer',
+      sourceGroupId: loc.groupId ?? null,
+      sourcePaneId: loc.paneId,
+      targetKind: drop.targetKind,
+      targetGroupId: drop.targetGroupId,
+      targetPaneId: drop.targetPaneId,
+      hoverKind: drop.hoverKind,
+      side: drop.side,
+      tabIndex: drop.tabIndex
+    })
+  }
+
+  function selectPinnedView(viewId) {
+    navSelectedId = viewId
+    if (!pinOpen) togglePinOpen()
   }
 
   function handleAddTab(paneConfig) {
@@ -798,7 +1268,11 @@
   function handleCloseTab(viewId) {
     const prev = config.root
     const next = removeViewFromLayout(config, viewId)
-    if (!next.root) return
+    if (!next.root) {
+      config = { root: null }
+      dropGroupLayouts([viewId])
+      return
+    }
     ensureTabGroupIds(next.root, prev)
     config = next
     dropGroupLayouts([viewId])
@@ -811,7 +1285,11 @@
     let next = config
     for (let i = 0; i < tabIds.length; i++) {
       const res = removeViewFromLayout(next, tabIds[i])
-      if (!res.root) return
+      if (!res.root) {
+        config = { root: null }
+        dropGroupLayouts(tabIds)
+        return
+      }
       next = res
     }
     ensureTabGroupIds(next.root, prev)
@@ -1205,6 +1683,7 @@
     if (!wasOpen) {
       pinOpen = true
       pinRect = pinTargetRect(pinMode)
+      beginPinEnter()
     }
   }
 
@@ -1266,13 +1745,518 @@
     viewTitles = startOverflow ? { ...INITIAL_TITLES, ...OVERFLOW_TITLES } : { ...INITIAL_TITLES }
     viewIcons = startOverflow ? { ...INITIAL_ICONS, ...OVERFLOW_ICONS } : { ...INITIAL_ICONS }
   }
+
+  // ── Dynamic system-wide context menu ──
+  function contextPoint(ev) {
+    ev?.preventDefault?.()
+    ev?.stopPropagation?.()
+    return { x: ev?.clientX ?? 0, y: ev?.clientY ?? 0 }
+  }
+
+  function openContextMenuAt(x, y, title, items) {
+    const rows = items.filter(Boolean)
+    const width = 232
+    let height = (title ? 28 : 0) + 10
+    for (let i = 0; i < rows.length; i++) height += rows[i].separator ? 9 : 28
+    const maxX = Math.max(6, rootSize.width - width - 6)
+    const maxY = Math.max(6, rootSize.height - height - 6)
+    contextMenu = {
+      x: Math.round(Math.max(6, Math.min(maxX, x))),
+      y: Math.round(Math.max(6, Math.min(maxY, y))),
+      width,
+      height,
+      title: title || '',
+      items: rows
+    }
+  }
+
+  function closeContextMenu() {
+    contextMenu = null
+  }
+
+  function runContextMenuItem(item) {
+    if (!item || item.disabled || item.separator) return
+    const fn = item.onSelect
+    contextMenu = null
+    fn?.()
+  }
+
+  function locateView(viewId) {
+    if (config.root) {
+      const grp = findTabGroupForViewId(config.root, viewId)
+      if (grp) return { groupId: null, paneId: grp.id, tabId: viewId }
+    }
+    for (const gid of Object.keys(groupLayouts)) {
+      const gcfg = groupLayouts[gid]
+      if (!gcfg?.root) continue
+      const grp = findTabGroupForViewId(gcfg.root, viewId)
+      if (grp) return { groupId: gid, paneId: grp.id, tabId: viewId }
+    }
+    return null
+  }
+
+  function contextAddTab(groupId, pane) {
+    if (!pane) return
+    if (!groupId) {
+      handleAddTab(pane)
+      return
+    }
+    const gcfg = groupLayouts[groupId]
+    if (!gcfg?.root) return
+    const newId = `v-${++seq}`
+    viewTitles = { ...viewTitles, [newId]: `Tab ${seq}` }
+    viewIcons = { ...viewIcons, [newId]: 'file' }
+    const next = cloneConfig(gcfg)
+    const p = findPaneById(next.root, pane.id)
+    if (!p) return
+    p.tabs.push(newId)
+    p.activeTabIndex = p.tabs.length - 1
+    ensureTabGroupIds(next.root, gcfg.root)
+    handleGroupConfigChange(groupId, next)
+  }
+
+  function contextCloseTab(groupId, tabId) {
+    if (!tabId) return
+    if (!groupId) {
+      handleCloseTab(tabId)
+      return
+    }
+    const gcfg = groupLayouts[groupId]
+    if (!gcfg?.root) return
+    const next = removeViewFromLayout(gcfg, tabId)
+    if (!next.root) {
+      handleGroupClose(groupId)
+      return
+    }
+    ensureTabGroupIds(next.root, gcfg.root)
+    handleGroupConfigChange(groupId, next)
+  }
+
+  function contextClosePane(groupId, tabIds) {
+    if (!tabIds || tabIds.length === 0) return
+    if (!groupId) {
+      handleClosePane(tabIds)
+      return
+    }
+    let next = cloneConfig(groupLayouts[groupId])
+    if (!next?.root) return
+    const prev = next.root
+    for (let i = 0; i < tabIds.length; i++) {
+      const res = removeViewFromLayout(next, tabIds[i])
+      if (!res.root) {
+        handleGroupClose(groupId)
+        return
+      }
+      next = res
+    }
+    ensureTabGroupIds(next.root, prev)
+    handleGroupConfigChange(groupId, next)
+  }
+
+  function contextCloseOtherTabs(groupId, tabId, pane) {
+    if (!pane) return
+    const others = pane.tabs.filter((t) => t !== tabId)
+    if (others.length === 0) return
+    if (!groupId) {
+      stageApi?.captureBefore('pointer')
+      let next = config
+      for (let i = 0; i < others.length; i++) {
+        const res = removeViewFromLayout(next, others[i])
+        if (!res.root) {
+          config = { root: null }
+          dropGroupLayouts(others)
+          return
+        }
+        next = res
+      }
+      ensureTabGroupIds(next.root, config.root)
+      config = next
+      dropGroupLayouts(others)
+      return
+    }
+    const gcfg = groupLayouts[groupId]
+    if (!gcfg?.root) return
+    let next = cloneConfig(gcfg)
+    for (let i = 0; i < others.length; i++) {
+      const res = removeViewFromLayout(next, others[i])
+      if (!res.root) {
+        handleGroupClose(groupId)
+        return
+      }
+      next = res
+    }
+    ensureTabGroupIds(next.root, gcfg.root)
+    handleGroupConfigChange(groupId, next)
+  }
+
+  function contextWorkspaceMenu(ev) {
+    const pt = contextPoint(ev)
+    const wsName = wsLabel(activeDesk)
+    openContextMenuAt(pt.x, pt.y, wsName, [
+      {
+        id: 'ctx-ws-reset',
+        label: hasPanes ? 'Reset Workspace' : 'Open Default Layout',
+        icon: 'maximize',
+        onSelect: reset
+      },
+      { id: 'ctx-ws-rename', label: 'Rename Workspace', icon: 'edit', onSelect: () => beginRenameDesk(activeDesk) },
+      {
+        id: 'ctx-ws-icon',
+        label: 'Choose Icon',
+        icon: deskIcons[activeDesk],
+        onSelect: () => {
+          settingsOpen = true
+        }
+      },
+      { separator: true, id: 'sep-ws-1' },
+      { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
+    ])
+  }
+
+  function contextWorkspaceTabMenu(ev, di) {
+    const pt = contextPoint(ev)
+    const active = activeDesk === di
+    openContextMenuAt(pt.x, pt.y, wsLabel(di), [
+      {
+        id: 'ctx-ws-switch',
+        label: active ? 'Active Workspace' : 'Switch to Workspace',
+        icon: active ? 'check' : undefined,
+        disabled: active,
+        onSelect: () => switchDesk(di)
+      },
+      { id: 'ctx-ws-rename', label: 'Rename Workspace', icon: 'edit', onSelect: () => beginRenameDesk(di) },
+      {
+        id: 'ctx-ws-icon',
+        label: 'Choose Icon',
+        icon: deskIcons[di],
+        onSelect: () => {
+          if (di !== activeDesk) switchDesk(di)
+          settingsOpen = true
+        }
+      },
+      { separator: true, id: 'sep-ws-tab' },
+      {
+        id: 'ctx-ws-reset',
+        label: 'Reset Workspace',
+        icon: 'maximize',
+        onSelect: () => {
+          if (di !== activeDesk) switchDesk(di)
+          reset()
+        }
+      }
+    ])
+  }
+
+  function contextRegionMenu(ev, region) {
+    const pt = contextPoint(ev)
+    if (region === 'navigator') {
+      openContextMenuAt(pt.x, pt.y, 'Navigator', [
+        { id: 'ctx-nav-hide', label: 'Hide Navigator', icon: 'panel-left', onSelect: () => toggleSidebar('left') },
+        { id: 'ctx-nav-inspector', label: 'Toggle Inspector', icon: 'panel-right', onSelect: () => toggleSidebar('right') },
+        { separator: true, id: 'sep-nav' },
+        { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
+      ])
+      return
+    }
+    if (region === 'inspector') {
+      openContextMenuAt(pt.x, pt.y, 'Inspector', [
+        { id: 'ctx-inspector-hide', label: 'Hide Inspector', icon: 'panel-right', onSelect: () => toggleSidebar('right') },
+        { id: 'ctx-inspector-nav', label: 'Toggle Navigator', icon: 'panel-left', onSelect: () => toggleSidebar('left') },
+        { separator: true, id: 'sep-inspect' },
+        { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
+      ])
+      return
+    }
+    if (region === 'top') {
+      openContextMenuAt(pt.x, pt.y, 'Status bar', [
+        { id: 'ctx-top-nav', label: leftOpen ? 'Hide Navigator' : 'Show Navigator', icon: 'panel-left', onSelect: () => toggleSidebar('left') },
+        { id: 'ctx-top-inspector', label: rightOpen ? 'Hide Inspector' : 'Show Inspector', icon: 'panel-right', onSelect: () => toggleSidebar('right') },
+        { separator: true, id: 'sep-top-1' },
+        {
+          id: 'ctx-top-look',
+          label: `Look: ${isGlass ? 'Glass' : 'Solid'}`,
+          icon: 'layers',
+          onSelect: cycleMaterial
+        },
+        { id: 'ctx-top-rim', label: `Rim: ${rim === 'lit' ? 'Lit' : 'Hairline'}`, icon: 'sliders', onSelect: cycleRim },
+        {
+          id: 'ctx-top-collapse',
+          label: 'Collapse inactive tabs',
+          icon: collapseInactiveTabs ? 'check' : undefined,
+          onSelect: () => {
+            collapseInactiveTabs = !collapseInactiveTabs
+          }
+        },
+        {
+          id: 'ctx-top-collapse-all',
+          label: 'All tabs as icons',
+          icon: collapseAllTabs ? 'check' : undefined,
+          onSelect: () => {
+            collapseAllTabs = !collapseAllTabs
+          }
+        },
+        { separator: true, id: 'sep-top-2' },
+        { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
+      ])
+      return
+    }
+    openContextMenuAt(pt.x, pt.y, 'Workspace bar', [
+      { id: 'ctx-bottom-rename', label: 'Rename Workspace', icon: 'edit', onSelect: () => beginRenameDesk(activeDesk) },
+      { id: 'ctx-bottom-icon', label: 'Choose Icon', icon: deskIcons[activeDesk], onSelect: () => { settingsOpen = true } },
+      { id: 'ctx-bottom-reset', label: hasPanes ? 'Reset Workspace' : 'Open Default Layout', icon: 'maximize', onSelect: reset },
+      { separator: true, id: 'sep-bottom' },
+      { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
+    ])
+  }
+
+  function contextNavViewMenu(ev, viewId) {
+    const pt = contextPoint(ev)
+    const loc = locateView(viewId)
+    openContextMenuAt(pt.x, pt.y, viewTitles[viewId] ?? viewId, [
+      { id: 'ctx-nav-open', label: 'Open View', icon: 'panel-right', onSelect: () => activateViewFromNav(viewId) },
+      loc
+        ? {
+            id: 'ctx-nav-pin',
+            label: 'Pin Tab',
+            icon: 'pin',
+            onSelect: () => pinNavView(viewId)
+          }
+        : null,
+      loc
+        ? {
+            id: 'ctx-nav-close',
+            label: 'Close Tab',
+            icon: 'x',
+            danger: true,
+            onSelect: () => {
+              if (loc.groupId) contextCloseTab(loc.groupId, viewId)
+              else handleCloseTab(viewId)
+            }
+          }
+        : null
+    ])
+  }
+
+  function contextGroupNavMenu(ev, node) {
+    const pt = contextPoint(ev)
+    openContextMenuAt(pt.x, pt.y, node.label, [
+      {
+        id: 'ctx-nav-group-toggle',
+        label: node.collapsed ? 'Expand Group' : 'Collapse Group',
+        icon: node.collapsed ? 'chevron-right' : 'chevron-down',
+        onSelect: () => toggleNav(node.id)
+      },
+      { id: 'ctx-nav-group-open', label: 'Show in Stage', icon: 'layers', onSelect: () => activateViewFromNav(node.viewId) }
+    ])
+  }
+
+  function contextPinnedNavMenu(ev, viewId) {
+    const pt = contextPoint(ev)
+    const grp = pinConfig?.root ? findFirstTabGroup(pinConfig.root) : null
+    openContextMenuAt(pt.x, pt.y, viewTitles[viewId] ?? viewId, [
+      { id: 'ctx-pinned-open', label: 'Open Pinned Dialog', icon: 'pin', onSelect: () => selectPinnedView(viewId) },
+      grp
+        ? {
+            id: 'ctx-pinned-unpin',
+            label: 'Unpin to Workspace',
+            icon: 'pin-off',
+            onSelect: () => unpinNavView(viewId)
+          }
+        : null,
+      {
+        id: 'ctx-pinned-close',
+        label: 'Close Tab',
+        icon: 'x',
+        danger: true,
+        onSelect: () => handlePinCloseTab(viewId)
+      }
+    ])
+  }
+
+  function handleStageContextMenu(info) {
+    if (!info) return
+    if (info.region === 'workspace') {
+      contextWorkspaceMenu(info)
+      return
+    }
+    if (info.scope === 'pin') {
+      const pane = pinConfig?.root ? findPaneById(pinConfig.root, info.paneId) : null
+      const activeTabId = pane ? pane.tabs[pane.activeTabIndex] : null
+      if (info.region === 'tab' && info.tabId) {
+        openContextMenuAt(info.x, info.y, viewTitles[info.tabId] ?? info.tabId, [
+          {
+            id: 'ctx-pin-unpin',
+            label: 'Unpin to Workspace',
+            icon: 'pin-off',
+            onSelect: () => handleUnpinActiveTab(info.paneId, info.tabId)
+          },
+          {
+            id: 'ctx-pin-close-tab',
+            label: 'Close Tab',
+            icon: 'x',
+            danger: true,
+            onSelect: () => handlePinCloseTab(info.tabId)
+          },
+          { separator: true, id: 'sep-pin-tab' },
+          { id: 'ctx-pin-new-tab', label: 'New Tab', icon: 'plus', disabled: !pane, onSelect: () => handlePinAddTab(pane) }
+        ])
+        return
+      }
+      if (!pane) return
+      openContextMenuAt(info.x, info.y, 'Tab settings', [
+        { id: 'ctx-pin-new-tab', label: 'New Tab', icon: 'plus', onSelect: () => handlePinAddTab(pane) },
+        {
+          id: 'ctx-pin-collapse',
+          label: 'Collapse inactive tabs',
+          icon: collapseInactiveTabs ? 'check' : undefined,
+          onSelect: () => {
+            collapseInactiveTabs = !collapseInactiveTabs
+          }
+        },
+        {
+          id: 'ctx-pin-collapse-all',
+          label: 'All tabs as icons',
+          icon: collapseAllTabs ? 'check' : undefined,
+          onSelect: () => {
+            collapseAllTabs = !collapseAllTabs
+          }
+        },
+        { separator: true, id: 'sep-pin-bar' },
+        {
+          id: 'ctx-pin-pin-active',
+          label: 'Unpin Active Tab',
+          icon: 'pin-off',
+          disabled: !activeTabId,
+          onSelect: () => handleUnpinActiveTab(info.paneId, activeTabId)
+        },
+        {
+          id: 'ctx-pin-close-pane',
+          label: 'Close Pane',
+          icon: 'x',
+          danger: true,
+          onSelect: () => handlePinClosePane([...pane.tabs])
+        }
+      ])
+      return
+    }
+
+    const cfg = info.groupId ? groupLayouts[info.groupId] : config
+    const pane = cfg?.root ? findPaneById(cfg.root, info.paneId) : null
+    if (!pane) {
+      contextWorkspaceMenu(info)
+      return
+    }
+    const activeTabId = pane.tabs[pane.activeTabIndex]
+    if (info.region === 'tab' && info.tabId) {
+      openContextMenuAt(info.x, info.y, viewTitles[info.tabId] ?? info.tabId, [
+        {
+          id: 'ctx-pin-tab',
+          label: 'Pin Tab',
+          icon: 'pin',
+          onSelect: () => {
+            if (info.groupId) handleGroupPinView(info.groupId, info.paneId, info.tabId)
+            else handlePinActiveTab(info.paneId, info.tabId)
+          }
+        },
+        {
+          id: 'ctx-close-tab',
+          label: 'Close Tab',
+          icon: 'x',
+          danger: true,
+          onSelect: () => contextCloseTab(info.groupId, info.tabId)
+        },
+        {
+          id: 'ctx-close-other-tabs',
+          label: 'Close Other Tabs',
+          icon: 'trash',
+          disabled: pane.tabs.length < 2,
+          onSelect: () => contextCloseOtherTabs(info.groupId, info.tabId, pane)
+        },
+        { separator: true, id: 'sep-tab' },
+        { id: 'ctx-new-tab', label: 'New Tab', icon: 'plus', onSelect: () => contextAddTab(info.groupId, pane) },
+        {
+          id: 'ctx-new-group',
+          label: 'New Group Tab',
+          icon: 'layers',
+          onSelect: () => handleNewGroupTab(info.paneId, info.groupId, null)
+        }
+      ])
+      return
+    }
+
+    openContextMenuAt(info.x, info.y, 'Tab settings', [
+      { id: 'ctx-new-tab', label: 'New Tab', icon: 'plus', onSelect: () => contextAddTab(info.groupId, pane) },
+      {
+        id: 'ctx-new-group',
+        label: 'New Group Tab',
+        icon: 'layers',
+        onSelect: () => handleNewGroupTab(info.paneId, info.groupId, null)
+      },
+      {
+        id: 'ctx-pin-active',
+        label: 'Pin Active Tab',
+        icon: 'pin',
+        disabled: !activeTabId,
+        onSelect: () => {
+          if (info.groupId) handleGroupPinView(info.groupId, info.paneId, activeTabId)
+          else handlePinActiveTab(info.paneId, activeTabId)
+        }
+      },
+      { separator: true, id: 'sep-bar-1' },
+      {
+        id: 'ctx-split-right',
+        label: 'Split Right',
+        icon: 'panel-right',
+        disabled: !activeTabId,
+        onSelect: () => {
+          if (info.groupId) handleGroupSplitView(info.groupId, activeTabId, 'right')
+          else handleSplitPane(activeTabId, 'right')
+        }
+      },
+      {
+        id: 'ctx-split-down',
+        label: 'Split Down',
+        icon: 'panel-left',
+        disabled: !activeTabId,
+        onSelect: () => {
+          if (info.groupId) handleGroupSplitView(info.groupId, activeTabId, 'down')
+          else handleSplitPane(activeTabId, 'down')
+        }
+      },
+      { separator: true, id: 'sep-bar-2' },
+      {
+        id: 'ctx-collapse-tabs',
+        label: 'Collapse inactive tabs',
+        icon: collapseInactiveTabs ? 'check' : undefined,
+        onSelect: () => {
+          collapseInactiveTabs = !collapseInactiveTabs
+        }
+      },
+      {
+        id: 'ctx-collapse-all-tabs',
+        label: 'All tabs as icons',
+        icon: collapseAllTabs ? 'check' : undefined,
+        onSelect: () => {
+          collapseAllTabs = !collapseAllTabs
+        }
+      },
+      {
+        id: 'ctx-close-pane',
+        label: 'Close Pane',
+        icon: 'x',
+        danger: true,
+        onSelect: () => contextClosePane(info.groupId, [...pane.tabs])
+      }
+    ])
+  }
 </script>
 
-<!-- L0 root pane: darkest surface / wallpaper bed, full-bleed, no radius/border; wraps status bar + L1 workspace card -->
+<!-- L0 root pane: darkest surface / wallpaper bed; top status strip, L1 workspace, bottom docks/actions bar -->
 <box
   {@attach attachRoot}
   objectName="horizon-root"
-  class={`relative flex flex-col w-full h-full p-[6px] gap-[6px] bg-[${HL.layer0}] overflow-hidden`}>
+  class={`relative flex flex-col w-full h-full p-[6px] gap-[6px] bg-[${HL.layer0}] overflow-hidden`}
+  oncontextmenu={(ev) => contextWorkspaceMenu(ev)}>
   {#if isGlass}
     <image
       objectName="wallpaper"
@@ -1284,7 +2268,11 @@
       class="absolute object-cover pointer-events-none" />
   {/if}
 
-  <box objectName="status-bar" class="relative flex flex-row items-center gap-1 min-h-[28px] shrink-0 min-w-0">
+  <!-- Top status strip + sidebar toggles (same 28px height as bottom actions bar) -->
+  <box
+    objectName="telemetry-bar"
+    class="relative flex flex-row items-center justify-between gap-1 h-7 min-h-[28px] shrink-0 px-1 min-w-0"
+    oncontextmenu={(ev) => contextRegionMenu(ev, 'top')}>
     <button
       objectName="btn-sidebar-left"
       aria-label="Toggle navigator sidebar"
@@ -1292,30 +2280,16 @@
       onclick={() => toggleSidebar('left')}>
       <icon name="panel-left" class={`w-3 h-3 ${leftOpen ? 'text-[#5ab6f8]' : 'text-[#9a918a]'}`} />
     </button>
-    <box class="flex flex-row items-center gap-1 h-7 shrink-0 min-w-0">
-      {#each [0, 1, 2, 3, 4] as di (di)}
-        {@const activeWs = activeDesk === di}
-        {@const wsCollapsed = collapseInactiveTabs && !activeWs}
-        <button
-          objectName={`ws-btn-${di + 1}`}
-          aria-pressed={activeWs}
-          class={`group flex flex-row items-center h-7 shrink-0 rounded border ${wsCollapsed ? 'justify-center gap-0 px-[7px] w-7' : 'gap-[5px] px-2'} ${activeWs ? `border-[#5e5854]/65 bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `bg-transparent border-[${isGlass ? HL_GLASS.borderSubtle : '#5e5854'}] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[#3c3937] hover:border-[#5e5854]/65'}`}`}
-          onclick={() => switchDesk(di)}>
-          <icon name={DESK_ICONS[di]} class="w-3 h-3 shrink-0 text-[#5ab6f8]" />
-          {#if !wsCollapsed}
-            <text class={`text-[11px] font-medium ${activeWs ? 'text-[#ece7e2]' : 'text-[#9a918a] group-hover:text-[#ece7e2]'}`}>{di + 1}</text>
-          {/if}
-        </button>
-      {/each}
+    <box class="flex flex-row items-center gap-3 min-w-0 ml-1">
+      <text class="text-[11px] text-[#9a918a]">{`Leaf views: ${summary.tabs} · Max mount: 1`}</text>
+      <text class="text-[11px] text-[#9a918a]" objectName="pane-count">{`${summary.count} panes`}</text>
+      <text class="text-[11px] text-[#9a918a]" objectName="tab-count">{`${summary.tabs} tabs`}</text>
+      <text class="text-[11px] text-[#9a918a]" objectName="root-split-ratio">{`${summary.rootRatio}`}</text>
     </box>
     <box class="flex-1 min-w-0 h-7" />
-    <button
-      objectName="btn-settings"
-      aria-label="Settings"
-      class={`${cornerBtnClass} ${settingsOpen ? 'border-[#5ab6f8]/50 bg-[#464341]' : ''}`}
-      onclick={() => { settingsOpen = !settingsOpen }}>
-      <icon name="settings" class={`w-3 h-3 ${settingsOpen ? 'text-[#5ab6f8]' : 'text-[#9a918a]'}`} />
-    </button>
+    <box class="flex flex-row items-center gap-3 shrink-0">
+      <text class="text-[11px] text-[#9a918a]">⌘, ⌘. tabs · ⌥, ⌥. reorder · ⌘/ pin · ←/→ tabs · ⌥Arrows split</text>
+    </box>
     <button
       objectName="btn-sidebar-right"
       aria-label="Toggle inspector sidebar"
@@ -1329,32 +2303,138 @@
   <box class="relative flex flex-row flex-1 min-h-0 min-w-0 w-full">
     {#if leftW > 0.5}
       <box
+        {@attach attachSidebar('left')}
         objectName="sidebar-left"
         width={leftW}
-        class={`shrink-0 h-full flex flex-col rounded-[16px] overflow-hidden ${sidebarLook} ${leftOpen ? 'mr-[6px]' : ''}`}>
-        <box class="flex flex-col w-[220px] h-full overflow-hidden">
-          <box class="flex flex-row items-center justify-between gap-2 px-3 h-9 shrink-0">
-            <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Navigator</text>
-            <text class="text-[10px] text-[#9a918a]">{`${summary.count} panes`}</text>
+        class={`shrink-0 h-full flex flex-col rounded-[16px] overflow-hidden ${sidebarLook} ${leftOpen ? 'mr-[6px]' : ''}`}
+        oncontextmenu={(ev) => contextRegionMenu(ev, 'navigator')}>
+        {#if isGlass}
+          <image
+            objectName="sidebar-left-blur"
+            src={WALLPAPER_SRC}
+            x={-leftRect.x}
+            y={-leftRect.y}
+            width={rootSize.width}
+            height={rootSize.height}
+            class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
+          <box class={`absolute pointer-events-none bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
+          <box class={`absolute pointer-events-none rounded-[16px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
+        {/if}
+        <box class="relative flex flex-col w-[220px] h-full overflow-hidden">
+          <!-- Search is the top of the pane: no Navigator header above it. -->
+          <box class="flex flex-row items-center px-2 h-9 shrink-0">
+            <box class="relative flex flex-row flex-1 min-w-0">
+              <icon objectName="nav-search-icon" name="search" class="absolute left-2 top-2 w-3 h-3 text-[#9a918a] pointer-events-none" />
+              <Input
+                objectName="nav-search"
+                bind:value={navSearch}
+                placeholder="Search navigator..."
+                class={`h-7 w-full text-xs rounded pl-7 pr-2 text-[#ece7e2] placeholder-[#9a918a] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[#2e2b2a] border-[#5e5854]/35'}`} />
+            </box>
           </box>
-          <scroll class="flex flex-col flex-1 min-h-0 gap-2 px-2 pb-2 scrollbar-none">
-            {#each paneGroups as group, gi (group.id)}
-              <box class="flex flex-col gap-1">
-                <box class="flex flex-row items-center justify-between px-1 h-5 shrink-0">
-                  <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">{`Pane ${gi + 1}`}</text>
-                  <text class="text-[10px] text-[#9a918a]">{`${group.tabs.length}`}</text>
+          <scroll class="flex flex-col flex-1 min-h-0 px-2 pb-2 scrollbar-none">
+            <box objectName="nav-pinned-section" class="flex flex-col">
+              <box class="flex flex-row items-center justify-between px-1 h-5 shrink-0">
+                <box class="flex flex-row items-center gap-1.5 min-w-0">
+                  <icon objectName="nav-pinned-icon" name="pin" class="w-3 h-3 shrink-0 text-[#9a918a]" />
+                  <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Pinned</text>
                 </box>
-                {#each group.tabs as vid (vid)}
-                  {@const navActive = group.activeId === vid}
-                  <button
-                    objectName={`nav-view-${vid}`}
-                    class={`flex flex-row items-center gap-2 w-full h-7 px-[6px] rounded shrink-0 border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : '#5e5854'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}
-                    onclick={() => activateViewFromNav(vid)}>
-                    <icon name={viewIcons[vid] ?? 'file'} class="w-3 h-3 shrink-0 text-[#5ab6f8]" />
-                    <text class={`text-xs truncate ${navActive ? 'text-[#ece7e2] font-medium' : 'text-[#9a918a]'}`}>{viewTitles[vid] ?? vid}</text>
-                  </button>
-                {/each}
+                <text class="text-[10px] text-[#9a918a]">{`${pinnedNavRows.length}`}</text>
               </box>
+              {#if pinnedNavRows.length === 0}
+                <text class="px-2 text-[11px] text-[#9a918a]">Nothing pinned</text>
+              {:else}
+                {#each pinnedNavRows as row (row.viewId)}
+                  {@const navActive = navSelectedId === row.viewId}
+                  <box class="group flex flex-row items-center w-full h-7 shrink-0">
+                    <button
+                      objectName={`nav-pin-view-${row.viewId}`}
+                      aria-label={row.label}
+                      class={`flex flex-row items-center gap-2 flex-1 min-w-0 h-7 px-[6px] rounded border cursor-grab ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : '#5e5854'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}
+                      onclick={() => {
+                        if (skipNextNavClick) return
+                        selectPinnedView(row.viewId)
+                      }}
+                      onpointerdown={(ev) => onNavRowDown(ev, row.viewId, 'pinned')}
+                      onpointermove={onNavRowMove}
+                      onpointerup={onNavRowUp}
+                      onpointercancel={onNavRowCancel}
+                      oncontextmenu={(ev) => contextPinnedNavMenu(ev, row.viewId)}>
+                      <icon name="pin" class="w-3 h-3 shrink-0 text-[#9a918a]" />
+                      <text class={`text-xs truncate ${navActive ? 'text-[#ece7e2] font-medium' : 'text-[#9a918a]'}`}>{row.label}</text>
+                    </button>
+                    <button
+                      objectName={`nav-more-${row.viewId}`}
+                      aria-label={`Actions for ${row.label}`}
+                      class={`flex items-center justify-center w-5 h-7 rounded shrink-0 ${navActionsLook(row.viewId)} ${sideHoverLook}`}
+                      onfocus={() => navReveal(row.viewId)}
+                      onblur={() => navHideReveal(row.viewId)}
+                      onclick={(ev) => contextPinnedNavMenu(ev, row.viewId)}>
+                      <icon name="more-horizontal" class="w-3 h-3 text-[#9a918a]" />
+                    </button>
+                  </box>
+                {/each}
+              {/if}
+            </box>
+            <box class={`h-px mx-1 my-1 shrink-0 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[#5e5854]/35'}`} />
+            {#each navRows as node (node.id)}
+              {#if node.kind === 'pane'}
+                <box class="flex flex-col">
+                  <box class="flex flex-row items-center justify-between px-1 h-5 shrink-0">
+                    <button objectName={`nav-toggle-${node.id}`} class="flex flex-row items-center gap-1" onclick={() => toggleNav(node.id)}>
+                      <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-2.5 h-2.5 text-[#9a918a]" />
+                      <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">{node.label}</text>
+                    </button>
+                    <text class="text-[10px] text-[#9a918a]">{`${node.tabs}`}</text>
+                  </box>
+                </box>
+              {:else}
+                {@const navActive = navSelectedId === node.viewId}
+                <box class="group flex flex-row items-center w-full h-7 shrink-0">
+                  <button
+                    objectName={node.kind === 'group' ? `nav-group-${node.viewId}` : `nav-view-${node.viewId}`}
+                    aria-label={node.label}
+                    class={`flex flex-row items-center gap-1.5 flex-1 min-w-0 h-7 px-[6px] rounded border cursor-grab ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : '#5e5854'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}
+                    onclick={() => {
+                      if (skipNextNavClick) return
+                      if (node.kind === 'group') toggleNav(node.id)
+                      else activateViewFromNav(node.viewId)
+                    }}
+                    onpointerdown={(ev) => onNavRowDown(ev, node.viewId, 'tree')}
+                    onpointermove={onNavRowMove}
+                    onpointerup={onNavRowUp}
+                    onpointercancel={onNavRowCancel}
+                    oncontextmenu={(ev) => navRowMenu(ev, node)}>
+                    <box class="shrink-0" width={Math.max(0, (node.depth ?? 1) - 1) * 13} height={1} />
+                    {#if node.hasChildren}
+                      <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-3 h-3 shrink-0 text-[#9a918a]" />
+                    {/if}
+                    <icon name={node.icon} class={`w-3 h-3 shrink-0 text-[${node.color}]`} />
+                    <text class={`text-xs truncate ${navActive ? 'text-[#ece7e2] font-medium' : 'text-[#9a918a]'}`}>{node.label}</text>
+                  </button>
+                  <button
+                    objectName={`nav-pin-${node.viewId}`}
+                    aria-label={`Pin ${node.label}`}
+                    class={`flex items-center justify-center w-5 h-7 rounded shrink-0 ${navActionsLook(node.viewId)} ${sideHoverLook}`}
+                    onfocus={() => navReveal(node.viewId)}
+                    onblur={() => navHideReveal(node.viewId)}
+                    onclick={(ev) => {
+                      ev.stopPropagation?.()
+                      pinNavView(node.viewId)
+                    }}>
+                    <icon name="pin" class="w-3 h-3 text-[#9a918a]" />
+                  </button>
+                  <button
+                    objectName={`nav-more-${node.viewId}`}
+                    aria-label={`Actions for ${node.label}`}
+                    class={`flex items-center justify-center w-5 h-7 rounded shrink-0 ${navActionsLook(node.viewId)} ${sideHoverLook}`}
+                    onfocus={() => navReveal(node.viewId)}
+                    onblur={() => navHideReveal(node.viewId)}
+                    onclick={(ev) => navRowMenu(ev, node)}>
+                    <icon name="more-horizontal" class="w-3 h-3 text-[#9a918a]" />
+                  </button>
+                </box>
+              {/if}
             {/each}
           </scroll>
         </box>
@@ -1365,10 +2445,13 @@
   <box
     {@attach attachWorkspace}
     objectName="workspace-card"
-    class={isGlass
-      ? 'relative flex flex-col flex-1 min-h-0 min-w-0 rounded-[16px] border border-transparent overflow-hidden'
-      : `relative flex flex-col flex-1 min-h-0 min-w-0 rounded-[16px] border border-[#5e5854]/45 bg-[${HL.layer1}] overflow-hidden`}>
-    {#if isGlass}
+    oncontextmenu={(ev) => contextWorkspaceMenu(ev)}
+    class={!hasPanes
+      ? 'relative flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden bg-transparent'
+      : isGlass
+        ? 'relative flex flex-col flex-1 min-h-0 min-w-0 rounded-[16px] border border-transparent overflow-hidden'
+        : `relative flex flex-col flex-1 min-h-0 min-w-0 rounded-[16px] border border-[#5e5854]/45 bg-[${HL.layer1}] overflow-hidden`}>
+    {#if isGlass && hasPanes}
       <!-- Frosted backdrop: blurred, saturated Mountain Dusk aligned with the sharp L0 bed -->
       <image
         objectName="wallpaper-blur"
@@ -1393,33 +2476,58 @@
         width={wsRect.w}
         height={wsRect.h} />
     {/if}
-    <Stage
-      bind:config
-      motion={motionTier}
-      {material}
-      {rim}
-      {collapseInactiveTabs}
-      rightInset={pinDockInset}
-      {viewValues}
-      {viewTitles}
-      {viewIcons}
-      benchMode={args.includes('--bench')}
-      onStageReady={(api) => { stageApi = api }}
-      onValueChange={setValue}
-      onSplitPane={handleSplitPane}
-      onAddTab={handleAddTab}
-      onCloseTab={handleCloseTab}
-      onClosePane={handleClosePane}
-      onPinActiveTab={handlePinActiveTab}
-      {groupLayouts}
-      onNewGroupTab={handleNewGroupTab}
-      onGroupConfigChange={handleGroupConfigChange}
-      onGroupAllocateView={handleGroupAllocateView}
-      onGroupClose={handleGroupClose}
-      onGroupPinView={handleGroupPinView}
-      onGroupSplitView={handleGroupSplitView}
-      onCrossBoundaryDrop={handleCrossBoundaryDrop}
-      onUngroupTabs={handleUngroupTabs} />
+    <!-- Workspace deck: the outgoing workspace slides out and the incoming one
+         slides in from the opposite edge, x-translated with ease-out-circ. -->
+    <box class="relative flex flex-col flex-1 min-h-0 min-w-0 w-full overflow-hidden">
+      {#if wsOutgoing}
+        <box
+          objectName="workspace-outgoing"
+          class={`absolute left-0 top-0 w-full h-full flex flex-col pointer-events-none ${outgoingX ? `translate-x-[${outgoingX}px]` : ''}`}>
+          <Stage
+            config={wsOutgoing.config}
+            motion={motionTier}
+            {material}
+            {rim}
+            {collapseInactiveTabs}
+            {collapseAllTabs}
+            {viewTitles}
+            {viewIcons}
+            {groupLayouts} />
+        </box>
+      {/if}
+      <box
+        objectName="workspace-incoming"
+        class={`absolute left-0 top-0 w-full h-full flex flex-col ${incomingX ? `translate-x-[${incomingX}px]` : ''}`}>
+        <Stage
+          bind:config
+          motion={motionTier}
+          {material}
+          {rim}
+          {collapseInactiveTabs}
+          {collapseAllTabs}
+          rightInset={pinDockInset}
+          {viewTitles}
+          {viewIcons}
+          benchMode={args.includes('--bench')}
+          onStageReady={(api) => { stageApi = api }}
+          onFocusView={(vid) => { navSelectedId = vid }}
+          onContextMenu={handleStageContextMenu}
+          onSplitPane={handleSplitPane}
+          onAddTab={handleAddTab}
+          onCloseTab={handleCloseTab}
+          onClosePane={handleClosePane}
+          onPinActiveTab={handlePinActiveTab}
+          {groupLayouts}
+          onNewGroupTab={handleNewGroupTab}
+          onGroupConfigChange={handleGroupConfigChange}
+          onGroupAllocateView={handleGroupAllocateView}
+          onGroupClose={handleGroupClose}
+          onGroupPinView={handleGroupPinView}
+          onGroupSplitView={handleGroupSplitView}
+          onCrossBoundaryDrop={handleCrossBoundaryDrop}
+          onUngroupTabs={handleUngroupTabs} />
+      </box>
+    </box>
 
     <!-- Pin overlay: scrim (modal) + chassis hosting a full nested layout stage -->
     <box
@@ -1433,25 +2541,43 @@
         y={pinRect.y}
         width={pinRect.w}
         height={pinRect.h}
-        class={`absolute z-30 flex flex-col rounded-[10px] ${pinMode === 'modal' ? 'shadow-xl' : ''} ${isGlass ? (pinMode === 'modal' ? 'bg-[#141313]/90' : 'bg-[#141313]/72') : ''}`}>
+        class={`absolute z-30 flex flex-col rounded-[10px] overflow-hidden transition duration-200 ease-out ${pinEnterShown ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-98'} ${pinMode === 'modal' ? 'shadow-xl' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
+        {#if isGlass}
+          <GlassPlate
+            x={wsRect.x + pinRect.x}
+            y={wsRect.y + pinRect.y}
+            width={pinRect.w}
+            height={pinRect.h}
+            rootWidth={rootSize.width}
+            rootHeight={rootSize.height}
+            radius="rounded-[10px]"
+            tint={pinMode === 'modal' ? 'bg-[#141313]/70' : 'bg-[#141313]/58'}
+            name="pin-chassis-blur" />
+        {/if}
         <Stage
           bind:config={pinConfig}
           motion={motionTier}
           {material}
           {rim}
+          {collapseInactiveTabs}
+          {collapseAllTabs}
           isPinOverlay={true}
+          contextScope="pin"
           {pinMode}
           outerPadding={0}
-          {viewValues}
           {viewTitles}
           {viewIcons}
-          onValueChange={setValue}
+          onStageReady={(api) => { pinStageApi = api }}
           onSplitPane={handlePinSplitPane}
           onAddTab={handlePinAddTab}
           onCloseTab={handlePinCloseTab}
           onClosePane={handlePinClosePane}
           onTogglePinMode={togglePinMode}
           onUnpinActive={handleUnpinActiveTab}
+          onPinDragMove={handlePinDragMove}
+          onPinDragCancel={handlePinDragCancel}
+          onPinDragEnd={handlePinDropToWorkspace}
+          onContextMenu={handleStageContextMenu}
           {groupLayouts}
           onGroupConfigChange={handleGroupConfigChange}
           onGroupAllocateView={handleGroupAllocateView}
@@ -1476,55 +2602,28 @@
       </box>
     {/if}
 
-    <!-- Single settings dropdown (all appearance / motion / stage controls) -->
-    {#if settingsOpen}
-      <box
-        objectName="settings-catcher"
-        class="absolute inset-0 z-30"
-        onpointerdown={() => { settingsOpen = false }} />
-      <box
-        objectName="settings-dropdown"
-        class={`absolute z-40 top-2 right-2 w-[300px] flex flex-col gap-2.5 p-2.5 rounded-lg border shadow-xl ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[#1f1d1c]/95` : 'border-[#5e5854]/65 bg-[#1f1d1c]'}`}>
-        <box class="flex flex-col gap-1.5">
-          <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Layout</text>
-          <box class="flex flex-row flex-wrap items-center gap-1">
-            <button class={statusBtnClass} objectName="btn-pin-toggle" onclick={togglePinOpen}><text class={STATUS_BTN_LABEL}>{`Pinned${pinTabCount > 0 ? ` ${pinTabCount}` : ''}`}</text></button>
-            <button class={statusBtnClass} objectName="btn-split-root" onclick={splitRoot}><text class={STATUS_BTN_LABEL}>Split Root</text></button>
-            <button class={statusBtnClass} objectName="btn-move-pane" onclick={moveMainPane}><text class={STATUS_BTN_LABEL}>Move Main</text></button>
-            <button class={statusBtnClass} objectName="btn-close-neighbor" onclick={closeNeighbor}><text class={STATUS_BTN_LABEL}>Close Bot</text></button>
-            <button class={statusBtnClass} objectName="btn-7-panes" onclick={loadSeven}><text class={STATUS_BTN_LABEL}>7 Panes</text></button>
-            <button class={statusBtnClass} objectName="btn-reset" onclick={reset}><text class={STATUS_BTN_LABEL}>Reset</text></button>
-          </box>
-        </box>
-        <box class="flex flex-col gap-1.5">
-          <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Motion</text>
-          <box class="flex flex-row flex-wrap items-center gap-1">
-            <button class={statusBtnClass} objectName="btn-motion-tier" onclick={cycleMotion}><text class={STATUS_BTN_LABEL}>{`Motion: ${motionTier}`}</text></button>
-          </box>
-        </box>
-        <box class="flex flex-col gap-1.5">
-          <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Tabs</text>
-          <box class="flex flex-row flex-wrap items-center gap-1">
-            <button class={statusBtnClass} objectName="btn-collapse-tabs" onclick={() => { collapseInactiveTabs = !collapseInactiveTabs }}><text class={STATUS_BTN_LABEL}>{`Collapse inactive: ${collapseInactiveTabs ? 'On' : 'Off'}`}</text></button>
-          </box>
-        </box>
-        <box class="flex flex-col gap-1.5">
-          <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Look</text>
-          <box class="flex flex-row flex-wrap items-center gap-1">
-            <button class={statusBtnClass} objectName="btn-material" onclick={cycleMaterial}><text class={STATUS_BTN_LABEL}>{`Look: ${isGlass ? 'Glass' : 'Solid'}`}</text></button>
-            <button class={statusBtnClass} objectName="btn-rim" onclick={cycleRim}><text class={STATUS_BTN_LABEL}>{`Rim: ${rim === 'lit' ? 'Lit' : 'Hairline'}`}</text></button>
-          </box>
-        </box>
-      </box>
-    {/if}
   </box>
 
   {#if rightW > 0.5}
     <box
+      {@attach attachSidebar('right')}
       objectName="sidebar-right"
       width={rightW}
-      class={`shrink-0 h-full flex flex-col rounded-[16px] overflow-hidden ${sidebarLook} ${rightOpen ? 'ml-[6px]' : ''}`}>
-      <box class="flex flex-col w-[240px] h-full overflow-hidden">
+      class={`shrink-0 h-full flex flex-col rounded-[16px] overflow-hidden ${sidebarLook} ${rightOpen ? 'ml-[6px]' : ''}`}
+      oncontextmenu={(ev) => contextRegionMenu(ev, 'inspector')}>
+      {#if isGlass}
+        <image
+          objectName="sidebar-right-blur"
+          src={WALLPAPER_SRC}
+          x={-rightRect.x}
+          y={-rightRect.y}
+          width={rootSize.width}
+          height={rootSize.height}
+          class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
+        <box class={`absolute pointer-events-none bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
+        <box class={`absolute pointer-events-none rounded-[16px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
+      {/if}
+      <box class="relative flex flex-col w-[240px] h-full overflow-hidden">
         <box class="flex flex-row items-center justify-between gap-2 px-3 h-9 shrink-0">
           <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Inspector</text>
           <text class="text-[10px] text-[#9a918a]">{`${pinTabCount} pinned`}</text>
@@ -1552,7 +2651,7 @@
 
           <box class="flex flex-col gap-1">
             <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Settings</text>
-            <text class="text-[11px] px-1 text-[#9a918a]">Appearance, motion and stage actions live in the ⚙ dropdown.</text>
+            <text class="text-[11px] px-1 text-[#9a918a]">Appearance, motion and stage actions live in Settings.</text>
           </box>
 
           <box class="flex flex-col gap-1">
@@ -1570,8 +2669,8 @@
               <text class="text-[10px] font-mono text-[#ece7e2]">⌘/</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[#9a918a]">Dock / float</text>
-              <text class="text-[10px] font-mono text-[#ece7e2]">⌥P</text>
+              <text class="text-[11px] text-[#9a918a]">New tab</text>
+              <text class="text-[10px] font-mono text-[#ece7e2]">⌘Space</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
               <text class="text-[11px] text-[#9a918a]">Pin active tab</text>
@@ -1588,16 +2687,148 @@
   {/if}
   </box>
 
-  <!-- Compact telemetry strip on L0 -->
-  <box objectName="telemetry-bar" class="relative flex flex-row items-center justify-between gap-3 h-[18px] shrink-0 px-1 min-w-0">
-    <box class="flex flex-row items-center gap-3 min-w-0">
-      <text class="text-[11px] text-[#9a918a]">{`Leaf views: ${summary.tabs} · Max mount: 1`}</text>
-      <text class="text-[11px] text-[#9a918a]" objectName="pane-count">{`${summary.count} panes`}</text>
-      <text class="text-[11px] text-[#9a918a]" objectName="tab-count">{`${summary.tabs} tabs`}</text>
-      <text class="text-[11px] text-[#9a918a]" objectName="root-split-ratio">{`${summary.rootRatio}`}</text>
+  <!-- Bottom docks & actions bar (workspace tabs, settings, sidebars) -->
+  <box
+    objectName="status-bar"
+    class="relative flex flex-row items-center gap-1 h-7 min-h-[28px] shrink-0 min-w-0"
+    oncontextmenu={(ev) => contextRegionMenu(ev, 'bottom')}>
+    <box class="flex flex-row items-center gap-1 h-7 shrink-0 min-w-0">
+      {#each [0, 1, 2, 3, 4] as di (di)}
+        {@const activeWs = activeDesk === di}
+        {@const renaming = wsRenaming === di}
+        {@const wsCollapsed = collapseInactiveTabs && !activeWs && !renaming}
+        <button
+          objectName={`ws-btn-${di + 1}`}
+          aria-pressed={activeWs}
+          class={`group flex flex-row items-center h-7 shrink-0 rounded border ${wsCollapsed ? 'justify-center gap-0 px-[7px] w-7' : 'gap-[5px] px-2'} ${activeWs ? `border-[#5e5854]/65 bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `bg-transparent border-[${isGlass ? HL_GLASS.borderSubtle : '#5e5854'}] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[#3c3937] hover:border-[#5e5854]/65'}`}`}
+          onclick={() => { if (!renaming) switchDesk(di) }}
+          ondblclick={() => beginRenameDesk(di)}
+          oncontextmenu={(ev) => contextWorkspaceTabMenu(ev, di)}>
+          <icon name={deskIcons[di]} class="w-3 h-3 shrink-0 text-[#5ab6f8]" />
+          {#if renaming}
+            <Input
+              objectName="ws-rename-input"
+              bind:value={wsRenameDraft}
+              placeholder={`Workspace ${di + 1}`}
+              onblur={() => commitRenameDesk()}
+              onkeydown={(ev) => {
+                if (ev.key === 'Enter') {
+                  ev.preventDefault?.()
+                  commitRenameDesk()
+                } else if (ev.key === 'Escape') {
+                  ev.preventDefault?.()
+                  cancelRenameDesk()
+                }
+              }}
+              class={`h-6 w-[88px] text-[11px] px-1.5 rounded text-[#ece7e2] placeholder-[#9a918a] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[#2e2b2a] border-[#5e5854]/35'}`} />
+          {:else if !wsCollapsed}
+            <text class={`text-[11px] font-medium ${activeWs ? 'text-[#ece7e2]' : 'text-[#9a918a] group-hover:text-[#ece7e2]'}`}>{wsLabel(di)}</text>
+          {/if}
+        </button>
+      {/each}
     </box>
-    <box class="flex flex-row items-center gap-3 shrink-0">
-      <text class="text-[11px] text-[#9a918a]">⌘, ⌘. tabs · ⌥, ⌥. reorder · ⌘/ pin · ←/→ tabs · ⌥Arrows split</text>
-    </box>
+    <box class="flex-1 min-w-0 h-7" />
+    <button
+      objectName="btn-settings"
+      aria-label="Settings"
+      class={`${cornerBtnClass} ${settingsOpen ? 'border-[#5ab6f8]/50 bg-[#464341]' : ''}`}
+      onclick={() => (settingsOpen = !settingsOpen)}>
+      <icon name="settings" class={`w-3 h-3 ${settingsOpen ? 'text-[#5ab6f8]' : 'text-[#9a918a]'}`} />
+    </button>
   </box>
+
+
+  {#if navDrag && navDrag.active}
+    <box
+      objectName="nav-drag-chip"
+      x={Math.max(4, Math.min(rootSize.width - 160, navDrag.x + 10))}
+      y={Math.max(4, Math.min(rootSize.height - 32, navDrag.y + 10))}
+      class={`absolute z-50 pointer-events-none flex flex-row items-center px-2 py-1 rounded border ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[#1f1d1c]/82` : 'border-[#5e5854]/65 bg-[#1f1d1c]'}`}>
+      <text class="text-xs font-medium text-[#ece7e2]">{viewTitles[navDrag.viewId] ?? navDrag.viewId}</text>
+    </box>
+  {/if}
+
+  {#if contextMenu}
+    <portal>
+      <box
+        objectName="context-menu-catcher"
+        class="absolute inset-0"
+        onpointerdown={() => closeContextMenu()}
+        oncontextmenu={(ev) => {
+          ev.preventDefault?.()
+          closeContextMenu()
+        }} />
+      <box
+        objectName="context-menu"
+        x={contextMenu.x}
+        y={contextMenu.y}
+        width={contextMenu.width}
+        height={contextMenu.height}
+        class={`absolute z-20 flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? 'border-transparent bg-transparent' : 'border-[#5e5854]/65 bg-[#1f1d1c]'}`}>
+        {#if isGlass}
+          <GlassPlate
+            x={contextMenu.x}
+            y={contextMenu.y}
+            width={contextMenu.width}
+            height={contextMenu.height}
+            rootWidth={rootSize.width}
+            rootHeight={rootSize.height}
+            radius="rounded-lg"
+            tint="bg-[#1f1d1c]/78"
+            name="context-menu-blur" />
+        {/if}
+        {#if contextMenu.title}
+          <text objectName="context-menu-title" class="px-2 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">{contextMenu.title}</text>
+        {/if}
+        {#each contextMenu.items as item, idx (item.id || `sep-${idx}`)}
+          {#if item.separator}
+            <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[#5e5854]/35'}`} />
+          {:else}
+            <button
+              objectName={`context-item-${item.id}`}
+              disabled={item.disabled}
+              class={`group flex flex-row items-center justify-between gap-2 w-full h-7 px-2 rounded-[5px] shrink-0 ${item.disabled ? 'opacity-40' : isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+              onclick={() => runContextMenuItem(item)}>
+              <box class="flex flex-row items-center gap-2 min-w-0">
+                {#if item.icon}
+                  <icon name={item.icon} class={`w-3 h-3 shrink-0 ${item.danger ? 'text-[#f06a62]' : item.icon === 'check' ? 'text-[#5ab6f8]' : 'text-[#9a918a]'}`} />
+                {/if}
+                <text class={`text-xs truncate ${item.danger ? 'text-[#f06a62]' : 'text-[#ece7e2]'}`}>{item.label}</text>
+              </box>
+              {#if item.hint}
+                <text class="text-[10px] font-mono text-[#9a918a]">{item.hint}</text>
+              {:else if item.icon === 'check'}
+                <box class="w-3 h-3 shrink-0" />
+              {/if}
+            </button>
+          {/if}
+        {/each}
+      </box>
+    </portal>
+  {/if}
+
+  {#if settingsOpen}
+    <SettingsDialog
+      bind:open={settingsOpen}
+      bounds={rootSize}
+      bind:material
+      bind:rim
+      bind:motionTier
+      bind:collapseInactiveTabs
+      bind:collapseAllTabs
+      wsName={wsLabel(activeDesk)}
+      wsIcon={deskIcons[activeDesk]}
+      wsIconChoices={WS_ICON_CHOICES}
+      pinLabel={`Pinned${pinTabCount > 0 ? ` ${pinTabCount}` : ''}`}
+      onRenameWorkspace={() => beginRenameDesk(activeDesk)}
+      onSetWorkspaceName={setWorkspaceName}
+      onChooseIcon={chooseDeskIcon}
+      onTogglePin={togglePinOpen}
+      onSplitRoot={splitRoot}
+      onMoveMain={moveMainPane}
+      onCloseNeighbor={closeNeighbor}
+      onLoadSeven={loadSeven}
+      onReset={reset} />
+  {/if}
+
 </box>

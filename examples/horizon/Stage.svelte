@@ -46,23 +46,28 @@
   import ViewCard from './ViewCard.svelte'
   import GroupContent from './GroupContent.svelte'
   import { HL, HL_GLASS, HORIZON_METRICS } from './tokens.js'
+  import {
+    applyJunctionResize,
+    computeResizeJunctions,
+    equalizeJunction,
+    nudgeJunction
+  } from './junctions.js'
 
   const DRAG_THRESHOLD_PX = 4
 
   let {
     config = $bindable(),
-    viewValues = {},
     viewTitles = {},
     viewIcons = {},
     motion = 'full',
     material = 'glass',
-    rim = 'lit',
+    rim = 'hairline',
     collapseInactiveTabs = true,
+    collapseAllTabs = false,
     rightInset = 0,
     isPinOverlay = false,
     pinMode = 'modal',
     groupLayouts = {},
-    onValueChange,
     onSplitPane,
     onAddTab,
     onCloseTab,
@@ -79,6 +84,12 @@
     onCrossBoundaryDrop,
     onUngroupTabs,
     onStageReady,
+    onFocusView,
+    onPinDragMove,
+    onPinDragCancel,
+    onPinDragEnd,
+    contextScope = 'main',
+    onContextMenu,
     gap = HORIZON_METRICS.gap,
     outerPadding = HORIZON_METRICS.outerPadding,
     panePadding = HORIZON_METRICS.panePadding,
@@ -111,6 +122,8 @@
   let stageSize = $state({ width: 1024, height: 620 })
   let activeResizerId = $state(null)
   let resizeState = null
+  let activeJunctionId = $state(null)
+  let junctionState = null
 
   // Effective motion tier: user preference capped by system reduced-motion setting.
   let systemReduced = $state(prefersReducedMotion())
@@ -127,6 +140,11 @@
   const glassBorderHover = HL_GLASS.borderHover
   const glassLayer3Hover = HL_GLASS.layer3hover
   const glassTabActive = HL_GLASS.tabActiveBg
+  // Active tabs and the L3 content well beneath them share one hairline border.
+  const wellBorder = $derived(isGlass ? `border-[${HL_GLASS.borderSubtle}]` : 'border-[#5e5854]/35')
+  // Tab chrome follows the tab-bar height (24px by default, 28px in contract fixtures).
+  const tabHClass = $derived(`h-[${tabBarHeight}px]`)
+  const tabWClass = $derived(`w-[${tabBarHeight}px]`)
 
   // DOM/QML node registries for pure core drop-hover & FLIP measurement (ADR-0012).
   const tabBarNodes = new Map()
@@ -152,6 +170,7 @@
   let focusedPaneId = $state(null)
   let nestedFocusByGroup = $state({})
   let menuPaneId = $state(null)
+  let externalDrag = $state(null)
 
   // ── Motion state (all rAF & timeout handles tracked for clean teardown) ──
   let reflowRaf = 0
@@ -464,6 +483,14 @@ Component {
     })
   })
 
+  // Where a left/right gutter crosses a top/bottom gutter and 3+ panes meet,
+  // one grab can resize both axes (omnidirectional resize).
+  const junctions = $derived.by(() =>
+    computeResizeJunctions(solved.resizers, solved.paneList, {
+      tolerance: Math.max(gap / 2 + 1, 2)
+    })
+  )
+
   // Flat keyed view ownership for Layer 2 (views stay mounted across tab switches, splits, moves, drags).
   const viewOwnership = $derived.by(() => {
     const ids = config?.root ? collectTabViewIds(config) : []
@@ -575,11 +602,6 @@ Component {
     nestedFocusByGroup = { ...nestedFocusByGroup, [groupId]: paneId }
   }
 
-  function splitNestedLeaf(entry, direction) {
-    if (!entry) return
-    onGroupSplitView?.(entry.groupId, entry.viewId, direction)
-  }
-
   // Active nested group panes in stage coordinates (deepest-first drop targets).
   const nestedPaneTargets = $derived.by(() => {
     const out = []
@@ -639,6 +661,12 @@ Component {
 
   function bumpConfig() {
     config = { ...config }
+  }
+
+  function emitContextMenu(ev, info) {
+    ev.preventDefault?.()
+    ev.stopPropagation?.()
+    onContextMenu?.({ ...info, scope: contextScope, x: ev.clientX ?? 0, y: ev.clientY ?? 0 })
   }
 
   function viewTitle(id) {
@@ -1015,11 +1043,25 @@ Component {
       switchFocusedTab,
       moveFocusedTab,
       activateView: activateViewById,
+      addFocusedTab: () => {
+        const pane = focusedPaneConfig()
+        if (pane) handleAddTabClick(pane.config)
+      },
+      externalDragMove,
+      externalDragEnd,
+      externalDragCancel,
       runAnimated: (fn, cause = 'pointer') => {
         captureBefore(cause)
         fn?.()
       },
     })
+  })
+
+  // Keep the app informed of the focused view (navigator single-selection).
+  $effect(() => {
+    const pane = focusedPaneConfig()
+    const vid = pane ? (pane.config.tabs[pane.config.activeTabIndex] ?? null) : null
+    if (vid) onFocusView?.(vid)
   })
 
   // ── Interruptible spring reflow (`panesMove`) + split-seam entrance (`panesIn`) ──
@@ -1433,7 +1475,7 @@ Component {
   function stepGhost() {
     const target = dragState?.active ? dragState.hover?.ghostRect : null
     if (!target) {
-      ghostPos = nulls
+      ghostPos = null
 
       ghostRaf = 0
       return
@@ -1639,7 +1681,8 @@ Component {
     focusedPaneId = paneConfig.id
     if (paneConfig.activeTabIndex === idx) return
     pendingRevealPanes.add(paneConfig.id)
-    captureBefore(cause)
+    // Keyboard tab switching is tab-local: use the same animated tab path as pointer.
+    captureBefore(cause === 'keyboard' ? 'pointer' : cause)
     paneConfig.activeTabIndex = idx
     bumpConfig()
   }
@@ -1739,6 +1782,7 @@ Component {
       releasePointerCapture(activeDragCapture.node, activeDragCapture.pointerId)
       activeDragCapture = null
     }
+    if (isPinOverlay) onPinDragCancel?.()
     dragState = null
     updateGhostTarget(null)
   }
@@ -1769,6 +1813,8 @@ Component {
       grabOffsetY: pt.y - tabRect.y,
       active: false,
       hover: null,
+      lastClientX: pt.x,
+      lastClientY: pt.y,
     }
   }
 
@@ -1820,6 +1866,8 @@ Component {
       grabOffsetY: pt.y - tabRect.y,
       active: false,
       hover: null,
+      lastClientX: pt.x,
+      lastClientY: pt.y,
     }
   }
 
@@ -1836,6 +1884,24 @@ Component {
     const stageRect = getRect(stageNode)
     const px = pt.x - stageRect.x
     const py = pt.y - stageRect.y
+    if (isPinOverlay) {
+      const outsideStage =
+        pt.x < stageRect.x || pt.x > stageRect.x + stageRect.width || pt.y < stageRect.y || pt.y > stageRect.y + stageRect.height
+      if (outsideStage && onPinDragMove) {
+        dragState = { ...dragState, active, px, py, hover: null, lastClientX: pt.x, lastClientY: pt.y }
+        updateGhostTarget(null)
+        onPinDragMove(pt.x, pt.y, {
+          sourceGroup: dragState.sourceGroup,
+          tabIds: dragState.tabIds,
+          activeTabId: dragState.activeTabId,
+          active,
+          grabOffsetX: dragState.grabOffsetX,
+          grabOffsetY: dragState.grabOffsetY,
+        })
+        return
+      }
+      onPinDragCancel?.()
+    }
     const targetPanes = nestedPaneTargets.length > 0 ? [...nestedPaneTargets, ...solved.paneList] : solved.paneList
     let hover = computeDropHover({
       panes: targetPanes,
@@ -1876,8 +1942,69 @@ Component {
       px,
       py,
       hover,
+      lastClientX: pt.x,
+      lastClientY: pt.y,
     }
     updateGhostTarget(hover ? hover.ghostRect : null)
+  }
+
+  function computeExternalHover(clientX, clientY, sourceGroup, tabIds) {
+    if (!stageNode) return null
+    const stageRect = getRect(stageNode)
+    const px = clientX - stageRect.x
+    const py = clientY - stageRect.y
+    if (px < 0 || py < 0 || px > stageRect.width || py > stageRect.height) return null
+    const targetPanes = nestedPaneTargets.length > 0 ? [...nestedPaneTargets, ...solved.paneList] : solved.paneList
+    let hover = computeDropHover({
+      panes: targetPanes,
+      point: { x: px, y: py },
+      sourceTabGroup: sourceGroup,
+      dragMode: 'tab',
+      dragTabCount: (tabIds || []).length,
+      panePadding,
+      borderWidth,
+      tabBarHeight,
+      gap,
+      minPaneW,
+      minPaneH,
+      canDropSide: () => true,
+      measureTabStrip: measureTabStripInStage,
+    })
+    if (hover && hover.pane && hover.pane.groupId && hover.kind === 'edge') {
+      const ok = canSplitRect(hover.pane, hover.side, {
+        gap,
+        outerPadding: 0,
+        minPaneW: HORIZON_METRICS.groupMinW,
+        minPaneH: HORIZON_METRICS.groupMinH,
+      })
+      hover = { ...hover, blocked: !ok }
+    }
+    return hover
+  }
+
+  function externalDragMove(clientX, clientY, payload) {
+    if (!payload) return null
+    const hover = computeExternalHover(clientX, clientY, payload.sourceGroup, payload.tabIds || [])
+    externalDrag = { active: Boolean(payload.active), hover }
+    return hover
+  }
+
+  function externalDragEnd(clientX, clientY, payload) {
+    const hover = computeExternalHover(clientX, clientY, payload?.sourceGroup, payload?.tabIds || [])
+    externalDrag = null
+    if (!hover || hover.blocked) return null
+    return {
+      targetKind: hover.pane.groupId ? 'group' : 'outer',
+      targetGroupId: hover.pane.groupId ?? null,
+      targetPaneId: hover.pane.id,
+      hoverKind: hover.kind,
+      side: hover.side ?? null,
+      tabIndex: hover.tabIndex ?? null,
+    }
+  }
+
+  function externalDragCancel() {
+    externalDrag = null
   }
 
   function shakeTargetPane(targetPane) {
@@ -1897,6 +2024,20 @@ Component {
   function onTabPointerUp() {
     if (!dragState) return
     const current = dragState
+    if (isPinOverlay && onPinDragEnd && current.lastClientX !== undefined && stageNode) {
+      const sr = getRect(stageNode)
+      const outside =
+        current.lastClientX < sr.x || current.lastClientX > sr.x + sr.width || current.lastClientY < sr.y || current.lastClientY > sr.y + sr.height
+      if (outside) {
+        cancelTabDrag()
+        onPinDragEnd(current.lastClientX, current.lastClientY, {
+          sourceGroup: current.sourceGroup,
+          tabIds: [...current.tabIds],
+          activeTabId: current.activeTabId,
+        })
+        return
+      }
+    }
     cancelTabDrag()
     if (!current.active || !current.hover || !config?.root) return
     if (current.hover.blocked) {
@@ -1995,12 +2136,55 @@ Component {
       bumpConfig()
     }
   }
+
+  // ── Junctions: both split points move together when 3+ panes meet ──
+  function onJunctionDown(ev, j) {
+    menuPaneId = null
+    activeJunctionId = j.id
+    const target = ev.currentTarget
+    junctionState = { j, target, pointerId: ev.pointerId }
+    setPointerCapture(target, ev.pointerId)
+  }
+
+  function onJunctionMove(ev, j) {
+    if (!junctionState || junctionState.j.id !== j.id || !stageNode) return
+    const stageRect = getRect(stageNode)
+    const pt = pointOf(ev)
+    const changed = applyJunctionResize(j, pt.x - stageRect.x, pt.y - stageRect.y, gap)
+    if (changed) {
+      suppressPillGlide = true
+      bumpConfig()
+    }
+  }
+
+  function onJunctionUp() {
+    if (!junctionState) return
+    const { target, pointerId } = junctionState
+    junctionState = null
+    activeJunctionId = null
+    releasePointerCapture(target, pointerId)
+    snapAllActivePills()
+  }
+
+  function onJunctionDoubleClick(j) {
+    if (!equalizeJunction(j)) return
+    captureBefore('pointer')
+    bumpConfig()
+  }
+
+  function onJunctionKeyDown(ev, j) {
+    if (!nudgeJunction(j, ev.key, Boolean(ev.shiftKey), PANE_KEYBOARD_NUDGE_STEP)) return
+    ev.preventDefault?.()
+    suppressPillGlide = true
+    bumpConfig()
+  }
 </script>
 
 <box
   {@attach attachStage}
   objectName="horizon-stage"
-  class="relative flex-1 min-h-0 min-w-0 w-full bg-transparent overflow-hidden">
+  class="relative flex-1 min-h-0 min-w-0 w-full bg-transparent overflow-hidden"
+  oncontextmenu={(ev) => emitContextMenu(ev, { region: 'workspace' })}>
   <!-- Layer 0: Retiring pane fade-out ghosts (chrome-only, behind live panes) -->
   {#each retiringGhosts as g (g.key)}
     <box
@@ -2059,9 +2243,9 @@ Component {
       : paneFocused
         ? HL_GLASS.solidRimTopFocused
         : HL_GLASS.solidRimTop}
-    {@const wellClass = isGlass
-      ? `absolute rounded border border-[${HL_GLASS.borderSubtle}] ${paneFocused ? `bg-[${HL_GLASS.layer3}]` : `bg-[${HL_GLASS.layer3Dim}]`}`
-      : `absolute rounded border border-[#5e5854]/35 ${paneFocused ? 'bg-[#363331]' : 'bg-[#302d2b]'}`}
+    {@const wellClass = `absolute rounded border ${wellBorder} ${isGlass
+      ? paneFocused ? `bg-[${HL_GLASS.layer3}]` : `bg-[${HL_GLASS.layer3Dim}]`
+      : paneFocused ? 'bg-[#363331]' : 'bg-[#302d2b]'}`}
     {@const barHover = isGlass
       ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
       : 'hover:bg-[#3c3937] hover:border-[#5e5854]/65'}
@@ -2078,7 +2262,8 @@ Component {
       width={pw}
       height={ph}
       onpointerenter={() => { if (!dragState) focusedPaneId = pane.id }}
-      onpointerdown={() => { focusedPaneId = pane.id; menuPaneId = null }}>
+      onpointerdown={() => { focusedPaneId = pane.id; menuPaneId = null }}
+      oncontextmenu={(ev) => emitContextMenu(ev, { region: 'pane', paneId: pane.id, tabId: activeTabId })}>
       <box
         class={`absolute rounded-[10px] border bg-[${faceBg}] overflow-hidden ${faceBorder}`}
         x={0}
@@ -2107,12 +2292,13 @@ Component {
           y={panePadding}
           width={Math.max(0, pane.w - (borderWidth + panePadding) * 2)}
           height={tabBarHeight}
-          class="absolute flex flex-row items-center gap-1 min-w-0">
+          class="absolute flex flex-row items-center gap-1 min-w-0"
+          oncontextmenu={(ev) => emitContextMenu(ev, { region: 'tabbar', paneId: pane.id, tabId: activeTabId })}>
           <!-- Tab viewport: clips + scrolls the strip; subtle edge rules mark overflow -->
           <box
             {@attach attachTabViewport(pane.id)}
             objectName={`tabviewport-${pane.id}`}
-            class="relative z-1 flex flex-row items-center h-7 min-w-0 shrink overflow-hidden">
+            class={`relative z-1 flex flex-row items-center ${tabHClass} min-w-0 shrink overflow-hidden`}>
             {#if pill}
               <box
                 objectName={`active-pill-${pane.id}`}
@@ -2120,16 +2306,16 @@ Component {
                 y={pill.y}
                 width={pill.w}
                 height={pill.h}
-                class={`absolute z-0 pointer-events-none rounded border border-[#5e5854]/65 transition-opacity duration-100 ${isGlass ? `bg-[${HL_GLASS.tabActiveBg}]` : 'bg-[#464341]'} ${activeIsDragging ? 'opacity-40' : 'opacity-100'}`} />
+                class={`absolute z-0 pointer-events-none rounded border ${wellBorder} transition-opacity duration-100 ${isGlass ? `bg-[${HL_GLASS.tabActiveBg}]` : 'bg-[#464341]'} ${activeIsDragging ? 'opacity-40' : 'opacity-100'}`} />
             {/if}
             <box
               {@attach attachTabStrip(pane.id)}
               objectName={`tabs-${pane.id}`}
               role="tablist"
-              class={`relative z-1 flex flex-row items-center gap-1 h-7 shrink-0 ${scrollX > 0.5 ? `translate-x-[-${scrollX.toFixed(2)}px]` : ''}`}>
+              class={`relative z-1 flex flex-row items-center gap-1 ${tabHClass} shrink-0 ${scrollX > 0.5 ? `translate-x-[-${scrollX.toFixed(2)}px]` : ''}`}>
               {#each pane.config.tabs as tabId, idx (tabId)}
                 {@const isActive = idx === pane.config.activeTabIndex}
-                {@const isCollapsed = collapseInactiveTabs && (!isActive || collapseActiveTab)}
+                {@const isCollapsed = collapseAllTabs || (collapseInactiveTabs && (!isActive || collapseActiveTab))}
                 {@const tabTitle = viewTitle(tabId)}
                 {@const longTitle = tabTitle.length > 16}
                 {@const isDraggingThis = Boolean(dragState && dragState.active && dragState.tabIds.indexOf(tabId) !== -1)}
@@ -2146,12 +2332,13 @@ Component {
                   role="tab"
                   aria-selected={isActive}
                   tabindex={isActive ? 0 : -1}
-                  class={`group relative z-1 flex flex-row items-center h-7 shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? 'justify-center gap-0 px-[7px] w-7' : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? 'bg-transparent border-transparent' : tabRest} ${isDraggingThis ? 'border-dashed border-[#5ab6f8]' : flipDx !== 0 ? `translate-x-[${flipDx}px]` : 'transition duration-150 ease-out'} ${isEntering ? 'scale-90 -translate-x-1.5' : 'scale-100'} opacity-${fadePct}`}
+                  class={`group relative z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? `justify-center gap-0 px-[7px] ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? 'bg-transparent border-transparent' : tabRest} ${isDraggingThis ? 'border-dashed border-[#5ab6f8]' : flipDx !== 0 ? `translate-x-[${flipDx}px]` : 'transition duration-150 ease-out'} ${isEntering ? 'scale-90 -translate-x-1.5' : 'scale-100'} opacity-${fadePct}`}
                   onpointerdown={(ev) => onTabPointerDown(ev, pane, tabId)}
                   onpointermove={onTabPointerMove}
                   onpointerup={onTabPointerUp}
                   onpointercancel={cancelTabDrag}
-                  onkeydown={(ev) => onTabKeyDown(ev, pane, idx, tabId)}>
+                  onkeydown={(ev) => onTabKeyDown(ev, pane, idx, tabId)}
+                  oncontextmenu={(ev) => emitContextMenu(ev, { region: 'tab', paneId: pane.id, tabId })}>
                   <icon name={viewIcon(tabId)} class={`w-3 h-3 shrink-0 text-[${isGroupTab ? '#56c271' : '#5ab6f8'}]`} />
                   {#if !isCollapsed}
                     <text
@@ -2177,14 +2364,14 @@ Component {
             <button
               objectName={`tab-scroll-left-${pane.id}`}
               aria-label="Scroll tabs left"
-              class={`group absolute z-2 left-0 top-0 h-7 w-[10px] flex items-center justify-center transition-opacity duration-150 ${ov && ov.leftCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+              class={`group absolute z-2 left-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${ov && ov.leftCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
               onclick={() => scrollTabsStep(pane, -1)}>
               <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[#ece7e2]/35 group-hover:bg-[#ece7e2]/75' : 'bg-[#5e5854] group-hover:bg-[#ece7e2]/60'}`} />
             </button>
             <button
               objectName={`tab-scroll-right-${pane.id}`}
               aria-label="Scroll tabs right"
-              class={`group absolute z-2 right-0 top-0 h-7 w-[10px] flex items-center justify-center transition-opacity duration-150 ${ov && ov.rightCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+              class={`group absolute z-2 right-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${ov && ov.rightCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
               onclick={() => scrollTabsStep(pane, 1)}>
               <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[#ece7e2]/35 group-hover:bg-[#ece7e2]/75' : 'bg-[#5e5854] group-hover:bg-[#ece7e2]/60'}`} />
             </button>
@@ -2192,16 +2379,16 @@ Component {
           {#if !minimalHeader}
             <button
               objectName={`tab-add-${pane.id}`}
-              class={`flex items-center justify-center w-7 h-7 rounded border border-transparent ${barHover} shrink-0 ${PRESS_ICON_MOTION}`}
+              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${PRESS_ICON_MOTION} ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'border-[#5e5854]/35 bg-[#2e2b2a] hover:bg-[#3c3937] hover:border-[#5e5854]/65'}`}
               onclick={() => handleAddTabClick(pane.config)}>
               <icon name="plus" class="w-3 h-3 text-[#9a918a]" />
             </button>
           {/if}
-          <box class="flex-1 min-w-0 h-7" />
+          <box class={`flex-1 min-w-0 ${tabHClass}`} />
           <button
             objectName={`pane-menu-${pane.id}`}
             aria-expanded={menuPaneId === pane.id}
-            class={`flex items-center justify-center w-7 h-7 rounded border shrink-0 ${menuPaneId === pane.id ? `bg-[${isGlass ? HL_GLASS.layer3hover : HL.layer3hover}] border-[${isGlass ? HL_GLASS.borderHover : '#a65e5854'}]` : `border-transparent ${barHover}`}`}
+            class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${menuPaneId === pane.id ? `bg-[${isGlass ? HL_GLASS.layer3hover : HL.layer3hover}] border-[${isGlass ? HL_GLASS.borderHover : '#a65e5854'}]` : `border-transparent ${barHover}`}`}
             onclick={() => togglePaneMenu(pane.id)}>
             <icon name="more-horizontal" class={`w-3 h-3 ${menuPaneId === pane.id ? 'text-[#ece7e2]' : 'text-[#9a918a]'}`} />
           </button>
@@ -2210,40 +2397,24 @@ Component {
               <button
                 objectName={`pane-pin-${pane.id}`}
                 aria-label="Pin active tab"
-                class={`flex items-center justify-center w-7 h-7 rounded border border-transparent shrink-0 ${barHover}`}
+                class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border border-transparent shrink-0 ${barHover}`}
                 onclick={() => onPinActiveTab?.(pane.id, activeTabId)}>
                 <icon name="pin" class="w-3 h-3 text-[#9a918a]" />
               </button>
             {:else}
               <button
-                objectName={`pane-dock-${pane.id}`}
-                aria-label="Dock or float pinned overlay"
-                class={`flex items-center justify-center w-7 h-7 rounded border border-transparent shrink-0 ${barHover}`}
-                onclick={() => onTogglePinMode?.()}>
-                <icon name={pinMode === 'modal' ? 'panel-right' : 'maximize'} class="w-3 h-3 text-[#9a918a]" />
-              </button>
-              <button
                 objectName={`pane-unpin-${pane.id}`}
                 aria-label="Unpin active tab"
-                class={`flex items-center justify-center w-7 h-7 rounded border border-transparent shrink-0 ${barHover}`}
+                class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border border-transparent shrink-0 ${barHover}`}
                 onclick={() => onUnpinActive?.(pane.id, activeTabId)}>
                 <icon name="pin-off" class="w-3 h-3 text-[#9a918a]" />
               </button>
             {/if}
           {/if}
-          {#if isPinOverlay && compactHeader}
-            <button
-              objectName={`pane-dock-${pane.id}`}
-              aria-label="Dock or float pinned overlay"
-              class={`flex items-center justify-center w-7 h-7 rounded border border-transparent shrink-0 ${barHover}`}
-              onclick={() => onTogglePinMode?.()}>
-              <icon name={pinMode === 'modal' ? 'panel-right' : 'maximize'} class="w-3 h-3 text-[#9a918a]" />
-            </button>
-          {/if}
           {#if !compactHeader}
             <button
               objectName={`pane-close-${pane.id}`}
-              class={`flex items-center justify-center w-7 h-7 rounded border border-transparent shrink-0 ${PRESS_ICON_MOTION} hover:bg-[#f06a62]/18 hover:border-[#f06a62]/55`}
+              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border border-transparent shrink-0 ${PRESS_ICON_MOTION} hover:bg-[#f06a62]/18 hover:border-[#f06a62]/55`}
               onclick={() => handleClosePaneClick(pane)}>
               <icon name="x" class="w-3 h-3 text-[#9a918a]" />
             </button>
@@ -2285,13 +2456,12 @@ Component {
             {material}
             {rim}
             {collapseInactiveTabs}
+            {collapseAllTabs}
             {groupLayouts}
             groupFocusMap={nestedFocusByGroup}
             onGroupFocusChange={(gid, pid) => setGroupFocus(gid, pid)}
-            {viewValues}
             {viewTitles}
             {viewIcons}
-            onValueChange={onValueChange}
             onGroupConfigChange={onGroupConfigChange}
             onGroupAllocateView={onGroupAllocateView}
             onGroupClose={onGroupClose}
@@ -2302,19 +2472,17 @@ Component {
             onGroupTabDragStart={onCrossBoundaryDrop ? (gid, ev, pane, tabId) => onNestedTabDragStart(ev, gid, pane, tabId) : undefined}
             onTabDragMove={onCrossBoundaryDrop ? onTabPointerMove : undefined}
             onTabDragUp={onCrossBoundaryDrop ? onTabPointerUp : undefined}
-            onTabDragCancel={onCrossBoundaryDrop ? cancelTabDrag : undefined} />
+            onTabDragCancel={onCrossBoundaryDrop ? cancelTabDrag : undefined}
+            onContextMenu={(info) => onContextMenu?.({ ...info, scope: contextScope })} />
         {:else}
           <ViewCard
             {viewId}
             title={viewTitle(viewId)}
-            value={viewValues[viewId] ?? ''}
             labelW={isNestedLeaf ? nested.labelW : owner ? owner.pane.w : rect.w}
             labelH={isNestedLeaf ? nested.labelH : owner ? owner.pane.h : rect.h}
             frameW={rect.w}
             frameH={rect.h}
             depth={isNestedLeaf ? nested.depth : 0}
-            {material}
-            onValueChange={(v) => onValueChange?.(viewId, v)}
             onActivate={
               isNestedLeaf
                 ? () => {
@@ -2322,15 +2490,7 @@ Component {
                     menuPaneId = null
                   }
                 : undefined
-            }
-            onSplitH={() => {
-              if (isNestedLeaf) splitNestedLeaf(nested, 'right')
-              else handleSplitFromView(viewId, 'right')
-            }}
-            onSplitV={() => {
-              if (isNestedLeaf) splitNestedLeaf(nested, 'down')
-              else handleSplitFromView(viewId, 'down')
-            }} />
+            } />
         {/if}
       </box>
     </box>
@@ -2360,7 +2520,30 @@ Component {
       onpointercancel={onResizerPointerUp}
       ondblclick={() => onResizerDoubleClick(rz)}
       onkeydown={(ev) => onResizerKeyDown(ev, rz)}>
-      <box class={`rounded-full bg-[#5ab6f8] ${isHoriz ? 'w-0.5 h-7' : 'h-0.5 w-7'} ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+      <box class={`rounded-full bg-[#5ab6f8] ${isHoriz ? `w-0.5 ${tabHClass}` : `h-0.5 ${tabWClass}`} ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+    </box>
+  {/each}
+
+  <!-- Layer 3b: Junction handles — one grab resizes both axes where 3+ panes meet -->
+  {#each junctions as j (j.id)}
+    {@const isActive = activeJunctionId === j.id}
+    <box
+      objectName={`junction-${j.id}`}
+      role="separator"
+      tabindex={0}
+      aria-label={`Resize ${j.paneCount} pane junction`}
+      x={j.x}
+      y={j.y}
+      width={j.w}
+      height={j.h}
+      class="group absolute z-2 flex items-center justify-center bg-transparent cursor-move"
+      onpointerdown={(ev) => onJunctionDown(ev, j)}
+      onpointermove={(ev) => onJunctionMove(ev, j)}
+      onpointerup={onJunctionUp}
+      onpointercancel={onJunctionUp}
+      ondblclick={() => onJunctionDoubleClick(j)}
+      onkeydown={(ev) => onJunctionKeyDown(ev, j)}>
+      <box class={`w-1.5 h-1.5 rounded-full bg-[#5ab6f8] ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
     </box>
   {/each}
 
@@ -2377,20 +2560,21 @@ Component {
       x={menuX}
       y={menuY}
       width={184}
-      class={`absolute z-[9000] flex flex-col p-1 rounded-lg border bg-[${HL.popover}] shadow-xl ${isGlass ? `border-[${HL_GLASS.borderHover}]` : 'border-[#5e5854]/65'}`}>
+      class={`absolute z-[9000] flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[#1f1d1c]/82 backdrop-blur-[12px]` : 'border-[#5e5854]/65 bg-[#1f1d1c]'}`}>
+      <!-- H / V split actions moved here from the view cards. -->
       <button
         objectName="pane-menu-split-right"
         class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
         onclick={() => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'right') }}>
-        <text class="text-xs text-[#ece7e2]">Split Right</text>
-        <text class={`text-[10px] font-mono ${canH ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canH ? 'animated' : 'min'}</text>
+        <text class="text-xs text-[#ece7e2]">Split H</text>
+        <text class={`text-[10px] font-mono ${canH ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canH ? 'right' : 'min'}</text>
       </button>
       <button
         objectName="pane-menu-split-down"
         class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
         onclick={() => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'down') }}>
-        <text class="text-xs text-[#ece7e2]">Split Down</text>
-        <text class={`text-[10px] font-mono ${canV ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canV ? 'animated' : 'min'}</text>
+        <text class="text-xs text-[#ece7e2]">Split V</text>
+        <text class={`text-[10px] font-mono ${canV ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canV ? 'down' : 'min'}</text>
       </button>
       {#if onUngroupTabs && mp && mp.config.tabs.length > 1}
         {@const canUngroup = canH || canV}
@@ -2456,7 +2640,7 @@ Component {
       y={c.y}
       width={c.w}
       height={c.h}
-      class={`absolute pointer-events-none flex flex-row items-center px-2 rounded border transition duration-150 ease-out ${isGlass ? (c.wasActive ? `bg-[${HL_GLASS.tabActiveBg}] border-[#5e5854]/65` : `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]`) : (c.wasActive ? 'bg-[#464341] border-[#5e5854]/65' : 'bg-[#2e2b2a] border-[#5e5854]/35')} ${c.exiting ? 'opacity-0 scale-90' : 'opacity-100 scale-100'}`}>
+      class={`absolute pointer-events-none flex flex-row items-center px-2 rounded border transition duration-150 ease-out ${isGlass ? (c.wasActive ? `bg-[${HL_GLASS.tabActiveBg}] ${wellBorder}` : `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]`) : (c.wasActive ? `bg-[#464341] ${wellBorder}` : 'bg-[#2e2b2a] border-[#5e5854]/35')} ${c.exiting ? 'opacity-0 scale-90' : 'opacity-100 scale-100'}`}>
       <text class={`text-xs font-medium ${c.wasActive ? 'text-[#ece7e2]' : 'text-[#9a918a]'}`}>{c.title}</text>
     </box>
   {/each}
@@ -2479,6 +2663,18 @@ Component {
       class={`absolute pointer-events-none rounded border px-2 py-1 opacity-95 ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[${HL_GLASS.tabActiveBg}]` : 'border-[#5e5854]/65 bg-[#464341]'}`}>
       <text class="text-xs font-medium text-[#ece7e2]">{viewTitle(dragState.activeTabId)}</text>
     </box>
+  {/if}
+
+  {#if externalDrag && externalDrag.active && externalDrag.hover && externalDrag.hover.ghostRect}
+    {@const eh = externalDrag.hover}
+    {@const eg = eh.ghostRect}
+    <box
+      objectName="external-drop-ghost"
+      x={eg.x}
+      y={eg.y}
+      width={eg.w}
+      height={eg.h}
+      class={`absolute pointer-events-none ${eh.kind === 'tabbar' ? 'bg-[#5ab6f8] rounded-sm' : eh.blocked ? 'rounded border border-[#f06a62] bg-[#f06a62]/16' : 'rounded border border-[#5ab6f8] bg-[#5ab6f8]/16'}`} />
   {/if}
 
   {#if benchMode}

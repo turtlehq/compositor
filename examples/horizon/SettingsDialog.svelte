@@ -1,0 +1,623 @@
+<script>
+  // Settings dialog. Layout follows webcontainer-client's settings-dialog.svelte
+  // (floating pane, section sidebar, JSON view), but styling uses the Horizon
+  // semantic theme contract: HORIZON_THEME names
+  // (popover/card/foreground/muted/border/accent...) plus HL accent tokens.
+  import { Dialog, Select } from '../../src/bits/index.js'
+  import { Switch, Textarea } from '../../src/ui/index.js'
+  import GlassPlate from './GlassPlate.svelte'
+  import { HL } from './tokens.js'
+
+  const DEFAULT_DIALOG_WIDTH = 960
+  const DEFAULT_DIALOG_HEIGHT = 680
+  const MIN_DIALOG_WIDTH = 352
+  const MIN_DIALOG_HEIGHT = 288
+  const DIALOG_MARGIN = 32
+
+  const MATERIAL_OPTIONS = [
+    { value: 'glass', label: 'Glass' },
+    { value: 'solid', label: 'Solid' }
+  ]
+  const RIM_OPTIONS = [
+    { value: 'lit', label: 'Lit' },
+    { value: 'hairline', label: 'Hairline' }
+  ]
+  const MOTION_OPTIONS = [
+    { value: 'full', label: 'Full' },
+    { value: 'reduced', label: 'Reduced' },
+    { value: 'none', label: 'None' }
+  ]
+
+  const SECTIONS = [
+    {
+      id: 'workspace',
+      group: 'Workspace',
+      label: 'Workspace',
+      description: 'Name and icon for the active workspace.',
+      icon: 'layers'
+    },
+    {
+      id: 'layout',
+      group: 'Workspace',
+      label: 'Layout',
+      description: 'Stage actions for the current workspace — pin, split, move, close, or reset panes.',
+      icon: 'panel-left'
+    },
+    {
+      id: 'tabs',
+      group: 'Workspace',
+      label: 'Tabs',
+      description: 'Tab strip behavior in every pane.',
+      icon: 'panels-top-left'
+    },
+    {
+      id: 'look',
+      group: 'Appearance',
+      label: 'Look',
+      description: 'Material and rim for the surface cards.',
+      icon: 'palette'
+    },
+    {
+      id: 'motion',
+      group: 'Appearance',
+      label: 'Motion',
+      description: 'How panes, tabs, and workspaces move.',
+      icon: 'sliders'
+    }
+  ]
+
+  const SECTION_GROUPS = [...new Set(SECTIONS.map((section) => section.group))]
+
+  let {
+    open = $bindable(false),
+    bounds = { width: 1440, height: 900 },
+    material = $bindable('glass'),
+    rim = $bindable('hairline'),
+    motionTier = $bindable('full'),
+    collapseInactiveTabs = $bindable(true),
+    collapseAllTabs = $bindable(false),
+    wsName = '',
+    wsIcon = 'layers',
+    wsIconChoices = [],
+    pinLabel = 'Pinned',
+    onRenameWorkspace = () => {},
+    onSetWorkspaceName = () => {},
+    onChooseIcon = () => {},
+    onTogglePin = () => {},
+    onSplitRoot = () => {},
+    onMoveMain = () => {},
+    onCloseNeighbor = () => {},
+    onLoadSeven = () => {},
+    onReset = () => {}
+  } = $props()
+
+  let viewMode = $state('ui')
+  let activeSection = $state('workspace')
+  let jsonDraft = $state('')
+  let jsonError = $state('')
+  let wsIconPickerOpen = $state(false)
+
+  function clampDialogSize(width, height) {
+    const maxWidth = Math.max(MIN_DIALOG_WIDTH, Math.max(0, (bounds?.width || 1440) - DIALOG_MARGIN))
+    const maxHeight = Math.max(MIN_DIALOG_HEIGHT, Math.max(0, (bounds?.height || 900) - DIALOG_MARGIN))
+    return {
+      width: Math.min(Math.max(width, MIN_DIALOG_WIDTH), maxWidth),
+      height: Math.min(Math.max(height, MIN_DIALOG_HEIGHT), maxHeight)
+    }
+  }
+
+  const initialSize = clampDialogSize(DEFAULT_DIALOG_WIDTH, DEFAULT_DIALOG_HEIGHT)
+  let dialogWidth = $state(initialSize.width)
+  let dialogHeight = $state(initialSize.height)
+
+  const narrow = $derived(dialogWidth <= 576)
+  const sidebarWidth = $derived(narrow ? 152 : 200)
+  const materialLabel = $derived(labelOf(MATERIAL_OPTIONS, material))
+  const rimLabel = $derived(labelOf(RIM_OPTIONS, rim))
+  const motionLabel = $derived(labelOf(MOTION_OPTIONS, motionTier))
+  const activeMeta = $derived(SECTIONS.find((section) => section.id === activeSection) ?? SECTIONS[0])
+  // The dialog is centered by the overlay; the frosted plate needs its root-relative origin.
+  const dialogX = $derived(Math.max(0, ((bounds?.width || 1440) - dialogWidth) / 2))
+  const dialogY = $derived(Math.max(0, ((bounds?.height || 900) - dialogHeight) / 2))
+
+  function labelOf(options, value) {
+    return options.find((option) => option.value === value)?.label ?? ''
+  }
+
+  function snapshotJson() {
+    return JSON.stringify(
+      {
+        workspace: { name: wsName, icon: wsIcon },
+        material,
+        rim,
+        motion: motionTier,
+        collapseInactiveTabs,
+        collapseAllTabs
+      },
+      null,
+      2
+    )
+  }
+
+  function setViewMode(mode) {
+    if (mode === 'json') {
+      jsonDraft = snapshotJson()
+      jsonError = ''
+    }
+    viewMode = mode
+  }
+
+  function selectSection(sectionId) {
+    activeSection = sectionId
+    setViewMode('ui')
+  }
+
+  function handleJsonInput(content) {
+    jsonDraft = content
+    try {
+      const parsed = JSON.parse(content)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Settings must be a JSON object')
+      }
+      const nextMaterial = 'material' in parsed ? parsed.material : material
+      if (nextMaterial !== 'glass' && nextMaterial !== 'solid') {
+        throw new Error('material must be "glass" or "solid"')
+      }
+      const nextRim = 'rim' in parsed ? parsed.rim : rim
+      if (nextRim !== 'lit' && nextRim !== 'hairline') {
+        throw new Error('rim must be "lit" or "hairline"')
+      }
+      const nextMotion = 'motion' in parsed ? parsed.motion : motionTier
+      if (nextMotion !== 'full' && nextMotion !== 'reduced' && nextMotion !== 'none') {
+        throw new Error('motion must be "full", "reduced", or "none"')
+      }
+      const nextCollapse = 'collapseInactiveTabs' in parsed ? parsed.collapseInactiveTabs : collapseInactiveTabs
+      if (typeof nextCollapse !== 'boolean') {
+        throw new Error('collapseInactiveTabs must be true or false')
+      }
+      const nextCollapseAll = 'collapseAllTabs' in parsed ? parsed.collapseAllTabs : collapseAllTabs
+      if (typeof nextCollapseAll !== 'boolean') {
+        throw new Error('collapseAllTabs must be true or false')
+      }
+      const ws = parsed.workspace
+      const originalName = wsName
+      let nextName = wsName
+      let nextIcon = wsIcon
+      if (ws !== undefined) {
+        if (!ws || typeof ws !== 'object' || Array.isArray(ws)) {
+          throw new Error('workspace must be an object')
+        }
+        if (ws.name !== undefined) {
+          if (typeof ws.name !== 'string') throw new Error('workspace.name must be a string')
+          nextName = ws.name
+        }
+        if (ws.icon !== undefined) {
+          if (typeof ws.icon !== 'string' || !wsIconChoices.includes(ws.icon)) {
+            throw new Error('workspace.icon is not a known icon')
+          }
+          nextIcon = ws.icon
+        }
+      }
+      material = nextMaterial
+      rim = nextRim
+      motionTier = nextMotion
+      collapseInactiveTabs = nextCollapse
+      collapseAllTabs = nextCollapseAll
+      if (nextIcon !== wsIcon) onChooseIcon(nextIcon)
+      if (nextName !== originalName) onSetWorkspaceName(nextName)
+      jsonError = ''
+    } catch (err) {
+      jsonError = err?.message ?? String(err)
+    }
+  }
+
+  // Reset to the default view after closing, as settings-dialog.svelte does.
+  $effect(() => {
+    if (!open) {
+      viewMode = 'ui'
+      activeSection = 'workspace'
+      wsIconPickerOpen = false
+      jsonError = ''
+    }
+  })
+
+  // Keep the pane inside the window when it opens or the stage resizes.
+  $effect(() => {
+    const w = bounds?.width
+    const h = bounds?.height
+    void w
+    void h
+    if (!open) return
+    const next = clampDialogSize(dialogWidth || DEFAULT_DIALOG_WIDTH, dialogHeight || DEFAULT_DIALOG_HEIGHT)
+    if (Math.abs(next.width - dialogWidth) > 0.5) dialogWidth = next.width
+    if (Math.abs(next.height - dialogHeight) > 0.5) dialogHeight = next.height
+  })
+
+  // In the visual editor, keep the JSON draft in step with the live settings.
+  $effect(() => {
+    const draft = snapshotJson()
+    if (viewMode === 'ui') {
+      jsonDraft = draft
+      jsonError = ''
+    }
+  })
+</script>
+
+<Dialog.Root bind:open>
+  <Dialog.Portal>
+    <Dialog.Overlay
+      objectName="settings-catcher"
+      class="flex w-full h-full items-center justify-center bg-background/60 backdrop-blur-[4px]"
+      onclick={() => (open = false)}>
+      <Dialog.Content
+        objectName="settings-dialog"
+        width={dialogWidth}
+        height={dialogHeight}
+        onclick={(ev) => ev?.stopPropagation?.()}
+        class="relative flex flex-col overflow-hidden glass bg-transparent rounded-[16px] border border-border text-foreground shadow-2xl outline-none">
+        <GlassPlate
+          x={dialogX}
+          y={dialogY}
+          width={dialogWidth}
+          height={dialogHeight}
+          rootWidth={bounds?.width || 1440}
+          rootHeight={bounds?.height || 900}
+          radius="rounded-[16px]"
+          tint="bg-[#1f1d1c]/76"
+          name="settings-blur" />
+        <Dialog.Title objectName="settings-title" class="absolute w-px h-px opacity-0 overflow-hidden pointer-events-none">
+          <text>Settings</text>
+        </Dialog.Title>
+
+        <box class="flex flex-row flex-1 min-h-0 min-w-0 w-full overflow-hidden rounded-[16px]">
+          <!-- Sidebar: section groups + Edit as JSON -->
+          <box
+            width={sidebarWidth}
+            class={`flex flex-col shrink-0 min-h-0 border-r border-border/60 bg-background/40 rounded-l-[16px] ${narrow ? 'p-2' : 'p-3'}`}>
+            <scroll class="flex flex-col flex-1 min-h-0 gap-0.5 scrollbar-none">
+              {#each SECTION_GROUPS as group, gi (group)}
+                <text class={`px-2 text-[12px] leading-[18px] text-muted-foreground ${gi === 0 ? 'mt-1 mb-1' : 'mt-3.5 mb-1'}`}>{group}</text>
+                {#each SECTIONS.filter((entry) => entry.group === group) as section (section.id)}
+                  {@const active = viewMode === 'ui' && activeSection === section.id}
+                  <button
+                    objectName={`settings-nav-${section.id}`}
+                    aria-current={active ? 'page' : undefined}
+                    class={`flex flex-row items-center gap-2 w-full shrink-0 rounded-md px-2 py-1.5 text-left transition-colors duration-120 ${active ? 'bg-accent' : 'bg-transparent hover:bg-accent/60'}`}
+                    onclick={() => selectSection(section.id)}>
+                    <icon name={section.icon} class={`w-3.5 h-3.5 shrink-0 ${active ? 'text-foreground' : 'text-muted-foreground'}`} />
+                    <text class={`text-[13px] leading-[18px] truncate ${active ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>{section.label}</text>
+                  </button>
+                {/each}
+              {/each}
+            </scroll>
+
+            <button
+              objectName="settings-json-toggle"
+              aria-pressed={viewMode === 'json'}
+              class={`flex flex-row items-center gap-2 w-full shrink-0 mt-2 rounded-md px-2 py-1.5 text-left transition-colors duration-120 ${viewMode === 'json' ? 'bg-accent' : 'bg-transparent hover:bg-accent/60'}`}
+              onclick={() => setViewMode(viewMode === 'json' ? 'ui' : 'json')}>
+              <icon name="braces" class={`w-3.5 h-3.5 shrink-0 ${viewMode === 'json' ? 'text-foreground' : 'text-muted-foreground'}`} />
+              <text class={`text-[13px] leading-[18px] truncate ${viewMode === 'json' ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>Edit as JSON</text>
+            </button>
+          </box>
+
+          <!-- Main column -->
+          <box class="relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden rounded-r-[16px]">
+            <Dialog.Close
+              objectName="settings-close"
+              aria-label="Close settings"
+              class="absolute top-3 right-3 z-10 flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-muted-foreground hover:text-foreground hover:bg-accent transition-colors duration-120">
+              <icon name="x" class="w-3.5 h-3.5" />
+            </Dialog.Close>
+
+            {#if viewMode === 'ui'}
+              <scroll objectName="settings-scroll" class={`flex flex-col flex-1 min-h-0 mt-[44px] ${narrow ? 'px-4 pb-4' : 'px-8 pb-8'} scrollbar-none`}>
+                <box class="flex flex-col shrink-0 mb-4">
+                  <text class="text-[14px] font-medium leading-[20px] text-foreground">{activeMeta.label}</text>
+                  <text class="mt-0.5 text-[12px] leading-[18px] text-muted-foreground">{activeMeta.description}</text>
+                </box>
+
+                <box class="flex flex-col w-full shrink-0 px-4 rounded-[8px] border border-border/60 bg-card/80">
+                  {#if activeSection === 'workspace'}
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Workspace name</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Rename the active workspace inline in the status bar.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <button
+                          objectName="btn-ws-rename"
+                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
+                          onclick={() => onRenameWorkspace()}>
+                          <text>Rename</text>
+                        </button>
+                      </box>
+                    </box>
+
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Workspace icon</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Pick the icon shown in the status bar and navigator.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <button
+                          objectName="btn-ws-icon"
+                          class={`flex items-center justify-center gap-1.5 h-8 px-3 rounded-md border bg-secondary text-foreground hover:bg-accent transition-colors duration-150 text-[12px] font-medium shrink-0 ${wsIconPickerOpen ? `border-[${HL.accent}]/60` : 'border-border'}`}
+                          onclick={() => (wsIconPickerOpen = !wsIconPickerOpen)}>
+                          <icon name={wsIcon} class={`w-3 h-3 text-[${HL.accent}]`} />
+                          <text>Icon</text>
+                        </button>
+                      </box>
+                    </box>
+
+                    {#if wsIconPickerOpen}
+                      <box
+                        objectName="ws-icon-picker"
+                        class="flex flex-row flex-wrap items-center gap-1 p-1.5 mb-3 rounded-md border border-border/60 bg-background/40">
+                        {#each wsIconChoices as ic (ic)}
+                          <button
+                            objectName={`ws-icon-${ic}`}
+                            aria-pressed={wsIcon === ic}
+                            class={`flex items-center justify-center w-7 h-7 rounded border shrink-0 ${wsIcon === ic ? `border-[${HL.accent}]/60 bg-[${HL.tabActiveBg}]` : 'border-transparent hover:bg-accent'}`}
+                            onclick={() => onChooseIcon(ic)}>
+                            <icon name={ic} class={`w-3 h-3 ${wsIcon === ic ? `text-[${HL.accent}]` : 'text-muted-foreground'}`} />
+                          </button>
+                        {/each}
+                      </box>
+                    {/if}
+                  {:else if activeSection === 'layout'}
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Pinned overlay</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Keep a tab pinned above the workspace while switching layouts.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <button
+                          objectName="btn-pin-toggle"
+                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
+                          onclick={() => onTogglePin()}>
+                          <text>{pinLabel}</text>
+                        </button>
+                      </box>
+                    </box>
+
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Split root</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Split the focused workspace root along its main axis.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <button
+                          objectName="btn-split-root"
+                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
+                          onclick={() => onSplitRoot()}>
+                          <text>Split root</text>
+                        </button>
+                      </box>
+                    </box>
+
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Move main pane</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Rotate the main split so the primary pane moves to another side.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <button
+                          objectName="btn-move-pane"
+                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
+                          onclick={() => onMoveMain()}>
+                          <text>Move main</text>
+                        </button>
+                      </box>
+                    </box>
+
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Close bottom pane</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Close the secondary pane to verify single-pane reflow.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <button
+                          objectName="btn-close-neighbor"
+                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
+                          onclick={() => onCloseNeighbor()}>
+                          <text>Close bottom</text>
+                        </button>
+                      </box>
+                    </box>
+
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Seven panes</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Load the seven-pane stress layout in this workspace.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <button
+                          objectName="btn-7-panes"
+                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
+                          onclick={() => onLoadSeven()}>
+                          <text>7 panes</text>
+                        </button>
+                      </box>
+                    </box>
+
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Reset workspace</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Restore the active workspace to its default layout and tabs.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <button
+                          objectName="btn-reset"
+                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
+                          onclick={() => onReset()}>
+                          <text>Reset</text>
+                        </button>
+                      </box>
+                    </box>
+                  {:else if activeSection === 'tabs'}
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Collapse inactive tabs</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Inactive tabs and workspaces shrink to their icon, like a tab strip.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <Switch objectName="btn-collapse-tabs" bind:checked={collapseInactiveTabs} aria-label="Collapse inactive tabs" />
+                      </box>
+                    </box>
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">All tabs as icons</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Every tab, active ones included, collapses to just its icon in every pane.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <Switch objectName="btn-collapse-all-tabs" bind:checked={collapseAllTabs} aria-label="All tabs as icons" />
+                      </box>
+                    </box>
+                  {:else if activeSection === 'look'}
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Material</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Glass blurs the wallpaper behind panes; solid uses opaque fixture surfaces.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <Select.Root type="single" value={material} onValueChange={(value) => { if (value) material = value }}>
+                          <Select.Trigger
+                            objectName="btn-material"
+                            aria-label="Material"
+                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
+                            <text objectName="material-label" class="text-[13px] text-foreground">{materialLabel}</text>
+                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
+                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
+                            </box>
+                          </Select.Trigger>
+                          <Select.Portal>
+                            <Select.Content
+                              align="end"
+                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
+                              <Select.Viewport class="flex flex-col gap-0.5">
+                                {#each MATERIAL_OPTIONS as option (option.value)}
+                                  <Select.Item
+                                    objectName={`btn-material-opt-${option.value}`}
+                                    value={option.value}
+                                    label={option.label}
+                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
+                                    {#snippet children({ selected })}
+                                      <text objectName={`btn-material-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
+                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
+                                    {/snippet}
+                                  </Select.Item>
+                                {/each}
+                              </Select.Viewport>
+                            </Select.Content>
+                          </Select.Portal>
+                        </Select.Root>
+                      </box>
+                    </box>
+
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Rim</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Lit adds the top highlight ring around cards; hairline keeps the thin frame border.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <Select.Root type="single" value={rim} onValueChange={(value) => { if (value) rim = value }}>
+                          <Select.Trigger
+                            objectName="btn-rim"
+                            aria-label="Rim"
+                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
+                            <text objectName="rim-label" class="text-[13px] text-foreground">{rimLabel}</text>
+                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
+                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
+                            </box>
+                          </Select.Trigger>
+                          <Select.Portal>
+                            <Select.Content
+                              align="end"
+                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
+                              <Select.Viewport class="flex flex-col gap-0.5">
+                                {#each RIM_OPTIONS as option (option.value)}
+                                  <Select.Item
+                                    objectName={`btn-rim-opt-${option.value}`}
+                                    value={option.value}
+                                    label={option.label}
+                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
+                                    {#snippet children({ selected })}
+                                      <text objectName={`btn-rim-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
+                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
+                                    {/snippet}
+                                  </Select.Item>
+                                {/each}
+                              </Select.Viewport>
+                            </Select.Content>
+                          </Select.Portal>
+                        </Select.Root>
+                      </box>
+                    </box>
+                  {:else if activeSection === 'motion'}
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Motion tier</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Full animates panes, tabs, and workspace switches; reduced keeps only subtle fades; none disables motion.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <Select.Root type="single" value={motionTier} onValueChange={(value) => { if (value) motionTier = value }}>
+                          <Select.Trigger
+                            objectName="btn-motion-tier"
+                            aria-label="Motion tier"
+                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
+                            <text objectName="motion-label" class="text-[13px] text-foreground">{motionLabel}</text>
+                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
+                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
+                            </box>
+                          </Select.Trigger>
+                          <Select.Portal>
+                            <Select.Content
+                              align="end"
+                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
+                              <Select.Viewport class="flex flex-col gap-0.5">
+                                {#each MOTION_OPTIONS as option (option.value)}
+                                  <Select.Item
+                                    objectName={`btn-motion-tier-opt-${option.value}`}
+                                    value={option.value}
+                                    label={option.label}
+                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
+                                    {#snippet children({ selected })}
+                                      <text objectName={`btn-motion-tier-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
+                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
+                                    {/snippet}
+                                  </Select.Item>
+                                {/each}
+                              </Select.Viewport>
+                            </Select.Content>
+                          </Select.Portal>
+                        </Select.Root>
+                      </box>
+                    </box>
+                  {/if}
+                </box>
+              </scroll>
+            {:else}
+              <box objectName="settings-json" class="flex flex-col flex-1 min-h-0 overflow-hidden">
+                <text class="shrink-0 px-5 pt-4 pb-3 border-b border-border/60 text-[13px] text-foreground">settings.json</text>
+                {#if jsonError}
+                  <box objectName="settings-json-error" class="shrink-0 px-3 py-2 border-b border-destructive/35 bg-destructive/12">
+                    <text class="text-[12px] leading-[18px] text-destructive">{jsonError}</text>
+                  </box>
+                {/if}
+                <box class="flex flex-col flex-1 min-h-0 overflow-hidden">
+                  <Textarea
+                    objectName="settings-json-editor"
+                    bind:value={jsonDraft}
+                    oninput={(ev) => handleJsonInput(ev?.target?.value ?? jsonDraft)}
+                    class="flex-1 w-full h-full min-h-0 rounded-none border-0 bg-transparent px-4 py-3 font-mono text-[12px] leading-[19px] text-foreground placeholder-muted-foreground" />
+                </box>
+              </box>
+            {/if}
+          </box>
+        </box>
+
+      </Dialog.Content>
+    </Dialog.Overlay>
+  </Dialog.Portal>
+</Dialog.Root>
