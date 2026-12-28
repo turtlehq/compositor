@@ -177,14 +177,6 @@ agent *args:
 agent-web:
     APP=examples/agent/App.svelte OUT_DIR=dist/agent PORT=4174 node build.mjs --web --watch --serve
 
-# List the examples. `just example bits` opens one; `--web` serves the browser.
-examples:
-    node scripts/example.mjs --list
-
-# Open one example in Qt with hot reload. `just example` lists names. `--web` serves the browser.
-example *args: glass
-    node scripts/example.mjs {{args}}
-
 # Horizon flat-layout stage in Qt (panes + resizing, ADR-0012).
 horizon *args:
     APP=examples/horizon/App.svelte OUT_DIR=dist/horizon node build.mjs
