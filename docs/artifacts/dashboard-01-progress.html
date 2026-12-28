@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dashboard-01 spike · progress</title>
+<meta name="doc-source" content="../plans/dashboard-01-spike.md@5d852f0682cfa71cf96361e97a6ecc74534c1d54">
+<style>
+:root{
+  --bg:#f7f6f3; --panel:#fff; --ink:#1c1b19; --muted:#68655e; --line:rgba(0,0,0,.12);
+  --accent:#b4532f; --good:#2f7d46; --warn:#8a6d0b; --bad:#a52a2a;
+  --mono:ui-monospace,"JetBrains Mono",monospace; --sans:system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark; --bg:#111110; --panel:#1a1918; --ink:#d2d2d2; --muted:#a5a29b; --line:rgba(255,255,255,.12);
+  --accent:#d97757; --good:#6ac279; --warn:#c9a733; --bad:#e07a7a;
+}}
+:root[data-theme="dark"]{
+  color-scheme:dark; --bg:#111110; --panel:#1a1918; --ink:#d2d2d2; --muted:#a5a29b; --line:rgba(255,255,255,.12);
+  --accent:#d97757; --good:#6ac279; --warn:#c9a733; --bad:#e07a7a;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans)}
+main{max-width:980px;margin:0 auto;padding:28px 16px 64px;display:flex;flex-direction:column;gap:36px}
+section{display:flex;flex-direction:column;gap:12px;min-width:0}
+h1,h2{font-family:var(--mono);margin:0;text-wrap:balance} h1{font-size:25px} h2{font-size:17px}
+p{margin:0;max-width:72ch} .muted{color:var(--muted)} code{font:0.9em var(--mono)}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 11px;cursor:pointer}
+button:hover{border-color:var(--accent)} :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+a{color:var(--accent)}
+#log{margin:0;padding:0;list-style:none;font:12px/1.5 var(--mono);color:var(--muted);max-height:170px;overflow:auto}
+#state{font:700 26px var(--mono);color:var(--accent)}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar > i{display:block;height:100%;background:var(--good);transition:width .2s}
+.tag{font:700 11px var(--mono);color:var(--good)} .tag.proposed{color:var(--warn)} .tag.gap{color:var(--bad)}
+.phases{display:flex;flex-direction:column;gap:8px}
+.phase{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+.phase[aria-pressed="true"]{border-color:var(--accent)}
+.phase .num{font:700 12px var(--mono);color:var(--muted);width:22px}
+.phase .name{flex:1;font-weight:600}
+.phase .est{font:12px var(--mono);color:var(--muted)}
+.phase .st{font:700 11px var(--mono);color:var(--warn)}
+.phase.done .st{color:var(--good)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:460px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+fieldset{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:14px;min-width:0}
+textarea{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:12.5px/1.5 var(--mono)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<section>
+  <h1>dashboard-01 · scope &amp; progress</h1>
+  <p class="muted">Status as of 2026-12-27 · <a href="../plans/dashboard-01-spike.md">markdown source</a> · <strong>TRL-463</strong> under epic TRL-455. Click a phase to inspect what landed; this view tracks the spike, not upstream shadcn-svelte.</p>
+  <div class="row"><span class="tag" id="badge">6 / 6 phases complete</span><button data-act="next">Advance next phase</button><button data-act="reset">Reset view</button></div>
+</section>
+
+<section>
+  <h2>Progress</h2>
+  <div class="panel">
+    <div class="bar" role="progressbar" aria-label="Phase completion"><i id="fill" style="width:0%"></i></div>
+    <div id="state"></div>
+    <div class="phases" id="phases"></div>
+  </div>
+  <div class="panel"><b>Why</b><ol id="log" aria-live="polite"></ol></div>
+</section>
+
+<section>
+  <h2>Reference · upstream → svelte-qml</h2>
+  <p class="muted">All 17 <code>registryDependencies</code> of <code>dashboard-01</code> resolve in-tree; the rest are substitutions.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Upstream</th><th>In-tree</th><th>Trade-off</th></tr></thead>
+    <tbody>
+      <tr><td>sidebar, card, select, toggle-group, dropdown-menu, button, drawer, input, label, separator, checkbox, badge, table, tabs, avatar</td><td><code>src/ui/*</code></td><td>Catalog coverage (56/56)</td></tr>
+      <tr><td>chart (layerchart, d3-scale, d3-shape)</td><td><code>Chart.AreaChart</code></td><td>Straight SVG polylines, no axis ticks or curves — TRL-466</td></tr>
+      <tr><td>@tanstack/svelte-table + @dnd-kit-*</td><td><code>DataTable</code> + <code>createSvelteTable</code></td><td>Filter/sort/page/select; no drag reorder or column controls — TRL-465</td></tr>
+      <tr><td>is-mobile, svelte-sonner, zod</td><td><code>sidebar.isMobile</code>, <code>toast</code>, dropped</td><td>Viewport hook and Sonner-shaped API exist</td></tr>
+      <tr><td>@tabler/icons-svelte</td><td><code>&lt;icon name&gt;</code> (Lucide, 55)</td><td>~15 names mapped to existing paths</td></tr>
+      <tr><td>@container/main, @[250px]/card:*, @xl/main:*</td><td><code>md:</code> / <code>lg:</code> breakpoints</td><td>No container-query variants in <code>tw.js</code> — TRL-464</td></tr>
+      <tr><td>TypeScript, &lt;div&gt;, &lt;h1&gt;</td><td>Plain JS, <code>&lt;box&gt;</code>, <code>&lt;text&gt;</code></td><td>No TS preprocessing for <code>&lt;script lang="ts"&gt;</code>; Qt needs explicit text</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Decided and proposed</h2>
+  <div class="cols">
+    <div class="panel"><span class="tag">YOURS · 2026-12-27</span><p>Scope the spike to in-tree substitutions; defer dnd-kit, container queries and layerchart parity; track in TRL-463 under TRL-455; write the example in plain JS.</p></div>
+    <div class="panel"><span class="tag">YOURS · 2026-12-27</span><p>Keep <code>examples/dashboard-01/</code> standalone with its own <code>main.qml</code> and <code>web.html</code>; no showcase tab so <code>tst_demo_mounts.qml</code> stays untouched.</p></div>
+  </div>
+  <div class="row"><span class="tag gap">FOLLOW-UPS</span><span class="muted">TRL-464 container queries · TRL-465 data-table reorder · TRL-466 chart axes &amp; curves</span></div>
+</section>
+
+<section>
+  <h2>Your call</h2>
+  <p class="muted">Pick, add notes, copy, and paste back into the spike doc.</p>
+  <div id="questions"></div>
+  <label for="notes">Notes</label>
+  <textarea id="notes" rows="3"></textarea>
+  <div class="row"><button id="copy">Copy my answers</button><span id="copied" class="muted"></span></div>
+  <textarea id="out" rows="7" readonly aria-label="Your answers as text"></textarea>
+</section>
+</main>
+
+<script id="logic">
+// Sample phase table; mirrors docs/plans/dashboard-01-spike.md.
+const PHASES = [
+  { id: 0, name: "Scope + VCS tracking", est: "~0.5h", done: true, detail: "TRL-463, gap issues TRL-464..466, this view." },
+  { id: 1, name: "Scaffold + data", est: "~1h", done: true, detail: "examples/dashboard-01/{App.svelte,main.qml,web.html,data.js,chart-data.js}; dual build." },
+  { id: 2, name: "Sidebar + header + cards", est: "~1–2h", done: true, detail: "app-sidebar, site-header, section-cards with 68-row upstream sample data." },
+  { id: 3, name: "Interactive area chart", est: "~1–2h", done: true, detail: "Chart.AreaChart + Select period + ToggleGroup series; no d3 axes." },
+  { id: 4, name: "Data table", est: "~2–3h", done: true, detail: "DataTable + DropdownMenu + Checkbox + Badge + mobile Drawer viewer." },
+  { id: 5, name: "Verification + tracking", est: "~1h", done: true, detail: "pnpm check, dual bundle build, offscreen qml6 mount/unmount, 3 Playwright specs, VCS ACs." }
+];
+
+function advance(phases) {
+  const next = phases.find((p) => !p.done);
+  if (!next) return { phases: phases, why: "All six phases are done; nothing left to advance." };
+  return {
+    phases: phases.map((p) => (p.id === next.id ? Object.assign({}, p, { done: true }) : p)),
+    why: "Completed phase " + next.id + " (“" + next.name + "”). " + next.detail
+  };
+}
+function explain(phases, id) {
+  const p = phases.find((x) => x.id === id);
+  return p ? (p.done ? "DONE · " : "PENDING · ") + p.detail : "Unknown phase.";
+}
+function progress(phases) {
+  return phases.filter((p) => p.done).length + " / " + phases.length + " phases complete";
+}
+</script>
+<script>
+(function () {
+  var QUESTIONS = [
+    ["showcase", "Add a dashboard-01 tab to the main showcase?", ["No — standalone for the spike", "Yes — add tab now", "Not sure"], 0],
+    ["containers", "Container queries in tw.js or viewport breakpoints for this example?", ["Viewport breakpoints now", "Implement container queries now", "Not sure"], 0],
+    ["icons", "Map ~15 Tabler icons to existing Lucide paths or add new paths?", ["Map existing paths", "Add new Lucide paths", "Not sure"], 0]
+  ];
+  var $ = function (s) { return document.querySelector(s); };
+  var KEY = "doc-answers:" + document.title, saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) {}
+
+  var phases = PHASES.map(function (p) { return Object.assign({}, p); });
+  var selected = 0;
+
+  function render() {
+    $("#badge").textContent = progress(phases);
+    $("#fill").style.width = (100 * phases.filter(function (p) { return p.done; }).length / phases.length) + "%";
+    $("#state").textContent = phases[selected].name + " — " + (phases[selected].done ? "done" : "pending");
+    var host = $("#phases");
+    host.textContent = "";
+    phases.forEach(function (p) {
+      var b = document.createElement("button");
+      b.className = "phase" + (p.done ? " done" : "");
+      b.setAttribute("aria-pressed", String(p.id === selected));
+      b.innerHTML = '<span class="num">' + p.id + '</span><span class="name"></span><span class="est">' + p.est + '</span><span class="st">' + (p.done ? 'DONE' : 'PENDING') + '</span>';
+      b.querySelector(".name").textContent = p.name;
+      b.onclick = function () {
+        selected = p.id;
+        log(explain(phases, selected));
+        render();
+      };
+      host.appendChild(b);
+    });
+  }
+  function log(message) {
+    var li = document.createElement("li");
+    li.textContent = message;
+    $("#log").prepend(li);
+  }
+  document.querySelectorAll("[data-act]").forEach(function (b) {
+    b.onclick = function () {
+      if (b.dataset.act === "next") {
+        var r = advance(phases);
+        phases = r.phases;
+        var done = phases.filter(function (p) { return p.done; }).length;
+        selected = Math.min(done, phases.length - 1);
+        log(r.why);
+      } else if (b.dataset.act === "reset") {
+        phases = PHASES.map(function (p) { return Object.assign({}, p); });
+        selected = 0;
+        $("#log").textContent = "";
+        log("Reset to the sample status in the markdown source.");
+      }
+      render();
+    };
+  });
+
+  function picked(id) { return document.querySelector('input[name="' + id + '"]:checked'); }
+  function answers() {
+    var lines = [document.title + ", answers:"];
+    QUESTIONS.forEach(function (q, i) { var c = picked(q[0]); lines.push((i + 1) + ". " + q[1] + " " + (c ? c.value : "(not answered)")); });
+    if ($("#notes").value.trim()) lines.push("Notes: " + $("#notes").value.trim());
+    return lines.join("\n");
+  }
+  function keep() {
+    var data = { notes: $("#notes").value };
+    QUESTIONS.forEach(function (q) { var c = picked(q[0]); if (c) data[q[0]] = c.value; });
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+    $("#out").value = answers(); $("#copied").textContent = "";
+  }
+  QUESTIONS.forEach(function (q, i) {
+    var f = document.createElement("fieldset"), legend = document.createElement("legend");
+    legend.textContent = (i + 1) + ". " + q[1]; f.appendChild(legend);
+    q[2].forEach(function (choice, n) {
+      var label = document.createElement("label"), input = document.createElement("input");
+      input.type = "radio"; input.name = q[0]; input.id = q[0] + "-" + n; input.value = choice; input.checked = saved[q[0]] === choice; input.onchange = keep;
+      label.append(input, " " + choice + (n === q[3] ? " (recommended)" : "")); f.appendChild(label);
+    });
+    $("#questions").appendChild(f);
+  });
+  $("#notes").value = saved.notes || "";
+  $("#notes").oninput = keep;
+  $("#copy").onclick = function () {
+    var text = answers(); $("#out").value = text;
+    var blocked = function () { $("#out").select(); $("#copied").textContent = "Copy was blocked. Press Ctrl+C."; };
+    try { navigator.clipboard.writeText(text).then(function () { $("#copied").textContent = "Copied."; }, blocked); } catch (e) { blocked(); }
+  };
+  log("Sample status from " + document.querySelector('meta[name="doc-source"]').getAttribute("content").split("@")[0] + ".");
+  render();
+  $("#out").value = answers();
+})();
+</script>
+</body>
+</html>

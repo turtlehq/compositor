@@ -307,7 +307,8 @@ function teardown(node) {
 	for (const child of node.children) teardown(child);
 	releaseGlass(node);
 	if (node.item) {
-		node.item.visible = false;
+		// ShapePath (<path>) is a QObject, not a QQuickItem: no `visible`.
+		if ('visible' in node.item) node.item.visible = false;
 		node.item.destroy();
 	}
 }
