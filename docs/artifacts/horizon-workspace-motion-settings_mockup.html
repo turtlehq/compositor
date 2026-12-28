@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trellis — Horizon workspace motion + settings (TRL-2 design mock)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  --color-background: #0a0909;
+  --color-popover: #1f1d1c;
+  --color-card: #242120;
+  --color-muted: #363331;
+  --color-accent: #3c3937;
+  --color-tab-active: #464341;
+  --color-foreground: #ece7e2;
+  --color-muted-foreground: #9a918a;
+  --color-border: #4a4542;
+  --color-border-strong: #5e5854;
+  --color-primary: #ece7e2;
+  --color-primary-foreground: #0c0c0c;
+  --color-destructive: #f06a62;
+  --color-ring: #5ab6f8;
+  --color-resize-glyph: #9a918a8c;
+  --overlay: #0a090999;
+  --rounded-sm: 4px;
+  --rounded-md: 6px;
+  --rounded-lg: 8px;
+  --rounded-dialog: 16px;
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 24px;
+  --spacing-2xl: 32px;
+  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+* { box-sizing: border-box; min-width: 0; }
+body {
+  margin: 0;
+  background: #141211;
+  color: var(--color-foreground);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-x: clip;
+}
+button, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+main {
+  max-width: 1240px;
+  margin: auto;
+  padding: clamp(20px, 3vw, 40px) max(16px, 3vw);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: clamp(20px, 3vw, 40px);
+  align-items: start;
+}
+h1 { margin: 0 0 8px; font-size: 24px; line-height: 1.15; font-weight: 600; }
+h2 { margin: 20px 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; }
+p { margin: 0 0 10px; color: var(--color-muted-foreground); }
+ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--color-border); }
+li { padding: 8px 0; border-bottom: 1px solid var(--color-border); color: var(--color-muted-foreground); }
+li b { color: var(--color-foreground); font-weight: 500; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+.pill { height: 30px; padding: 0 12px; border-radius: var(--rounded-md); border: 1px solid var(--color-border); background: var(--color-card); color: var(--color-foreground); }
+.pill:hover { background: var(--color-accent); }
+.pill[aria-pressed="true"] { background: var(--color-tab-active); border-color: var(--color-border-strong); }
+.legend { font-size: 12px; color: var(--color-muted-foreground); }
+
+/* Stage mock */
+.stage {
+  position: relative;
+  width: 1024px;
+  height: 680px;
+  max-width: 100%;
+  background: var(--color-background);
+  border-radius: var(--rounded-dialog);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  box-shadow: 0 24px 60px -30px #000c;
+  font-size: 13px;
+}
+@media (max-width: 1120px) { main { grid-template-columns: minmax(0, 1fr); } }
+.stage-top {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  color: var(--color-muted-foreground);
+  font-size: 11px;
+}
+.workspace-card {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 34px;
+  bottom: 38px;
+  border-radius: var(--rounded-dialog);
+  border: 1px solid var(--color-border);
+  background: linear-gradient(135deg, #2d291f, #141b23 60%, #2a1d25);
+  overflow: hidden;
+}
+.workspace-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.workspace-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  will-change: transform;
+}
+.workspace-panel[aria-hidden="true"] { pointer-events: none; }
+.panel-tabs { display: flex; gap: 6px; align-items: center; }
+.panel-tab {
+  height: 28px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--rounded-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-foreground);
+  font-size: 12px;
+}
+.panel-tab.active { background: var(--color-tab-active); border-color: var(--color-border-strong); }
+.panel-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.pane {
+  border-radius: var(--rounded-lg);
+  border: 1px solid var(--color-border);
+  background: #1b1918cc;
+  padding: 14px;
+  color: var(--color-foreground);
+}
+.pane h3 { margin: 0 0 4px; font-size: 13px; font-weight: 500; }
+.pane p { margin: 0; font-size: 12px; }
+.pane-metric { margin-top: 24px; color: var(--color-muted-foreground); font-size: 11px; font-family: var(--font-mono); }
+.statusbar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ws-btn {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 8px;
+  border-radius: var(--rounded-md);
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-muted-foreground);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 11px;
+}
+.ws-btn[aria-pressed="true"] {
+  background: var(--color-tab-active);
+  border-color: var(--color-border-strong);
+  color: var(--color-foreground);
+}
+.ws-btn:hover { background: var(--color-accent); }
+.gear {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--rounded-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-foreground);
+}
+.gear[aria-expanded="true"] { border-color: var(--color-ring); }
+.motion-readout {
+  position: absolute;
+  left: 12px;
+  top: 40px;
+  z-index: 5;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #0a0909cc;
+  border: 1px solid var(--color-border);
+  font: 11px/16px var(--font-mono);
+  color: var(--color-muted-foreground);
+  pointer-events: none;
+}
+
+/* Settings dialog */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--overlay);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.overlay[hidden] { display: none; }
+.dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 960px;
+  height: 680px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  min-width: min(352px, calc(100% - 32px));
+  min-height: min(288px, calc(100% - 32px));
+  border-radius: var(--rounded-dialog);
+  border: 1px solid var(--color-border);
+  background: var(--color-popover);
+  color: var(--color-foreground);
+  box-shadow: 0 24px 60px -18px #000e;
+  overflow: hidden;
+  outline: none;
+}
+.dialog-pane { display: flex; flex: 1; min-height: 0; min-width: 0; border-radius: var(--rounded-dialog); overflow: hidden; background: var(--color-popover); }
+.sidebar {
+  flex: 0 0 200px;
+  min-height: 0;
+  padding: var(--spacing-md);
+  border-right: 1px solid var(--color-border);
+  background: var(--color-background);
+  display: flex;
+  flex-direction: column;
+}
+.sidebar.narrow { flex-basis: 152px; padding: var(--spacing-sm); }
+.nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: none; }
+.nav::-webkit-scrollbar { display: none; }
+.nav-group { margin: 14px 0 4px; padding: 0 var(--spacing-sm); font-size: 12px; line-height: 18px; color: var(--color-muted-foreground); }
+.nav-group:first-child { margin-top: 4px; }
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex-shrink: 0;
+  padding: 6px var(--spacing-sm);
+  border: 0;
+  border-radius: var(--rounded-md);
+  background: transparent;
+  color: var(--color-foreground);
+  text-align: left;
+  font-size: 13px;
+  line-height: 18px;
+  transition: background 120ms ease;
+}
+.nav-item:hover { background: #3c393799; }
+.nav-item[aria-current="page"], .nav-item[aria-pressed="true"] { background: var(--color-accent); }
+.nav-item .ico { width: 14px; height: 14px; flex-shrink: 0; color: var(--color-muted-foreground); display: inline-grid; place-items: center; font-size: 12px; }
+.json-toggle { margin-top: 8px; }
+.main { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--color-popover); }
+.close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--rounded-md);
+  background: transparent;
+  color: var(--color-muted-foreground);
+  display: inline-grid;
+  place-items: center;
+}
+.close:hover { background: var(--color-accent); color: var(--color-foreground); }
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin-top: 44px;
+  padding: 0 var(--spacing-2xl) var(--spacing-2xl);
+  scrollbar-width: thin;
+}
+.section-head { margin-bottom: var(--spacing-lg); }
+.section-head h1 { margin: 0 0 2px; font-size: 14px; line-height: 20px; font-weight: 500; }
+.section-head p { margin: 0; font-size: 12px; line-height: 18px; color: var(--color-muted-foreground); }
+.section-card { padding: 0 var(--spacing-lg); border-radius: var(--rounded-lg); border: 1px solid var(--color-border); background: var(--color-card); }
+.field { display: flex; align-items: center; gap: var(--spacing-sm) var(--spacing-xl); padding: var(--spacing-md) 0; border-bottom: 1px solid var(--color-border); flex-wrap: wrap; }
+.field:last-child { border-bottom: 0; }
+.field-copy { flex: 1 1 14rem; min-width: 0; }
+.field-label { font-size: 13px; line-height: 18px; font-weight: 500; }
+.field-desc { margin-top: 2px; font-size: 12px; line-height: 19px; color: var(--color-muted-foreground); }
+.field-control { margin-left: auto; flex-shrink: 0; }
+.button {
+  height: 32px;
+  padding: 0 var(--spacing-md);
+  border-radius: var(--rounded-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-muted);
+  color: var(--color-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background 150ms ease;
+}
+.button:hover { background: var(--color-accent); }
+.select-trigger {
+  height: 32px;
+  min-width: 160px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 0 6px 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--rounded-md);
+  background: transparent;
+  color: var(--color-foreground);
+  font-size: 13px;
+}
+.select-trigger:hover, .select-trigger:focus-visible { border-color: var(--color-border); background: #3c393799; }
+.select-wrap { position: relative; }
+.select-menu { position: absolute; right: 0; top: 36px; z-index: 8; min-width: 160px; padding: 4px; display: flex; flex-direction: column; gap: 2px; border-radius: var(--rounded-lg); border: 1px solid var(--color-border); background: var(--color-popover); box-shadow: 0 12px 30px -12px #000e; }
+.select-menu[hidden] { display: none; }
+.select-menu [role="option"] { padding: 6px 10px; border: 0; border-radius: var(--rounded-md); background: transparent; color: var(--color-foreground); text-align: left; font-size: 12px; }
+.select-menu [role="option"]:hover, .select-menu [role="option"]:focus-visible, .select-menu [role="option"][aria-selected="true"] { background: var(--color-accent); outline: none; }
+.select-trigger .chev {
+  width: 16px;
+  height: 20px;
+  border-radius: var(--rounded-sm);
+  background: var(--color-muted);
+  display: inline-grid;
+  place-items: center;
+  color: var(--color-muted-foreground);
+  font-size: 10px;
+}
+.switch {
+  width: 40px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-muted);
+  display: inline-flex;
+  align-items: center;
+}
+.switch .thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--color-muted-foreground); }
+@media (prefers-reduced-motion: no-preference) { .switch .thumb { transition: transform 150ms ease, background 150ms ease; } }
+.switch[aria-checked="true"] { background: var(--color-primary); border-color: var(--color-primary); }
+.switch[aria-checked="true"] .thumb { transform: translateX(20px); background: var(--color-primary-foreground); }
+.icon-picker { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; margin: 0 0 12px; border-radius: var(--rounded-md); border: 1px solid var(--color-border); background: #0a090966; }
+.icon-choice { width: 28px; height: 28px; border-radius: var(--rounded-sm); border: 1px solid transparent; background: transparent; color: var(--color-muted-foreground); display: inline-grid; place-items: center; }
+.icon-choice:hover { background: var(--color-accent); }
+.icon-choice[aria-pressed="true"] { border-color: var(--color-ring); background: var(--color-tab-active); color: var(--color-ring); }
+.json-view { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; font-family: var(--font-mono); }
+.json-title { flex-shrink: 0; margin: 0; padding: 16px 20px 12px; border-bottom: 1px solid var(--color-border); font-family: var(--font-body); font-size: 13px; }
+.json-error { flex-shrink: 0; padding: 8px 12px; border-bottom: 1px solid #f06a6259; background: #f06a621f; color: var(--color-destructive); font-size: 12px; }
+.json-error[hidden] { display: none; }
+.json-editor { flex: 1; min-height: 0; width: 100%; resize: none; border: 0; background: transparent; padding: 12px 16px; color: var(--color-foreground); font: 12px/19px var(--font-mono); }
+.json-view[hidden], .scroll[hidden] { display: none; }
+.resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 0 0 var(--rounded-dialog) 0;
+  background: transparent;
+  cursor: nwse-resize;
+}
+.resize-handle::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid var(--color-resize-glyph);
+  border-bottom: 2px solid var(--color-resize-glyph);
+}
+.resize-handle:hover::after, .resize-handle:focus-visible::after { border-color: var(--color-foreground); }
+.notes { border-top: 1px solid var(--color-border); }
+.notes .meta { margin-top: 12px; font: 11px/17px var(--font-mono); color: var(--color-muted-foreground); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.ws-btn.collapsed .label { display: none; }
+.ws-btn .label { white-space: nowrap; }
+.rename-input { width: 88px; height: 24px; padding: 0 6px; border-radius: var(--rounded-sm); border: 1px solid var(--color-border); background: var(--color-muted); color: var(--color-foreground); font-size: 11px; }
+@media (prefers-reduced-motion: reduce) { .nav-item, .button, .select-trigger { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>Workspace slide + settings dialog</h1>
+    <p class="legend">Design mock for TRL-2 (parent TRL-1). Use the workspace buttons to slide; gear opens Settings. Drag the bottom-right corner or focus it and use arrow keys. Values use Horizon semantic tokens, not raw webcontainer colours.</p>
+    <div class="controls">
+      <button class="pill" id="reopen" type="button">Open settings</button>
+      <button class="pill" id="rapid" type="button" aria-pressed="false">Rapid switch demo</button>
+      <button class="pill" id="reduced" type="button" aria-pressed="false">Reduced motion</button>
+      <span class="legend" id="motion-readout">motion: full · 400ms easeOutCirc</span>
+    </div>
+
+    <div class="stage" id="stage" aria-label="Horizon stage mock">
+      <div class="stage-top">
+        <span>Leaf views: 4 · Max mount: 1</span>
+        <span>⌘, ⌘. tabs · ⌥, ⌥. reorder · ⌘/ pin · ←/→ tabs</span>
+      </div>
+      <div class="workspace-card">
+        <div class="motion-readout" id="pos-readout">x: 0.00</div>
+        <div class="workspace-viewport" id="viewport"></div>
+      </div>
+      <div class="statusbar" id="statusbar" role="group" aria-label="Workspaces"></div>
+
+      <div class="overlay" id="overlay" hidden>
+        <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1">
+          <h2 id="dialog-title" class="sr-only" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;">Settings</h2>
+          <div class="dialog-pane">
+            <aside class="sidebar" id="sidebar">
+              <nav class="nav" id="nav" aria-label="Settings sections"></nav>
+              <button class="nav-item json-toggle" id="json-toggle" type="button" aria-pressed="false">
+                <span class="ico" aria-hidden="true">{ }</span><span>Edit as JSON</span>
+              </button>
+            </aside>
+            <div class="main">
+              <button class="close" id="close" type="button" aria-label="Close settings">×</button>
+              <div class="scroll" id="scroll">
+                <div class="section-head">
+                  <h1 id="section-title">Workspace</h1>
+                  <p id="section-desc">Name and icon for the active workspace.</p>
+                </div>
+                <div class="section-card" id="section-card"></div>
+              </div>
+              <div class="json-view" id="json-view" hidden>
+                <p class="json-title">settings.json</p>
+                <p class="json-error" id="json-error" role="alert" hidden></p>
+                <textarea class="json-editor" id="json-editor" aria-label="settings.json" aria-describedby="json-error" spellcheck="false"></textarea>
+              </div>
+            </div>
+          </div>
+          <span class="sr-only" id="resize-hint">Use arrow keys to resize. Hold Shift for 64 pixel steps.</span>
+          <button class="resize-handle" id="resize-handle" type="button" aria-label="Resize settings window" aria-describedby="resize-hint"></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="notes">
+    <h2>Decisions locked</h2>
+    <ul>
+      <li><b>D1 tokens</b><span>Horizon semantic tokens; same anatomy/density as webcontainer.</span></li>
+      <li><b>D2 resize</b><span>Pointer drag + keyboard arrows; 352×288 min; stage − 32px max; persists per session.</span></li>
+      <li><b>D3 slide</b><span>400ms x-translate easeOutCirc; direction from workspace order.</span></li>
+      <li><b>D4 rapid</b><span>Strip retarget from current pos; no snap; one 400ms curve.</span></li>
+      <li><b>D5 outgoing</b><span>Visual-only, aria-hidden, pointer-events none; one live stage.</span></li>
+      <li><b>D6 dialog</b><span>Instant mount/unmount; no entrance animation.</span></li>
+    </ul>
+    <h2>Try it</h2>
+    <p>Click desk 2, then desk 4 mid-flight. Toggle Reduced motion and click a desk. Open Settings, switch sections, try JSON with invalid text, drag the corner, close with Escape or overlay click.</p>
+    <p class="meta">Tokens in <code>:root</code> mirror the YAML front matter in<br>horizon-workspace-motion-settings_design.md</p>
+  </aside>
+</main>
+<script>
+{
+  const WORKSPACES = [
+    { name: '1', title: 'Editor', panes: [['Editor', 'v-main'], ['Preview', 'v-top']] },
+    { name: '2', title: 'Notes', panes: [['Scratchpad.md', 'd2-scratch'], ['Logs', 'd2-logs']] },
+    { name: '3', title: 'Shell', panes: [['Shell', 'd3-shell'], ['notes.md', 'd3-notes']] },
+    { name: '4', title: 'Inbox', panes: [['inbox.md', 'd4-inbox'], ['outbox.md', 'd4-outbox']] },
+    { name: '5', title: 'Review', panes: [['Editor', 'd5-editor'], ['Preview', 'd5-preview']] },
+  ];
+  const DESK_ICONS = ['◈', '▤', '▣', '▢', '⟨⟩'];
+  const ICON_CHOICES = [
+    ['layers', 'Layers'], ['file', 'File'], ['terminal', 'Terminal'], ['folder', 'Folder'],
+    ['code', 'Code'], ['pin', 'Pin'], ['sliders', 'Sliders'], ['square', 'Square'], ['circle', 'Circle']
+  ];
+  const SECTIONS = [
+    { id: 'workspace', group: 'Workspace', label: 'Workspace', icon: '◈', desc: 'Name and icon for the active workspace.' },
+    { id: 'layout', group: 'Workspace', label: 'Layout', icon: '▥', desc: 'Stage actions for the current workspace — pin, split, move, close, or reset panes.' },
+    { id: 'tabs', group: 'Workspace', label: 'Tabs', icon: '▤', desc: 'Tab strip behavior in every pane.' },
+    { id: 'look', group: 'Appearance', label: 'Look', icon: '◉', desc: 'Material and rim for the surface cards.' },
+    { id: 'motion', group: 'Appearance', label: 'Motion', icon: '≋', desc: 'How panes, tabs, and workspaces move.' },
+  ];
+  const ICON_BY_ID = { layers: '◈', file: '▤', terminal: '▣', folder: '▢', code: '⟨⟩', pin: '⚑', sliders: '≋', square: '◻', circle: '○' };
+
+  const stage = document.getElementById('stage');
+  const viewport = document.getElementById('viewport');
+  const statusbar = document.getElementById('statusbar');
+  const overlay = document.getElementById('overlay');
+  const dialog = document.getElementById('dialog');
+  const sidebar = document.getElementById('sidebar');
+  const nav = document.getElementById('nav');
+  const scroll = document.getElementById('scroll');
+  const jsonView = document.getElementById('json-view');
+  const jsonToggle = document.getElementById('json-toggle');
+  const jsonEditor = document.getElementById('json-editor');
+  const jsonError = document.getElementById('json-error');
+  const sectionTitle = document.getElementById('section-title');
+  const sectionDesc = document.getElementById('section-desc');
+  const sectionCard = document.getElementById('section-card');
+  const resizeHandle = document.getElementById('resize-handle');
+  const posReadout = document.getElementById('pos-readout');
+  const motionReadout = document.getElementById('motion-readout');
+
+  let activeDesk = 0;
+  let liveDesk = 0;
+  let incomingEl = null;
+  let outgoingEl = null;
+  let incomingX = 0;
+  let outgoingX = 0;
+  let raf = 0;
+  let renaming = null;
+  let lastOpener = null;
+  let dialogWidth = 960;
+  let dialogHeight = 680;
+  let activeSection = 'workspace';
+  let jsonMode = false;
+  let wsIcon = 'layers';
+  let iconPickerOpen = false;
+  let state = { material: 'Glass', rim: 'Lit', motion: 'Full', collapse: true };
+  const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let osReduced = mq.matches;
+
+  function easeOutCirc(t) { return t <= 0 ? 0 : t >= 1 ? 1 : Math.sqrt(1 - (t - 1) * (t - 1)); }
+  function tier() { return state.motion.toLowerCase(); }
+  function effectiveReduced() { return tier() !== 'full' || osReduced; }
+
+  function panelHTML(ws, i) {
+    return `
+      <div class="panel-tabs">
+        <span class="panel-tab active">${ws.title}</span>
+        <span class="panel-tab">+</span>
+        <span class="panel-tab" style="margin-left:auto">${ws.name}</span>
+      </div>
+      <div class="panel-body">
+        <div class="pane"><h3>${ws.panes[0][0]}</h3><p>Workspace ${ws.name} · ${ws.panes[0][1]}</p><div class="pane-metric">576 × 518 · depth 0</div></div>
+        <div class="pane"><h3>${ws.panes[1][0]}</h3><p>Secondary pane · ${ws.panes[1][1]}</p><div class="pane-metric">734 × 406 · depth 0</div></div>
+      </div>`;
+  }
+  function makePanel(deskIndex) {
+    const el = document.createElement('div');
+    el.className = 'workspace-panel';
+    el.innerHTML = panelHTML(WORKSPACES[deskIndex], deskIndex);
+    return el;
+  }
+  function applyPanelRoles() {
+    if (incomingEl) {
+      incomingEl.setAttribute('aria-hidden', 'false');
+      incomingEl.style.pointerEvents = 'auto';
+      incomingEl.style.transform = `translateX(${(incomingX * 100).toFixed(2)}%)`;
+    }
+    if (outgoingEl) {
+      outgoingEl.setAttribute('aria-hidden', 'true');
+      outgoingEl.style.pointerEvents = 'none';
+      outgoingEl.style.transform = `translateX(${(outgoingX * 100).toFixed(2)}%)`;
+    }
+    posReadout.textContent = `x: ${(incomingX * 100).toFixed(0)}%`;
+  }
+  function mountLive(deskIndex) {
+    if (incomingEl) incomingEl.remove();
+    liveDesk = deskIndex;
+    incomingEl = makePanel(deskIndex);
+    viewport.appendChild(incomingEl);
+    incomingX = 0;
+    applyPanelRoles();
+  }
+  function settle() {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    if (outgoingEl) { outgoingEl.remove(); outgoingEl = null; }
+    incomingX = 0;
+    outgoingX = 0;
+    applyPanelRoles();
+  }
+  function cancelToTarget() {
+    if (!raf) return;
+    cancelAnimationFrame(raf);
+    raf = 0;
+    settle();
+  }
+  function switchDesk(index, viaKeyboard = false) {
+    if (index < 0 || index >= WORKSPACES.length || index === activeDesk) return;
+    const previousIncomingX = incomingX;
+    const previousEl = incomingEl;
+    const dir = index > activeDesk ? 1 : -1;
+    activeDesk = index;
+    renderStatusbar();
+    cancelAnimationFrame(raf);
+    if (outgoingEl) { outgoingEl.remove(); outgoingEl = null; }
+    outgoingEl = previousEl;
+    outgoingX = previousIncomingX;
+    liveDesk = index;
+    incomingEl = makePanel(index);
+    viewport.appendChild(incomingEl);
+    incomingX = previousIncomingX + dir;
+    if (viaKeyboard || effectiveReduced()) {
+      incomingX = 0;
+      settle();
+      applyMotionLabel();
+      return;
+    }
+    applyPanelRoles();
+    const start = performance.now();
+    const startIn = incomingX;
+    const startOut = outgoingX;
+    const finalOut = -dir;
+    const step = (now) => {
+      const raw = Math.min(1, (now - start) / 400);
+      const eased = easeOutCirc(raw);
+      incomingX = startIn * (1 - eased);
+      if (outgoingEl) outgoingX = startOut + (finalOut - startOut) * eased;
+      applyPanelRoles();
+      if (raw < 1) raf = requestAnimationFrame(step);
+      else settle();
+    };
+    raf = requestAnimationFrame(step);
+  }
+  function wsIconGlyph(i) { return DESK_ICONS[i]; }
+  function renderStatusbar() {
+    statusbar.innerHTML = '';
+    WORKSPACES.forEach((ws, i) => {
+      const b = document.createElement('button');
+      b.className = 'ws-btn' + (state.collapse && i !== activeDesk && !(renaming && renaming.desk === i) ? ' collapsed' : '');
+      b.type = 'button';
+      b.dataset.desk = String(i);
+      b.setAttribute('aria-label', ws.name);
+      b.setAttribute('aria-pressed', String(i === activeDesk));
+      const ico = document.createElement('span');
+      ico.setAttribute('aria-hidden', 'true');
+      ico.textContent = wsIconGlyph(i);
+      b.appendChild(ico);
+      if (renaming && renaming.desk === i) {
+        const input = document.createElement('input');
+        input.className = 'rename-input';
+        input.id = 'ws-rename-input';
+        input.value = renaming.draft;
+        input.placeholder = `Workspace ${i + 1}`;
+        input.setAttribute('aria-label', `Workspace ${i + 1} name`);
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); commitRename(); }
+          else if (e.key === 'Escape') { e.preventDefault(); cancelRename(); }
+        });
+        input.addEventListener('blur', () => { if (renaming) commitRename(); });
+        b.appendChild(input);
+        requestAnimationFrame(() => input.focus());
+      } else {
+        const label = document.createElement('span');
+        label.className = 'label';
+        label.textContent = ws.name;
+        b.appendChild(label);
+        b.addEventListener('click', () => switchDesk(i));
+        b.addEventListener('dblclick', () => beginRename(i));
+      }
+      statusbar.appendChild(b);
+    });
+    const gear = document.createElement('button');
+    gear.className = 'gear';
+    gear.id = 'gear';
+    gear.type = 'button';
+    gear.setAttribute('aria-label', 'Settings');
+    gear.setAttribute('aria-expanded', String(!overlay.hidden));
+    gear.textContent = '⚙';
+    gear.addEventListener('click', () => openSettings(gear));
+    statusbar.appendChild(gear);
+  }
+  function beginRename(deskIndex) {
+    closeSettings(false);
+    const cur = WORKSPACES[deskIndex].name;
+    renaming = { desk: deskIndex, draft: cur === String(deskIndex + 1) ? '' : cur };
+    renderStatusbar();
+  }
+  function commitRename() {
+    if (!renaming) return;
+    const i = renaming.desk;
+    const value = renaming.draft.trim();
+    WORKSPACES[i].name = value.length > 0 ? value : String(i + 1);
+    renaming = null;
+    renderStatusbar();
+    if (liveDesk === i && incomingEl && !outgoingEl) mountLive(i);
+    statusbar.querySelector(`[data-desk="${i}"]`)?.focus();
+  }
+  function cancelRename() {
+    if (!renaming) return;
+    const i = renaming.desk;
+    renaming = null;
+    renderStatusbar();
+    statusbar.querySelector(`[data-desk="${i}"]`)?.focus();
+  }
+
+  // Settings dialog
+  function clampSize(w, h) {
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    const maxW = Math.max(1, sw - 32), maxH = Math.max(1, sh - 32);
+    const minW = Math.min(352, maxW), minH = Math.min(288, maxH);
+    return { w: Math.min(Math.max(w, minW), maxW), h: Math.min(Math.max(h, minH), maxH) };
+  }
+  function applySize() {
+    const s = clampSize(dialogWidth, dialogHeight);
+    dialogWidth = s.w; dialogHeight = s.h;
+    dialog.style.width = dialogWidth + 'px';
+    dialog.style.height = dialogHeight + 'px';
+    sidebar.classList.toggle('narrow', dialogWidth <= 576);
+    resizeHandle.setAttribute('aria-valuetext', `${dialogWidth} by ${dialogHeight}`);
+  }
+  function openSettings(opener) {
+    lastOpener = opener || lastOpener || document.getElementById('gear');
+    overlay.hidden = false;
+    document.getElementById('gear')?.setAttribute('aria-expanded', 'true');
+    activeSection = 'workspace';
+    jsonMode = false;
+    iconPickerOpen = false;
+    renaming = null;
+    applySize();
+    renderSection();
+    nav.querySelector('[data-section="workspace"]')?.focus();
+  }
+  function closeSettings(restoreFocus = true) {
+    overlay.hidden = true;
+    document.getElementById('gear')?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) lastOpener?.focus();
+  }
+  document.getElementById('close').addEventListener('click', () => closeSettings());
+  document.getElementById('reopen').addEventListener('click', (e) => openSettings(e.currentTarget));
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) closeSettings(); });
+  document.addEventListener('keydown', (e) => {
+    if (overlay.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeSettings(); return; }
+    if (e.key === 'Tab') {
+      const focusables = [...dialog.querySelectorAll('button:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
+      if (!focusables.length) return;
+      const first = focusables[0], last = focusables[focusables.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+
+  // Nav
+  function buildNav() {
+    nav.innerHTML = '';
+    [...new Set(SECTIONS.map((s) => s.group))].forEach((group) => {
+      const g = document.createElement('p');
+      g.className = 'nav-group';
+      g.textContent = group;
+      nav.appendChild(g);
+      SECTIONS.filter((s) => s.group === group).forEach((section) => {
+        const b = document.createElement('button');
+        b.className = 'nav-item';
+        b.type = 'button';
+        b.dataset.section = section.id;
+        b.innerHTML = `<span class="ico" aria-hidden="true">${section.icon}</span><span>${section.label}</span>`;
+        if (!jsonMode && section.id === activeSection) b.setAttribute('aria-current', 'page');
+        b.addEventListener('click', () => { activeSection = section.id; setJsonMode(false); renderSection(); });
+        nav.appendChild(b);
+      });
+    });
+    jsonToggle.setAttribute('aria-pressed', jsonMode ? 'true' : 'false');
+  }
+  function selectHTML(id, label, value, opts) {
+    return `<div class="select-wrap" data-select-wrap="${id}"><button class="select-trigger" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="${label}" data-select="${id}"><span>${value}</span><span class="chev" aria-hidden="true">⌃⌄</span></button><div class="select-menu" role="listbox" hidden>${opts.map((o) => `<button type="button" role="option" aria-selected="${o === value}" data-opt="${o}">${o}</button>`).join('')}</div></div>`;
+  }
+  function chooseSelect(id, value) {
+    if (id === 'material') state.material = value;
+    else if (id === 'rim') state.rim = value;
+    else if (id === 'motion') { state.motion = value; if (effectiveReduced()) cancelToTarget(); applyMotionLabel(); }
+    renderSection();
+    sectionCard.querySelector(`[data-select="${id}"]`)?.focus();
+  }
+  function wireSelects() {
+    sectionCard.querySelectorAll('[data-select-wrap]').forEach((wrap) => {
+      const id = wrap.dataset.selectWrap;
+      const trigger = wrap.querySelector('.select-trigger');
+      const menu = wrap.querySelector('.select-menu');
+      const opts = [...menu.querySelectorAll('[role="option"]')];
+      const close = () => { menu.hidden = true; trigger.setAttribute('aria-expanded', 'false'); };
+      const open = () => { menu.hidden = false; trigger.setAttribute('aria-expanded', 'true'); (opts.find((o) => o.getAttribute('aria-selected') === 'true') || opts[0])?.focus(); };
+      trigger.addEventListener('click', () => (menu.hidden ? open() : close()));
+      trigger.addEventListener('keydown', (e) => { if ([' ', 'ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) { e.preventDefault(); open(); } });
+      opts.forEach((o, i) => {
+        o.addEventListener('click', () => chooseSelect(id, o.dataset.opt));
+        o.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') { e.preventDefault(); close(); trigger.focus(); }
+          else if (e.key === 'ArrowDown') { e.preventDefault(); opts[(i + 1) % opts.length].focus(); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); opts[(i - 1 + opts.length) % opts.length].focus(); }
+          else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chooseSelect(id, o.dataset.opt); }
+        });
+      });
+    });
+  }
+  function renderSection() {
+    const meta = SECTIONS.find((s) => s.id === activeSection);
+    sectionTitle.textContent = meta.label;
+    sectionDesc.textContent = meta.desc;
+    buildNav();
+    scroll.hidden = jsonMode;
+    jsonView.hidden = !jsonMode;
+    if (jsonMode) return;
+    const rows = [];
+    const btn = (label, id, extra = '') => `<button class="button" data-action="${id}" type="button"${extra}>${label}</button>`;
+    if (activeSection === 'workspace') {
+      rows.push(`<div class="field"><div class="field-copy"><div class="field-label">Workspace name</div><div class="field-desc">Rename the active workspace inline in the status bar.</div></div><div class="field-control">${btn('Rename', 'rename')}</div></div>`);
+      rows.push(`<div class="field"><div class="field-copy"><div class="field-label">Workspace icon</div><div class="field-desc">Pick the icon shown in the status bar and navigator.</div></div><div class="field-control">${btn(`${ICON_BY_ID[wsIcon] || '◈'} Icon`, 'icon', ` aria-expanded="${iconPickerOpen}"`)}</div></div>`);
+      if (iconPickerOpen) rows.push(`<div class="icon-picker">${ICON_CHOICES.map(([id, label]) => `<button class="icon-choice" type="button" aria-label="${label}" aria-pressed="${wsIcon === id}" data-icon="${id}" title="${label}">${ICON_BY_ID[id]}</button>`).join('')}</div>`);
+    } else if (activeSection === 'layout') {
+      rows.push(`<div class="field"><div class="field-copy"><div class="field-label">Pinned overlay</div><div class="field-desc">Keep a tab pinned above the workspace while switching layouts.</div></div><div class="field-control">${btn('Pinned', 'pin')}</div></div>`);
+      rows.push(`<div class="field"><div class="field-copy"><div class="field-label">Split root</div><div class="field-desc">Split the focused workspace root along its main axis.</div></div><div class="field-control">${btn('Split root', 'split')}</div></div>`);
+      rows.push(`<div class="field"><div class="field-copy"><div class="field-label">Move main pane</div><div class="field-desc">Rotate the main split so the primary pane moves to another side.</div></div><div class="field-control">${btn('Move main', 'move')}</div></div>`);
+      rows.push(`<div class="field"><div class="field-copy"><div class="field-label">Reset workspace</div><div class="field-desc">Restore the active workspace to its default layout and tabs.</div></div><div class="field-control">${btn('Reset', 'reset')}</div></div>`);
+    } else if (activeSection === 'tabs') {
+      rows.push(`<div class="field"><div class="field-copy"><div class="field-label">Collapse inactive tabs</div><div class="field-desc">Inactive tabs and workspaces shrink to their icon, like a tab strip.</div></div><div class="field-control"><button class="switch" id="collapse-switch" type="button" role="switch" aria-checked="${state.collapse}" aria-label="Collapse inactive tabs"><span class="thumb"></span></button></div></div>`);
+    } else if (activeSection === 'look') {
+      rows.push(`<div class="field"><div class="field-copy"><div class="field-label">Material</div><div class="field-desc">Glass blurs the wallpaper behind panes; solid uses opaque fixture surfaces.</div></div><div class="field-control">${selectHTML('material', 'Material', state.material, ['Glass', 'Solid'])}</div></div>`);
+      rows.push(`<div class="field"><div class="field-copy"><div class="field-label">Rim</div><div class="field-desc">Lit adds the top highlight ring around cards; hairline keeps the thin frame border.</div></div><div class="field-control">${selectHTML('rim', 'Rim', state.rim, ['Lit', 'Hairline'])}</div></div>`);
+    } else if (activeSection === 'motion') {
+      rows.push(`<div class="field"><div class="field-copy"><div class="field-label">Motion tier</div><div class="field-desc">Full animates panes, tabs, and workspace switches; reduced keeps only subtle fades; none disables motion.</div></div><div class="field-control">${selectHTML('motion', 'Motion tier', state.motion, ['Full', 'Reduced', 'None'])}</div></div>`);
+    }
+    sectionCard.innerHTML = rows.join('');
+    wireSelects();
+    sectionCard.querySelectorAll('[data-icon]').forEach((b) => b.addEventListener('click', () => {
+      wsIcon = b.dataset.icon; renderStatusbar(); renderSection();
+    }));
+    sectionCard.querySelector('[data-action="icon"]')?.addEventListener('click', () => { iconPickerOpen = !iconPickerOpen; renderSection(); });
+    sectionCard.querySelector('[data-action="rename"]')?.addEventListener('click', () => beginRename(activeDesk));
+    sectionCard.querySelector('#collapse-switch')?.addEventListener('click', (e) => {
+      state.collapse = !state.collapse;
+      e.currentTarget.setAttribute('aria-checked', String(state.collapse));
+      renderStatusbar();
+    });
+  }
+  function snapshot() {
+    return JSON.stringify({
+      workspace: { name: WORKSPACES[activeDesk].name, icon: wsIcon },
+      material: state.material.toLowerCase(),
+      rim: state.rim.toLowerCase(),
+      motion: state.motion.toLowerCase(),
+      collapseInactiveTabs: state.collapse,
+    }, null, 2);
+  }
+  function setJsonMode(next) {
+    jsonMode = next;
+    if (jsonMode) { jsonEditor.value = snapshot(); jsonError.hidden = true; jsonEditor.setAttribute('aria-invalid', 'false'); }
+    buildNav();
+    renderSection();
+  }
+  jsonToggle.addEventListener('click', () => setJsonMode(!jsonMode));
+  jsonEditor.addEventListener('input', () => {
+    try {
+      const v = JSON.parse(jsonEditor.value);
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('Settings must be a JSON object');
+      const nextMaterial = v.material ?? state.material.toLowerCase();
+      if (!['glass', 'solid'].includes(nextMaterial)) throw new Error('material must be "glass" or "solid"');
+      const nextRim = v.rim ?? state.rim.toLowerCase();
+      if (!['lit', 'hairline'].includes(nextRim)) throw new Error('rim must be "lit" or "hairline"');
+      const nextMotion = v.motion ?? state.motion.toLowerCase();
+      if (!['full', 'reduced', 'none'].includes(nextMotion)) throw new Error('motion must be "full", "reduced", or "none"');
+      const nextCollapse = v.collapseInactiveTabs ?? state.collapse;
+      if (typeof nextCollapse !== 'boolean') throw new Error('collapseInactiveTabs must be true or false');
+      let nextName = WORKSPACES[activeDesk].name;
+      let nextIcon = wsIcon;
+      if (v.workspace !== undefined) {
+        if (!v.workspace || typeof v.workspace !== 'object' || Array.isArray(v.workspace)) throw new Error('workspace must be an object');
+        if (v.workspace.name !== undefined) {
+          if (typeof v.workspace.name !== 'string') throw new Error('workspace.name must be a string');
+          nextName = v.workspace.name.trim().length ? v.workspace.name.trim() : String(activeDesk + 1);
+        }
+        if (v.workspace.icon !== undefined) {
+          if (typeof v.workspace.icon !== 'string' || !ICON_BY_ID[v.workspace.icon]) throw new Error('workspace.icon is not a known icon');
+          nextIcon = v.workspace.icon;
+        }
+      }
+      state.material = nextMaterial[0].toUpperCase() + nextMaterial.slice(1);
+      state.rim = nextRim[0].toUpperCase() + nextRim.slice(1);
+      state.motion = nextMotion[0].toUpperCase() + nextMotion.slice(1);
+      state.collapse = nextCollapse;
+      WORKSPACES[activeDesk].name = nextName;
+      wsIcon = nextIcon;
+      if (effectiveReduced()) cancelToTarget();
+      applyMotionLabel();
+      renderStatusbar();
+      jsonError.hidden = true; jsonError.textContent = '';
+      jsonEditor.setAttribute('aria-invalid', 'false');
+    } catch (err) {
+      jsonError.textContent = err.message || String(err);
+      jsonError.hidden = false;
+      jsonEditor.setAttribute('aria-invalid', 'true');
+    }
+  });
+
+  // Resize: pointer + keyboard
+  let drag = null;
+  resizeHandle.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    drag = { x: e.clientX, y: e.clientY, w: dialogWidth, h: dialogHeight };
+    resizeHandle.setPointerCapture?.(e.pointerId);
+  });
+  resizeHandle.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    dialogWidth = drag.w + (e.clientX - drag.x);
+    dialogHeight = drag.h + (e.clientY - drag.y);
+    applySize();
+  });
+  const endDrag = () => { drag = null; };
+  resizeHandle.addEventListener('pointerup', endDrag);
+  resizeHandle.addEventListener('pointercancel', endDrag);
+  resizeHandle.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 64 : 16;
+    if (e.key === 'ArrowLeft') { dialogWidth -= step; applySize(); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { dialogWidth += step; applySize(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { dialogHeight -= step; applySize(); e.preventDefault(); }
+    else if (e.key === 'ArrowDown') { dialogHeight += step; applySize(); e.preventDefault(); }
+  });
+  window.addEventListener('resize', () => { if (!overlay.hidden) applySize(); });
+
+  function applyMotionLabel() {
+    const t = tier();
+    const label = osReduced && t === 'full' ? 'reduced (system)' : t;
+    motionReadout.textContent = `motion: ${label} · 400ms easeOutCirc`;
+    const reducedBtn = document.getElementById('reduced');
+    if (reducedBtn) reducedBtn.setAttribute('aria-pressed', String(osReduced || t === 'reduced'));
+  }
+  document.getElementById('reduced').addEventListener('click', () => {
+    const t = tier();
+    state.motion = t === 'reduced' ? 'Full' : 'Reduced';
+    if (effectiveReduced()) cancelToTarget();
+    applyMotionLabel();
+    if (!overlay.hidden && activeSection === 'motion') renderSection();
+  });
+  document.getElementById('rapid').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    btn.setAttribute('aria-pressed', 'true');
+    switchDesk(1);
+    setTimeout(() => switchDesk(3), 110);
+    setTimeout(() => btn.setAttribute('aria-pressed', 'false'), 700);
+  });
+  mq.addEventListener('change', (e) => {
+    osReduced = e.matches;
+    if (effectiveReduced()) cancelToTarget();
+    applyMotionLabel();
+  });
+
+  renderStatusbar();
+  mountLive(0);
+  applySize();
+  applyMotionLabel();
+  buildNav();
+  renderSection();
+  openSettings(document.getElementById('reopen'));
+}
+</script>
+</body>
+</html>

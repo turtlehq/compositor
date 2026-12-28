@@ -3,9 +3,11 @@
   // (floating pane, section sidebar, JSON view), but styling uses the Horizon
   // semantic theme contract: HORIZON_THEME names
   // (popover/card/foreground/muted/border/accent...) plus HL accent tokens.
+  import { pointOf, releasePointerCapture, setPointerCapture } from '#platform'
   import { Dialog, Select } from '../../src/bits/index.js'
   import { Switch, Textarea } from '../../src/ui/index.js'
   import GlassPlate from './GlassPlate.svelte'
+  import { applySettingsJson, snapshotSettings } from './settings-json.js'
   import { HL } from './tokens.js'
 
   const DEFAULT_DIALOG_WIDTH = 960
@@ -71,6 +73,7 @@
   let {
     open = $bindable(false),
     bounds = { width: 1440, height: 900 },
+    size = $bindable({ width: DEFAULT_DIALOG_WIDTH, height: DEFAULT_DIALOG_HEIGHT }),
     material = $bindable('glass'),
     rim = $bindable('hairline'),
     motionTier = $bindable('full'),
@@ -98,17 +101,70 @@
   let wsIconPickerOpen = $state(false)
 
   function clampDialogSize(width, height) {
-    const maxWidth = Math.max(MIN_DIALOG_WIDTH, Math.max(0, (bounds?.width || 1440) - DIALOG_MARGIN))
-    const maxHeight = Math.max(MIN_DIALOG_HEIGHT, Math.max(0, (bounds?.height || 900) - DIALOG_MARGIN))
+    const maxWidth = Math.max(1, (bounds?.width || 1440) - DIALOG_MARGIN)
+    const maxHeight = Math.max(1, (bounds?.height || 900) - DIALOG_MARGIN)
+    const minWidth = Math.min(MIN_DIALOG_WIDTH, maxWidth)
+    const minHeight = Math.min(MIN_DIALOG_HEIGHT, maxHeight)
     return {
-      width: Math.min(Math.max(width, MIN_DIALOG_WIDTH), maxWidth),
-      height: Math.min(Math.max(height, MIN_DIALOG_HEIGHT), maxHeight)
+      width: Math.min(Math.max(Number.isFinite(width) ? width : DEFAULT_DIALOG_WIDTH, minWidth), maxWidth),
+      height: Math.min(Math.max(Number.isFinite(height) ? height : DEFAULT_DIALOG_HEIGHT, minHeight), maxHeight)
     }
   }
 
-  const initialSize = clampDialogSize(DEFAULT_DIALOG_WIDTH, DEFAULT_DIALOG_HEIGHT)
-  let dialogWidth = $state(initialSize.width)
-  let dialogHeight = $state(initialSize.height)
+  const dialogWidth = $derived(Number.isFinite(size?.width) ? size.width : DEFAULT_DIALOG_WIDTH)
+  const dialogHeight = $derived(Number.isFinite(size?.height) ? size.height : DEFAULT_DIALOG_HEIGHT)
+  let resizeDrag = null
+
+  function applyDialogSize(width, height) {
+    const next = clampDialogSize(width, height)
+    if (Math.abs(next.width - dialogWidth) > 0.01 || Math.abs(next.height - dialogHeight) > 0.01) {
+      size = { ...next }
+    }
+  }
+
+  function onResizeDown(ev) {
+    ev?.preventDefault?.()
+    if (!ev?.currentTarget) return
+    const pt = pointOf(ev)
+    resizeDrag = {
+      node: ev.currentTarget,
+      pointerId: ev.pointerId,
+      startX: pt.x,
+      startY: pt.y,
+      startWidth: dialogWidth,
+      startHeight: dialogHeight
+    }
+    setPointerCapture(ev.currentTarget, ev.pointerId)
+  }
+
+  function onResizeMove(ev) {
+    if (!resizeDrag) return
+    const pt = pointOf(ev)
+    applyDialogSize(
+      resizeDrag.startWidth + (pt.x - resizeDrag.startX),
+      resizeDrag.startHeight + (pt.y - resizeDrag.startY)
+    )
+  }
+
+  function onResizeUp() {
+    if (!resizeDrag) return
+    const { node, pointerId } = resizeDrag
+    resizeDrag = null
+    releasePointerCapture(node, pointerId)
+  }
+
+  function onResizeKeyDown(ev) {
+    const step = ev.shiftKey ? 64 : 16
+    let nextWidth = dialogWidth
+    let nextHeight = dialogHeight
+    if (ev.key === 'ArrowLeft') nextWidth -= step
+    else if (ev.key === 'ArrowRight') nextWidth += step
+    else if (ev.key === 'ArrowUp') nextHeight -= step
+    else if (ev.key === 'ArrowDown') nextHeight += step
+    else return
+    ev.preventDefault?.()
+    applyDialogSize(nextWidth, nextHeight)
+  }
 
   const narrow = $derived(dialogWidth <= 576)
   const sidebarWidth = $derived(narrow ? 152 : 200)
@@ -125,18 +181,15 @@
   }
 
   function snapshotJson() {
-    return JSON.stringify(
-      {
-        workspace: { name: wsName, icon: wsIcon },
-        material,
-        rim,
-        motion: motionTier,
-        collapseInactiveTabs,
-        collapseAllTabs
-      },
-      null,
-      2
-    )
+    return snapshotSettings({
+      workspaceName: wsName,
+      workspaceIcon: wsIcon,
+      material,
+      rim,
+      motionTier,
+      collapseInactiveTabs,
+      collapseAllTabs
+    })
   }
 
   function setViewMode(mode) {
@@ -154,61 +207,34 @@
 
   function handleJsonInput(content) {
     jsonDraft = content
-    try {
-      const parsed = JSON.parse(content)
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('Settings must be a JSON object')
-      }
-      const nextMaterial = 'material' in parsed ? parsed.material : material
-      if (nextMaterial !== 'glass' && nextMaterial !== 'solid') {
-        throw new Error('material must be "glass" or "solid"')
-      }
-      const nextRim = 'rim' in parsed ? parsed.rim : rim
-      if (nextRim !== 'lit' && nextRim !== 'hairline') {
-        throw new Error('rim must be "lit" or "hairline"')
-      }
-      const nextMotion = 'motion' in parsed ? parsed.motion : motionTier
-      if (nextMotion !== 'full' && nextMotion !== 'reduced' && nextMotion !== 'none') {
-        throw new Error('motion must be "full", "reduced", or "none"')
-      }
-      const nextCollapse = 'collapseInactiveTabs' in parsed ? parsed.collapseInactiveTabs : collapseInactiveTabs
-      if (typeof nextCollapse !== 'boolean') {
-        throw new Error('collapseInactiveTabs must be true or false')
-      }
-      const nextCollapseAll = 'collapseAllTabs' in parsed ? parsed.collapseAllTabs : collapseAllTabs
-      if (typeof nextCollapseAll !== 'boolean') {
-        throw new Error('collapseAllTabs must be true or false')
-      }
-      const ws = parsed.workspace
-      const originalName = wsName
-      let nextName = wsName
-      let nextIcon = wsIcon
-      if (ws !== undefined) {
-        if (!ws || typeof ws !== 'object' || Array.isArray(ws)) {
-          throw new Error('workspace must be an object')
-        }
-        if (ws.name !== undefined) {
-          if (typeof ws.name !== 'string') throw new Error('workspace.name must be a string')
-          nextName = ws.name
-        }
-        if (ws.icon !== undefined) {
-          if (typeof ws.icon !== 'string' || !wsIconChoices.includes(ws.icon)) {
-            throw new Error('workspace.icon is not a known icon')
-          }
-          nextIcon = ws.icon
-        }
-      }
-      material = nextMaterial
-      rim = nextRim
-      motionTier = nextMotion
-      collapseInactiveTabs = nextCollapse
-      collapseAllTabs = nextCollapseAll
-      if (nextIcon !== wsIcon) onChooseIcon(nextIcon)
-      if (nextName !== originalName) onSetWorkspaceName(nextName)
-      jsonError = ''
-    } catch (err) {
-      jsonError = err?.message ?? String(err)
+    const prevName = wsName
+    const prevIcon = wsIcon
+    const result = applySettingsJson(
+      content,
+      {
+        workspaceName: prevName,
+        workspaceIcon: prevIcon,
+        material,
+        rim,
+        motionTier,
+        collapseInactiveTabs,
+        collapseAllTabs
+      },
+      wsIconChoices
+    )
+    if (!result.ok) {
+      jsonError = result.error
+      return
     }
+    const next = result.next
+    material = next.material
+    rim = next.rim
+    motionTier = next.motionTier
+    collapseInactiveTabs = next.collapseInactiveTabs
+    collapseAllTabs = next.collapseAllTabs
+    if (next.workspaceIcon !== prevIcon) onChooseIcon(next.workspaceIcon)
+    if (next.workspaceName !== prevName) onSetWorkspaceName(next.workspaceName)
+    jsonError = ''
   }
 
   // Reset to the default view after closing, as settings-dialog.svelte does.
@@ -228,9 +254,10 @@
     void w
     void h
     if (!open) return
-    const next = clampDialogSize(dialogWidth || DEFAULT_DIALOG_WIDTH, dialogHeight || DEFAULT_DIALOG_HEIGHT)
-    if (Math.abs(next.width - dialogWidth) > 0.5) dialogWidth = next.width
-    if (Math.abs(next.height - dialogHeight) > 0.5) dialogHeight = next.height
+    const next = clampDialogSize(dialogWidth, dialogHeight)
+    if (Math.abs(next.width - dialogWidth) > 0.5 || Math.abs(next.height - dialogHeight) > 0.5) {
+      size = { ...next }
+    }
   })
 
   // In the visual editor, keep the JSON draft in step with the live settings.
@@ -254,7 +281,7 @@
         width={dialogWidth}
         height={dialogHeight}
         onclick={(ev) => ev?.stopPropagation?.()}
-        class="relative flex flex-col overflow-hidden glass bg-transparent rounded-[16px] border border-border text-foreground shadow-2xl outline-none">
+        class="relative flex flex-col overflow-hidden rounded-[16px] border border-transparent bg-transparent text-foreground shadow-2xl outline-none">
         <GlassPlate
           x={dialogX}
           y={dialogY}
@@ -263,7 +290,7 @@
           rootWidth={bounds?.width || 1440}
           rootHeight={bounds?.height || 900}
           radius="rounded-[16px]"
-          tint="bg-[#1f1d1c]/76"
+          tint="bg-popover/76"
           name="settings-blur" />
         <Dialog.Title objectName="settings-title" class="absolute w-px h-px opacity-0 overflow-hidden pointer-events-none">
           <text>Settings</text>
@@ -342,6 +369,7 @@
                       <box class="ml-auto shrink-0">
                         <button
                           objectName="btn-ws-icon"
+                          aria-expanded={wsIconPickerOpen}
                           class={`flex items-center justify-center gap-1.5 h-8 px-3 rounded-md border bg-secondary text-foreground hover:bg-accent transition-colors duration-150 text-[12px] font-medium shrink-0 ${wsIconPickerOpen ? `border-[${HL.accent}]/60` : 'border-border'}`}
                           onclick={() => (wsIconPickerOpen = !wsIconPickerOpen)}>
                           <icon name={wsIcon} class={`w-3 h-3 text-[${HL.accent}]`} />
@@ -357,6 +385,7 @@
                         {#each wsIconChoices as ic (ic)}
                           <button
                             objectName={`ws-icon-${ic}`}
+                            aria-label={ic}
                             aria-pressed={wsIcon === ic}
                             class={`flex items-center justify-center w-7 h-7 rounded border shrink-0 ${wsIcon === ic ? `border-[${HL.accent}]/60 bg-[${HL.tabActiveBg}]` : 'border-transparent hover:bg-accent'}`}
                             onclick={() => onChooseIcon(ic)}>
@@ -601,13 +630,16 @@
               <box objectName="settings-json" class="flex flex-col flex-1 min-h-0 overflow-hidden">
                 <text class="shrink-0 px-5 pt-4 pb-3 border-b border-border/60 text-[13px] text-foreground">settings.json</text>
                 {#if jsonError}
-                  <box objectName="settings-json-error" class="shrink-0 px-3 py-2 border-b border-destructive/35 bg-destructive/12">
+                  <box id="settings-json-error" objectName="settings-json-error" role="alert" class="shrink-0 px-3 py-2 border-b border-destructive/35 bg-destructive/12">
                     <text class="text-[12px] leading-[18px] text-destructive">{jsonError}</text>
                   </box>
                 {/if}
                 <box class="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <Textarea
                     objectName="settings-json-editor"
+                    aria-label="settings.json"
+                    aria-invalid={jsonError ? true : false}
+                    aria-describedby={jsonError ? 'settings-json-error' : undefined}
                     bind:value={jsonDraft}
                     oninput={(ev) => handleJsonInput(ev?.target?.value ?? jsonDraft)}
                     class="flex-1 w-full h-full min-h-0 rounded-none border-0 bg-transparent px-4 py-3 font-mono text-[12px] leading-[19px] text-foreground placeholder-muted-foreground" />
@@ -617,6 +649,24 @@
           </box>
         </box>
 
+        <text id="settings-resize-hint" class="absolute w-px h-px opacity-0 overflow-hidden pointer-events-none">
+          Use arrow keys to resize. Hold Shift for larger steps.
+        </text>
+        <box
+          objectName="settings-resize-handle"
+          role="button"
+          aria-label="Resize settings window"
+          aria-valuetext={`${Math.round(dialogWidth)} by ${Math.round(dialogHeight)}`}
+          aria-describedby="settings-resize-hint"
+          tabindex={0}
+          class="absolute right-0 bottom-0 z-10 w-5 h-5 cursor-nwse-resize"
+          onpointerdown={onResizeDown}
+          onpointermove={onResizeMove}
+          onpointerup={onResizeUp}
+          onpointercancel={onResizeUp}
+          onkeydown={onResizeKeyDown}>
+          <box class="absolute right-[3px] bottom-[3px] w-[10px] h-[10px] border-r-2 border-b-2 border-muted-foreground/55 pointer-events-none" />
+        </box>
       </Dialog.Content>
     </Dialog.Overlay>
   </Dialog.Portal>

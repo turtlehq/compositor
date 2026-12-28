@@ -1,30 +1,27 @@
 <script>
-  import Stage from '../../examples/horizon/Stage.svelte'
-  import { HL } from '../../examples/horizon/tokens.js'
-  import { fixture, viewTitles, viewIcons, viewValues } from '../../dist/horizon-fixture-data.js'
+  import { fixtures } from '../../dist/horizon-fixture-data.js'
+  import HorizonFixtureStage from './HorizonFixtureStage.svelte'
 
-  let config = $state(fixture.layout)
-  const vw = fixture.viewport.w
-  const vh = fixture.viewport.h
+  const items = []
+  let top = 0
+  for (let i = 0; i < fixtures.length; i++) {
+    const data = fixtures[i]
+    items.push({ data, top, key: data.fixture.fixture })
+    top += data.fixture.viewport.h + 20
+  }
+  const totalH = top
 </script>
 
-<!-- Minimal workspace-card host for contract fixtures (solid material, no app chrome). -->
-<box objectName="fixture-root" class="relative" width={vw} height={vh}>
-  <box
-    class={`absolute rounded-[16px] border border-[#5e5854]/45 bg-[${HL.layer1}] overflow-hidden`}
-    x={0}
-    y={0}
-    width={vw}
-    height={vh} />
-  <box class="absolute flex flex-col" x={1} y={1} width={vw - 2} height={vh - 2}>
-    <Stage
-      bind:config
-      motion={fixture.motion?.preset ?? 'full'}
-      material={fixture.material?.mode ?? 'solid'}
-      rim={fixture.material?.rim ?? 'hairline'}
-      collapseInactiveTabs={false}
-      {viewTitles}
-      {viewIcons}
-      {viewValues} />
-  </box>
+<!-- All contract fixtures mounted offscreen in one app so parity runs build once. -->
+<box class="relative" width={1440} height={totalH}>
+  {#each items as item (item.key)}
+    <box
+      class="absolute"
+      x={0}
+      y={item.top}
+      width={item.data.fixture.viewport.w}
+      height={item.data.fixture.viewport.h}>
+      <HorizonFixtureStage data={item.data} />
+    </box>
+  {/each}
 </box>

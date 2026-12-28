@@ -19,6 +19,7 @@ Trellis-tracked product repo. Agent context: `.trellis/agents/AGENTS.md` (after 
 - `just local-dev` — single QML window on this machine (`brew install qt`)
 - `just local-dual` — web + `main.qml` only (no devtools)
 - `just local` / `just local-selftest` — no reload / headless selftest
+- `just examples` lists examples; `just example bits` opens one in Qt; `just example bits --web` serves it at `http://127.0.0.1:4176/examples/explore.html`. Agent and Horizon still use `just agent` / `just horizon`. Builds go to `dist/explore`, so this can sit next to `just local-dev`.
 - `just test-vm [name…]` — **run tests with this**: all suites but glass, on Linux in the `svelte-qml` VM, one run at a time. How it works: `docs/testing.md`
 - `just test-qml-mounts` — offscreen QV4 mount smoke (full App tab tour + each demo entry)
 - `src/markdown` — the `Markdown` component and its parser; `src/runs.js` is formatted text inside one `<text>`. Tests: `test/markdown.test.mjs`

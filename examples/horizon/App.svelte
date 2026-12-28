@@ -1,5 +1,6 @@
 <script>
   import {
+    focus,
     getRect,
     onMoved,
     onWindowKeyDown,
@@ -23,6 +24,8 @@
   import { easeLayout } from '../../src/vendor/formula-motion.js'
   import Stage from './Stage.svelte'
   import SettingsDialog from './SettingsDialog.svelte'
+  import WorkspaceSnapshot from './WorkspaceSnapshot.svelte'
+  import { WORKSPACE_SLIDE_MS, slideFrame, slidePlan } from './workspace-motion.js'
   import GlassPlate from './GlassPlate.svelte'
   import { Input } from '../../src/ui/index.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
@@ -271,11 +274,14 @@
   let collapseInactiveTabs = $state(!startOverflow)
   let collapseAllTabs = $state(false)
   let settingsOpen = $state(false)
+  let settingsSize = $state({ width: 960, height: 680 })
   let contextMenu = $state(null)
   let deskIcons = $state([...DESK_ICONS])
   let deskNames = $state(['1', '2', '3', '4', '5'])
   let wsRenaming = $state(null)
   let wsRenameDraft = $state('')
+  let wsRenameInputEl = $state(null)
+  const wsButtonNodes = new Map()
   let navSearch = $state('')
   let navCollapsed = $state(new Set())
   let navSelectedId = $state('v-main')
@@ -292,12 +298,11 @@
   let pinStageApi = null
   let systemReduced = $state(prefersReducedMotion())
 
-  // Workspace switch transition: the outgoing stage slides out while the
-  // incoming stage slides in from the opposite edge, both ease-out-circ.
-  const WS_TRANSITION_MS = 400
+  // Workspace switch transition: continuous strip x-slide with ease-out-circ.
+  // Offsets are in workspace-card widths; incomingX/outgoingX convert to px.
   let wsOutgoing = $state(null)
-  let wsOffset = $state(0)
-  let wsDir = $state(0)
+  let wsIncomingX = $state(0)
+  let wsOutgoingX = $state(0)
   let wsAnimRaf = 0
 
   // Persistent pinned overlay (modal ↔ dock) with its own full layout stage.
@@ -326,9 +331,9 @@
   let leftRect = $state({ x: 6, y: 40, w: 220, h: 830 })
   let rightRect = $state({ x: 1214, y: 40, w: 240, h: 830 })
 
-  const wsShift = $derived(wsDir * wsOffset * Math.max(0, wsRect.w))
-  const incomingX = $derived(Math.abs(wsShift) > 0.01 ? Math.round(wsShift * 1000) / 1000 : 0)
-  const outgoingX = $derived(incomingX ? -incomingX : 0)
+  const wsWidthPx = $derived(Math.max(0, wsRect.w))
+  const incomingX = $derived(Math.abs(wsIncomingX) > 0.0001 ? Math.round(wsIncomingX * wsWidthPx * 1000) / 1000 : 0)
+  const outgoingX = $derived(Math.abs(wsOutgoingX) > 0.0001 ? Math.round(wsOutgoingX * wsWidthPx * 1000) / 1000 : 0)
 
   const isGlass = $derived(material === 'glass')
   const hasPanes = $derived(Boolean(config?.root))
@@ -490,48 +495,82 @@
     stageApi?.activateView?.(viewId)
   }
 
-  function easeOutCirc(t) {
-    if (t <= 0) return 0
-    if (t >= 1) return 1
-    return Math.sqrt(1 - (t - 1) * (t - 1))
-  }
-
   function stopWorkspaceTransition() {
     if (wsAnimRaf) {
       cancelAnimationFrame(wsAnimRaf)
       wsAnimRaf = 0
     }
     wsOutgoing = null
-    wsOffset = 0
-    wsDir = 0
+    wsIncomingX = 0
+    wsOutgoingX = 0
   }
 
-  function switchDesk(index) {
+  function switchDesk(index, cause = 'pointer') {
     if (index === activeDesk || index < 0 || index >= DESK_COUNT) return
-    stopWorkspaceTransition()
+    if (wsAnimRaf) {
+      cancelAnimationFrame(wsAnimRaf)
+      wsAnimRaf = 0
+    }
     const oldIndex = activeDesk
     const oldConfig = config
+    const prevIncomingX = wsIncomingX
     desks[oldIndex] = oldConfig
     activeDesk = index
     config = desks[index]
-    if (motionTier !== 'full' || systemReduced || !(wsRect.w > 0)) return
+    const animated = cause !== 'keyboard' && motionTier === 'full' && !systemReduced && wsWidthPx > 0
+    if (!animated) {
+      wsOutgoing = null
+      wsIncomingX = 0
+      wsOutgoingX = 0
+      return
+    }
+    const plan = slidePlan({ activeIndex: oldIndex, incomingX: prevIncomingX, nextIndex: index })
     wsOutgoing = { config: oldConfig }
-    wsDir = index > oldIndex ? 1 : -1
-    wsOffset = 1
+    wsIncomingX = plan.incomingStartX
+    wsOutgoingX = plan.outgoingStartX
     const startedAt = Date.now()
     const step = () => {
-      const raw = Math.min(1, (Date.now() - startedAt) / WS_TRANSITION_MS)
-      wsOffset = 1 - easeOutCirc(raw)
-      if (raw < 1) {
+      const frame = slideFrame({
+        startIncomingX: plan.incomingStartX,
+        startOutgoingX: plan.outgoingStartX,
+        endOutgoingX: plan.outgoingEndX,
+        elapsedMs: Date.now() - startedAt,
+        durationMs: WORKSPACE_SLIDE_MS
+      })
+      wsIncomingX = frame.incomingX
+      wsOutgoingX = frame.outgoingX
+      if (!frame.done) {
         wsAnimRaf = requestAnimationFrame(step)
       } else {
         wsAnimRaf = 0
-        wsOffset = 0
+        wsIncomingX = 0
+        wsOutgoingX = 0
         wsOutgoing = null
-        wsDir = 0
       }
     }
     step()
+  }
+
+  function attachWorkspaceButton(di) {
+    return (node) => {
+      wsButtonNodes.set(di, node)
+      return () => {
+        if (wsButtonNodes.get(di) === node) wsButtonNodes.delete(di)
+      }
+    }
+  }
+
+  function focusWorkspaceButton(di) {
+    setTimeout(() => {
+      const node = wsButtonNodes.get(di)
+      if (node) focus(node)
+    }, 0)
+  }
+
+  function focusRenameInput() {
+    setTimeout(() => {
+      if (wsRenameInputEl) focus(wsRenameInputEl)
+    }, 0)
   }
 
   function setWorkspaceName(name) {
@@ -548,10 +587,11 @@
   function beginRenameDesk(index) {
     const di = index ?? activeDesk
     if (di !== activeDesk) switchDesk(di)
-    wsRenaming = di
     const cur = deskNames[di]
     wsRenameDraft = cur && cur !== String(di + 1) ? cur : ''
+    wsRenaming = di
     settingsOpen = false
+    focusRenameInput()
   }
 
   function commitRenameDesk() {
@@ -562,10 +602,16 @@
     next[i] = v.length > 0 ? v : String(i + 1)
     deskNames = next
     wsRenaming = null
+    wsRenameInputEl = null
+    focusWorkspaceButton(i)
   }
 
   function cancelRenameDesk() {
+    if (wsRenaming === null) return
+    const i = wsRenaming
     wsRenaming = null
+    wsRenameInputEl = null
+    focusWorkspaceButton(i)
   }
 
   function chooseDeskIcon(name) {
@@ -917,6 +963,12 @@
       systemReduced = prefersReducedMotion()
     })
     return () => off?.()
+  })
+
+  $effect(() => {
+    if ((motionTier !== 'full' || systemReduced) && wsOutgoing) {
+      stopWorkspaceTransition()
+    }
   })
 
   $effect(() => {
@@ -2482,17 +2534,13 @@
       {#if wsOutgoing}
         <box
           objectName="workspace-outgoing"
+          aria-hidden="true"
           class={`absolute left-0 top-0 w-full h-full flex flex-col pointer-events-none ${outgoingX ? `translate-x-[${outgoingX}px]` : ''}`}>
-          <Stage
+          <WorkspaceSnapshot
             config={wsOutgoing.config}
-            motion={motionTier}
-            {material}
-            {rim}
-            {collapseInactiveTabs}
-            {collapseAllTabs}
             {viewTitles}
-            {viewIcons}
-            {groupLayouts} />
+            {material}
+            {rim} />
         </box>
       {/if}
       <box
@@ -2698,7 +2746,9 @@
         {@const renaming = wsRenaming === di}
         {@const wsCollapsed = collapseInactiveTabs && !activeWs && !renaming}
         <button
+          {@attach attachWorkspaceButton(di)}
           objectName={`ws-btn-${di + 1}`}
+          aria-label={wsLabel(di)}
           aria-pressed={activeWs}
           class={`group flex flex-row items-center h-7 shrink-0 rounded border ${wsCollapsed ? 'justify-center gap-0 px-[7px] w-7' : 'gap-[5px] px-2'} ${activeWs ? `border-[#5e5854]/65 bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `bg-transparent border-[${isGlass ? HL_GLASS.borderSubtle : '#5e5854'}] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[#3c3937] hover:border-[#5e5854]/65'}`}`}
           onclick={() => { if (!renaming) switchDesk(di) }}
@@ -2707,6 +2757,7 @@
           <icon name={deskIcons[di]} class="w-3 h-3 shrink-0 text-[#5ab6f8]" />
           {#if renaming}
             <Input
+              bind:ref={wsRenameInputEl}
               objectName="ws-rename-input"
               bind:value={wsRenameDraft}
               placeholder={`Workspace ${di + 1}`}
@@ -2811,6 +2862,7 @@
     <SettingsDialog
       bind:open={settingsOpen}
       bounds={rootSize}
+      bind:size={settingsSize}
       bind:material
       bind:rim
       bind:motionTier

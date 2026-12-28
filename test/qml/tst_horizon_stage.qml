@@ -34,6 +34,14 @@ Item {
             return null
         }
 
+        function textIn(item) {
+            if (!item) return ""
+            if (typeof item.text === "string") return item.text
+            let out = ""
+            for (let i = 0; i < item.children.length; i++) out += textIn(item.children[i])
+            return out
+        }
+
         function sectionFor(name) {
             if (name === "btn-ws-rename" || name === "btn-ws-icon") return "workspace"
             if (name === "btn-pin-toggle" || name === "btn-split-root" || name === "btn-move-pane" || name === "btn-close-neighbor" || name === "btn-7-panes" || name === "btn-reset") return "layout"
@@ -574,16 +582,126 @@ Item {
             const outgoing = find("workspace-outgoing")
             verify(outgoing !== null, "outgoing workspace stage mounted during switch")
             verify(find("workspace-incoming") !== null, "incoming workspace stage mounted")
-            verify(transformX("workspace-incoming") > 0, "incoming workspace enters from the right: " + transformX("workspace-incoming"))
-            verify(transformX("workspace-outgoing") < 0, "outgoing workspace leaves to the left: " + transformX("workspace-outgoing"))
+            tryVerify(() => transformX("workspace-incoming") > 0, 800, "incoming workspace enters from the right: " + transformX("workspace-incoming"))
+            tryVerify(() => transformX("workspace-outgoing") < 0, 800, "outgoing workspace leaves to the left: " + transformX("workspace-outgoing"))
             tryVerify(() => find("workspace-outgoing") === null, 1500, "outgoing workspace unmounts after the transition")
             tryVerify(() => Math.abs(transformX("workspace-incoming")) < 0.5, 500, "incoming workspace settles at x=0")
 
             // Moving back to a lower workspace reverses the slide direction.
             click("ws-btn-1")
-            verify(transformX("workspace-incoming") < 0, "incoming workspace enters from the left moving back: " + transformX("workspace-incoming"))
-            verify(transformX("workspace-outgoing") > 0, "outgoing workspace leaves to the right moving back: " + transformX("workspace-outgoing"))
+            tryVerify(() => transformX("workspace-incoming") < 0, 800, "incoming workspace enters from the left moving back: " + transformX("workspace-incoming"))
+            tryVerify(() => transformX("workspace-outgoing") > 0, 800, "outgoing workspace leaves to the right moving back: " + transformX("workspace-outgoing"))
             tryVerify(() => find("workspace-outgoing") === null, 1500, "reverse workspace transition settles")
+        }
+
+        function test_workspaceOutgoingIsInertSnapshot() {
+            click("ws-btn-2")
+            tryVerify(() => find("workspace-outgoing") !== null, 800, "outgoing layer present during slide")
+            tryVerify(() => transformX("workspace-outgoing") < 0, 800, "outgoing layer sliding")
+            const out = find("workspace-outgoing")
+            compare(out.Accessible.ignored, true, "outgoing layer is ignored by accessibility")
+            compare(out.enabled, false, "outgoing layer is disabled for pointer/keyboard")
+            compare(countPrefix("horizon-stage"), 1, "only one live Stage during slide")
+            compare(find("pane-p-main"), null, "outgoing live panes are not mounted")
+            verify(find("tab-d2-scratch") !== null, "incoming live pane mounted")
+            tryVerify(() => find("workspace-outgoing") === null, 1500, "outgoing snapshot unmounts")
+        }
+
+        function test_workspaceRapidRetargetAndActiveAtStart() {
+            click("ws-btn-2")
+            tryVerify(() => find("workspace-outgoing") !== null, 800, "first slide started")
+            tryVerify(() => transformX("workspace-incoming") > 30 && transformX("workspace-incoming") < 1000, 1000, "first slide in flight")
+            compare(find("ws-btn-2").Accessible.name, "2")
+            verify(find("ws-btn-2").width > 28, "active workspace button updated at switch start")
+            const btn3 = find("ws-btn-3")
+            mouseClick(btn3, btn3.width / 2, btn3.height / 2)
+            wait(20)
+            verify(find("workspace-outgoing") !== null, "retarget keeps one outgoing layer")
+            compare(countPrefix("horizon-stage"), 1, "retarget still has one live Stage")
+            tryVerify(() => find("ws-btn-3").width > 28, 800, "active button updated at retarget start")
+            verify(find("tab-d3-shell") !== null, "incoming target stage mounted")
+            tryVerify(() => find("workspace-outgoing") === null, 1500, "retarget settles")
+            tryVerify(() => Math.abs(transformX("workspace-incoming")) < 0.5, 500, "retarget settles at x=0")
+        }
+
+        function test_workspaceReducedMotionInstantSwitch() {
+            chooseStatus("btn-motion-tier", "reduced")
+            compare(find("motion-label").text, "Reduced")
+            closeSettings()
+            click("ws-btn-2")
+            compare(find("workspace-outgoing"), null, "reduced motion has no outgoing layer")
+            compare(transformX("workspace-incoming"), 0, "reduced motion jumps to x=0")
+            chooseStatus("btn-motion-tier", "none")
+            compare(find("motion-label").text, "None")
+            closeSettings()
+            click("ws-btn-1")
+            compare(find("workspace-outgoing"), null, "none motion has no outgoing layer")
+            compare(transformX("workspace-incoming"), 0, "none motion jumps to x=0")
+        }
+
+        function test_settingsResizeClampAndPersistence() {
+            click("btn-settings")
+            tryVerify(() => find("settings-dialog") !== null, 1000, "settings opens")
+            const handle = find("settings-resize-handle")
+            verify(handle !== null, "resize handle mounted")
+            compare(handle.width, 20)
+            compare(handle.height, 20)
+            compare(handle.Accessible.name, "Resize settings window")
+            compare(handle.Accessible.role, Accessible.Button)
+            tryVerify(() => Math.round(find("settings-dialog").width) === 960, 500, "default width 960")
+            handle.forceActiveFocus()
+            wait(20)
+            keyClick(Qt.Key_Left)
+            wait(40)
+            tryVerify(() => Math.round(find("settings-dialog").width) === 944, 600, "ArrowLeft narrows 16px")
+            keyClick(Qt.Key_Right, Qt.ShiftModifier)
+            wait(40)
+            tryVerify(() => Math.round(find("settings-dialog").width) === 992, 600, "Shift+ArrowRight clamps to stage-32")
+            const h = find("settings-resize-handle")
+            const c = h.mapToItem(stage, h.width / 2, h.height / 2)
+            mousePress(h, h.width / 2, h.height / 2)
+            mouseMove(stage, c.x - 2000, c.y - 1500)
+            mouseRelease(stage, c.x - 2000, c.y - 1500)
+            wait(60)
+            tryVerify(() => Math.round(find("settings-dialog").width) === 352 && Math.round(find("settings-dialog").height) === 288, 800, "drag clamps to effective min 352x288")
+            click("settings-close")
+            tryVerify(() => find("settings-dialog") === null, 800)
+            click("btn-settings")
+            tryVerify(() => find("settings-dialog") !== null, 1000)
+            tryVerify(() => Math.round(find("settings-dialog").width) === 352 && Math.round(find("settings-dialog").height) === 288, 800, "session size persists across close/reopen")
+        }
+
+        function test_settingsJsonA11yAndValidation() {
+            click("btn-settings")
+            tryVerify(() => find("settings-dialog") !== null, 1000)
+            click("settings-json-toggle")
+            tryVerify(() => find("settings-json-editor") !== null, 1000, "JSON view opens")
+            const editor = find("settings-json-editor")
+            compare(editor.Accessible.name, "settings.json")
+            const ti = findTextInput(editor)
+            verify(ti !== null, "JSON textarea has text input")
+            ti.forceActiveFocus()
+            wait(20)
+            for (const ch of "{bad") keyClick(ch)
+            wait(100)
+            tryVerify(() => find("settings-json-error") !== null, 800, "invalid JSON shows error strip")
+            verify(textIn(find("settings-json-error")).length > 0, "error strip has message text")
+            tryVerify(() => editor.Accessible.description.length > 0, 800, "editor exposes error via aria-describedby")
+            for (const round of [
+                ['{"workspace":{"icon":"rocket"}}', "known icon"],
+                ['{"material":"solid","collapseInactiveTabs":false}', ""]
+            ]) {
+                ti.selectAll()
+                keyClick(Qt.Key_Backspace)
+                wait(30)
+                for (const ch of round[0]) keyClick(ch)
+                wait(100)
+                if (round[1]) {
+                    tryVerify(() => find("settings-json-error") !== null && textIn(find("settings-json-error")).indexOf(round[1]) !== -1, 800, "unknown icon rejected")
+                } else {
+                    tryVerify(() => find("settings-json-error") === null, 800, "valid JSON clears error")
+                }
+            }
         }
 
         function test_ungroupTabsSplitsMultiTabPane() {
@@ -762,6 +880,7 @@ Item {
             tryVerify(() => find("settings-dialog") === null, 1000, "rename closes the settings dialog")
             const ti = findTextInput(find("ws-rename-input"))
             verify(ti !== null, "rename input text field exists")
+            tryVerify(() => ti.activeFocus, 1000, "rename input receives focus")
             mouseClick(find("ws-rename-input"), find("ws-rename-input").width / 2, find("ws-rename-input").height / 2)
             wait(20)
             keyClick("d")
@@ -772,6 +891,7 @@ Item {
             keyClick("n")
             keyClick(Qt.Key_Return)
             tryVerify(() => find("ws-rename-input") === null, 1000, "Enter commits workspace name")
+            tryVerify(() => find("ws-btn-1").activeFocus, 800, "commit returns focus to workspace button")
 
             // Reopen rename: input is seeded with the committed label.
             click("btn-settings")
@@ -783,11 +903,14 @@ Item {
             wait(20)
             keyClick(Qt.Key_Escape)
             tryVerify(() => find("ws-rename-input") === null, 1000, "Escape cancels rename")
+            tryVerify(() => find("ws-btn-1").activeFocus, 800, "cancel returns focus to workspace button")
 
             // Icon picker in settings dropdown.
             click("btn-settings")
             click("btn-ws-icon")
             tryVerify(() => find("ws-icon-picker") !== null, 1000, "workspace icon picker opens")
+            compare(find("btn-ws-icon").Accessible.expanded, true, "icon picker button reports expanded")
+            compare(find("ws-icon-layers").Accessible.name, "layers")
             click("ws-icon-terminal")
             tryVerify(() => find("ws-icon-terminal") !== null, 500)
             closeSettings()
@@ -1185,6 +1308,7 @@ Item {
             verify(find("pin-chassis-blur") !== null, "pin dialog has a frosted plate")
             click("btn-settings")
             tryVerify(() => find("settings-dialog") !== null, 1000)
+            compare(find("settings-dialog").color.toString(), "#00000000", "settings dialog plate is translucent")
             verify(find("settings-blur") !== null, "settings dialog has a frosted plate")
         }
     }

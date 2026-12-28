@@ -21,6 +21,9 @@ Other ways to run it:
 | Command | What it does |
 | --- | --- |
 | `just web` | The showcase in the browser, at `http://127.0.0.1:4173/web.html` |
+| `just examples` | List the examples |
+| `just example bits` | One example in a Qt window that reloads on save |
+| `just example bits --web` | The same example in the browser |
 | `just agent` | A scripted agent chat in a phone-sized window |
 | `just agent-web` | The same chat in the browser |
 | `just run` | Qt, browser and devtools together |
@@ -40,6 +43,14 @@ The browser preview loads Tailwind from its CDN, so it needs a network connectio
 		<text class="text-primary-foreground">Increment</text>
 	</button>
 </box>
+```
+
+To open one of the files in [`examples/`](examples):
+
+```sh
+just examples
+just example counter
+just example bits --web
 ```
 
 To run your own component instead of the showcase:

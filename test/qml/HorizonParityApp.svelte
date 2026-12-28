@@ -7,3 +7,4 @@
 <box class="flex flex-col">
   <text objectName="result">{json}</text>
 </box>
+
