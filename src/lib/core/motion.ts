@@ -22,6 +22,12 @@ export const TAB_FLIP_THRESHOLD_PX = 1;
 /** Grace window (ms) added to `transitionend` fallback timers for ghost/clone cleanup (TRL-20). */
 export const GHOST_CLEANUP_GRACE_MS = 80;
 
+/** Blocked min-size split shake duration (ms). */
+export const SHAKE_DURATION_MS = 340;
+
+/** Exponential smoothing speed for the gliding drop ghost (1/s). */
+export const GHOST_LERP_SPEED = 24;
+
 export type MotionCause = 'pointer' | 'keyboard';
 
 /**
@@ -139,6 +145,83 @@ export function computeReflowTransform(from: Rect, to: Rect, easedProgress: numb
 export function reflowTransformStyle(tf: ReflowTransform): string {
 	if (!tf.active) return '';
 	return `transform: translate3d(${tf.tx.toFixed(2)}px, ${tf.ty.toFixed(2)}px, 0); clip-path: inset(0px ${tf.clipRight.toFixed(2)}px ${tf.clipBottom.toFixed(2)}px 0px);`;
+}
+
+export interface ClippedReflowBox {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	active: boolean;
+}
+
+/**
+ * Outer clipping-box equivalent of `computeReflowTransform` for renderers without
+ * CSS `clip-path` (such as Qt/svelte-qml). The inner pane/view stays at its final
+ * solved size while the outer `overflow-hidden` wrapper animates this box.
+ */
+export function computeClippedReflowBox(
+	from: Rect,
+	to: Rect,
+	easedProgress: number
+): ClippedReflowBox {
+	const tf = computeReflowTransform(from, to, easedProgress);
+	return {
+		x: to.x + tf.tx,
+		y: to.y + tf.ty,
+		w: Math.max(0, to.w - tf.clipRight),
+		h: Math.max(0, to.h - tf.clipBottom),
+		active: tf.active
+	};
+}
+
+export interface LerpRectResult {
+	rect: Rect;
+	settled: boolean;
+}
+
+/**
+ * Frame-rate-independent exponential smoothing between `current` and `target` rects.
+ * Clamps `dtSec` to `[0.001, 0.05]` and snaps when the largest edge delta is below `epsilon`.
+ */
+export function lerpRect(
+	current: Rect,
+	target: Rect,
+	dtSec: number,
+	speed: number = GHOST_LERP_SPEED,
+	epsilon: number = 0.5
+): LerpRectResult {
+	const dt = Math.min(0.05, Math.max(0.001, dtSec));
+	const k = 1 - Math.exp(-dt * speed);
+	const nx = current.x + (target.x - current.x) * k;
+	const ny = current.y + (target.y - current.y) * k;
+	const nw = current.w + (target.w - current.w) * k;
+	const nh = current.h + (target.h - current.h) * k;
+	const maxDelta = Math.max(
+		Math.abs(nx - target.x),
+		Math.abs(ny - target.y),
+		Math.abs(nw - target.w),
+		Math.abs(nh - target.h)
+	);
+	if (maxDelta < epsilon) {
+		return {
+			rect: { x: target.x, y: target.y, w: target.w, h: target.h },
+			settled: true
+		};
+	}
+	return {
+		rect: { x: nx, y: ny, w: nw, h: nh },
+		settled: false
+	};
+}
+
+/**
+ * Damped horizontal shake offset (px) for blocked min-size split feedback.
+ * Returns `0` at or outside `[0, 1]`.
+ */
+export function computeShakeOffset(progress: number, amplitudePx: number = 5): number {
+	if (progress <= 0 || progress >= 1) return 0;
+	return Math.sin(progress * Math.PI * 5) * (1 - progress) * amplitudePx;
 }
 
 /**

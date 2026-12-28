@@ -60,7 +60,9 @@
 		computeReflowTransform,
 		easeOutExpo,
 		GHOST_CLEANUP_GRACE_MS,
+		GHOST_LERP_SPEED,
 		LAYOUT_DURATION_MS,
+		lerpRect,
 		type MotionCause,
 		reflowTransformStyle,
 		RETIRE_DURATION_MS,
@@ -1374,20 +1376,11 @@
 			ghostRaf = 0;
 			return;
 		}
-		const dt = Math.min(0.05, Math.max(0.001, (now - ghostLastTs) / 1000));
+		const dt = (now - ghostLastTs) / 1000;
 		ghostLastTs = now;
-		const k = 1 - Math.exp(-dt * 24);
-		const nx = ghostPos.x + (target.x - ghostPos.x) * k;
-		const ny = ghostPos.y + (target.y - ghostPos.y) * k;
-		const nw = ghostPos.w + (target.w - ghostPos.w) * k;
-		const nh = ghostPos.h + (target.h - ghostPos.h) * k;
-		const done =
-			Math.abs(nx - target.x) < 0.35 &&
-			Math.abs(ny - target.y) < 0.35 &&
-			Math.abs(nw - target.w) < 0.35 &&
-			Math.abs(nh - target.h) < 0.35;
-		ghostPos = done ? { ...target } : { x: nx, y: ny, w: nw, h: nh };
-		ghostRaf = done ? 0 : requestAnimationFrame(stepGhost);
+		const res = lerpRect(ghostPos, target, dt, GHOST_LERP_SPEED, 0.35);
+		ghostPos = res.rect;
+		ghostRaf = res.settled ? 0 : requestAnimationFrame(stepGhost);
 	}
 
 	function updateGhostTarget(target: Rect | null) {
