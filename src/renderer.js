@@ -441,6 +441,7 @@ export default createRenderer({
 					font.pixelSize: 14
 					Keys.onPressed: (ev) => { keyEvent(ev.key, ev.text, ev.modifiers) }
 					${PRESSES}
+					HoverHandler { cursorShape: parent.readOnly ? Qt.ArrowCursor : Qt.IBeamCursor }
 				}`,
 				item,
 				'svelte-qml:input'
@@ -471,6 +472,7 @@ export default createRenderer({
 					font.pixelSize: 14
 					Keys.onPressed: (ev) => { keyEvent(ev.key, ev.text, ev.modifiers) }
 					${PRESSES}
+					HoverHandler { cursorShape: parent.readOnly ? Qt.ArrowCursor : Qt.IBeamCursor }
 				}`,
 				item,
 				'svelte-qml:textarea'

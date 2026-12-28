@@ -1,6 +1,7 @@
 <script>
   import { Splitter, Toast } from '../src/bits/index.js'
   import { Button, Calendar, Checkbox, Command, ContextMenu, Dialog, DropdownMenu, Popover, Slider, Switch, Tabs, Tooltip } from '../src/ui/index.js'
+  import { Collapsible, Input, Label, Progress, RadioGroup, Textarea, Toggle, ToggleGroup } from '../src/ui/index.js'
   import { dateFormat } from '#platform'
   import { SURFACE_BODY } from '../src/bits/surface-layout.js'
 
@@ -8,6 +9,14 @@
   let popoverOpen = $state(false)
   let pinned = $state(true)
   let menuOpen = $state(false)
+
+  let fullName = $state('Ada Lovelace')
+  let bio = $state('')
+  let plan = $state('pro')
+  let bold = $state(false)
+  let align = $state('left')
+  let progress = $state(62)
+  let detailsOpen = $state(false)
 
   let notifications = $state(true)
   let autoSave = $state(false)
@@ -23,6 +32,7 @@
     { id: 'controls', label: 'Controls' },
     { id: 'command', label: 'Command' },
     { id: 'calendar', label: 'Calendar' },
+    { id: 'inputs', label: 'Inputs' },
     { id: 'menus', label: 'Menus & Split' },
   ]
 
@@ -158,6 +168,58 @@
               <box class="flex items-center justify-between px-1">
                 <text class="text-muted-foreground text-xs">Last selected:</text>
                 <text class="text-primary text-xs font-mono">{lastCommand}</text>
+              </box>
+            </box>
+          {:else if subTab === 'inputs'}
+            <box class="flex flex-col gap-2.5 overflow-y-auto">
+              <box class="flex flex-col gap-2 p-3.5 rounded-xl bg-card border border-border">
+                <box class="flex flex-col gap-1">
+                  <Label for="demo-name"><text class="text-card-foreground text-xs font-medium">Name</text></Label>
+                  <Input id="demo-name" bind:value={fullName} placeholder="Your name" class="h-8 text-xs" />
+                </box>
+                <box class="flex flex-col gap-1">
+                  <Label for="demo-bio"><text class="text-card-foreground text-xs font-medium">Bio</text></Label>
+                  <Textarea id="demo-bio" bind:value={bio} placeholder="Write something…" class="min-h-14 text-xs" />
+                </box>
+                <box class="flex flex-col gap-1">
+                  <text class="text-card-foreground text-xs font-medium">Progress ({progress}%)</text>
+                  <Progress value={progress} aria-label="Progress" />
+                </box>
+              </box>
+
+              <box class="flex flex-col gap-2 p-3.5 rounded-xl bg-card border border-border">
+                <box class="flex items-center justify-between gap-2">
+                  <text class="text-card-foreground text-xs font-medium">Plan</text>
+                  <RadioGroup.Root bind:value={plan} class="flex-row gap-3">
+                    {#each ['free', 'pro'] as id (id)}
+                      <box class="flex items-center gap-1.5">
+                        <RadioGroup.Item value={id} aria-label={id} />
+                        <text class="text-foreground text-xs">{id}</text>
+                      </box>
+                    {/each}
+                  </RadioGroup.Root>
+                </box>
+                <divider />
+                <box class="flex items-center justify-between gap-2">
+                  <Toggle bind:pressed={bold} variant="outline" size="sm" aria-label="Bold">
+                    <text>B</text>
+                  </Toggle>
+                  <ToggleGroup.Root type="single" bind:value={align} variant="outline" size="sm">
+                    {#each ['left', 'center', 'right'] as id (id)}
+                      <ToggleGroup.Item value={id} aria-label={id}><text>{id}</text></ToggleGroup.Item>
+                    {/each}
+                  </ToggleGroup.Root>
+                </box>
+                <divider />
+                <Collapsible.Root bind:open={detailsOpen} class="gap-1">
+                  <Collapsible.Trigger class="flex items-center gap-1.5 px-2 py-1 rounded-md bg-secondary border border-border w-fit">
+                    <icon name="chevron-right" class="size-3 text-muted-foreground" />
+                    <text class="text-foreground text-xs">Details</text>
+                  </Collapsible.Trigger>
+                  <Collapsible.Content class="p-2 rounded-md border border-border">
+                    <text class="text-muted-foreground text-xs">Collapsible content</text>
+                  </Collapsible.Content>
+                </Collapsible.Root>
               </box>
             </box>
           {:else}

@@ -2369,13 +2369,13 @@ function parseDefaultColors(name, next, extra) {
 	}
 }
 
-// Glass takes on what is behind it, so text on it can get hard to read. Some of the
-// panel's own color in it prevents that. Any other background is mixed in as it is.
-const GLASS_TINT = 0.5;
-
+// AppKit applies tintColor only while the window is key and drops it when the window
+// is inactive. Tinting popover glass with 50% of the background made active panels much
+// darker than inactive ones; the system glass separates the panel enough by itself.
+// An explicit background is still mixed in as it is.
 function glassLook(kind, { color = 'transparent', radius = 0, ...next }) {
 	if (kind === 'above') return { color, radius, borderColor: next['border.color'] ?? 'transparent', borderWidth: next['border.width'] ?? 0 };
-	return { tint: color === parseColor('popover') ? withAlpha(color, GLASS_TINT * 100) : color };
+	return { tint: color === parseColor('popover') ? 'transparent' : color };
 }
 
 /** `min-w-[var(--bits-select-anchor-width)]` with the number in it. Null until there is one. */

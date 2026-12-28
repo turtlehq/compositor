@@ -78,8 +78,8 @@
   tabindex={0}
   {...rest}
   class={cn(
-    'flex items-center justify-center shrink-0 bg-border hover:bg-primary/40 data-[dragging]:bg-primary transition-colors duration-100',
-    isHoriz ? 'w-2 h-full cursor-grab' : 'h-2 w-full cursor-grab',
+    'group flex items-center justify-center shrink-0 bg-transparent transition-colors duration-100',
+    isHoriz ? 'w-2 h-full cursor-col-resize' : 'h-2 w-full cursor-row-resize',
     className,
   )}
   onpointerdown={handlePointerDown}
@@ -90,6 +90,8 @@
     <box class="flex items-center justify-center w-3 h-4 rounded-sm border border-border bg-background">
       <icon name="grip-vertical" class="size-2.5 text-muted-foreground" />
     </box>
+  {:else}
+    <box class={[isHoriz ? 'w-0.5 h-5' : 'h-0.5 w-5', 'rounded-full bg-transparent group-hover:bg-muted-foreground/60 group-data-[dragging]:bg-primary']} />
   {/if}
 </box>
 
