@@ -1,8 +1,9 @@
 // Real Qt window for the Horizon flat-layout stage (ADR-0012).
 // Arguments after `--`:
-//   --seven       open with 7 panes
-//   --bench       7 panes, continuously drive root resizer and print median/p95 frame times
-//   --shot PATH   capture window screenshot to PATH and quit
+//   --seven          open with 7 panes
+//   --bench          7 panes, continuously drive root resizer and print median/p95 frame times
+//   --shot PATH      capture window screenshot to PATH and quit (unless --keep-open)
+//   --devtools DIR   connect to svelte-qml devtools hub & poll DIR/rev.txt for 150ms hot-reload
 import QtQuick
 import QtQuick.Window
 
@@ -18,15 +19,59 @@ Window {
     readonly property bool bench: args.indexOf("--bench") >= 0
     readonly property bool keepOpen: args.indexOf("--keep-open") >= 0
     readonly property string shotPath: args.indexOf("--shot") >= 0 ? args[args.indexOf("--shot") + 1] : ""
+    readonly property int devtoolsIdx: args.indexOf("--devtools")
+    readonly property bool isDevtools: devtoolsIdx >= 0
+    readonly property string bundleDir: isDevtools && devtoolsIdx + 1 < args.length
+        ? "../../" + args[devtoolsIdx + 1] + "/"
+        : "../../dist/horizon/"
+    readonly property bool hotReload: !bench && shotPath === "" && args.indexOf("--no-hot-reload") < 0
+
+    property string currentRev: ""
     property var frames: []
     property int benchStep: 0
     property bool benchActive: false
     property var benchMa: null
 
-    Item { id: stage; anchors.fill: parent }
+    Item {
+        anchors.fill: parent
+        Item { id: stage; anchors.fill: parent }
+        Item { id: pickOverlay; anchors.fill: parent; z: 10000001; enabled: false; visible: false }
+    }
     Item { id: parking; visible: false }
     Loader { id: host }
-    Component.onCompleted: host.setSource(Qt.resolvedUrl("../../dist/horizon/Host.qml"), { stage: stage, parking: parking })
+
+    function loadHost(revFile) {
+        const target = revFile || "Host.qml"
+        if (target === win.currentRev) return
+        win.currentRev = target
+        host.source = ""
+        const props = win.isDevtools
+            ? { stage: stage, parking: parking, pickOverlay: pickOverlay, devtoolsWindow: win }
+            : { stage: stage, parking: parking }
+        host.setSource(Qt.resolvedUrl(win.bundleDir + target), props)
+    }
+
+    Component.onCompleted: {
+        if (!win.hotReload) win.loadHost("Host.qml")
+    }
+
+    // Live 150ms hot-reload watcher (swaps Svelte bundle in-place without closing window).
+    Timer {
+        interval: 150
+        repeat: true
+        running: win.hotReload
+        triggeredOnStart: true
+        onTriggered: {
+            const xhr = new XMLHttpRequest()
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState !== XMLHttpRequest.DONE) return
+                const next = (xhr.status === 200 || xhr.status === 0) ? xhr.responseText.trim() : ""
+                win.loadHost(next || "Host.qml")
+            }
+            xhr.open("GET", Qt.resolvedUrl(win.bundleDir + "rev.txt"))
+            xhr.send()
+        }
+    }
 
     function find(item, name) {
         if (item.objectName === name) return item

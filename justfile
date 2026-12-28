@@ -177,10 +177,40 @@ agent *args:
 agent-web:
     APP=examples/agent/App.svelte OUT_DIR=dist/agent PORT=4174 node build.mjs --web --watch --serve
 
+# List the examples. `just example bits` opens one; `--web` serves the browser.
+examples:
+    node scripts/example.mjs --list
+
+# Open one example in Qt with hot reload. `just example` lists names. `--web` serves the browser.
+example *args: glass
+    node scripts/example.mjs {{args}}
+
 # Horizon flat-layout stage in Qt (panes + resizing, ADR-0012).
 horizon *args:
     APP=examples/horizon/App.svelte OUT_DIR=dist/horizon node build.mjs
     QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} examples/horizon/main.qml -- {{args}}
+
+# Live interactive Horizon session: 1024x680 Qt window with 150ms hot-reload, Cmd+Shift+C picker,
+# devtools RPC hub (127.0.0.1:4320) so agents can drive tests live on screen, + web preview (:4175).
+horizon-dev:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    out="dist/horizon-devtools"
+    DEVTOOLS=1 APP=examples/horizon/App.svelte OUT_DIR="$out" node build.mjs
+    node -e 'import("./devtools/hub.mjs").then(m => m.createHub({ projectRoot: process.cwd() }).listen(m.hubPort()).then(p => console.log("horizon devtools hub: http://127.0.0.1:" + p)))' &
+    pid_hub=$!
+    DEVTOOLS=1 APP=examples/horizon/App.svelte OUT_DIR="$out" node build.mjs --watch &
+    pid_qml=$!
+    APP=examples/horizon/App.svelte OUT_DIR=dist/horizon PORT=4175 node build.mjs --web --watch --serve &
+    pid_web=$!
+    cleanup() {
+        kill "$pid_hub" "$pid_qml" "$pid_web" 2>/dev/null || true
+        wait "$pid_hub" "$pid_qml" "$pid_web" 2>/dev/null || true
+    }
+    trap cleanup EXIT INT TERM
+    echo "horizon web preview: http://127.0.0.1:4175/examples/horizon/web.html"
+    QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} examples/horizon/main.qml -- --devtools "$out"
+    cleanup
 
 # The same Horizon stage in the browser, at /examples/horizon/web.html
 horizon-web:
