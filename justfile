@@ -177,6 +177,15 @@ agent *args:
 agent-web:
     APP=examples/agent/App.svelte OUT_DIR=dist/agent PORT=4174 node build.mjs --web --watch --serve
 
+# Horizon flat-layout stage in Qt (panes + resizing, ADR-0012).
+horizon *args:
+    APP=examples/horizon/App.svelte OUT_DIR=dist/horizon node build.mjs
+    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} examples/horizon/main.qml -- {{args}}
+
+# The same Horizon stage in the browser, at /examples/horizon/web.html
+horizon-web:
+    APP=examples/horizon/App.svelte OUT_DIR=dist/horizon PORT=4175 node build.mjs --web --watch --serve
+
 # The selftest below, on this machine and without a window.
 local-selftest: build
     QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen {{qml}} main.qml -- --selftest
