@@ -49,7 +49,7 @@
 		type Rect,
 		type ResizerRect
 	} from './rectSolver.ts';
-	import { computeDropHover, type DropHoverResult } from './core/dropHover.ts';
+	import { commitDropHover, computeDropHover, type DropHoverResult } from './core/dropHover.ts';
 	import {
 		applySplitRatio,
 		equalizeSplitRatio,
@@ -1497,95 +1497,26 @@
 			return;
 		}
 
-		const source = drag.tabGroup;
-		const dest = hover.pane.config;
-		const tabIds = [...drag.tabIds] as [Id, ...Id[]];
-		const activeIdxInMoved = Math.max(0, tabIds.indexOf(drag.activeTabId));
+		const isSamePaneReorder = hover.kind === 'tabbar' && drag.tabGroup === hover.pane.config;
+		const before = isSamePaneReorder ? null : snapshotRects();
 
-		if (hover.kind === 'tabbar' && source === dest) {
-			// Same-pane tab reorder (keep live DOM key intact).
-			const rawInsert = hover.tabIndex ?? dest.tabs.length;
-			const removedCountBefore = tabIds.filter((id) => {
-				const idx = dest.tabs.indexOf(id);
-				return idx !== -1 && idx < rawInsert;
-			}).length;
-			for (let i = dest.tabs.length - 1; i >= 0; i--) {
-				if (tabIds.includes(dest.tabs[i]!)) dest.tabs.splice(i, 1);
-			}
-			const insertAt = Math.min(Math.max(0, rawInsert - removedCountBefore), dest.tabs.length);
-			dest.tabs.splice(insertAt, 0, ...tabIds);
-			dest.activeTabIndex = insertAt + activeIdxInMoved;
-			selectActiveView(tabIds[activeIdxInMoved]!);
+		const res = commitDropHover({
+			config: internalConfig,
+			source: drag.tabGroup,
+			hover,
+			tabIds: drag.tabIds,
+			activeTabId: drag.activeTabId
+		});
+		if (res.blocked) {
+			triggerPaneShake(hover.pane.id);
 			return;
 		}
-
-		const before = snapshotRects();
-
-		if (hover.kind === 'tabbar' || hover.kind === 'center') {
-			// Remove from source first, simplify if empty.
-			for (let i = source.tabs.length - 1; i >= 0; i--) {
-				if (tabIds.includes(source.tabs[i]!)) source.tabs.splice(i, 1);
-			}
-			if (source.tabs.length > 0) {
-				source.activeTabIndex = Math.min(source.activeTabIndex, source.tabs.length - 1);
-			} else {
-				simplifyTabGroup(source, nodeParentMap, internalConfig);
-			}
-
-			const insertAt =
-				hover.kind === 'tabbar'
-					? Math.min(Math.max(0, hover.tabIndex ?? dest.tabs.length), dest.tabs.length)
-					: dest.tabs.length;
-			dest.tabs.splice(insertAt, 0, ...tabIds);
-			dest.activeTabIndex = insertAt + activeIdxInMoved;
-			ensureTabGroupIds(internalConfig.root);
+		if (!res.committed) return;
+		if (before && !res.samePaneReorder) {
 			startReflowAnimation(before, 'pointer');
-			selectActiveView(tabIds[activeIdxInMoved]!);
-			return;
 		}
-
-		if (hover.kind === 'edge' && hover.side) {
-			const side = hover.side;
-			const splitDirection = side === 'left' || side === 'right' ? 'horizontal' : 'vertical';
-			const isAfter = side === 'right' || side === 'bottom';
-			const movedGroup: TabGroupConfig = { tabs: tabIds, activeTabIndex: activeIdxInMoved };
-
-			// Remove dragged tabs from source.
-			for (let i = source.tabs.length - 1; i >= 0; i--) {
-				if (tabIds.includes(source.tabs[i]!)) source.tabs.splice(i, 1);
-			}
-			if (source.tabs.length > 0) {
-				source.activeTabIndex = Math.min(source.activeTabIndex, source.tabs.length - 1);
-			} else {
-				simplifyTabGroup(source, nodeParentMap, internalConfig);
-			}
-
-			const updatedParentMap = internalConfig.root
-				? buildNodeParentMap(internalConfig.root)
-				: new SvelteMap<NodeConfig, ParentEntry>();
-			const parent = updatedParentMap.get(dest);
-			if (parent) {
-				if (parent.parent.direction === splitDirection) {
-					const insertIndex = parent.index + (isAfter ? 1 : 0);
-					parent.parent.views.splice(insertIndex, 0, movedGroup);
-					parent.parent.splitPoints.splice(parent.index, 0, paneMidpoint(parent));
-				} else {
-					parent.parent.views[parent.index] = {
-						direction: splitDirection,
-						views: isAfter ? [dest, movedGroup] : [movedGroup, dest],
-						splitPoints: [0.5]
-					};
-				}
-			} else {
-				internalConfig.root = {
-					direction: splitDirection,
-					views: isAfter ? [dest, movedGroup] : [movedGroup, dest],
-					splitPoints: [0.5]
-				};
-			}
-			ensureTabGroupIds(internalConfig.root);
-			startReflowAnimation(before, 'pointer');
-			selectActiveView(drag.activeTabId);
+		if (res.activeViewId) {
+			selectActiveView(res.activeViewId);
 		}
 	}
 

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
 	applySplitRatio,
 	clampSplitRatio,
+	commitDropHover,
 	computeDropHover,
 	computeLayoutRects,
 	computeTabInsertSlot,
@@ -15,6 +16,7 @@ import {
 	resolveEffectiveMotion,
 	roundSplitRatio,
 	splitBoundsForIndex,
+	type LayoutConfig,
 	type SplitConfig,
 	type TabGroupConfig
 } from './index.ts';
@@ -295,6 +297,190 @@ assert.equal(roundSplitRatio(b0.max), 0.6);
 assert.deepEqual(applySplitRatio(threeSplit, 0, 0.25, b0), { ratio: 0.25, changed: false });
 assert.deepEqual(applySplitRatio(threeSplit, 0, 0.9, b0), { ratio: 0.6, changed: true });
 assert.equal(threeSplit.splitPoints[0], 0.6);
+
+// Pure commitDropHover decisions (ADR-0012 Step 2)
+// 1. Same-pane reorder (forward & backward)
+const rp0: TabGroupConfig = { id: 'rp0', tabs: ['t0', 't1', 't2'], activeTabIndex: 0 };
+const reorderCfg: LayoutConfig = { root: rp0 };
+const reorderSolved = computeLayoutRects(reorderCfg.root, { width: 600, height: 400 });
+const reorderFwd = commitDropHover({
+	config: reorderCfg,
+	source: rp0,
+	hover: {
+		pane: reorderSolved.paneList[0]!,
+		kind: 'tabbar',
+		tabIndex: 3,
+		ghostRect: { x: 0, y: 0, w: 3, h: 28 },
+		blocked: false
+	},
+	tabIds: ['t0'],
+	activeTabId: 't0'
+});
+assert.deepEqual(reorderFwd, {
+	committed: true,
+	blocked: false,
+	samePaneReorder: true,
+	activeViewId: 't0'
+});
+assert.deepEqual(rp0.tabs, ['t1', 't2', 't0']);
+assert.equal(rp0.activeTabIndex, 2);
+
+const reorderBack = commitDropHover({
+	config: reorderCfg,
+	source: rp0,
+	hover: {
+		pane: reorderSolved.paneList[0]!,
+		kind: 'tabbar',
+		tabIndex: 0,
+		ghostRect: { x: 0, y: 0, w: 3, h: 28 },
+		blocked: false
+	},
+	tabIds: ['t0'],
+	activeTabId: 't0'
+});
+assert.equal(reorderBack.samePaneReorder, true);
+assert.deepEqual(rp0.tabs, ['t0', 't1', 't2']);
+assert.equal(rp0.activeTabIndex, 0);
+
+// 2. Blocked drop leaves tree untouched
+const blockedRes = commitDropHover({
+	config: reorderCfg,
+	source: rp0,
+	hover: {
+		pane: reorderSolved.paneList[0]!,
+		kind: 'edge',
+		side: 'left',
+		ghostRect: { x: 0, y: 0, w: 300, h: 400 },
+		blocked: true
+	},
+	tabIds: ['t0'],
+	activeTabId: 't0'
+});
+assert.deepEqual(blockedRes, {
+	committed: false,
+	blocked: true,
+	samePaneReorder: false,
+	activeViewId: null
+});
+assert.deepEqual(rp0.tabs, ['t0', 't1', 't2']);
+
+// 3. Cross-pane tabbar insert with empty-source collapse
+const srcSingle: TabGroupConfig = { id: 'cs0', tabs: ['m0'], activeTabIndex: 0 };
+const dstMulti: TabGroupConfig = { id: 'cd0', tabs: ['m1', 'm2'], activeTabIndex: 0 };
+const crossCfg: LayoutConfig = {
+	root: { direction: 'horizontal', views: [srcSingle, dstMulti], splitPoints: [0.5] }
+};
+const crossSolved = computeLayoutRects(crossCfg.root, { width: 800, height: 400 });
+const crossRes = commitDropHover({
+	config: crossCfg,
+	source: srcSingle,
+	hover: {
+		pane: crossSolved.paneList[1]!,
+		kind: 'tabbar',
+		tabIndex: 1,
+		ghostRect: { x: 0, y: 0, w: 3, h: 28 },
+		blocked: false
+	},
+	tabIds: ['m0'],
+	activeTabId: 'm0'
+});
+assert.deepEqual(crossRes, {
+	committed: true,
+	blocked: false,
+	samePaneReorder: false,
+	activeViewId: 'm0'
+});
+assert.equal(crossCfg.root, dstMulti); // empty source collapsed split into root
+assert.deepEqual(dstMulti.tabs, ['m1', 'm0', 'm2']);
+assert.equal(dstMulti.activeTabIndex, 1);
+
+// 4. Center merge into sibling pane
+const mergeA: TabGroupConfig = { id: 'ma', tabs: ['a0'], activeTabIndex: 0 };
+const mergeB: TabGroupConfig = { id: 'mb', tabs: ['b0'], activeTabIndex: 0 };
+const mergeCfg: LayoutConfig = {
+	root: { direction: 'horizontal', views: [mergeA, mergeB], splitPoints: [0.5] }
+};
+const mergeSolved = computeLayoutRects(mergeCfg.root, { width: 800, height: 400 });
+const mergeRes = commitDropHover({
+	config: mergeCfg,
+	source: mergeA,
+	hover: {
+		pane: mergeSolved.paneList[1]!,
+		kind: 'center',
+		ghostRect: { x: 400, y: 0, w: 400, h: 400 },
+		blocked: false
+	},
+	tabIds: ['a0'],
+	activeTabId: 'a0'
+});
+assert.equal(mergeRes.committed, true);
+assert.equal(mergeCfg.root, mergeB);
+assert.deepEqual(mergeB.tabs, ['b0', 'a0']);
+
+// 5. Edge split: same-axis splice + cross-axis wrap + root wrap
+const esA: TabGroupConfig = { id: 'ea', tabs: ['ea0', 'ea1'], activeTabIndex: 0 };
+const esB: TabGroupConfig = { id: 'eb', tabs: ['eb0'], activeTabIndex: 0 };
+const esCfg: LayoutConfig = {
+	root: { direction: 'horizontal', views: [esA, esB], splitPoints: [0.5] }
+};
+const esSolved = computeLayoutRects(esCfg.root, { width: 900, height: 400 });
+const sameAxis = commitDropHover({
+	config: esCfg,
+	source: esA,
+	hover: {
+		pane: esSolved.paneList[1]!,
+		kind: 'edge',
+		side: 'right',
+		ghostRect: { x: 675, y: 0, w: 225, h: 400 },
+		blocked: false
+	},
+	tabIds: ['ea1'],
+	activeTabId: 'ea1'
+});
+assert.equal(sameAxis.committed, true);
+assert.equal((esCfg.root as SplitConfig).views.length, 3);
+assert.equal((esCfg.root as SplitConfig).direction, 'horizontal');
+
+const esSolved2 = computeLayoutRects(esCfg.root, { width: 900, height: 400 });
+const crossAxis = commitDropHover({
+	config: esCfg,
+	source: esB,
+	hover: {
+		pane: esSolved2.paneList[0]!,
+		kind: 'edge',
+		side: 'bottom',
+		ghostRect: { x: 0, y: 200, w: 300, h: 200 },
+		blocked: false
+	},
+	tabIds: ['eb0'],
+	activeTabId: 'eb0'
+});
+assert.equal(crossAxis.committed, true);
+const firstChild = (esCfg.root as SplitConfig).views[0] as SplitConfig;
+assert.equal(firstChild.direction, 'vertical');
+assert.equal(firstChild.views[0], esA);
+
+// Root wrap: splitting the sole pane along an edge wraps root
+const soloRoot: TabGroupConfig = { id: 'solo', tabs: ['s0', 's1'], activeTabIndex: 0 };
+const soloCfg: LayoutConfig = { root: soloRoot };
+const soloSolved = computeLayoutRects(soloCfg.root, { width: 800, height: 400 });
+const rootWrap = commitDropHover({
+	config: soloCfg,
+	source: soloRoot,
+	hover: {
+		pane: soloSolved.paneList[0]!,
+		kind: 'edge',
+		side: 'left',
+		ghostRect: { x: 0, y: 0, w: 400, h: 400 },
+		blocked: false
+	},
+	tabIds: ['s1'],
+	activeTabId: 's1'
+});
+assert.equal(rootWrap.committed, true);
+assert.equal((soloCfg.root as SplitConfig).direction, 'horizontal');
+assert.deepEqual((soloCfg.root as SplitConfig).splitPoints, [0.5]);
+assert.equal((soloCfg.root as SplitConfig).views[1], soloRoot);
 
 console.log(`core-boundary smoke: ok (${files.length} pure files)`);
 
