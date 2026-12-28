@@ -16,6 +16,7 @@ Window {
 
     readonly property var args: Qt.application.arguments
     readonly property bool bench: args.indexOf("--bench") >= 0
+    readonly property bool keepOpen: args.indexOf("--keep-open") >= 0
     readonly property string shotPath: args.indexOf("--shot") >= 0 ? args[args.indexOf("--shot") + 1] : ""
     property var frames: []
     property int benchStep: 0
@@ -89,7 +90,7 @@ Window {
             win.contentItem.grabToImage(result => {
                 result.saveToFile(win.shotPath)
                 console.log("SHOT_SAVED " + win.shotPath)
-                Qt.quit()
+                if (!win.keepOpen) Qt.quit()
             })
         }
     }

@@ -1,6 +1,4 @@
-// Qt stage tests for examples/horizon/ (ADR-0012 Part C).
-// Verifies typed Input text & mount counts survive root split, move, and neighbor close,
-// and resizer drag clamps cleanly at min and max bounds (plus arrow keys & double-click).
+// Qt stage tests for examples/horizon/ (ADR-0012 Steps 1–2: flat 3-layer stage, tabs, tab drag, resizing).
 import QtQuick
 import QtTest
 
@@ -36,30 +34,41 @@ Item {
             return null
         }
 
-        function clickButton(name) {
-            const btn = find(name)
-            verify(btn !== null, "button not found: " + name)
-            tryVerify(() => btn.width > 0 && btn.height > 0, 1000, name + " has size")
-            mouseClick(btn, btn.width / 2, btn.height / 2)
+        function click(name) {
+            const item = find(name)
+            verify(item !== null, "item not found: " + name)
+            tryVerify(() => item.width > 0 && item.height > 0, 1000, name + " has size")
+            mouseClick(item, item.width / 2, item.height / 2)
             wait(40)
+        }
+
+        function tabOrderIn(paneId) {
+            const strip = find("tabs-" + paneId)
+            if (!strip) return []
+            const out = []
+            for (let i = 0; i < strip.children.length; i++) {
+                const name = strip.children[i].objectName || ""
+                if (name.indexOf("tab-") === 0) out.push(name.slice(4))
+            }
+            return out
         }
 
         function init() {
             host.setSource(Qt.resolvedUrl("../../dist/horizon-stage-test/Host.qml"), { stage: stage, parking: parking })
-            tryVerify(() => find("pane-p-main") !== null && find("pane-p-top") !== null && find("pane-p-bot") !== null, 5000)
+            tryVerify(() => find("pane-p-main") !== null && find("view-v-main") !== null && find("tab-v-notes") !== null, 5000)
             wait(60)
         }
         function cleanup() { host.source = "" }
 
-        function test_inputAndMountsSurviveRootSplitMoveAndNeighborClose() {
-            // Initial mount counts must all be m:1
-            compare(find("mount-p-main").text, "m:1")
-            compare(find("mount-p-top").text, "m:1")
-            compare(find("mount-p-bot").text, "m:1")
+        function test_inputAndMountsSurviveTabsSplitMoveAndClose() {
+            compare(find("mount-v-main").text, "m:1")
+            compare(find("mount-v-notes").text, "m:1")
+            compare(find("mount-v-top").text, "m:1")
+            compare(find("mount-v-bot").text, "m:1")
 
-            // Type real text into p-main's Input
-            const ti = findTextInput(find("input-p-main"))
-            verify(ti !== null, "TextInput inside input-p-main not found")
+            // Type real text into Editor (v-main)
+            const ti = findTextInput(find("input-v-main"))
+            verify(ti !== null, "TextInput inside input-v-main not found")
             ti.forceActiveFocus()
             wait(20)
             keyClick("h")
@@ -67,31 +76,112 @@ Item {
             keyClick("l")
             keyClick("l")
             keyClick("o")
-            tryVerify(() => find("echo-p-main").text === "hello", 1000)
+            tryVerify(() => find("echo-v-main").text === "hello", 1000)
+
+            // Switch to Notes tab and back: text + m:1 survive
+            click("tab-v-notes")
+            compare(find("mount-v-notes").text, "m:1")
+            click("tab-v-main")
+            compare(find("echo-v-main").text, "hello")
+            compare(find("mount-v-main").text, "m:1")
 
             // 1. Root split
-            clickButton("btn-split-root")
+            click("btn-split-root")
             tryVerify(() => find("pane-count").text === "4 panes", 1000)
-            compare(find("echo-p-main").text, "hello")
-            compare(find("mount-p-main").text, "m:1")
-            compare(find("mount-p-top").text, "m:1")
-            compare(find("mount-p-bot").text, "m:1")
+            compare(find("echo-v-main").text, "hello")
+            compare(find("mount-v-main").text, "m:1")
+            compare(find("mount-v-top").text, "m:1")
+            compare(find("mount-v-bot").text, "m:1")
 
-            // 2. Move p-main to the right edge preserving pane.id
-            clickButton("btn-move-pane")
+            // 2. Move v-main into a new pane at the right edge: text + m:1 survive across pane change!
+            click("btn-move-pane")
             wait(40)
-            compare(find("echo-p-main").text, "hello")
-            compare(find("mount-p-main").text, "m:1")
-            compare(find("mount-p-top").text, "m:1")
-            compare(find("mount-p-bot").text, "m:1")
+            compare(find("echo-v-main").text, "hello")
+            compare(find("mount-v-main").text, "m:1")
+            compare(find("mount-v-notes").text, "m:1")
+            compare(find("mount-v-top").text, "m:1")
+            compare(find("mount-v-bot").text, "m:1")
 
-            // 3. Close neighbor p-bot
-            clickButton("btn-close-neighbor")
-            tryVerify(() => find("pane-count").text === "3 panes", 1000)
+            // 3. Close neighbor v-bot (5 -> 4 panes after moveMainPane extracted v-main from p-main)
+            click("btn-close-neighbor")
+            tryVerify(() => find("pane-count").text === "4 panes", 1000)
             compare(find("pane-p-bot"), null)
-            compare(find("echo-p-main").text, "hello")
-            compare(find("mount-p-main").text, "m:1")
-            compare(find("mount-p-top").text, "m:1")
+            compare(find("echo-v-main").text, "hello")
+            compare(find("mount-v-main").text, "m:1")
+            compare(find("mount-v-top").text, "m:1")
+        }
+
+        function test_addAndCloseTab() {
+            compare(find("tab-count").text, "4 tabs")
+            click("tab-add-p-main")
+            tryVerify(() => find("tab-count").text === "5 tabs", 1000)
+            const order = tabOrderIn("p-main")
+            compare(order.length, 3)
+            const addedId = order[2]
+            click("tab-close-" + addedId)
+            tryVerify(() => find("tab-count").text === "4 tabs", 1000)
+            compare(find("tab-" + addedId), null)
+        }
+
+        function test_tabDragReorderMergeSplitAndEscapeCancel() {
+            // Type into v-main so we verify state survives every drag
+            const ti = findTextInput(find("input-v-main"))
+            verify(ti !== null)
+            ti.forceActiveFocus()
+            wait(20)
+            keyClick("o")
+            keyClick("k")
+            tryVerify(() => find("echo-v-main").text === "ok", 1000)
+
+            // 1. Escape cancels active drag with zero change
+            const dragTab = find("tab-v-main")
+            const targetPane = find("pane-p-top")
+            const startPt = dragTab.mapToItem(stage, dragTab.width / 2, dragTab.height / 2)
+            const topCenter = targetPane.mapToItem(stage, targetPane.width / 2, targetPane.height / 2 + 20)
+            mousePress(dragTab, dragTab.width / 2, dragTab.height / 2)
+            mouseMove(stage, topCenter.x, topCenter.y)
+            wait(30)
+            verify(find("drop-ghost") !== null, "expected drop-ghost during drag")
+            keyClick(Qt.Key_Escape)
+            wait(30)
+            mouseRelease(stage, topCenter.x, topCenter.y)
+            compare(find("drop-ghost"), null)
+            compare(find("pane-count").text, "3 panes")
+            compare(tabOrderIn("p-main").join(","), "v-main,v-notes")
+
+            // 2. Same-pane tabbar reorder: drag v-main past v-notes
+            const tMain = find("tab-v-main")
+            const tNotes = find("tab-v-notes")
+            const nEnd = tNotes.mapToItem(stage, tNotes.width + 6, tNotes.height / 2)
+            mousePress(tMain, tMain.width / 2, tMain.height / 2)
+            mouseMove(stage, nEnd.x, nEnd.y)
+            wait(30)
+            mouseRelease(stage, nEnd.x, nEnd.y)
+            tryVerify(() => tabOrderIn("p-main").join(",") === "v-notes,v-main", 1000, "reordered: " + tabOrderIn("p-main").join(","))
+            compare(find("echo-v-main").text, "ok")
+            compare(find("mount-v-main").text, "m:1")
+
+            // 3. Cross-pane center merge: drag v-main into p-top body
+            const tMain2 = find("tab-v-main")
+            const topBody = find("pane-p-top").mapToItem(stage, find("pane-p-top").width / 2, find("pane-p-top").height / 2 + 20)
+            mousePress(tMain2, tMain2.width / 2, tMain2.height / 2)
+            mouseMove(stage, topBody.x, topBody.y)
+            wait(30)
+            mouseRelease(stage, topBody.x, topBody.y)
+            tryVerify(() => tabOrderIn("p-top").indexOf("v-main") !== -1, 1000, "v-main merged into p-top: " + tabOrderIn("p-top").join(","))
+            compare(find("echo-v-main").text, "ok")
+            compare(find("mount-v-main").text, "m:1")
+
+            // 4. Cross-pane edge split: drag v-main onto bottom edge of p-main
+            const tMain3 = find("tab-v-main")
+            const mainBottom = find("pane-p-main").mapToItem(stage, find("pane-p-main").width / 2, find("pane-p-main").height - 16)
+            mousePress(tMain3, tMain3.width / 2, tMain3.height / 2)
+            mouseMove(stage, mainBottom.x, mainBottom.y)
+            wait(30)
+            mouseRelease(stage, mainBottom.x, mainBottom.y)
+            tryVerify(() => find("pane-count").text === "4 panes", 1000)
+            compare(find("echo-v-main").text, "ok")
+            compare(find("mount-v-main").text, "m:1")
         }
 
         function test_resizerDragClampsAtMinAndMax() {
@@ -100,7 +190,7 @@ Item {
             tryVerify(() => rz.width > 0 && rz.height > 0, 1000)
             const initialRatio = Number(find("root-split-ratio").text)
 
-            // Drag far left (past min) using real Qt pointer events
+            // Drag far left (past min)
             const c = rz.mapToItem(stage, rz.width / 2, rz.height / 2)
             mousePress(rz, rz.width / 2, rz.height / 2)
             mouseMove(stage, c.x - 150, c.y)
@@ -111,7 +201,7 @@ Item {
             verify(minRatio < initialRatio, "expected drag left to shrink ratio from " + initialRatio + ", got " + minRatio)
             verify(minRatio >= 0.1 && minRatio <= 0.25, "expected clamped minRatio, got " + minRatio)
             const mainMinW = find("pane-p-main").width
-            verify(mainMinW >= 139, "p-main shrunk below minPaneW: " + mainMinW)
+            verify(mainMinW >= 159, "p-main shrunk below minPaneW: " + mainMinW)
 
             // Drag far right (past max)
             const rz2 = find("resizer-rz:r:0")
@@ -124,7 +214,7 @@ Item {
             const maxRatio = Number(find("root-split-ratio").text)
             verify(maxRatio >= 0.75 && maxRatio <= 0.9, "expected clamped maxRatio, got " + maxRatio)
             const topMinW = find("pane-p-top").width
-            verify(topMinW >= 139, "p-top shrunk below minPaneW: " + topMinW)
+            verify(topMinW >= 159, "p-top shrunk below minPaneW: " + topMinW)
 
             // Double-click equalizes to 0.5
             const rz3 = find("resizer-rz:r:0")

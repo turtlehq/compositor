@@ -47,8 +47,12 @@ export const HORIZON_THEME = {
 export const HORIZON_METRICS = {
 	gap: 6,
 	outerPadding: 6,
-	minPaneW: 140,
-	minPaneH: 90,
+	panePadding: 6,
+	borderWidth: 1,
+	tabBarHeight: 34,
+	headerGap: 6,
+	minPaneW: 160,
+	minPaneH: 110,
 	resizerHitSize: 12
 };
 

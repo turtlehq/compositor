@@ -14,13 +14,27 @@
 
   setTheme(HORIZON_THEME)
 
+  const INITIAL_TITLES = {
+    'v-main': 'Editor',
+    'v-notes': 'Notes',
+    'v-top': 'Preview',
+    'v-bot': 'Logs',
+    v0: 'Explorer',
+    v1: 'Search',
+    v2: 'Editor',
+    v3: 'Diff',
+    v4: 'Terminal',
+    v5: 'Preview',
+    v6: 'Inspector'
+  }
+
   function makeThreePaneConfig() {
     return {
       root: {
         direction: 'horizontal',
-        splitPoints: [0.45],
+        splitPoints: [0.48],
         views: [
-          { id: 'p-main', tabs: ['v-main'], activeTabIndex: 0 },
+          { id: 'p-main', tabs: ['v-main', 'v-notes'], activeTabIndex: 0 },
           {
             direction: 'vertical',
             splitPoints: [0.5],
@@ -75,23 +89,38 @@
 
   let seq = 10
   let config = $state(startSeven ? makeSevenPaneConfig() : makeThreePaneConfig())
-  let paneValues = $state({})
+  let viewValues = $state({})
+  let viewTitles = $state({ ...INITIAL_TITLES })
 
   const summary = $derived.by(() => {
     const solved = computeLayoutRects(config.root, { width: 1024, height: 620 }, HORIZON_METRICS)
     const rootRatio = config.root && config.root.splitPoints ? config.root.splitPoints[0] : 1
+    let tabCount = 0
+    for (let i = 0; i < solved.paneList.length; i++) {
+      tabCount += solved.paneList[i].config.tabs.length
+    }
     return {
       count: solved.paneList.length,
+      tabs: tabCount,
       rootRatio: Number(rootRatio.toFixed(4))
     }
   })
 
-  function setValue(paneId, value) {
-    paneValues = { ...paneValues, [paneId]: value }
+  function setValue(viewId, value) {
+    viewValues = { ...viewValues, [viewId]: value }
+  }
+
+  function handleAddTab(paneConfig) {
+    const newId = `v-${++seq}`
+    viewTitles = { ...viewTitles, [newId]: `Tab ${seq}` }
+    paneConfig.tabs.push(newId)
+    paneConfig.activeTabIndex = paneConfig.tabs.length - 1
+    config = { ...config }
   }
 
   function handleSplitPane(viewId, direction) {
     const newId = `v-${++seq}`
+    viewTitles = { ...viewTitles, [newId]: `Pane ${seq}` }
     const prev = config.root
     const result = splitNewPaneInLayout(config, viewId, direction, newId, { maxDepth: 6 })
     if (!result.newViewId) return
@@ -99,7 +128,7 @@
     config = result.config
   }
 
-  function handleClosePane(viewId) {
+  function handleCloseTab(viewId) {
     const prev = config.root
     const next = removeViewFromLayout(config, viewId)
     if (!next.root) return
@@ -110,6 +139,7 @@
   function splitRoot() {
     const prev = config.root
     const newViewId = `v-${++seq}`
+    viewTitles = { ...viewTitles, [newViewId]: `Pane ${seq}` }
     const newPane = { id: `p-new-${seq}`, tabs: [newViewId], activeTabIndex: 0 }
     config = {
       root: {
@@ -122,14 +152,14 @@
   }
 
   function moveMainPane() {
-    // Move `p-main` to a new position at the right edge while keeping its exact `id`.
     if (!config.root) return
     const prev = config.root
     const mainGroup = findTabGroupForViewId(config.root, 'v-main')
     if (!mainGroup) return
     const without = removeViewFromLayout(config, 'v-main')
     if (!without.root) return
-    const movedGroup = { id: mainGroup.id, tabs: [...mainGroup.tabs], activeTabIndex: mainGroup.activeTabIndex }
+    // Move just `v-main` (keeping its own pane id) to the right edge so `p-main`'s remaining tabs survive too.
+    const movedGroup = { id: 'p-main-moved', tabs: ['v-main'], activeTabIndex: 0 }
     const next = {
       root: {
         direction: 'horizontal',
@@ -142,7 +172,7 @@
   }
 
   function closeNeighbor() {
-    handleClosePane('v-bot')
+    handleCloseTab('v-bot')
   }
 
   function loadSeven() {
@@ -151,6 +181,7 @@
 
   function reset() {
     config = makeThreePaneConfig()
+    viewTitles = { ...INITIAL_TITLES }
   }
 </script>
 
@@ -159,6 +190,7 @@
     <box class="flex flex-row items-center gap-2">
       <text class="text-xs font-semibold text-foreground">Horizon Stage</text>
       <text class="text-[11px] text-muted-foreground" objectName="pane-count">{`${summary.count} panes`}</text>
+      <text class="text-[11px] text-muted-foreground" objectName="tab-count">{`${summary.tabs} tabs`}</text>
       <text class="text-[11px] text-muted-foreground" objectName="root-split-ratio">{`${summary.rootRatio}`}</text>
     </box>
     <box class="flex flex-row items-center gap-1">
@@ -172,10 +204,11 @@
 
   <Stage
     bind:config
-    {paneValues}
+    {viewValues}
+    {viewTitles}
     benchMode={args.includes('--bench')}
     onValueChange={setValue}
     onSplitPane={handleSplitPane}
-    onClosePane={handleClosePane} />
+    onAddTab={handleAddTab}
+    onCloseTab={handleCloseTab} />
 </box>
-
