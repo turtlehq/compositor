@@ -12,11 +12,14 @@
     columns = [],
     rowKey = (row, i) => row?.id ?? String(i),
     filterPlaceholder = '',
+    filter = $bindable(''),
     enableSelection = false,
     selected = $bindable([]),
+    page = $bindable(0),
     pageSize = 0,
     emptyText = 'No results.',
     class: className = '',
+    ...rest
   } = $props()
 
   const table = createSvelteTable({
@@ -26,10 +29,12 @@
     pageSize,
     // svelte-ignore state_referenced_locally
     rowKey,
-  })
-
-  $effect(() => {
-    selected = table.selected
+    filter: () => filter,
+    onFilterChange: (next) => (filter = next),
+    selected: () => selected,
+    onSelectedChange: (next) => (selected = next),
+    page: () => page,
+    onPageChange: (next) => (page = next),
   })
 
   let allVisibleSelected = $derived(
@@ -37,7 +42,7 @@
   )
 </script>
 
-<box class={cn('flex flex-col gap-3 w-full', className)}>
+<box {...rest} class={cn('flex flex-col gap-3 w-full', className)}>
   {#if filterPlaceholder}
     <Input
       objectName="dt-filter"

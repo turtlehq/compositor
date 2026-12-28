@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dashboard-01 spike · progress</title>
-<meta name="doc-source" content="../plans/dashboard-01-spike.md@5d852f0682cfa71cf96361e97a6ecc74534c1d54">
+<meta name="doc-source" content="../plans/dashboard-01-spike.md@e157d5b99f52cace18fa4f882426caf07909d658">
 <style>
 :root{
   --bg:#f7f6f3; --panel:#fff; --ink:#1c1b19; --muted:#68655e; --line:rgba(0,0,0,.12);
@@ -26,7 +26,7 @@ section{display:flex;flex-direction:column;gap:12px;min-width:0}
 h1,h2{font-family:var(--mono);margin:0;text-wrap:balance} h1{font-size:25px} h2{font-size:17px}
 p{margin:0;max-width:72ch} .muted{color:var(--muted)} code{font:0.9em var(--mono)}
 button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 11px;cursor:pointer}
-button:hover{border-color:var(--accent)} :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:hover:not(:disabled){border-color:var(--accent)} button:disabled{opacity:.45;cursor:not-allowed} :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -56,15 +56,15 @@ textarea{width:100%;background:var(--panel);color:var(--ink);border:1px solid va
 <main>
 <section>
   <h1>dashboard-01 · scope &amp; progress</h1>
-  <p class="muted">Status as of 2026-12-27 · <a href="../plans/dashboard-01-spike.md">markdown source</a> · <strong>TRL-463</strong> under epic TRL-455. Click a phase to inspect what landed; this view tracks the spike, not upstream shadcn-svelte.</p>
-  <div class="row"><span class="tag" id="badge">6 / 6 phases complete</span><button data-act="next">Advance next phase</button><button data-act="reset">Reset view</button></div>
+  <p class="muted">Status as of 2026-12-27 · <a href="../plans/dashboard-01-spike.md">markdown source</a> · <a href="./dashboard-01_design.md">design spec</a> · <a href="./dashboard-01_mockup.html">interactive mockup</a> · <strong>TRL-463 / TRL-468</strong> under epic TRL-455. Click a phase or replay from phase 0 to inspect what landed.</p>
+  <div class="row"><span class="tag" id="badge" aria-live="polite">7 / 7 phases complete</span><button data-act="replay">Replay from phase 0</button><button data-act="next">Simulate next phase</button><button data-act="reset">Reset to current status</button></div>
 </section>
 
 <section>
   <h2>Progress</h2>
   <div class="panel">
     <div class="bar" role="progressbar" aria-label="Phase completion"><i id="fill" style="width:0%"></i></div>
-    <div id="state"></div>
+    <div id="state" aria-live="polite"></div>
     <div class="phases" id="phases"></div>
   </div>
   <div class="panel"><b>Why</b><ol id="log" aria-live="polite"></ol></div>
@@ -115,12 +115,13 @@ const PHASES = [
   { id: 2, name: "Sidebar + header + cards", est: "~1–2h", done: true, detail: "app-sidebar, site-header, section-cards with 68-row upstream sample data." },
   { id: 3, name: "Interactive area chart", est: "~1–2h", done: true, detail: "Chart.AreaChart + Select period + ToggleGroup series; no d3 axes." },
   { id: 4, name: "Data table", est: "~2–3h", done: true, detail: "DataTable + DropdownMenu + Checkbox + Badge + mobile Drawer viewer." },
-  { id: 5, name: "Verification + tracking", est: "~1h", done: true, detail: "pnpm check, dual bundle build, offscreen qml6 mount/unmount, 3 Playwright specs, VCS ACs." }
+  { id: 5, name: "Verification + tracking", est: "~1h", done: true, detail: "pnpm check, dual bundle build, offscreen qml6 mount/unmount, Playwright specs, VCS ACs." },
+  { id: 6, name: "Design critique & polish", est: "~1.5h", done: true, detail: "dashboard-01_design.md + _mockup.html, interaction matrix, chart a11y/keyboard/tokens, bulk actions (TRL-467, TRL-468)." }
 ];
 
 function advance(phases) {
   const next = phases.find((p) => !p.done);
-  if (!next) return { phases: phases, why: "All six phases are done; nothing left to advance." };
+  if (!next) return { phases: phases, why: "All seven phases are done; nothing left to advance." };
   return {
     phases: phases.map((p) => (p.id === next.id ? Object.assign({}, p, { done: true }) : p)),
     why: "Completed phase " + next.id + " (“" + next.name + "”). " + next.detail
@@ -149,9 +150,12 @@ function progress(phases) {
   var selected = 0;
 
   function render() {
+    var doneCount = phases.filter(function (p) { return p.done; }).length;
     $("#badge").textContent = progress(phases);
-    $("#fill").style.width = (100 * phases.filter(function (p) { return p.done; }).length / phases.length) + "%";
+    $("#fill").style.width = (100 * doneCount / phases.length) + "%";
     $("#state").textContent = phases[selected].name + " — " + (phases[selected].done ? "done" : "pending");
+    var nextBtn = document.querySelector('[data-act="next"]');
+    if (nextBtn) nextBtn.disabled = doneCount >= phases.length;
     var host = $("#phases");
     host.textContent = "";
     phases.forEach(function (p) {
@@ -175,7 +179,11 @@ function progress(phases) {
   }
   document.querySelectorAll("[data-act]").forEach(function (b) {
     b.onclick = function () {
-      if (b.dataset.act === "next") {
+      if (b.dataset.act === "replay") {
+        phases = PHASES.map(function (p) { return Object.assign({}, p, { done: false }); });
+        selected = 0;
+        log("Replaying simulation from phase 0 — click Simulate next phase to step forward.");
+      } else if (b.dataset.act === "next") {
         var r = advance(phases);
         phases = r.phases;
         var done = phases.filter(function (p) { return p.done; }).length;
@@ -185,7 +193,7 @@ function progress(phases) {
         phases = PHASES.map(function (p) { return Object.assign({}, p); });
         selected = 0;
         $("#log").textContent = "";
-        log("Reset to the sample status in the markdown source.");
+        log("Reset to the current 7/7 status in the markdown source.");
       }
       render();
     };

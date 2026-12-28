@@ -1,12 +1,25 @@
 <script>
+  import { getTheme, onThemeChange } from '../../theme/theme.js'
   import Part from '../Part.svelte'
   import { chartContext } from './context.js'
 
-  const PALETTE = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#e11d48']
+  const PALETTE_TOKENS = ['blue', 'green', 'orange', 'magenta', 'red']
 
   let { ref = $bindable(null), config = {}, class: className = '', children = undefined, ...rest } = $props()
 
   let hovered = $state(null)
+  let themeColors = $state(getTheme().colors)
+
+  $effect(() => onThemeChange((next) => (themeColors = next.colors)))
+
+  function resolveColor(key, i = 0) {
+    const entry = config?.[key]
+    if (entry?.token && themeColors?.[entry.token]) return themeColors[entry.token]
+    if (entry?.color && themeColors?.[entry.color]) return themeColors[entry.color]
+    if (entry?.color) return entry.color
+    const fallback = PALETTE_TOKENS[i % PALETTE_TOKENS.length]
+    return themeColors?.[fallback] ?? '#2563eb'
+  }
 
   chartContext.set({
     get config() {
@@ -19,7 +32,7 @@
       hovered = next
     },
     colorOf(key, i = 0) {
-      return config?.[key]?.color ?? PALETTE[i % PALETTE.length]
+      return resolveColor(key, i)
     },
     labelOf(key) {
       return config?.[key]?.label ?? key
@@ -30,4 +43,3 @@
 <Part bind:ref base="relative flex flex-col gap-2 w-full" class={className} {...rest}>
   {@render children?.()}
 </Part>
-

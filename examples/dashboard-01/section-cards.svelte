@@ -24,7 +24,7 @@
       delta: '+12.5%',
       up: true,
       note: 'Strong user retention',
-      detail: 'Engagement exceed targets',
+      detail: 'Engagement exceeds targets',
     },
     {
       title: 'Growth Rate',
@@ -45,9 +45,9 @@
         <box class="flex items-center justify-between gap-2">
           <Card.Title><text class="text-2xl font-semibold tabular-nums text-foreground">{card.value}</text></Card.Title>
           <Card.Action>
-            <Badge variant="outline">
+            <Badge variant="outline" aria-label={`${card.title} change ${card.delta}`}>
               <icon name={card.up ? 'arrow-up' : 'arrow-down'} class="size-3.5" />
-              <text class="text-xs">{card.delta}</text>
+              <text class="text-xs tabular-nums">{card.delta}</text>
             </Badge>
           </Card.Action>
         </box>
