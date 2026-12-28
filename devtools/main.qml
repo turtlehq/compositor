@@ -2,6 +2,7 @@
 // folder named by the last argument and has no selftest.
 import QtQuick
 import QtQuick.Window
+import Qt.labs.platform as Platform
 
 Window {
     id: win
@@ -10,6 +11,17 @@ Window {
     visible: true
     color: "#18181b"
     title: "svelte-qml devtools"
+
+    Platform.MenuBar {
+        Platform.Menu {
+            title: "View"
+            Platform.MenuItem {
+                text: "Reload"
+                shortcut: "Ctrl+R"
+                onTriggered: win.current = ""
+            }
+        }
+    }
 
     readonly property string folder: "../" + Qt.application.arguments[Qt.application.arguments.length - 1] + "/"
     property string current: ""

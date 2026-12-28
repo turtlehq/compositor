@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Window
 import QtQuick.Controls.Basic
+import Qt.labs.platform as Platform
 
 Window {
     id: win
@@ -12,6 +13,18 @@ Window {
     visible: true
     color: "#18181b"
     title: "svelte-qml"
+
+    Platform.MenuBar {
+        Platform.Menu {
+            title: "View"
+            Platform.MenuItem {
+                text: "Reload"
+                shortcut: "Ctrl+R"
+                enabled: !win.selftest
+                onTriggered: win.refreshHost()
+            }
+        }
+    }
 
     readonly property bool selftest: Qt.application.arguments.indexOf("--selftest") >= 0
     readonly property bool hotReload: !selftest
