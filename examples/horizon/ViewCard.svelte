@@ -1,4 +1,5 @@
 <script>
+  import { PRESS_ICON_MOTION } from '../../src/bits/mount-motion.js'
   import { Button, Input } from '../../src/ui/index.js'
 
   // Module-level mount counter per viewId so every remount is observable in Qt tests.
@@ -52,13 +53,13 @@
       <Button
         variant="ghost"
         size="sm"
-        class="h-6 px-2"
+        class={`h-6 px-2 ${PRESS_ICON_MOTION}`}
         objectName={`split-h-${viewId}`}
         onclick={() => onSplitH?.()}><text class="text-xs text-muted-foreground">H</text></Button>
       <Button
         variant="ghost"
         size="sm"
-        class="h-6 px-2"
+        class={`h-6 px-2 ${PRESS_ICON_MOTION}`}
         objectName={`split-v-${viewId}`}
         onclick={() => onSplitV?.()}><text class="text-xs text-muted-foreground">V</text></Button>
     </box>

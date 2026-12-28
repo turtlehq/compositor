@@ -230,5 +230,72 @@ Item {
             wait(30)
             compare(Number(find("root-split-ratio").text), 0.45)
         }
+
+        function test_activeTabPillTracksSelection() {
+            tryVerify(() => find("active-pill-p-main") !== null, 1500, "active-pill-p-main exists")
+            const pill0 = find("active-pill-p-main")
+            const mainTab = find("tab-v-main")
+            const notesTab = find("tab-v-notes")
+            verify(Math.abs(pill0.x - mainTab.x) <= 2, "pill aligned with v-main: pill=" + pill0.x + " tab=" + mainTab.x)
+            click("tab-v-notes")
+            tryVerify(() => {
+                const p = find("active-pill-p-main")
+                return p !== null && Math.abs(p.x - notesTab.x) <= 2
+            }, 1000, "pill slid to v-notes")
+        }
+
+        function test_retiringGhostAndTabExitCloneSpawnAndCleanUp() {
+            click("tab-close-v-bot")
+            tryVerify(() => find("tab-exit-clone-v-bot") !== null, 400, "tab exit clone spawned")
+            tryVerify(() => find("retiring-ghost-p-bot") !== null, 400, "retiring pane ghost spawned")
+            compare(find("pane-p-bot"), null)
+            tryVerify(() => find("tab-exit-clone-v-bot") === null && find("retiring-ghost-p-bot") === null, 1200, "ghost and exit clone cleaned up")
+        }
+
+        function test_reducedAndNoneMotionSkipGhostsAndClones() {
+            verify(find("btn-motion-tier") !== null, "motion tier button exists")
+            click("btn-motion-tier")
+            tryVerify(() => find("btn-motion-tier").children[0] !== null, 500)
+            // Reduced tier: closing v-bot spawns neither exit clone nor retiring ghost
+            click("tab-close-v-bot")
+            wait(40)
+            compare(find("pane-p-bot"), null)
+            compare(find("tab-exit-clone-v-bot"), null)
+            compare(find("retiring-ghost-p-bot"), null)
+            // Advance to none tier and verify closing p-top is also ghost-free
+            click("btn-motion-tier")
+            wait(20)
+            click("tab-close-v-top")
+            wait(40)
+            compare(find("pane-p-top"), null)
+            compare(find("tab-exit-clone-v-top"), null)
+            compare(find("retiring-ghost-p-top"), null)
+        }
+
+        function test_keyboardDeleteSkipsExitClone() {
+            click("tab-v-notes")
+            wait(220)
+            const tNotes = find("tab-v-notes")
+            verify(tNotes !== null)
+            tNotes.forceActiveFocus()
+            wait(20)
+            keyClick(Qt.Key_Delete)
+            wait(40)
+            compare(find("tab-v-notes"), null)
+            compare(find("tab-exit-clone-v-notes"), null)
+        }
+
+        function test_blockedNarrowSplitShakesWithoutSplitting() {
+            // Split p-top horizontally once (500px -> ~245px each)
+            click("split-h-v-top")
+            tryVerify(() => find("pane-count").text === "4 panes", 1000)
+            wait(360)
+            const restX = find("pane-p-top").x
+            // Second split is below 2 * minPaneW + gap -> blocked + shake
+            click("split-h-v-top")
+            wait(60)
+            compare(find("pane-count").text, "4 panes")
+            tryVerify(() => Math.abs(find("pane-p-top").x - restX) < 0.5, 1000, "pane returned to rest x after shake")
+        }
     }
 }

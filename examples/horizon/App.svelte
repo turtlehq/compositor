@@ -1,5 +1,6 @@
 <script>
   import { setTheme } from '#platform'
+  import { PRESS_MOTION } from '../../src/bits/mount-motion.js'
   import { Button } from '../../src/ui/index.js'
   import {
     cloneConfig,
@@ -87,10 +88,14 @@
   const args = typeof Qt === 'undefined' ? [] : [...Qt.application.arguments]
   const startSeven = args.includes('--seven') || args.includes('--bench')
 
+  const MOTION_TIERS = ['full', 'reduced', 'none']
+
   let seq = 10
   let config = $state(startSeven ? makeSevenPaneConfig() : makeThreePaneConfig())
   let viewValues = $state({})
   let viewTitles = $state({ ...INITIAL_TITLES })
+  let motionTier = $state('full')
+  let stageApi = null
 
   const summary = $derived.by(() => {
     const solved = computeLayoutRects(config.root, { width: 1024, height: 620 }, HORIZON_METRICS)
@@ -123,9 +128,10 @@
     viewTitles = { ...viewTitles, [newId]: `Pane ${seq}` }
     const prev = config.root
     const result = splitNewPaneInLayout(config, viewId, direction, newId, { maxDepth: 6 })
-    if (!result.newViewId) return
+    if (!result.newViewId) return false
     ensureTabGroupIds(result.config.root, prev)
     config = result.config
+    return true
   }
 
   function handleCloseTab(viewId) {
@@ -136,7 +142,13 @@
     config = next
   }
 
+  function cycleMotion() {
+    const i = MOTION_TIERS.indexOf(motionTier)
+    motionTier = MOTION_TIERS[(i + 1) % MOTION_TIERS.length]
+  }
+
   function splitRoot() {
+    stageApi?.captureBefore('pointer')
     const prev = config.root
     const newViewId = `v-${++seq}`
     viewTitles = { ...viewTitles, [newViewId]: `Pane ${seq}` }
@@ -153,6 +165,7 @@
 
   function moveMainPane() {
     if (!config.root) return
+    stageApi?.captureBefore('pointer')
     const prev = config.root
     const mainGroup = findTabGroupForViewId(config.root, 'v-main')
     if (!mainGroup) return
@@ -172,14 +185,17 @@
   }
 
   function closeNeighbor() {
+    stageApi?.captureBefore('pointer')
     handleCloseTab('v-bot')
   }
 
   function loadSeven() {
+    stageApi?.captureBefore('pointer')
     config = makeSevenPaneConfig()
   }
 
   function reset() {
+    stageApi?.captureBefore('pointer')
     config = makeThreePaneConfig()
     viewTitles = { ...INITIAL_TITLES }
   }
@@ -194,19 +210,22 @@
       <text class="text-[11px] text-muted-foreground" objectName="root-split-ratio">{`${summary.rootRatio}`}</text>
     </box>
     <box class="flex flex-row items-center gap-1">
-      <Button variant="outline" size="sm" class="h-7 px-2.5" objectName="btn-split-root" onclick={splitRoot}><text class="text-xs text-foreground">Split Root</text></Button>
-      <Button variant="outline" size="sm" class="h-7 px-2.5" objectName="btn-move-pane" onclick={moveMainPane}><text class="text-xs text-foreground">Move Main</text></Button>
-      <Button variant="outline" size="sm" class="h-7 px-2.5" objectName="btn-close-neighbor" onclick={closeNeighbor}><text class="text-xs text-foreground">Close Bot</text></Button>
-      <Button variant="outline" size="sm" class="h-7 px-2.5" objectName="btn-7-panes" onclick={loadSeven}><text class="text-xs text-foreground">7 Panes</text></Button>
-      <Button variant="ghost" size="sm" class="h-7 px-2.5" objectName="btn-reset" onclick={reset}><text class="text-xs text-muted-foreground">Reset</text></Button>
+      <Button variant="outline" size="sm" class={`h-7 px-2.5 ${PRESS_MOTION}`} objectName="btn-motion-tier" onclick={cycleMotion}><text class="text-xs text-foreground">{`Motion: ${motionTier}`}</text></Button>
+      <Button variant="outline" size="sm" class={`h-7 px-2.5 ${PRESS_MOTION}`} objectName="btn-split-root" onclick={splitRoot}><text class="text-xs text-foreground">Split Root</text></Button>
+      <Button variant="outline" size="sm" class={`h-7 px-2.5 ${PRESS_MOTION}`} objectName="btn-move-pane" onclick={moveMainPane}><text class="text-xs text-foreground">Move Main</text></Button>
+      <Button variant="outline" size="sm" class={`h-7 px-2.5 ${PRESS_MOTION}`} objectName="btn-close-neighbor" onclick={closeNeighbor}><text class="text-xs text-foreground">Close Bot</text></Button>
+      <Button variant="outline" size="sm" class={`h-7 px-2.5 ${PRESS_MOTION}`} objectName="btn-7-panes" onclick={loadSeven}><text class="text-xs text-foreground">7 Panes</text></Button>
+      <Button variant="ghost" size="sm" class={`h-7 px-2.5 ${PRESS_MOTION}`} objectName="btn-reset" onclick={reset}><text class="text-xs text-muted-foreground">Reset</text></Button>
     </box>
   </box>
 
   <Stage
     bind:config
+    motion={motionTier}
     {viewValues}
     {viewTitles}
     benchMode={args.includes('--bench')}
+    onStageReady={(api) => { stageApi = api }}
     onValueChange={setValue}
     onSplitPane={handleSplitPane}
     onAddTab={handleAddTab}
