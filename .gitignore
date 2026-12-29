@@ -30,6 +30,9 @@ vite.config.ts.timestamp-*
 
 .trellis/
 
+# Generated wasm package for the figlib canvas pane (rebuild with `just wasm` in ../figlib)
+/src/lib/figlib/pkg/
+
 # Agent desk logs (stage-dev.sh); not product telemetry
 /rug/
 rug/
