@@ -6,6 +6,7 @@
     onMoved,
     onViewportResize,
     onWindowKeyDown,
+    onWheelOver,
     pointOf,
     releasePointerCapture,
     setPointerCapture,
@@ -44,6 +45,7 @@
     stepSpringRect,
   } from '../../src/vendor/formula-motion.js'
   import ViewCard from './ViewCard.svelte'
+  import { groupDragPayload, isInvalidGroupTarget, moveGroupInConfig } from './group-drag.js'
   import GroupContent from './GroupContent.svelte'
   import { HL, HL_GLASS, HORIZON_METRICS } from './tokens.js'
   import {
@@ -166,6 +168,8 @@
   })
 
   let dragState = $state(null)
+  let groupGhost = $state(null)
+  let liveAnnouncement = $state('')
   let activeDragCapture = null
   let focusedPaneId = $state(null)
   let nestedFocusByGroup = $state({})
@@ -327,13 +331,58 @@
     }
   }
 
+  const tabViewportAttachers = new Map()
   function attachTabViewport(paneId) {
-    return (node) => {
-      tabViewportNodes.set(paneId, node)
-      return () => {
-        if (tabViewportNodes.get(paneId) === node) tabViewportNodes.delete(paneId)
+    let fn = tabViewportAttachers.get(paneId)
+    if (!fn) {
+      fn = (node) => {
+        tabViewportNodes.set(paneId, node)
+        const offWheel = onWheelOver(node, (ev) => handleTabWheel(paneId, ev))
+        return () => {
+          offWheel?.()
+          if (tabViewportNodes.get(paneId) === node) tabViewportNodes.delete(paneId)
+        }
+      }
+      tabViewportAttachers.set(paneId, fn)
+    }
+    return fn
+  }
+
+  // Horizontal wheel / trackpad scroll moves the strip; vertical wheel switches tabs.
+  const tabWheelAt = new Map()
+  function handleTabWheel(paneId, ev) {
+    const entry = overflowByPane.get(paneId)
+    let dx = ev.deltaX || 0
+    let dy = ev.deltaY || 0
+    if (ev.shiftKey && Math.abs(dx) < 0.01) {
+      dx = dy
+      dy = 0
+    }
+    if (Math.abs(dx) > Math.abs(dy)) {
+      if (!entry || entry.maxScroll <= 0.5) return
+      ev.preventDefault?.()
+      if (scrollRaf) {
+        cancelFrame(scrollRaf)
+        scrollRaf = 0
+      }
+      setPaneScroll(paneId, entry.scrollX + dx)
+      return
+    }
+    if (Math.abs(dy) < 4 || !entry) return
+    let pane = null
+    for (let i = 0; i < solved.paneList.length; i++) {
+      if (solved.paneList[i].id === paneId) {
+        pane = solved.paneList[i]
+        break
       }
     }
+    if (!pane || pane.config.tabs.length <= 1) return
+    ev.preventDefault?.()
+    const now = nowMs()
+    if (now - (tabWheelAt.get(paneId) ?? 0) < 95) return
+    tabWheelAt.set(paneId, now)
+    const next = Math.max(0, Math.min(pane.config.tabs.length - 1, pane.config.activeTabIndex + (dy > 0 ? 1 : -1)))
+    if (next !== pane.config.activeTabIndex) activateTab(pane.config, next, 'pointer')
   }
 
   // True alpha-edge fade for the tab strip via a MultiEffect gradient mask
@@ -468,17 +517,26 @@ Component {
     }
   }
 
+  const mobileStage = $derived(stageSize.width < 640)
+  function stackForMobile(node) {
+    if (!node) return node
+    if (Array.isArray(node.views)) {
+      return { ...node, direction: 'vertical', views: node.views.map(stackForMobile) }
+    }
+    return node
+  }
   const solved = $derived.by(() => {
     if (config?.root) ensureTabGroupIds(config.root)
     const layoutSize = {
       width: Math.max(0, stageSize.width - Math.max(0, rightInset)),
       height: stageSize.height,
     }
-    return computeLayoutRects(config?.root, layoutSize, {
+    const root = mobileStage ? stackForMobile(config?.root) : config?.root
+    return computeLayoutRects(root, layoutSize, {
       gap,
       outerPadding,
-      minPaneW,
-      minPaneH,
+      minPaneW: mobileStage ? Math.min(minPaneW, 120) : minPaneW,
+      minPaneH: mobileStage ? Math.min(minPaneH, 80) : minPaneH,
       resizerHitSize,
     })
   })
@@ -819,6 +877,7 @@ Component {
     if (!config?.root) return
     let next = overflowByPane
     const seen = new Set()
+    const revealAnims = []
     for (let i = 0; i < solved.paneList.length; i++) {
       const pane = solved.paneList[i]
       const m = measurePaneTabLayout(pane)
@@ -827,7 +886,15 @@ Component {
       const prev = overflowByPane.get(pane.id)
       let scrollX = prev ? prev.scrollX : 0
       scrollX = Math.max(0, Math.min(m.maxScroll, scrollX))
-      if (revealIds && revealIds.has(pane.id)) scrollX = computeRevealScroll(pane, m, scrollX)
+      if (revealIds && revealIds.has(pane.id)) {
+        const target = computeRevealScroll(pane, m, scrollX)
+        if (prev && Math.abs(target - scrollX) > 0.5) {
+          // Reveal the new/active tab with a smooth gliding scroll instead of a jump.
+          revealAnims.push([pane.id, target])
+        } else {
+          scrollX = target
+        }
+      }
       const c = overflowCountsFor(m.tabs, m.viewportW, scrollX)
       const same =
         prev &&
@@ -863,6 +930,7 @@ Component {
       }
     }
     if (next !== overflowByPane) overflowByPane = next
+    for (const [paneId, target] of revealAnims) animatePaneScroll(paneId, target)
   }
 
   function syncPillForScroll(paneId, scrollX) {
@@ -1784,7 +1852,62 @@ Component {
     }
     if (isPinOverlay) onPinDragCancel?.()
     dragState = null
+    groupGhost = null
     updateGhostTarget(null)
+  }
+
+  function onGroupGripPointerDown(ev, pane) {
+    if (pane.config.locked || !stageNode) return
+    const target = ev.currentTarget
+    const pt = pointOf(ev)
+    const gripRect = getRect(target)
+    const stageRect = getRect(stageNode)
+    const payload = groupDragPayload(pane)
+    focusedPaneId = pane.id
+    menuPaneId = null
+    activeDragCapture = { node: target, pointerId: ev.pointerId }
+    setPointerCapture(target, ev.pointerId)
+    dragState = {
+      sourceKind: 'outer',
+      sourceGroupId: null,
+      sourcePaneId: pane.id,
+      sourceGroup: pane.config,
+      tabIds: payload.tabIds,
+      activeTabId: payload.activeTabId ?? tabIdFallback(pane),
+      isGroupDrag: true,
+      startX: pt.x,
+      startY: pt.y,
+      px: pt.x - stageRect.x,
+      py: pt.y - stageRect.y,
+      grabOffsetX: pt.x - gripRect.x,
+      grabOffsetY: pt.y - gripRect.y,
+      active: false,
+      hover: null,
+      lastClientX: pt.x,
+      lastClientY: pt.y,
+    }
+  }
+
+  function tabIdFallback(pane) {
+    return pane.config.tabs[pane.config.activeTabIndex] ?? ''
+  }
+
+  function paneActiveIndex(group) {
+    return Math.max(0, Math.min(group.tabs.length - 1, group.activeTabIndex ?? 0))
+  }
+
+  function movePaneGroup(paneId, dir) {
+    const res = moveGroupInConfig(config, paneId, dir)
+    if (!res.changed) return
+    captureBefore('pointer')
+    config = res.config
+    bumpConfig()
+    liveAnnouncement = dir < 0 ? 'Moved group left' : 'Moved group right'
+    constrainRevealPanes()
+  }
+
+  function constrainRevealPanes() {
+    for (let i = 0; i < solved.paneList.length; i++) pendingRevealPanes.add(solved.paneList[i].id)
   }
 
   function onTabPointerDown(ev, pane, tabId) {
@@ -1884,6 +2007,12 @@ Component {
     const stageRect = getRect(stageNode)
     const px = pt.x - stageRect.x
     const py = pt.y - stageRect.y
+    if (dragState.isGroupDrag) {
+      const srcPane = solved.paneList.find((p) => p.config === dragState.sourceGroup)
+      groupGhost = active
+        ? { x: px + 30, y: py + 30, w: srcPane?.w ?? 220, h: srcPane?.h ?? 140, label: dragState.sourceGroup.tabs[paneActiveIndex(dragState.sourceGroup)] ?? 'Group' }
+        : null
+    }
     if (isPinOverlay) {
       const outsideStage =
         pt.x < stageRect.x || pt.x > stageRect.x + stageRect.width || pt.y < stageRect.y || pt.y > stageRect.y + stageRect.height
@@ -1918,6 +2047,9 @@ Component {
       canDropSide: () => true,
       measureTabStrip: measureTabStripInStage,
     })
+    if (dragState.isGroupDrag && hover && hover.pane && isInvalidGroupTarget(dragState.sourceGroup, hover.pane, groupLayouts)) {
+      hover = null
+    }
     if (hover && hover.pane && hover.pane.groupId) {
       // Nested targets use the smaller group minimums for edge splits.
       if (hover.kind === 'edge') {
@@ -2039,6 +2171,7 @@ Component {
       }
     }
     cancelTabDrag()
+    if (current.isGroupDrag) liveAnnouncement = current.hover ? 'Group moved' : 'Group move cancelled'
     if (!current.active || !current.hover || !config?.root) return
     if (current.hover.blocked) {
       shakeTargetPane(current.hover.pane)
@@ -2221,20 +2354,14 @@ Component {
     {@const faceBg = isGlass ? HL_GLASS.layer2 : HL.layer2}
     {@const faceBorder = isShaking
       ? 'border-[#f06a62]'
-      : isGlass
-        ? isLitRim
-          ? paneFocused
-            ? `border-[${HL_GLASS.rimFocused}]`
-            : `border-[${HL_GLASS.rim}]`
-          : paneFocused
-            ? `border-[${HL_GLASS.borderHover}]`
+      : paneFocused
+        ? 'border-[#5ab6f8]'
+        : isGlass
+          ? isLitRim
+            ? `border-[${HL_GLASS.rim}]`
             : `border-[${HL_GLASS.borderLayer2}]`
-        : isLitRim
-          ? paneFocused
-            ? `border-[${HL_GLASS.solidRimFocused}]`
-            : `border-[${HL_GLASS.solidRim}]`
-          : paneFocused
-            ? 'border-[#5e5854]/75'
+          : isLitRim
+            ? `border-[${HL_GLASS.solidRim}]`
             : 'border-[#5e5854]/40'}
     {@const rimTopColor = isGlass
       ? paneFocused
@@ -2256,7 +2383,7 @@ Component {
     {@const collapseActiveTab = compactHeader && collapseInactiveTabs}
     <box
       objectName={`pane-${pane.id}`}
-      class={`absolute rounded-[10px] overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : 'opacity-100'}`}
+      class={`absolute rounded-[10px] overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config ? 'opacity-55' : 'opacity-100'}`}
       x={px}
       y={py}
       width={pw}
@@ -2268,8 +2395,8 @@ Component {
         class={`absolute rounded-[10px] border bg-[${faceBg}] overflow-hidden ${faceBorder}`}
         x={0}
         y={0}
-        width={pane.w}
-        height={pane.h}>
+        width={Math.max(0, pane.w - 1)}
+        height={Math.max(0, pane.h - 1)}>
         <!-- L3 content well backdrop (hidden when a Group tab is active: the nested stage fills the well) -->
         {#if !activeIsGroup}
           <box
@@ -2348,7 +2475,7 @@ Component {
                     </text>
                     <button
                       objectName={`tab-close-${tabId}`}
-                      class={`flex items-center justify-center w-4 h-4 rounded-[3px] shrink-0 ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} hover:bg-[#ece7e2]/14`}
+                      class={`flex items-center justify-center w-4 h-4 rounded-[3px] shrink-0 ${isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'} hover:bg-[#ece7e2]/14`}
                       onpointerdown={(ev) => ev.stopPropagation?.()}
                       onclick={(ev) => {
                         ev.stopPropagation?.()
@@ -2384,7 +2511,14 @@ Component {
               <icon name="plus" class="w-3 h-3 text-[#9a918a]" />
             </button>
           {/if}
-          <box class={`flex-1 min-w-0 ${tabHClass}`} />
+          <box
+            objectName={`group-grip-${pane.id}`}
+            aria-label="Drag group"
+            class={`flex-1 min-w-0 ${tabHClass} rounded cursor-grab hover:bg-[#ece7e2]/8`}
+            onpointerdown={(ev) => onGroupGripPointerDown(ev, pane)}
+            onpointermove={onTabPointerMove}
+            onpointerup={onTabPointerUp}
+            onpointercancel={cancelTabDrag} />
           <button
             objectName={`pane-menu-${pane.id}`}
             aria-expanded={menuPaneId === pane.id}
@@ -2496,6 +2630,21 @@ Component {
     </box>
   {/each}
 
+  {#if groupGhost}
+    <box
+      objectName="group-drag-ghost"
+      x={groupGhost.x}
+      y={groupGhost.y}
+      width={groupGhost.w}
+      height={groupGhost.h}
+      class={`absolute z-[8000] pointer-events-none rounded-[10px] border px-2 py-1 ${isGlass ? 'border-[#5ab6f8] bg-[#464341]/88' : 'border-[#5ab6f8] bg-[#464341]'}`}>
+      <text class="text-[11px] font-medium text-[#ece7e2]">{groupGhost.label}</text>
+    </box>
+  {/if}
+  <box objectName="live-announcement" class="absolute w-px h-px opacity-0 overflow-hidden pointer-events-none" x={0} y={0}>
+    <text class="text-[10px] text-[#ece7e2]">{liveAnnouncement}</text>
+  </box>
+
   <!-- Layer 3: Flat keyed resizers -->
   {#each solved.resizers as rz (rz.id)}
     {@const isActive = activeResizerId === rz.id}
@@ -2588,6 +2737,20 @@ Component {
       {/if}
       <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[#5e5854]/35'}`} />
       {#if mp}
+        <button
+          objectName="pane-menu-move-left"
+          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+          onclick={() => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, -1) }}>
+          <text class="text-xs text-[#ece7e2]">Move Group Left</text>
+          <text class="text-[10px] font-mono text-[#9a918a]">alt+shift+←</text>
+        </button>
+        <button
+          objectName="pane-menu-move-right"
+          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+          onclick={() => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, 1) }}>
+          <text class="text-xs text-[#ece7e2]">Move Group Right</text>
+          <text class="text-[10px] font-mono text-[#9a918a]">alt+shift+→</text>
+        </button>
         <button
           objectName="pane-menu-new-tab"
           class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}

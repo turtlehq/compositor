@@ -5,9 +5,12 @@
   // (popover/card/foreground/muted/border/accent...) plus HL accent tokens.
   import { pointOf, releasePointerCapture, setPointerCapture } from '#platform'
   import { Dialog, Select } from '../../src/bits/index.js'
-  import { Switch, Textarea } from '../../src/ui/index.js'
+  import { Input, Switch, Textarea } from '../../src/ui/index.js'
   import GlassPlate from './GlassPlate.svelte'
   import { applySettingsJson, snapshotSettings } from './settings-json.js'
+  import { SETTINGS_BRAND, SETTINGS_SECTIONS, sectionGroups } from './settings-schema.js'
+  import { defaultExtraSettings, loadExtraSettings, saveExtraSettings, resetExtraSettings } from './settings-extra.js'
+  import { onMount, untrack } from 'svelte'
   import { HL } from './tokens.js'
 
   const DEFAULT_DIALOG_WIDTH = 960
@@ -30,45 +33,8 @@
     { value: 'none', label: 'None' }
   ]
 
-  const SECTIONS = [
-    {
-      id: 'workspace',
-      group: 'Workspace',
-      label: 'Workspace',
-      description: 'Name and icon for the active workspace.',
-      icon: 'layers'
-    },
-    {
-      id: 'layout',
-      group: 'Workspace',
-      label: 'Layout',
-      description: 'Stage actions for the current workspace — pin, split, move, close, or reset panes.',
-      icon: 'panel-left'
-    },
-    {
-      id: 'tabs',
-      group: 'Workspace',
-      label: 'Tabs',
-      description: 'Tab strip behavior in every pane.',
-      icon: 'panels-top-left'
-    },
-    {
-      id: 'look',
-      group: 'Appearance',
-      label: 'Look',
-      description: 'Material and rim for the surface cards.',
-      icon: 'palette'
-    },
-    {
-      id: 'motion',
-      group: 'Appearance',
-      label: 'Motion',
-      description: 'How panes, tabs, and workspaces move.',
-      icon: 'sliders'
-    }
-  ]
-
-  const SECTION_GROUPS = [...new Set(SECTIONS.map((section) => section.group))]
+  const SECTIONS = SETTINGS_SECTIONS
+  const SECTION_GROUPS = sectionGroups()
 
   let {
     open = $bindable(false),
@@ -99,6 +65,18 @@
   let jsonDraft = $state('')
   let jsonError = $state('')
   let wsIconPickerOpen = $state(false)
+  let extra = $state(defaultExtraSettings())
+  onMount(() => { Object.assign(extra, loadExtraSettings()) })
+  function persistExtra() { saveExtraSettings(extra) }
+  const SHORTCUT_DEFAULTS = [
+    ['Focus explorer', '⌘B'],
+    ['Command palette', '⌘Space'],
+    ['New tab', '⌥Space'],
+    ['New grouped tab', '⌘M'],
+    ['Close tab', '⌘X'],
+    ['Toggle left sidebar', '⌘['],
+    ['Toggle right sidebar', '⌘]']
+  ]
 
   function clampDialogSize(width, height) {
     const maxWidth = Math.max(1, (bounds?.width || 1440) - DIALOG_MARGIN)
@@ -191,6 +169,8 @@
       collapseAllTabs
     })
   }
+
+  $effect(() => { JSON.stringify(extra); untrack(() => saveExtraSettings(extra)) })
 
   function setViewMode(mode) {
     if (mode === 'json') {
@@ -623,6 +603,84 @@
                         </Select.Root>
                       </box>
                     </box>
+
+                  {:else if activeSection === 'focus'}
+                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Dim other panes</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">De-emphasize panes you are not pointing at.</text>
+                      </box>
+                      <box class="ml-auto shrink-0"><Switch objectName="btn-dim-panes" bind:checked={extra.dimOtherPanes} aria-label="Dim other panes" /></box>
+                    </box>
+                    <box class="flex flex-row items-center gap-x-6 py-3">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Highlight focused pane</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Use the primary accent on the focused pane border.</text>
+                      </box>
+                      <box class="ml-auto shrink-0"><Switch objectName="btn-highlight-pane" bind:checked={extra.highlightFocusedPane} aria-label="Highlight focused pane" /></box>
+                    </box>
+                  {:else if activeSection === 'shell'}
+                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Show logo in status row</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Display the Turtle mark in the top bar.</text>
+                      </box>
+                      <box class="ml-auto shrink-0"><Switch objectName="btn-topbar-logo" bind:checked={extra.showTopBarLogo} aria-label="Show logo in status row" /></box>
+                    </box>
+                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Show left sidebar</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Keep the navigator visible.</text>
+                      </box>
+                      <box class="ml-auto shrink-0"><Switch objectName="btn-left-sidebar" bind:checked={extra.showLeftSidebar} aria-label="Show left sidebar" /></box>
+                    </box>
+                    <box class="flex flex-row items-center gap-x-6 py-3">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Show right sidebar</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Keep the inspector visible.</text>
+                      </box>
+                      <box class="ml-auto shrink-0"><Switch objectName="btn-right-sidebar" bind:checked={extra.showRightSidebar} aria-label="Show right sidebar" /></box>
+                    </box>
+                  {:else if activeSection === 'dots'}
+                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Workspace bar style</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Tabs or compact dots strip.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <button objectName="btn-workspace-bar-style" class="h-8 px-3 rounded-md border border-border bg-secondary text-[12px] font-medium text-foreground hover:bg-accent" onclick={() => (extra.workspaceBarStyle = extra.workspaceBarStyle === 'tabs' ? 'dots' : 'tabs')}>
+                          <text>{extra.workspaceBarStyle === 'tabs' ? 'Tabs' : 'Dots'}</text>
+                        </button>
+                      </box>
+                    </box>
+                    <box class="flex flex-row items-center gap-x-6 py-3">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Workspace dot shape</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Square or round indicators.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <button objectName="btn-workspace-dot-shape" class="h-8 px-3 rounded-md border border-border bg-secondary text-[12px] font-medium text-foreground hover:bg-accent" onclick={() => (extra.workspaceDotShape = extra.workspaceDotShape === 'square' ? 'round' : 'square')}>
+                          <text>{extra.workspaceDotShape === 'square' ? 'Square' : 'Round'}</text>
+                        </button>
+                      </box>
+                    </box>
+                  {:else if activeSection === 'shortcuts'}
+                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Search shortcuts</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Filter the action list by name or chord.</text>
+                      </box>
+                      <box class="ml-auto shrink-0 w-[180px]">
+                        <Input bind:value={extra.shortcutFilter} placeholder="Search shortcuts" aria-label="Search shortcuts" class="h-8 text-xs" />
+                      </box>
+                    </box>
+                    {#each SHORTCUT_DEFAULTS.filter(([label]) => label.toLowerCase().includes(extra.shortcutFilter.toLowerCase())) as [label, chord] (label)}
+                      <box class="flex flex-row items-center gap-x-6 py-2.5 border-b border-border/60 last:border-b-0">
+                        <text class="text-[13px] text-foreground flex-1">{label}</text>
+                        <text class="text-[11px] font-mono text-muted-foreground">{chord}</text>
+                        <box class="w-4" />
+                      </box>
+                    {/each}
                   {/if}
                 </box>
               </scroll>

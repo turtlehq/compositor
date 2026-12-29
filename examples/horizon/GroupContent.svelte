@@ -1,5 +1,5 @@
 <script>
-  import { getRect, pointOf, releasePointerCapture, setPointerCapture } from '#platform'
+  import { getRect, onWheelOver, pointOf, releasePointerCapture, setPointerCapture } from '#platform'
   import {
     applySplitRatio,
     canSplitRect,
@@ -233,13 +233,58 @@
     }
   }
 
+  const nestedViewportAttachers = new Map()
   function attachViewport(paneId) {
-    return (node) => {
-      nestedViewportNodes.set(paneId, node)
-      return () => {
-        if (nestedViewportNodes.get(paneId) === node) nestedViewportNodes.delete(paneId)
+    let fn = nestedViewportAttachers.get(paneId)
+    if (!fn) {
+      fn = (node) => {
+        nestedViewportNodes.set(paneId, node)
+        const offWheel = onWheelOver(node, (ev) => handleNestedTabWheel(paneId, ev))
+        return () => {
+          offWheel?.()
+          if (nestedViewportNodes.get(paneId) === node) nestedViewportNodes.delete(paneId)
+        }
+      }
+      nestedViewportAttachers.set(paneId, fn)
+    }
+    return fn
+  }
+
+  // Horizontal wheel / trackpad scroll moves the nested strip; vertical wheel switches tabs.
+  const nestedTabWheelAt = new Map()
+  function handleNestedTabWheel(paneId, ev) {
+    const entry = nestedOverflow.get(paneId)
+    let dx = ev.deltaX || 0
+    let dy = ev.deltaY || 0
+    if (ev.shiftKey && Math.abs(dx) < 0.01) {
+      dx = dy
+      dy = 0
+    }
+    if (Math.abs(dx) > Math.abs(dy)) {
+      if (!entry || entry.maxScroll <= 0.5) return
+      ev.preventDefault?.()
+      if (scrollRaf) {
+        cancelAnimationFrame(scrollRaf)
+        scrollRaf = 0
+      }
+      setNestedScroll(paneId, entry.scrollX + dx)
+      return
+    }
+    if (Math.abs(dy) < 4 || !entry) return
+    let pane = null
+    for (let i = 0; i < solved.paneList.length; i++) {
+      if (solved.paneList[i].id === paneId) {
+        pane = solved.paneList[i]
+        break
       }
     }
+    if (!pane || pane.config.tabs.length <= 1) return
+    ev.preventDefault?.()
+    const now = Date.now()
+    if (now - (nestedTabWheelAt.get(paneId) ?? 0) < 95) return
+    nestedTabWheelAt.set(paneId, now)
+    const next = Math.max(0, Math.min(pane.config.tabs.length - 1, pane.config.activeTabIndex + (dy > 0 ? 1 : -1)))
+    if (next !== pane.config.activeTabIndex) activateTab(pane, next)
   }
 
   function attachFadeMask(paneId) {
@@ -397,6 +442,7 @@ Component {
     if (!config?.root || !rootNode) return
     let next = nestedOverflow
     const seen = new Set()
+    const revealAnims = []
     for (let i = 0; i < solved.paneList.length; i++) {
       const pane = solved.paneList[i]
       const m = measurePaneTabLayout(pane)
@@ -405,7 +451,11 @@ Component {
       const prev = nestedOverflow.get(pane.id)
       let scrollX = prev ? prev.scrollX : 0
       scrollX = Math.max(0, Math.min(m.maxScroll, scrollX))
-      if (revealIds && revealIds.has(pane.id)) scrollX = computeRevealScroll(pane, m, scrollX)
+      if (revealIds && revealIds.has(pane.id)) {
+        const target = computeRevealScroll(pane, m, scrollX)
+        if (prev && Math.abs(target - scrollX) > 0.5) revealAnims.push([pane.id, target])
+        else scrollX = target
+      }
       const c = overflowCountsFor(m.tabs, m.viewportW, scrollX)
       const same =
         prev &&
@@ -441,6 +491,7 @@ Component {
       }
     }
     if (next !== nestedOverflow) nestedOverflow = next
+    for (const [paneId, target] of revealAnims) animateNestedScroll(paneId, target)
   }
 
   function setNestedScroll(paneId, scrollX) {
@@ -780,8 +831,8 @@ Component {
         class={`absolute rounded-[10px] border bg-[${nestedLayer2}] overflow-hidden ${faceBorder}`}
         x={0}
         y={0}
-        width={pane.w}
-        height={pane.h}>
+        width={Math.max(0, pane.w - 1)}
+        height={Math.max(0, pane.h - 1)}>
         {#if !activeIsGroup}
           <box
             objectName={`group-pane-well-${pane.id}`}
@@ -841,7 +892,7 @@ Component {
                       </text>
                       <button
                         objectName={`group-tab-close-${tabId}`}
-                        class={`flex items-center justify-center w-4 h-4 rounded-[3px] shrink-0 ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} hover:bg-[#ece7e2]/14`}
+                        class={`flex items-center justify-center w-4 h-4 rounded-[3px] shrink-0 ${isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'} hover:bg-[#ece7e2]/14`}
                         onpointerdown={(ev) => ev.stopPropagation?.()}
                         onclick={(ev) => {
                           ev.stopPropagation?.()

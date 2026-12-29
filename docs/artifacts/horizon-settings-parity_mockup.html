@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Horizon — Settings Parity (TRL-15 design mock)</title><style>
+:root{--l0:#0a0909;--l1:#161414;--l2:#242120;--l3:#363331;--pop:#1f1d1c;--border:#5e5854;--fg:#ece7e2;--muted:#9a918a;--accent:#5ab6f8;--r:6px}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--l0);color:var(--fg);font:13px/1.4 system-ui,sans-serif}
+.stage{height:100%;display:grid;place-items:center;padding:24px}
+.dialog{width:min(900px,100%);height:min(600px,100%);display:flex;background:var(--pop);border:1px solid var(--border);border-radius:16px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.nav{width:190px;border-right:1px solid #4a4542;padding:12px 8px;display:flex;flex-direction:column;gap:2px;background:#1a1818}
+.nav small{padding:8px 8px 4px;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.nav button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:transparent;border:0;color:var(--muted);padding:7px 8px;border-radius:6px;cursor:pointer;font:inherit}
+.nav button.active{background:var(--l3);color:var(--fg)}
+.nav .brand{margin-top:auto;padding:8px;color:var(--muted);font-size:11px}.nav .brand b{display:block;color:var(--fg);font-size:12px}
+.main{flex:1;min-width:0;padding:18px 22px;display:flex;flex-direction:column;gap:12px;overflow:auto}
+.head{display:flex;justify-content:space-between;align-items:start}.head h2{margin:0;font-size:15px}.head p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.card{border:1px solid #4a4542;border-radius:8px;background:var(--l2);overflow:hidden}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 14px;border-bottom:1px solid #3a3634}.row:last-child{border-bottom:0}
+.row label{font-weight:500}.row p{margin:1px 0 0;color:var(--muted);font-size:12px}
+.ctl{min-width:140px;display:flex;justify-content:flex-end}
+select,input[type=text]{background:var(--l3);border:1px solid var(--border);color:var(--fg);border-radius:var(--r);padding:5px 8px;font:inherit;min-width:140px}
+.sw{width:34px;height:20px;border-radius:999px;background:var(--accent);position:relative}.sw::after{content:"";position:absolute;right:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#0a0909}
+.kbd{font:11px ui-monospace,monospace;border:1px solid var(--accent);border-radius:5px;padding:3px 8px;color:var(--fg)}
+.toast{margin-top:auto;color:var(--muted);font-size:11px}
+</style></head><body><div class="stage"><div class="dialog">
+<nav class="nav" aria-label="Settings sections"><small>Layout</small>
+<button data-s="workspace" class="active">Workspace</button><button data-s="layout">Layout</button><button data-s="tabs">Tabs</button><button data-s="focus">Focus & hover</button>
+<small>Appearance</small><button data-s="theme">Theme & wallpaper</button><small>Shell</small><button data-s="shell">Shell</button><button data-s="dots">Workspace dots</button><small>System</small><button data-s="shortcuts">Shortcuts</button>
+<div class="brand"><b>TurtleOS Desktop</b>v0.0.1</div></nav>
+<main class="main"><div class="head"><div><h2 id="title">Workspace</h2><p id="desc">Name and icon for the active workspace.</p></div><span class="kbd">Done</span></div>
+<div class="card" id="card"></div><div class="toast" id="toast">Mock: nav switches sections; same schema/labels/defaults in QML + Electrobun.</div></main>
+</div></div><script>
+const sections={
+workspace:["Workspace",'Name and icon for the active workspace.',[["Workspace name","Rename the active workspace inline.",'input:demo'],["Workspace icon","Pick the icon shown in status bar and navigator.",'button:Icon'],["Reset workspace","Restore default layout and tabs.",'button:Reset']]],
+layout:["Layout",'Stage actions for the current workspace.',[["Split root","Split the focused root.",'button:Split'],["Minimum width ratio","Constraints passed to layout engine.",'slider:0.10'],["Maximum nesting depth","Nested group limit.",'slider:6']]],
+tabs:["Tabs",'Tab strip behavior in every pane.',[["Collapse inactive tabs","Inactive tabs shrink to icons.",'switch:on'],["All tabs as icons","Every tab collapses.",'switch:off'],["Tab gap","Gap between tab mini-cards.",'slider:4'],["Tab height","Height of tab cards.",'slider:24']]],
+focus:["Focus & hover",'Focused pane emphasis and hover dimming.',[["Dim other panes","De-emphasize non-hovered panes.",'switch:on'],["Hover dim opacity","Opacity for dimmed panes.",'slider:0.68'],["Highlight focused pane","Unfocused panes keep neutral edge.",'switch:on']]],
+theme:["Theme & wallpaper",'Presets, surfaces, and L0 backdrop.',[["Theme preset","Color theme preset.",'select:Darkmatter|Studio'],["Color scheme","Dark or light.",'select:Dark|Light'],["Surface material","Solid or frosted glass.",'select:Glass|Solid'],["Base backdrop","Theme darkest, mesh, photo, or custom image.",'button:Upload…']]],
+shell:["Shell",'Status row, sidebars, and workspace strip.',[["Clock position","Where the clock sits.",'select:Right|Center'],["Show logo","Mark in status row.",'switch:off'],["Left sidebar","Show navigator sidebar.",'switch:on'],["Right sidebar","Show inspector sidebar.",'switch:off']]],
+dots:["Workspace dots",'Compact workspace indicators.',[["Shape","Square or round.",'select:Square|Round'],["Size","Dot size in px.",'slider:7'],["Gap","Space between dots.",'slider:4']]],
+shortcuts:["Shortcuts",'Keyboard chords for layout and shell actions.',[["Focus explorer","Reveal navigator.",'kbd:⌘B'],["Command palette","Open command search.",'kbd:⌘Space'],["New tab","Create a blank tab.",'kbd:⌥Space'],["New grouped tab","Create a nested group.",'kbd:⌘M']]]
+};
+const card=document.getElementById('card'), title=document.getElementById('title'), desc=document.getElementById('desc');
+function render(id){const [t,d,rows]=sections[id];title.textContent=t;desc.textContent=d;card.innerHTML='';
+ for(const [label,description,ctl] of rows){const row=document.createElement('div');row.className='row';
+ const [kind,val]=ctl.split(':');let el='';
+ if(kind==='switch')el=`<div class="sw" role="switch" aria-checked="${val==='on'}" style="background:${val==='on'?'var(--accent)':'#4a4542'}"></div>`;
+ else if(kind==='select')el=`<select>${val.split('|').map(o=>`<option>${o}</option>`).join('')}</select>`;
+ else if(kind==='input')el=`<input type="text" value="${val}">`;
+ else if(kind==='slider')el=`<input type="range" min="0" max="10" step="0.1" value="${val}" style="width:150px">`;
+ else if(kind==='kbd')el=`<span class="kbd">${val}</span>`;
+ else el=`<button class="kbd">${val}</button>`;
+ row.innerHTML=`<div><label>${label}</label><p>${description}</p></div><div class="ctl">${el}</div>`;card.append(row);} }
+document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');render(b.dataset.s)});
+render('workspace');
+</script></body></html>

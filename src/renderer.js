@@ -105,6 +105,8 @@ function itemOf(node) {
 // Formatted texts take their link and code colors from the theme.
 const formatted = new Set();
 let stopTheme = null;
+// Portals stack in mount order: a Select opened inside a Dialog must paint above it.
+let portalZ = 0;
 
 function drawRuns(element) {
 	const { item } = element;
@@ -235,7 +237,7 @@ function attach(parent, node) {
 			node.item.y = 0;
 			node.item.width = Qt.binding(() => overlay.width);
 			node.item.height = Qt.binding(() => overlay.height);
-			node.item.z = 1;
+			node.item.z = ++portalZ;
 			applyDeferred(node);
 		}
 		registerPortal(node);
@@ -276,6 +278,9 @@ function detach(node) {
 // node, and removed items stay parked, so descendants must be stopped here too.
 function teardown(node) {
 	if (node.type !== 'element') return;
+	// SVG ShapePaths are owned by their Shape (shapeItem.data); destroying the
+	// ShapePath first leaves a dangling pointer in Shape.data -> SIGSEGV.
+	if (node.name === 'path' && node.parent?.name === 'svg') return;
 	unregisterA11yElement(node);
 	if (node.twFx && node.item.layer) {
 		node.item.layer.effect = null;

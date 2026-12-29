@@ -124,9 +124,67 @@ export function onScroll(node, fn) {
 	};
 }
 
-/** For browsers. In Qt the wheel reaches what is under the node by itself. */
-export function onWheelOver() {
-	return () => {};
+/** Calls `fn` when the wheel turns over a node, on QML and the web alike. */
+export function onWheelOver(node, fn) {
+	const item = node?.item;
+	if (!item || typeof Qt === 'undefined' || typeof Qt.createQmlObject !== 'function') {
+		return () => {};
+	}
+	let handler;
+	try {
+		handler = Qt.createQmlObject(
+			`import QtQuick
+			WheelHandler {
+				acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+				acceptedModifiers: Qt.KeyboardModifierMask
+				signal turned(real px, real py, real ax, real ay, int mods)
+				onWheel: (event) => {
+					turned(event.pixelDelta.x, event.pixelDelta.y, event.angleDelta.x, event.angleDelta.y, event.modifiers)
+				}
+			}`,
+			item,
+			'svelte-qml:wheel'
+		);
+	} catch {
+		return () => {};
+	}
+	const onTurned = (px, py, ax, ay, mods) => {
+		// Trackpads report pixelDelta; a notched mouse wheel reports angleDelta
+		// (120 per notch). Normalize both to CSS-like pixel deltas.
+		let deltaX = px;
+		let deltaY = py;
+		if (Math.abs(deltaX) < 0.01 && Math.abs(deltaY) < 0.01) {
+			deltaX = ax / 2;
+			deltaY = ay / 2;
+		}
+		const event = {
+			type: 'wheel',
+			target: node,
+			currentTarget: node,
+			deltaX,
+			deltaY,
+			deltaMode: 0,
+			shiftKey: (mods & 0x02000000) !== 0,
+			ctrlKey: (mods & 0x04000000) !== 0,
+			altKey: (mods & 0x08000000) !== 0,
+			metaKey: (mods & 0x10000000) !== 0,
+			defaultPrevented: false,
+			preventDefault() {
+				this.defaultPrevented = true;
+			},
+			stopPropagation() {}
+		};
+		fn(event);
+	};
+	handler.turned.connect(onTurned);
+	return () => {
+		try {
+			handler.turned.disconnect(onTurned);
+		} catch {}
+		try {
+			handler.destroy();
+		} catch {}
+	};
 }
 
 /** What is selected in a text field. Both ends are the same where only the caret is. */

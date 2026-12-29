@@ -44,6 +44,12 @@ export const WALLPAPER_SRC =
 		? Qt.resolvedUrl('examples/horizon/assets/mountain-dusk.jpg')
 		: '/examples/horizon/assets/mountain-dusk.jpg';
 
+// Turtle mark shown in the bottom-left corner of the status bar.
+export const TURTLE_MARK_SRC =
+	typeof Qt !== 'undefined' && typeof Qt.resolvedUrl === 'function'
+		? Qt.resolvedUrl('examples/horizon/assets/turtle-mark.svg')
+		: '/examples/horizon/assets/turtle-mark.svg';
+
 // Qt hex colour is #AARRGGBB (unlike CSS #RRGGBBAA).
 export function alphaQml(hex, pct) {
 	const a = Math.max(0, Math.min(255, Math.round((pct / 100) * 255)))

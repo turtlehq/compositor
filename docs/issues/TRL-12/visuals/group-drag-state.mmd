@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Armed: pointerdown on grip
+    Armed --> Idle: pointerup <=4px
+    Armed --> Dragging: move >4px
+    Dragging --> Dragging: hover target valid/invalid
+    Dragging --> Idle: Escape / pointercancel
+    Dragging --> Commit: pointerup valid
+    Dragging --> Reject: pointerup invalid
+    Commit --> Idle: relocate + reflow
+    Reject --> Idle: 340ms shake, no mutation

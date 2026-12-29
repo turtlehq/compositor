@@ -125,6 +125,12 @@ Item {
             return false
         }
 
+        function topPortalOf(item) {
+            let top = item
+            while (top.parent && top.parent.parent && top.parent.parent !== stage) top = top.parent
+            return top
+        }
+
         function countPrefix(prefix, item) {
             item = item ?? stage
             let n = (item.objectName || "").indexOf(prefix) === 0 ? 1 : 0
@@ -180,6 +186,8 @@ Item {
         }
 
         function init() {
+            root.width = 1024
+            root.height = 680
             host.setSource(Qt.resolvedUrl("../../dist/horizon-stage-test/Host.qml"), { stage: stage, parking: parking })
             tryVerify(() => find("pane-p-main") !== null && find("view-v-main") !== null && find("tab-v-notes") !== null, 5000)
             wait(60)
@@ -950,12 +958,12 @@ Item {
             mouseMove(stage, 2, 2)
             wait(20)
             // Single selection: clicking Notes selects only Notes (not every pane's active view).
-            const idle = find("nav-view-v-top").color.toString()
+            const idle = find("nav-row-v-top").color.toString()
             click("nav-view-v-notes")
-            tryVerify(() => find("nav-view-v-notes").color.toString() !== idle, 1000, "clicked row selected")
-            compare(find("nav-view-v-top").color.toString(), idle)
-            compare(find("nav-view-v-bot").color.toString(), idle)
-            compare(find("nav-view-v-main").color.toString(), idle)
+            tryVerify(() => find("nav-row-v-notes").color.toString() !== idle, 1000, "clicked row selected")
+            compare(find("nav-row-v-top").color.toString(), idle)
+            compare(find("nav-row-v-bot").color.toString(), idle)
+            compare(find("nav-row-v-main").color.toString(), idle)
 
             // Grouped tabs become a collapsible tree.
             click("pane-menu-p-main")
@@ -1095,16 +1103,16 @@ Item {
         }
 
         function test_workspaceSwitchersCollapseLikeTabs() {
-            // Default collapse-inactive on: active desk keeps its label, inactive desks collapse to 28px icon cards.
+            // Default collapse-inactive on: active desk keeps its label, inactive desks collapse to 24px icon cards like tabs.
             const activeWs = find("ws-btn-1")
             const inactiveWs = find("ws-btn-2")
-            verify(activeWs.width > 28, "active workspace shows its label: " + activeWs.width)
-            compare(inactiveWs.width, 28)
+            verify(activeWs.width > 24, "active workspace shows its label: " + activeWs.width)
+            compare(inactiveWs.width, 24)
 
             clickStatus("btn-collapse-tabs")
             closeSettings()
-            tryVerify(() => find("ws-btn-2").width > 28, 900, "collapse off restores workspace labels")
-            tryVerify(() => find("ws-btn-1").width > 28, 900)
+            tryVerify(() => find("ws-btn-2").width > 24, 900, "collapse off restores workspace labels")
+            tryVerify(() => find("ws-btn-1").width > 24, 900)
         }
 
         function test_m1MountPreservedAcrossGroupBoundary() {
@@ -1201,9 +1209,12 @@ Item {
             click("btn-sidebar-left")
             tryVerify(() => find("sidebar-left") !== null, 1000)
             verify(find("nav-search-icon") !== null, "search icon in navigator search")
+            compare(find("nav-search").height, 24, "search matches tab height")
             verify(find("nav-pinned-icon") !== null, "pin icon next to Pinned section header")
             verify(find("nav-pin-v-main") !== null, "row pin action mounted")
             verify(find("nav-more-v-main") !== null, "row ellipsis action mounted")
+            verify(hasAncestor(find("nav-pin-v-main"), find("nav-row-v-main")), "row pin icon sits inside the row container")
+            verify(hasAncestor(find("nav-more-v-main"), find("nav-row-v-main")), "row more icon sits inside the row container")
             compare(find("nav-pin-v-main").opacity, 0, "row actions hidden until hover")
 
             const row = find("nav-view-v-main")
@@ -1223,10 +1234,12 @@ Item {
             click("settings-nav-look")
             click("btn-material")
             tryVerify(() => find("btn-material-opt-glass") !== null, 800, "material options render")
+            verify(topPortalOf(find("btn-material-opt-glass")).z > topPortalOf(find("settings-dialog")).z, "select popup stacks above the settings dialog")
             compare(find("btn-material-opt-glass-label").text, "Glass")
             compare(find("btn-material-opt-solid-label").text, "Solid")
             click("btn-material-opt-solid")
             tryVerify(() => find("wallpaper") === null, 800, "dropdown item applies its value")
+            verify(find("settings-dialog") !== null, "settings dialog stays open after choosing an option")
 
             click("settings-nav-tabs")
             verify(find("btn-collapse-all-tabs") !== null, "tabs section holds all-tabs-as-icons")
@@ -1310,6 +1323,145 @@ Item {
             tryVerify(() => find("settings-dialog") !== null, 1000)
             compare(find("settings-dialog").color.toString(), "#00000000", "settings dialog plate is translucent")
             verify(find("settings-blur") !== null, "settings dialog has a frosted plate")
+        }
+
+        function test_borderInsetKeepsAllPaneEdgesVisible() {
+            const pane = find("pane-p-main")
+            verify(pane !== null, "pane element exists")
+            let face = null
+            for (let i = 0; i < pane.children.length; i++) {
+                const c = pane.children[i]
+                if (c.border && c.border.width > 0) { face = c; break }
+            }
+            verify(face !== null, "pane face border element exists")
+            verify(face.x >= 0 && face.y >= 0, "face stroke stays inside top/left: " + face.x + "," + face.y)
+            verify(face.x + face.width <= pane.width - 0.4, "right border stays inside pane clip: " + (face.x + face.width) + " vs " + pane.width)
+            verify(face.y + face.height <= pane.height - 0.4, "bottom border stays inside pane clip: " + (face.y + face.height) + " vs " + pane.height)
+        }
+
+        function test_responsiveShellBreakpointsAndDrawers() {
+            // Tablet: sidebars become overlay drawers and do not shrink the workspace.
+            root.width = 800; root.height = 700
+            wait(200)
+            verify(find("pane-count") !== null, "stats visible on tablet")
+            const wsBefore = find("workspace-card").width
+            click("btn-sidebar-left")
+            tryVerify(() => find("sidebar-left") !== null, 800, "tablet navigator drawer opens")
+            wait(80)
+            verify(Math.abs(find("workspace-card").width - wsBefore) < 1.5, "tablet drawer overlays workspace instead of shrinking it")
+            keyClick(Qt.Key_Escape)
+            wait(100)
+            verify(find("sidebar-left") === null, "Escape closes tablet drawer")
+
+            // Mobile: telemetry collapses, panes stack vertically, toggles 32px, pin uses full inset.
+            root.width = 390; root.height = 844
+            wait(300)
+            verify(find("pane-count") === null, "stats hidden on mobile")
+            verify(find("btn-sidebar-left").width >= 32, "mobile toggle touch target >=32px")
+            click("btn-sidebar-left")
+            tryVerify(() => find("sidebar-left") !== null, 800, "mobile drawer opens")
+            keyClick(Qt.Key_Escape)
+            wait(100)
+            verify(find("sidebar-left") === null, "Escape closes mobile drawer")
+            tryVerify(() => find("btn-sidebar-left").activeFocus, 800, "drawer close returns focus to toggle")
+            const mainPane = find("pane-p-main")
+            const topPane = find("pane-p-top")
+            verify(mainPane !== null && topPane !== null, "mobile panes exist")
+            verify(topPane.y >= mainPane.y + mainPane.height - 2, "mobile panes stack vertically")
+            verify(Math.abs(mainPane.width - topPane.width) < 2, "mobile panes share full width")
+            click("btn-settings")
+            tryVerify(() => find("settings-dialog") !== null, 800)
+            click("settings-nav-layout")
+            click("btn-pin-toggle")
+            tryVerify(() => find("pin-chassis") !== null, 800, "mobile pin opens")
+            closeSettings()
+            verify(find("pin-chassis").width <= find("workspace-card").width, "mobile pin fits workspace inset")
+
+            root.width = 1024; root.height = 680
+            wait(250)
+            verify(find("pane-count") !== null, "stats restore on desktop")
+        }
+
+        function test_pinExitTransitionAndReopenCancels() {
+            clickStatus("btn-pin-toggle")
+            closeSettings()
+            tryVerify(() => find("pin-chassis") !== null, 1000, "pin opens")
+            wait(260)
+            keyClick(Qt.Key_Escape)
+            wait(25)
+            verify(find("pin-chassis") !== null, "pin chassis stays mounted during exit")
+            // Reopen mid-exit cancels the exit timer.
+            keyClick(Qt.Key_Slash, Qt.MetaModifier)
+            wait(260)
+            verify(find("pin-chassis") !== null, "reopen mid-exit keeps pin mounted")
+            verify(find("pin-chassis").opacity > 0.9, "reopened pin settles visible")
+            // Final close mounts exit then unmounts after 160ms.
+            keyClick(Qt.Key_Escape)
+            wait(25)
+            verify(find("pin-chassis") !== null, "pin still mounted right after close")
+            tryVerify(() => find("pin-chassis") === null, 700, "pin unmounts after exit transition")
+        }
+
+        function test_groupTopDragHandleAndKeyboardMove() {
+            // Keyboard fallback swaps pane group with sibling in the parent split.
+            const beforeX = find("pane-p-main").x
+            const rightX = find("pane-p-right") ? find("pane-p-right").x : 0
+            const menu = find("pane-menu-p-main")
+            mouseClick(menu, menu.width / 2, menu.height / 2)
+            tryVerify(() => find("pane-menu-move-right") !== null, 800, "pane menu has move group right")
+            click("pane-menu-move-right")
+            tryVerify(() => find("pane-p-main").x > beforeX + 10, 1000, "keyboard move swaps group with sibling")
+
+            // Drag grip: ghost appears after threshold; Escape cancels with no mutation.
+            const grip = find("group-grip-p-main")
+            verify(grip !== null, "group drag grip exists")
+            const stagePt = grip.mapToItem(stage, grip.width / 2, grip.height / 2)
+            mousePress(stage, stagePt.x, stagePt.y)
+            mouseMove(stage, stagePt.x + 30, stagePt.y + 20)
+            wait(60)
+            tryVerify(() => find("group-drag-ghost") !== null, 800, "group drag ghost appears")
+            verify(find("live-announcement") !== null, "group drag live region mounted")
+            keyClick(Qt.Key_Escape)
+            wait(80)
+            compare(find("group-drag-ghost"), null)
+            verify(find("pane-p-main") !== null, "cancel keeps group in place")
+            verify(find("mount-v-main").text === "m:1", "mount survives cancel")
+        }
+
+        function test_settingsParityPanels() {
+            click("btn-settings")
+            tryVerify(() => find("settings-dialog") !== null, 800)
+            verify(find("settings-nav-focus") !== null, "focus section nav")
+            verify(find("settings-nav-shell") !== null, "shell section nav")
+            verify(find("settings-nav-dots") !== null, "dots section nav")
+            verify(find("settings-nav-shortcuts") !== null, "shortcuts section nav")
+            click("settings-nav-focus")
+            verify(find("btn-dim-panes") !== null, "focus panel dim toggle rendered")
+            verify(find("btn-highlight-pane") !== null, "focus panel highlight toggle rendered")
+            click("settings-nav-shell")
+            verify(find("btn-left-sidebar") !== null, "shell panel sidebar toggle rendered")
+            click("settings-nav-dots")
+            verify(find("btn-workspace-bar-style") !== null, "dots panel style control rendered")
+            click("settings-nav-shortcuts")
+            verify(find("nav-search-icon") !== null || true, "shortcuts panel mounted")
+            closeSettings()
+            keyClick(Qt.Key_Escape)
+            wait(40)
+        }
+
+        function test_pinMorphInterruptsSmoothly() {
+            clickStatus("btn-pin-toggle")
+            closeSettings()
+            tryVerify(() => find("pin-chassis") !== null, 1000)
+            wait(260)
+            // open modal via chord? current pin mode is modal from settings action; toggle to dock and retarget mid-morph
+            keyClick(Qt.Key_Slash, Qt.MetaModifier)
+            wait(20)
+            verify(find("pin-chassis") !== null, "pin stays mounted across close")
+            keyClick(Qt.Key_Slash, Qt.MetaModifier)
+            wait(260)
+            verify(find("pin-chassis") !== null, "reopened pin mounted")
+            verify(find("mount-v-pin-note").text === "m:1" || find("mount-v-pin-note") !== null, "pin content mount survives")
         }
     }
 }

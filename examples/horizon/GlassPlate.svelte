@@ -20,13 +20,15 @@
   } = $props()
 </script>
 
-<image
-  objectName={name}
-  src={src}
-  x={-x}
-  y={-y}
-  width={rootWidth}
-  height={rootHeight}
-  class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
+<box class="absolute overflow-hidden pointer-events-none" x={0} y={0} {width} {height}>
+  <image
+    objectName={name}
+    src={src}
+    x={-x}
+    y={-y}
+    width={rootWidth}
+    height={rootHeight}
+    class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
+</box>
 <box class={`absolute pointer-events-none ${tint}`} x={0} y={0} {width} {height} />
 <box class={`absolute pointer-events-none ${radius} border border-[${border}]`} x={0} y={0} {width} {height} />

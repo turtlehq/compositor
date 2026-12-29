@@ -1,8 +1,10 @@
 <script>
   import {
     focus,
+    getActiveNode,
     getRect,
     onMoved,
+    onViewportResize,
     onWindowKeyDown,
     pointOf,
     releasePointerCapture,
@@ -26,10 +28,11 @@
   import SettingsDialog from './SettingsDialog.svelte'
   import WorkspaceSnapshot from './WorkspaceSnapshot.svelte'
   import { WORKSPACE_SLIDE_MS, slideFrame, slidePlan } from './workspace-motion.js'
+  import { pinTargetRect as pinMorphTargetRect, samplePinMorph } from './pin-morph.js'
   import GlassPlate from './GlassPlate.svelte'
   import { Input } from '../../src/ui/index.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
-  import { HL, HL_GLASS, HORIZON_METRICS, HORIZON_THEME, WALLPAPER_SRC } from './tokens.js'
+  import { HL, HL_GLASS, HORIZON_METRICS, HORIZON_THEME, TURTLE_MARK_SRC, WALLPAPER_SRC } from './tokens.js'
 
   setTheme(HORIZON_THEME)
 
@@ -282,6 +285,8 @@
   let wsRenameDraft = $state('')
   let wsRenameInputEl = $state(null)
   const wsButtonNodes = new Map()
+  const sidebarToggleNodes = { left: null, right: null }
+  const sidebarNodes = { left: null, right: null }
   let navSearch = $state('')
   let navCollapsed = $state(new Set())
   let navSelectedId = $state('v-main')
@@ -315,6 +320,10 @@
   let pinAnimRaf = 0
   let pinBootstrapped = false
   let pinEnterShown = $state(false)
+  let pinScrim = $state(0)
+  let pinTintMix = $state(0)
+  let pinExiting = $state(false)
+  let pinExitTimer = 0
   let pinEnterTimer = 0
 
   // Group tabs: group view id -> nested LayoutConfig.
@@ -336,6 +345,8 @@
   const outgoingX = $derived(Math.abs(wsOutgoingX) > 0.0001 ? Math.round(wsOutgoingX * wsWidthPx * 1000) / 1000 : 0)
 
   const isGlass = $derived(material === 'glass')
+  const mobileShell = $derived(rootSize.width < 640)
+  const compactShell = $derived(rootSize.width < 1024)
   const hasPanes = $derived(Boolean(config?.root))
   const statusBtnClass = $derived(
     isGlass
@@ -346,6 +357,12 @@
     isGlass
       ? `flex items-center justify-center w-7 h-7 rounded border border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}] shrink-0`
       : 'flex items-center justify-center w-7 h-7 rounded border border-[#5e5854]/35 bg-[#2e2b2a] hover:bg-[#3c3937] hover:border-[#5e5854]/65 shrink-0'
+  )
+  // Top bar sidebar toggles are ghost buttons: no plate or border at rest.
+  const ghostToggleClass = $derived(
+    isGlass
+      ? `flex items-center justify-center ${mobileShell ? 'w-8 h-8' : 'w-7 h-7'} rounded bg-transparent hover:bg-[${HL_GLASS.layer3hover}] shrink-0`
+      : `flex items-center justify-center ${mobileShell ? 'w-8 h-8' : 'w-7 h-7'} rounded bg-transparent hover:bg-[#3c3937] shrink-0`
   )
   const sidebarLook = $derived(
     isGlass
@@ -400,6 +417,11 @@
     }
   }
 
+  $effect(() => {
+    const off = onViewportResize(() => measureShell())
+    return () => off?.()
+  })
+
   function attachRoot(node) {
     rootNode = node
     measureShell()
@@ -422,6 +444,7 @@
 
   function attachSidebar(side) {
     return (node) => {
+      sidebarNodes[side] = node
       const measure = () => {
         const r = getRect(node)
         if (r.width > 0.5 && r.height > 0.5) {
@@ -440,7 +463,14 @@
       }
       measure()
       const off = onMoved(node, measure)
-      return () => off?.()
+      return () => { off?.(); if (sidebarNodes[side] === node) sidebarNodes[side] = null }
+    }
+  }
+
+  function attachSidebarToggle(side) {
+    return (node) => {
+      sidebarToggleNodes[side] = node
+      return () => { if (sidebarToggleNodes[side] === node) sidebarToggleNodes[side] = null }
     }
   }
 
@@ -482,12 +512,17 @@
   }
 
   function toggleSidebar(side) {
+    const willOpen = side === 'left' ? !leftOpen : !rightOpen
     if (side === 'left') {
-      leftOpen = !leftOpen
-      animateSidebar('left', leftOpen ? LEFT_SIDEBAR_W : 0)
+      leftOpen = willOpen
+      leftW = leftOpen ? LEFT_SIDEBAR_W : 0
     } else {
-      rightOpen = !rightOpen
-      animateSidebar('right', rightOpen ? RIGHT_SIDEBAR_W : 0)
+      rightOpen = willOpen
+      rightW = rightOpen ? RIGHT_SIDEBAR_W : 0
+    }
+    if (compactShell) {
+      if (willOpen) queueMicrotask(() => { const n = sidebarNodes[side]; if (n) focus(n) })
+      else { const t = sidebarToggleNodes[side]; if (t) focus(t) }
     }
   }
 
@@ -634,15 +669,7 @@
   }
 
   function pinTargetRect(mode) {
-    const W = Math.max(320, wsRect.w)
-    const H = Math.max(200, wsRect.h)
-    if (mode === 'dock') {
-      const w = Math.max(260, Math.min(Math.floor(W * 0.55), pinDockWidth))
-      return { x: W - w - 6, y: 6, w, h: Math.max(140, H - 12) }
-    }
-    const w = Math.round(W * 0.75)
-    const h = Math.round(H * 0.75)
-    return { x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), w, h }
+    return pinMorphTargetRect(mode, wsRect, mobileShell, pinDockWidth)
   }
 
   function cancelPinAnim() {
@@ -652,10 +679,15 @@
     }
   }
 
-  function animatePinTo(target) {
+  function animatePinTo(target, nextMode = pinMode) {
     cancelPinAnim()
-    if (motionTier !== 'full') {
+    const toScrim = nextMode === 'modal' ? 0.5 : 0
+    const fromScrim = pinScrim
+    const fromMix = pinTintMix
+    if (motionTier !== 'full' || systemReduced) {
       pinRect = target
+      pinScrim = toScrim
+      pinTintMix = nextMode === 'modal' ? 1 : 0
       return
     }
     const from = { ...pinRect }
@@ -663,18 +695,17 @@
     const dur = 280
     const step = () => {
       const raw = Math.min(1, (Date.now() - startedAt) / dur)
-      const p = easeLayout(raw)
-      pinRect = {
-        x: from.x + (target.x - from.x) * p,
-        y: from.y + (target.y - from.y) * p,
-        w: from.w + (target.w - from.w) * p,
-        h: from.h + (target.h - from.h) * p
-      }
+      const sample = samplePinMorph(from, target, fromScrim, toScrim, raw)
+      pinRect = { x: sample.x, y: sample.y, w: sample.w, h: sample.h }
+      pinScrim = sample.scrim
+      pinTintMix = fromMix + (((nextMode === 'modal' ? 1 : 0) - fromMix) * sample.progress)
       if (raw < 1) {
         pinAnimRaf = requestAnimationFrame(step)
       } else {
         pinAnimRaf = 0
         pinRect = target
+        pinScrim = toScrim
+        pinTintMix = nextMode === 'modal' ? 1 : 0
       }
     }
     step()
@@ -692,11 +723,17 @@
       clearTimeout(pinEnterTimer)
       pinEnterTimer = 0
     }
+    if (pinExitTimer) {
+      clearTimeout(pinExitTimer)
+      pinExitTimer = 0
+    }
+    pinExiting = false
     pinEnterShown = false
-    pinEnterTimer = setTimeout(() => {
-      pinEnterTimer = 0
-      pinEnterShown = true
-    }, 20)
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        pinEnterShown = true
+      })
+    })
   }
 
   function cancelPinEnter() {
@@ -707,18 +744,37 @@
     pinEnterShown = false
   }
 
+  function closePin() {
+    if (!pinOpen && !pinExiting) return
+    cancelPinEnter()
+    if (motionTier !== 'full' || systemReduced) {
+      pinExiting = false
+      pinOpen = false
+      return
+    }
+    pinExiting = true
+    if (pinExitTimer) clearTimeout(pinExitTimer)
+    pinExitTimer = setTimeout(() => {
+      pinExitTimer = 0
+      pinExiting = false
+      pinOpen = false
+    }, 160)
+  }
+
   function togglePinOpen() {
-    if (!pinOpen) {
+    if (!pinOpen || pinExiting) {
       ensurePinConfig()
       if (pinMode === 'dock') stageApi?.captureBefore('pointer')
       pinOpen = true
       pinRect = pinTargetRect(pinMode)
+      pinScrim = pinMode === 'modal' ? 0.5 : 0
+      pinTintMix = pinMode === 'modal' ? 1 : 0
       beginPinEnter()
     } else {
       if (pinMode === 'dock') stageApi?.captureBefore('pointer')
       cancelPinAnim()
       cancelPinEnter()
-      pinOpen = false
+      closePin()
     }
   }
 
@@ -729,13 +785,15 @@
       stageApi?.captureBefore('pointer')
       pinOpen = true
       pinRect = pinTargetRect('dock')
+      pinScrim = 0
+      pinTintMix = 0
       beginPinEnter()
       return
     }
     const nextMode = pinMode === 'modal' ? 'dock' : 'modal'
     stageApi?.captureBefore('pointer')
     pinMode = nextMode
-    animatePinTo(pinTargetRect(nextMode))
+    animatePinTo(pinTargetRect(nextMode), nextMode)
   }
 
   function handlePinActiveTab(paneId, viewId) {
@@ -762,6 +820,8 @@
     if (!wasOpen) {
       pinOpen = true
       pinRect = pinTargetRect(pinMode)
+      pinScrim = pinMode === 'modal' ? 0.5 : 0
+      pinTintMix = pinMode === 'modal' ? 1 : 0
       beginPinEnter()
     }
   }
@@ -782,11 +842,11 @@
     }
     if (!nextPin.root) {
       pinConfig = { root: null }
-      pinOpen = false
+      closePin()
     } else {
       ensureTabGroupIds(nextPin.root, pinConfig.root)
       pinConfig = nextPin
-      if (pinMode === 'modal') pinOpen = false
+      closePin()
     }
   }
 
@@ -816,7 +876,7 @@
     const next = removeViewFromLayout(pinConfig, viewId)
     if (!next.root) {
       pinConfig = { root: null }
-      pinOpen = false
+      closePin()
       dropGroupLayouts([viewId])
       return
     }
@@ -833,7 +893,7 @@
       const res = removeViewFromLayout(next, tabIds[i])
       if (!res.root) {
         pinConfig = { root: null }
-        pinOpen = false
+        closePin()
         dropGroupLayouts(tabIds)
         return
       }
@@ -893,12 +953,12 @@
       pinConfig = nextPin
       if (pinMode === 'modal') {
         cancelPinEnter()
-        pinOpen = false
+        closePin()
       }
     } else {
       pinConfig = { root: null }
       cancelPinEnter()
-      pinOpen = false
+      closePin()
     }
     return true
   }
@@ -981,6 +1041,28 @@
   $effect(() => {
     const off = onWindowKeyDown((ev) => {
       const k = ev.key
+      if (k === 'Escape' && compactShell && (leftOpen || rightOpen)) {
+        ev.preventDefault?.()
+        const side = leftOpen ? 'left' : 'right'
+        leftOpen = false; rightOpen = false; leftW = 0; rightW = 0
+        const t = sidebarToggleNodes[side]
+        if (t) focus(t)
+        return
+      }
+      if (k === 'Tab' && compactShell && (leftOpen || rightOpen)) {
+        ev.preventDefault?.()
+        const side = leftOpen ? 'left' : 'right'
+        const t = sidebarToggleNodes[side]
+        const n = sidebarNodes[side]
+        if (getActiveNode() === n && t) focus(t)
+        else if (n) focus(n)
+        return
+      }
+      if (k === 'Escape' && pinOpen && pinMode === 'modal') {
+        ev.preventDefault?.()
+        closePin()
+        return
+      }
       if (contextMenu && k === 'Escape') {
         ev.preventDefault?.()
         contextMenu = null
@@ -1396,6 +1478,47 @@
     }
   }
 
+  function handlePinNewGroupTab(paneId, parentGroupId = null, directionHint = null) {
+    const baseCfg = parentGroupId ? groupLayouts[parentGroupId] : pinConfig
+    if (!baseCfg?.root) return
+    const nextBase = cloneConfig(baseCfg)
+    if (!nextBase.root) return
+    const pane = findPaneById(nextBase.root, paneId)
+    if (!pane) return
+    let direction = directionHint
+    if (direction !== 'horizontal' && direction !== 'vertical') {
+      const solvedBase = computeLayoutRects(baseCfg.root, { width: 420, height: 320 }, HORIZON_METRICS)
+      const target = solvedBase.paneList.find((p) => p.id === paneId)
+      direction = target && target.h > target.w ? 'vertical' : 'horizontal'
+    }
+    groupSeq += 1
+    const gid = `g-${++seq}`
+    const leftId = `v-${++seq}`
+    const rightId = `v-${++seq}`
+    viewTitles = { ...viewTitles, [gid]: 'Group', [leftId]: `sub-${groupSeq}.ts`, [rightId]: `notes-${groupSeq}.md` }
+    viewIcons = { ...viewIcons, [gid]: 'layers', [leftId]: 'code', [rightId]: 'file' }
+    const childLayout = {
+      root: {
+        direction,
+        splitPoints: [0.5],
+        views: [
+          { id: `gp-${++seq}`, tabs: [leftId], activeTabIndex: 0 },
+          { id: `gp-${++seq}`, tabs: [rightId], activeTabIndex: 0 }
+        ]
+      }
+    }
+    ensureTabGroupIds(childLayout.root)
+    ensureTabGroupIds(nextBase.root, baseCfg.root)
+    pane.tabs.push(gid)
+    pane.activeTabIndex = pane.tabs.length - 1
+    if (parentGroupId) {
+      groupLayouts = { ...groupLayouts, [gid]: childLayout, [parentGroupId]: nextBase }
+    } else {
+      groupLayouts = { ...groupLayouts, [gid]: childLayout }
+      pinConfig = nextBase
+    }
+  }
+
   function handleGroupSplitView(groupId, viewId, direction) {
     const gcfg = groupLayouts[groupId]
     if (!gcfg?.root) return false
@@ -1447,7 +1570,7 @@
       const next = removeViewFromLayout(pinConfig, groupId)
       if (!next.root) {
         pinConfig = { root: null }
-        pinOpen = false
+        closePin()
       } else {
         ensureTabGroupIds(next.root, pinConfig.root)
         pinConfig = next
@@ -1735,6 +1858,8 @@
     if (!wasOpen) {
       pinOpen = true
       pinRect = pinTargetRect(pinMode)
+      pinScrim = pinMode === 'modal' ? 0.5 : 0
+      pinTintMix = pinMode === 'modal' ? 1 : 0
       beginPinEnter()
     }
   }
@@ -2326,26 +2451,28 @@
     class="relative flex flex-row items-center justify-between gap-1 h-7 min-h-[28px] shrink-0 px-1 min-w-0"
     oncontextmenu={(ev) => contextRegionMenu(ev, 'top')}>
     <button
+      {@attach attachSidebarToggle('left')}
       objectName="btn-sidebar-left"
       aria-label="Toggle navigator sidebar"
-      class={`${cornerBtnClass} ${leftOpen ? 'border-[#5ab6f8]/50 bg-[#464341]' : ''}`}
+      class={`${ghostToggleClass} ${leftOpen ? (isGlass ? 'bg-[#ece7e2]/10' : 'bg-[#3c3937]') : ''}`}
       onclick={() => toggleSidebar('left')}>
       <icon name="panel-left" class={`w-3 h-3 ${leftOpen ? 'text-[#5ab6f8]' : 'text-[#9a918a]'}`} />
     </button>
-    <box class="flex flex-row items-center gap-3 min-w-0 ml-1">
-      <text class="text-[11px] text-[#9a918a]">{`Leaf views: ${summary.tabs} · Max mount: 1`}</text>
-      <text class="text-[11px] text-[#9a918a]" objectName="pane-count">{`${summary.count} panes`}</text>
-      <text class="text-[11px] text-[#9a918a]" objectName="tab-count">{`${summary.tabs} tabs`}</text>
-      <text class="text-[11px] text-[#9a918a]" objectName="root-split-ratio">{`${summary.rootRatio}`}</text>
+    <box class="flex-1 min-w-0 h-7" />
+    <box objectName="top-stats" class="flex flex-row items-center gap-3 shrink-0" visible={!mobileShell}>
+      {#if !mobileShell}
+        <text class="text-[11px] text-[#9a918a]">{`Leaf views: ${summary.tabs} · Max mount: 1`}</text>
+        <text class="text-[11px] text-[#9a918a]" objectName="pane-count">{`${summary.count} panes`}</text>
+        <text class="text-[11px] text-[#9a918a]" objectName="tab-count">{`${summary.tabs} tabs`}</text>
+        <text class="text-[11px] text-[#9a918a]" objectName="root-split-ratio">{`${summary.rootRatio}`}</text>
+      {/if}
     </box>
     <box class="flex-1 min-w-0 h-7" />
-    <box class="flex flex-row items-center gap-3 shrink-0">
-      <text class="text-[11px] text-[#9a918a]">⌘, ⌘. tabs · ⌥, ⌥. reorder · ⌘/ pin · ←/→ tabs · ⌥Arrows split</text>
-    </box>
     <button
+      {@attach attachSidebarToggle('right')}
       objectName="btn-sidebar-right"
       aria-label="Toggle inspector sidebar"
-      class={`${cornerBtnClass} ${rightOpen ? 'border-[#5ab6f8]/50 bg-[#464341]' : ''}`}
+      class={`${ghostToggleClass} ${rightOpen ? (isGlass ? 'bg-[#ece7e2]/10' : 'bg-[#3c3937]') : ''}`}
       onclick={() => toggleSidebar('right')}>
       <icon name="panel-right" class={`w-3 h-3 ${rightOpen ? 'text-[#5ab6f8]' : 'text-[#9a918a]'}`} />
     </button>
@@ -2353,12 +2480,14 @@
 
   <!-- Middle shell row: [Navigator sidebar] [L1 workspace card] [Inspector sidebar] -->
   <box class="relative flex flex-row flex-1 min-h-0 min-w-0 w-full">
-    {#if leftW > 0.5}
+    {#if leftOpen || leftW > 0.5}
+      <box class="relative shrink-0 h-full" width={compactShell ? 0 : leftW}>
       <box
         {@attach attachSidebar('left')}
         objectName="sidebar-left"
-        width={leftW}
-        class={`shrink-0 h-full flex flex-col rounded-[16px] overflow-hidden ${sidebarLook} ${leftOpen ? 'mr-[6px]' : ''}`}
+        tabindex={0}
+        width={LEFT_SIDEBAR_W}
+        class={`absolute left-0 top-0 h-full flex flex-col rounded-[16px] overflow-hidden z-40 ${sidebarLook} ${leftOpen && !compactShell ? 'mr-[6px]' : ''}`}
         oncontextmenu={(ev) => contextRegionMenu(ev, 'navigator')}>
         {#if isGlass}
           <image
@@ -2373,18 +2502,18 @@
           <box class={`absolute pointer-events-none rounded-[16px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
         {/if}
         <box class="relative flex flex-col w-[220px] h-full overflow-hidden">
-          <!-- Search is the top of the pane: no Navigator header above it. -->
-          <box class="flex flex-row items-center px-2 h-9 shrink-0">
+          <!-- Search is the top of the pane: no Navigator header above it; matches tab-row inset and height. -->
+          <box class="flex flex-row items-center px-[6px] h-9 shrink-0">
             <box class="relative flex flex-row flex-1 min-w-0">
-              <icon objectName="nav-search-icon" name="search" class="absolute left-2 top-2 w-3 h-3 text-[#9a918a] pointer-events-none" />
+              <icon objectName="nav-search-icon" name="search" class="absolute left-2 top-[6px] w-3 h-3 text-[#9a918a] pointer-events-none" />
               <Input
                 objectName="nav-search"
                 bind:value={navSearch}
                 placeholder="Search navigator..."
-                class={`h-7 w-full text-xs rounded pl-7 pr-2 text-[#ece7e2] placeholder-[#9a918a] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[#2e2b2a] border-[#5e5854]/35'}`} />
+                class={`h-6 w-full text-xs rounded-[10px] pl-7 pr-2 text-[#ece7e2] placeholder-[#9a918a] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[#2e2b2a] border-[#5e5854]/35'}`} />
             </box>
           </box>
-          <scroll class="flex flex-col flex-1 min-h-0 px-2 pb-2 scrollbar-none">
+          <scroll class="flex flex-col flex-1 min-h-0 px-[6px] pb-2 scrollbar-none">
             <box objectName="nav-pinned-section" class="flex flex-col">
               <box class="flex flex-row items-center justify-between px-1 h-5 shrink-0">
                 <box class="flex flex-row items-center gap-1.5 min-w-0">
@@ -2398,11 +2527,13 @@
               {:else}
                 {#each pinnedNavRows as row (row.viewId)}
                   {@const navActive = navSelectedId === row.viewId}
-                  <box class="group flex flex-row items-center w-full h-7 shrink-0">
+                  <box
+                    objectName={`nav-row-${row.viewId}`}
+                    class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : '#5e5854'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
                     <button
                       objectName={`nav-pin-view-${row.viewId}`}
                       aria-label={row.label}
-                      class={`flex flex-row items-center gap-2 flex-1 min-w-0 h-7 px-[6px] rounded border cursor-grab ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : '#5e5854'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}
+                      class="flex flex-row items-center gap-2 flex-1 min-w-0 h-full px-[6px] bg-transparent cursor-grab"
                       onclick={() => {
                         if (skipNextNavClick) return
                         selectPinnedView(row.viewId)
@@ -2418,7 +2549,7 @@
                     <button
                       objectName={`nav-more-${row.viewId}`}
                       aria-label={`Actions for ${row.label}`}
-                      class={`flex items-center justify-center w-5 h-7 rounded shrink-0 ${navActionsLook(row.viewId)} ${sideHoverLook}`}
+                      class={`flex items-center justify-center w-5 h-full rounded shrink-0 bg-transparent ${navActionsLook(row.viewId)}`}
                       onfocus={() => navReveal(row.viewId)}
                       onblur={() => navHideReveal(row.viewId)}
                       onclick={(ev) => contextPinnedNavMenu(ev, row.viewId)}>
@@ -2437,16 +2568,20 @@
                       <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-2.5 h-2.5 text-[#9a918a]" />
                       <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">{node.label}</text>
                     </button>
-                    <text class="text-[10px] text-[#9a918a]">{`${node.tabs}`}</text>
+                    {#if node.collapsed}
+                      <text class="text-[10px] text-[#9a918a]">{`${node.tabs}`}</text>
+                    {/if}
                   </box>
                 </box>
               {:else}
                 {@const navActive = navSelectedId === node.viewId}
-                <box class="group flex flex-row items-center w-full h-7 shrink-0">
+                <box
+                  objectName={`nav-row-${node.viewId}`}
+                  class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : '#5e5854'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
                   <button
                     objectName={node.kind === 'group' ? `nav-group-${node.viewId}` : `nav-view-${node.viewId}`}
                     aria-label={node.label}
-                    class={`flex flex-row items-center gap-1.5 flex-1 min-w-0 h-7 px-[6px] rounded border cursor-grab ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : '#5e5854'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}
+                    class="flex flex-row items-center gap-1.5 flex-1 min-w-0 h-full px-[6px] bg-transparent cursor-grab"
                     onclick={() => {
                       if (skipNextNavClick) return
                       if (node.kind === 'group') toggleNav(node.id)
@@ -2467,7 +2602,7 @@
                   <button
                     objectName={`nav-pin-${node.viewId}`}
                     aria-label={`Pin ${node.label}`}
-                    class={`flex items-center justify-center w-5 h-7 rounded shrink-0 ${navActionsLook(node.viewId)} ${sideHoverLook}`}
+                    class={`flex items-center justify-center w-5 h-full rounded shrink-0 bg-transparent ${navActionsLook(node.viewId)}`}
                     onfocus={() => navReveal(node.viewId)}
                     onblur={() => navHideReveal(node.viewId)}
                     onclick={(ev) => {
@@ -2479,7 +2614,7 @@
                   <button
                     objectName={`nav-more-${node.viewId}`}
                     aria-label={`Actions for ${node.label}`}
-                    class={`flex items-center justify-center w-5 h-7 rounded shrink-0 ${navActionsLook(node.viewId)} ${sideHoverLook}`}
+                    class={`flex items-center justify-center w-5 h-full rounded shrink-0 bg-transparent ${navActionsLook(node.viewId)}`}
                     onfocus={() => navReveal(node.viewId)}
                     onblur={() => navHideReveal(node.viewId)}
                     onclick={(ev) => navRowMenu(ev, node)}>
@@ -2490,6 +2625,7 @@
             {/each}
           </scroll>
         </box>
+      </box>
       </box>
     {/if}
 
@@ -2580,7 +2716,7 @@
     <!-- Pin overlay: scrim (modal) + chassis hosting a full nested layout stage -->
     <box
       objectName="pin-scrim"
-      class={`absolute inset-0 z-20 bg-black/50 transition-opacity duration-150 ${pinOpen && pinMode === 'modal' ? '' : 'pointer-events-none opacity-0'}`}
+      style:opacity={pinOpen && !pinExiting ? pinScrim * 2 : 0} class={`absolute inset-0 z-20 bg-black/50 transition-opacity duration-150 ${pinOpen && !pinExiting && pinMode === 'modal' ? '' : 'pointer-events-none'} ${pinOpen && !pinExiting && pinScrim > 0.02 ? '' : 'opacity-0'}`}
       onpointerdown={() => { if (pinOpen && pinMode === 'modal') togglePinOpen() }} />
     {#if pinOpen}
       <box
@@ -2589,7 +2725,7 @@
         y={pinRect.y}
         width={pinRect.w}
         height={pinRect.h}
-        class={`absolute z-30 flex flex-col rounded-[10px] overflow-hidden transition duration-200 ease-out ${pinEnterShown ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-98'} ${pinMode === 'modal' ? 'shadow-xl' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
+        class={`absolute z-30 flex flex-col rounded-[10px] overflow-hidden transition ${pinExiting ? 'duration-160 ease-in' : 'duration-200 ease-out'} ${pinEnterShown ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-98'} ${pinMode === 'modal' ? 'shadow-xl' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
         {#if isGlass}
           <GlassPlate
             x={wsRect.x + pinRect.x}
@@ -2599,7 +2735,7 @@
             rootWidth={rootSize.width}
             rootHeight={rootSize.height}
             radius="rounded-[10px]"
-            tint={pinMode === 'modal' ? 'bg-[#141313]/70' : 'bg-[#141313]/58'}
+            tint={`bg-[#141313]/${Math.round(58 + pinTintMix * 12)}`}
             name="pin-chassis-blur" />
         {/if}
         <Stage
@@ -2631,7 +2767,8 @@
           onGroupAllocateView={handleGroupAllocateView}
           onGroupClose={handleGroupClose}
           onGroupPinView={handleGroupPinView}
-          onGroupSplitView={handleGroupSplitView} />
+          onGroupSplitView={handleGroupSplitView}
+          onNewGroupTab={handlePinNewGroupTab} />
         {#if pinMode === 'dock'}
           <box
             objectName="pin-resizer-left"
@@ -2652,12 +2789,14 @@
 
   </box>
 
-  {#if rightW > 0.5}
+  {#if rightOpen || rightW > 0.5}
+    <box class="relative shrink-0 h-full" width={compactShell ? 0 : rightW}>
     <box
       {@attach attachSidebar('right')}
       objectName="sidebar-right"
-      width={rightW}
-      class={`shrink-0 h-full flex flex-col rounded-[16px] overflow-hidden ${sidebarLook} ${rightOpen ? 'ml-[6px]' : ''}`}
+      tabindex={0}
+      width={RIGHT_SIDEBAR_W}
+      class={`absolute right-0 top-0 h-full flex flex-col rounded-[16px] overflow-hidden z-40 ${sidebarLook} ${rightOpen && !compactShell ? 'ml-[6px]' : ''}`}
       oncontextmenu={(ev) => contextRegionMenu(ev, 'inspector')}>
       {#if isGlass}
         <image
@@ -2732,6 +2871,7 @@
         </scroll>
       </box>
     </box>
+    </box>
   {/if}
   </box>
 
@@ -2740,7 +2880,11 @@
     objectName="status-bar"
     class="relative flex flex-row items-center gap-1 h-7 min-h-[28px] shrink-0 min-w-0"
     oncontextmenu={(ev) => contextRegionMenu(ev, 'bottom')}>
-    <box class="flex flex-row items-center gap-1 h-7 shrink-0 min-w-0">
+    <box objectName="turtle-logo" aria-label="Turtle Labs" class="flex items-center justify-center w-7 h-7 shrink-0">
+      <image objectName="turtle-logo-image" src={TURTLE_MARK_SRC} class="w-4 h-4 shrink-0" />
+    </box>
+    <box class="flex-1 min-w-0 h-7" />
+    <box objectName="workspace-strip" class="flex flex-row items-center gap-1 h-7 shrink min-w-0 overflow-x-auto scrollbar-none">
       {#each [0, 1, 2, 3, 4] as di (di)}
         {@const activeWs = activeDesk === di}
         {@const renaming = wsRenaming === di}
@@ -2750,7 +2894,7 @@
           objectName={`ws-btn-${di + 1}`}
           aria-label={wsLabel(di)}
           aria-pressed={activeWs}
-          class={`group flex flex-row items-center h-7 shrink-0 rounded border ${wsCollapsed ? 'justify-center gap-0 px-[7px] w-7' : 'gap-[5px] px-2'} ${activeWs ? `border-[#5e5854]/65 bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `bg-transparent border-[${isGlass ? HL_GLASS.borderSubtle : '#5e5854'}] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[#3c3937] hover:border-[#5e5854]/65'}`}`}
+          class={`group flex flex-row items-center ${mobileShell ? 'h-8 min-w-8' : 'h-6'} shrink-0 rounded border ${wsCollapsed ? 'justify-center gap-0 px-0 w-6' : 'gap-[6px] px-2 max-w-[168px]'} ${activeWs ? `border-[${isGlass ? HL_GLASS.borderSubtle : '#5e5854'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `bg-transparent border-[${isGlass ? HL_GLASS.borderSubtle : '#5e5854'}] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[#3c3937] hover:border-[#5e5854]/65'}`}`}
           onclick={() => { if (!renaming) switchDesk(di) }}
           ondblclick={() => beginRenameDesk(di)}
           oncontextmenu={(ev) => contextWorkspaceTabMenu(ev, di)}>
@@ -2815,7 +2959,7 @@
         y={contextMenu.y}
         width={contextMenu.width}
         height={contextMenu.height}
-        class={`absolute z-20 flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? 'border-transparent bg-transparent' : 'border-[#5e5854]/65 bg-[#1f1d1c]'}`}>
+        class={`absolute z-20 flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-transparent` : 'border-[#5e5854]/65 bg-[#1f1d1c]'}`}>
         {#if isGlass}
           <GlassPlate
             x={contextMenu.x}
@@ -2825,7 +2969,7 @@
             rootWidth={rootSize.width}
             rootHeight={rootSize.height}
             radius="rounded-lg"
-            tint="bg-[#1f1d1c]/78"
+            tint="bg-[#1f1d1c]/82"
             name="context-menu-blur" />
         {/if}
         {#if contextMenu.title}
