@@ -1,0 +1,60 @@
+{
+	"fixture": "single-pane-tabs",
+	"contractVersion": 1,
+	"viewport": {
+		"w": 1024,
+		"h": 680
+	},
+	"motion": {
+		"preset": "full",
+		"reflowMode": "clip",
+		"easing": "expo",
+		"springResponse": 0.3,
+		"springDamping": 1,
+		"tabEasing": "snappy",
+		"tabDurMs": 170
+	},
+	"geometry": {
+		"workspaceCard": {
+			"x": 0,
+			"y": 0,
+			"w": 1024,
+			"h": 680
+		},
+		"stage": {
+			"x": 1,
+			"y": 1,
+			"w": 1022,
+			"h": 678
+		},
+		"panes": [
+			{
+				"id": "p1",
+				"path": "r",
+				"depth": 0,
+				"x": 7,
+				"y": 7,
+				"w": 1010,
+				"h": 666
+			}
+		],
+		"resizers": [],
+		"content": [
+			{
+				"paneId": "p1",
+				"x": 14,
+				"y": 48,
+				"w": 996,
+				"h": 618
+			}
+		]
+	},
+	"regions": {
+		"paneIds": [
+			"p1"
+		],
+		"labels": {
+			"p1": "single overflowing pane"
+		}
+	}
+}

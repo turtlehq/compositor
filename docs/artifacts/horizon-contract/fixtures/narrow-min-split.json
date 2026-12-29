@@ -1,0 +1,33 @@
+{
+	"fixture": "narrow-min-split",
+	"version": 1,
+	"viewport": { "w": 900, "h": 600 },
+	"layout": {
+		"root": {
+			"type": "split",
+			"direction": "horizontal",
+			"splitPoints": [0.45],
+			"views": [
+				{ "type": "tabGroup", "id": "p1", "tabs": ["editor"], "activeTabIndex": 0 },
+				{
+					"type": "split",
+					"direction": "vertical",
+					"splitPoints": [0.5],
+					"views": [
+						{ "type": "tabGroup", "id": "p2", "tabs": ["notes"], "activeTabIndex": 0 },
+						{ "type": "tabGroup", "id": "p3", "tabs": ["terminal"], "activeTabIndex": 0 }
+					]
+				}
+			]
+		}
+	},
+	"views": {
+		"editor": { "title": "Editor", "icon": "code" },
+		"notes": { "title": "Notes.md", "icon": "doc" },
+		"terminal": { "title": "Terminal", "icon": "term" }
+	},
+	"regions": { "paneIds": ["p1", "p2", "p3"], "labels": { "p1": "left ~45%", "p2": "top-right", "p3": "bottom-right" } },
+	"motion": { "preset": "full", "reflowMode": "clip", "easing": "expo", "springResponse": 0.3, "springDamping": 1.0, "tabEasing": "snappy", "tabDurMs": 170 },
+	"material": { "mode": "solid", "rim": "hairline" },
+	"guides": false
+}

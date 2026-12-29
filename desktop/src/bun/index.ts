@@ -14,6 +14,7 @@
  * (or `?graph=` in the dev URL).
  */
 import { startAgentDeskLog, wireAgentDeskLog } from './agentDeskLog.ts';
+import { createTerminalBridge } from '../../../scripts/terminal-server.ts';
 import { ApplicationMenu, BrowserWindow, Updater } from 'electrobun/main';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
@@ -42,12 +43,17 @@ const MIME: Record<string, string> = {
 
 /** Serve the SPA with history fallback so SvelteKit sees a real origin + `/`. */
 function startWebServer() {
+	const terminalBridge = createTerminalBridge();
 	return Bun.serve({
 		hostname: '127.0.0.1',
 		port: 0,
-		fetch(req) {
+		fetch(req, server) {
 			try {
 				const url = new URL(req.url);
+				if (url.pathname === '/api/terminal') {
+					if (terminalBridge.upgrade(req, server)) return undefined;
+					return new Response('Upgrade required', { status: 426 });
+				}
 				const rel = normalize(decodeURIComponent(url.pathname))
 					.split(/[/\\]/)
 					.filter((part) => part && part !== '..' && part !== '.')
@@ -63,7 +69,8 @@ function startWebServer() {
 				console.log(`[stage] serve error: ${(e as Error).message}`);
 				return new Response(`serve error: ${(e as Error).message}`, { status: 500 });
 			}
-		}
+		},
+		websocket: terminalBridge.websocket as never
 	});
 }
 

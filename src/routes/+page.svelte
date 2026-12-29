@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { mount, onMount, createRawSnippet, unmount, type Snippet } from 'svelte';
+	import { mount, onMount, createRawSnippet, unmount, untrack, type Snippet } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import '$lib/horizon-layout.css';
 	import HorizonLayout from '$lib/HorizonLayout.svelte';
 	import EmptyPane from './EmptyPane.svelte';
+	import TerminalPane from './TerminalPane.svelte';
+	import { disposeTerminalSession, type TerminalSnapshot } from './terminal/terminalSession.js';
 	import CompositorProjectionChooser from './CompositorProjectionChooser.svelte';
 	import FloatingDesktopHost from './FloatingDesktopHost.svelte';
 	import NoteEditor from './NoteEditor.svelte';
@@ -82,6 +84,7 @@
 	import type { NormalizedRect } from './compositor/floatingTypes.js';
 	import WorkspaceBar from './WorkspaceBar.svelte';
 	import type { WorkspaceIconId } from './workspaceIcons.js';
+	import { getWallpaperUrl } from './wallpapers.ts';
 
 	type PaneDirection = 'left' | 'right' | 'up' | 'down';
 
@@ -176,44 +179,33 @@
 		badge: 2,
 		snippet: leaf('2 errors · 0 warnings')
 	});
-	views.set('terminal', { title: 'Terminal', icon: iconTerm, snippet: snippetTerminal });
-
-	// Content-driven tab state: the terminal pane pushes busy/tone/badge so the
-	// tab shows a spinner while running, turns red on failure, and badges runs.
-	let termState = $state<'idle' | 'running' | 'success' | 'error'>('idle');
-	let termRuns = $state(0);
-
-	function syncTerminalView() {
-		const view = views.get('terminal');
-		if (!view) return;
-		views.set('terminal', {
-			...view,
-			busy: termState === 'running',
-			tone: termState === 'error' ? 'danger' : termState === 'success' ? 'success' : 'neutral',
-			badge: termRuns > 0 ? termRuns : undefined
+	function terminalSnippet(id: Id, title = 'Terminal'): Snippet {
+		return componentSnippet(TerminalPane, {
+			viewId: String(id),
+			title,
+			onStatus: (next: TerminalSnapshot) => syncTerminalViewStatus(id, next)
 		});
 	}
 
-	function runTerminal() {
-		if (termState === 'running') return;
-		termState = 'running';
-		syncTerminalView();
-		setTimeout(() => {
-			termRuns += 1;
-			termState = 'success';
-			syncTerminalView();
-		}, 1600);
+	// Content-driven tab state: the terminal pane pushes busy/tone so the tab
+	// shows a spinner while the PTY bridge connects and turns danger when the
+	// shell exits or the bridge is offline.
+	function syncTerminalViewStatus(id: Id, next: TerminalSnapshot) {
+		untrack(() => {
+			const view = views.get(id);
+			if (!view) return;
+			const busy = next.status === 'connecting';
+			const tone = next.status === 'unavailable' || next.status === 'exited' ? 'danger' : 'neutral';
+			if (view.busy === busy && view.tone === tone) return;
+			views.set(id, { ...view, busy, tone });
+		});
 	}
 
-	function failTerminal() {
-		if (termState === 'running') return;
-		termState = 'running';
-		syncTerminalView();
-		setTimeout(() => {
-			termState = 'error';
-			syncTerminalView();
-		}, 1200);
-	}
+	views.set('terminal', {
+		title: 'Terminal',
+		icon: iconTerm,
+		snippet: terminalSnippet('terminal')
+	});
 	views.set('inspector', {
 		title: 'Inspector',
 		icon: iconGauge,
@@ -256,7 +248,12 @@
 	function replaceWith(id: Id, targetId: Id) {
 		const view = views.get(targetId);
 		if (!view) return;
-		views.set(id, view);
+		// Terminal sessions are keyed by view id, so a copied terminal view needs
+		// its own snippet/session rather than sharing the canonical one.
+		views.set(
+			id,
+			targetId === 'terminal' ? { ...view, snippet: terminalSnippet(id, view.title) } : view
+		);
 		setActiveView(id);
 	}
 
@@ -495,7 +492,10 @@
 	if (initialPinOverlay.tabs.length === 0) {
 		initialPinOverlay.activeTab = null;
 		initialPinOverlay.open = false;
-	} else if (!initialPinOverlay.activeTab || !initialPinOverlay.tabs.includes(initialPinOverlay.activeTab)) {
+	} else if (
+		!initialPinOverlay.activeTab ||
+		!initialPinOverlay.tabs.includes(initialPinOverlay.activeTab)
+	) {
 		initialPinOverlay.activeTab = initialPinOverlay.tabs[0]!;
 	}
 	const pinOverlay = $state<PinOverlayUiState>(initialPinOverlay);
@@ -627,7 +627,7 @@
 		if (frame.activeView === viewId) {
 			frame.activeView = remaining[0];
 		}
-		if (!viewReferencedElsewhere(viewId)) views.delete(viewId);
+		if (!viewReferencedElsewhere(viewId)) dropView(viewId);
 	}
 
 	function floatingCloseFocusedFrame() {
@@ -647,7 +647,7 @@
 			frame.activeView = result.newViewId;
 			frame.layout = result.config;
 		} else {
-			views.delete(newId);
+			dropView(newId);
 		}
 	}
 
@@ -1041,6 +1041,12 @@
 		);
 	}
 
+	// A view descriptor is going away: end any terminal PTY keyed to it too.
+	function dropView(id: Id) {
+		disposeTerminalSession(String(id));
+		views.delete(id);
+	}
+
 	function pinView(viewId: Id) {
 		if (!views.has(viewId)) return;
 		const next = removeViewFromLayout(config, viewId);
@@ -1065,9 +1071,10 @@
 		} else if (pinOverlay.activeTab === viewId) {
 			pinOverlay.activeTab = pinOverlay.tabs[Math.max(0, idx - 1)] ?? pinOverlay.tabs[0] ?? null;
 		}
-		const target = activeView && collectTabViewIds(config).includes(activeView)
-			? activeView
-			: collectTabViewIds(config)[0];
+		const target =
+			activeView && collectTabViewIds(config).includes(activeView)
+				? activeView
+				: collectTabViewIds(config)[0];
 		setConfig(addPaneToLayout(config, target ?? null, viewId));
 		setActiveView(viewId);
 	}
@@ -1087,7 +1094,7 @@
 			const plain = viewId.replace(/^group:/, '');
 			delete groupLayouts[plain];
 			delete groupLayouts[`group:${plain}`];
-			views.delete(viewId);
+			dropView(viewId);
 		}
 	}
 
@@ -1132,9 +1139,7 @@
 		if (settingsModalUi.recordingChord || settingsOpen || chooserOpen) return;
 		const target = event.target as HTMLElement | null;
 		const typing =
-			target?.tagName === 'INPUT' ||
-			target?.tagName === 'TEXTAREA' ||
-			target?.isContentEditable;
+			target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
 		if (typing) return;
 
 		if (event.key === 'Escape' && pinOverlay.open && pinOverlay.chassis === 'modal') {
@@ -1165,7 +1170,7 @@
 		delete groupLayouts[plain];
 		delete groupLayouts[`group:${plain}`];
 		setConfig(next);
-		if (!viewReferencedElsewhere(viewId)) views.delete(viewId);
+		if (!viewReferencedElsewhere(viewId)) dropView(viewId);
 		if (activeView === viewId) {
 			setActiveView(collectTabViewIds(next)[0]);
 		}
@@ -1183,7 +1188,7 @@
 		}
 		setConfig(next);
 		for (const viewId of ids) {
-			if (!viewReferencedElsewhere(viewId)) views.delete(viewId);
+			if (!viewReferencedElsewhere(viewId)) dropView(viewId);
 		}
 		if (activeView && ids.includes(activeView)) {
 			setActiveView(collectTabViewIds(next)[0]);
@@ -1198,7 +1203,7 @@
 			setConfig(result.config);
 			focusViewTab(result.newViewId);
 		} else {
-			views.delete(newId);
+			dropView(newId);
 		}
 	}
 
@@ -1326,6 +1331,22 @@
 		demoChrome.closeCommandPalette();
 	}
 
+	let generatedWallpaperUrl = $state<string | undefined>(undefined);
+
+	$effect(() => {
+		const backdrop = settings.baseBackdrop;
+		generatedWallpaperUrl =
+			backdrop === 'mountain' || backdrop === 'coastal' ? getWallpaperUrl(backdrop) : undefined;
+	});
+
+	const baseImageCss = $derived(
+		settings.baseBackdrop === 'custom'
+			? settings.baseImageUrl.trim()
+				? `url("${settings.baseImageUrl.trim().replaceAll('"', '\\"')}")`
+				: undefined
+			: generatedWallpaperUrl
+	);
+
 	$effect(() => {
 		applyDemoTheme(demoThemeFromSettings(settings), demoRoot);
 		if (!browser) return;
@@ -1388,42 +1409,6 @@
 {#snippet iconGroup()}<svg viewBox="0 0 24 24" aria-hidden="true"
 		><path d="m12 2 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5M3 17l9 5 9-5" /></svg
 	>{/snippet}
-
-{#snippet snippetTerminal()}
-	<div class="term">
-		<div class="term__status">
-			{termState === 'running'
-				? 'Running…'
-				: termState === 'error'
-					? 'Failed'
-					: termState === 'success'
-						? 'Passed'
-						: 'Idle'}
-		</div>
-		<div class="term__log">
-			{#if termState === 'running'}$ pnpm build…{:else if termState === 'error'}$ pnpm build<br />✖
-				exit 1{:else if termState === 'success'}$ pnpm build<br />✔ done in 1.6s{:else}$ ready{/if}
-		</div>
-		<div class="term__actions">
-			<Button
-				variant="secondary"
-				size="sm"
-				onclick={runTerminal}
-				disabled={termState === 'running'}
-			>
-				Run
-			</Button>
-			<Button
-				variant="secondary"
-				size="sm"
-				onclick={failTerminal}
-				disabled={termState === 'running'}
-			>
-				Fail
-			</Button>
-		</div>
-	</div>
-{/snippet}
 
 {#snippet paneActionsControl(viewId: Id)}
 	<PaneActionsMenu
@@ -1494,7 +1479,9 @@
 							{...props}
 							variant="ghost"
 							size="icon-sm"
-							class="demo-bar__action demo-pin-toggle{pinOverlay.open ? ' demo-pin-toggle--active' : ''}"
+							class="demo-bar__action demo-pin-toggle{pinOverlay.open
+								? ' demo-pin-toggle--active'
+								: ''}"
 							aria-label="Pinned overlay"
 							aria-pressed={pinOverlay.open}
 							disabled={pinOverlay.tabs.length === 0}
@@ -1582,9 +1569,7 @@
 	style:--hl-glass-saturate="{settings.glassSaturate}%"
 	style:--hl-glass-contrast="{settings.glassContrast}%"
 	style:--hl-glass-scrim="{settings.glassScrim}%"
-	style:--hl-base-image={settings.baseBackdrop === 'custom' && settings.baseImageUrl.trim()
-		? `url("${settings.baseImageUrl.trim().replaceAll('"', '\\"')}")`
-		: undefined}
+	style:--hl-base-image={baseImageCss}
 	style:--hl-dim-opacity={settings.dimHoverOpacity}
 	style:--hl-pane-inactive-tab-edge={settings.inactivePaneTabEdge}
 	style:--hl-pane-inactive-surface-mix="{settings.inactivePaneSurfaceMix}%"
@@ -2276,29 +2261,5 @@
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 		line-height: 1;
-	}
-
-	/* Terminal demo pane (content-driven tab state) */
-	.term {
-		display: flex;
-		flex-direction: column;
-		gap: 0.625rem;
-		padding: 0.75rem 1rem;
-		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-		font-size: 0.72rem;
-	}
-
-	.term__status {
-		color: var(--hl-muted);
-	}
-
-	.term__log {
-		color: var(--hl-fg);
-		line-height: 1.5;
-	}
-
-	.term__actions {
-		display: flex;
-		gap: 0.4rem;
 	}
 </style>

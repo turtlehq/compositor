@@ -1,0 +1,115 @@
+{
+	"fixture": "narrow-min-split",
+	"contractVersion": 1,
+	"viewport": {
+		"w": 900,
+		"h": 600
+	},
+	"motion": {
+		"preset": "full",
+		"reflowMode": "clip",
+		"easing": "expo",
+		"springResponse": 0.3,
+		"springDamping": 1,
+		"tabEasing": "snappy",
+		"tabDurMs": 170
+	},
+	"geometry": {
+		"workspaceCard": {
+			"x": 0,
+			"y": 0,
+			"w": 900,
+			"h": 600
+		},
+		"stage": {
+			"x": 1,
+			"y": 1,
+			"w": 898,
+			"h": 598
+		},
+		"panes": [
+			{
+				"id": "p1",
+				"path": "r.0",
+				"depth": 1,
+				"x": 7,
+				"y": 7,
+				"w": 396,
+				"h": 586
+			},
+			{
+				"id": "p2",
+				"path": "r.1.0",
+				"depth": 2,
+				"x": 409,
+				"y": 7,
+				"w": 484.00000000000006,
+				"h": 290
+			},
+			{
+				"id": "p3",
+				"path": "r.1.1",
+				"depth": 2,
+				"x": 409,
+				"y": 303,
+				"w": 484.00000000000006,
+				"h": 290
+			}
+		],
+		"resizers": [
+			{
+				"id": "rz:r.1:0",
+				"direction": "vertical",
+				"ratio": 0.5,
+				"x": 409,
+				"y": 294,
+				"w": 484.00000000000006,
+				"h": 12
+			},
+			{
+				"id": "rz:r:0",
+				"direction": "horizontal",
+				"ratio": 0.45,
+				"x": 400,
+				"y": 7,
+				"w": 12,
+				"h": 586
+			}
+		],
+		"content": [
+			{
+				"paneId": "p1",
+				"x": 14,
+				"y": 48,
+				"w": 382,
+				"h": 538
+			},
+			{
+				"paneId": "p2",
+				"x": 416,
+				"y": 48,
+				"w": 470.00000000000006,
+				"h": 242
+			},
+			{
+				"paneId": "p3",
+				"x": 416,
+				"y": 344,
+				"w": 470.00000000000006,
+				"h": 242
+			}
+		]
+	},
+	"regions": {
+		"paneIds": [
+			"p1",
+			"p2",
+			"p3"
+		],
+		"labels": {
+			"p1": "left ~45%",
+			"p2": "top-right",
+			"p3": "bottom-right"
+		}
+	}
+}

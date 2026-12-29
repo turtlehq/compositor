@@ -25,6 +25,7 @@ export {
 	GHOST_LERP_SPEED,
 	inferPaneEntrySide,
 	LAYOUT_DURATION_MS,
+	layoutPaneRectsChanged,
 	lerpRect,
 	type LerpRectResult,
 	type MotionCause,

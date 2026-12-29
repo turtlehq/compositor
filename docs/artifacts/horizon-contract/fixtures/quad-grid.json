@@ -1,0 +1,43 @@
+{
+	"fixture": "quad-grid",
+	"version": 1,
+	"viewport": { "w": 1440, "h": 900 },
+	"layout": {
+		"root": {
+			"type": "split",
+			"direction": "horizontal",
+			"splitPoints": [0.5],
+			"views": [
+				{
+					"type": "split",
+					"direction": "vertical",
+					"splitPoints": [0.5],
+					"views": [
+						{ "type": "tabGroup", "id": "p1", "tabs": ["editor"], "activeTabIndex": 0 },
+						{ "type": "tabGroup", "id": "p2", "tabs": ["notes"], "activeTabIndex": 0 }
+					]
+				},
+				{
+					"type": "split",
+					"direction": "vertical",
+					"splitPoints": [0.5],
+					"views": [
+						{ "type": "tabGroup", "id": "p3", "tabs": ["preview", "terminal"], "activeTabIndex": 1 },
+						{ "type": "tabGroup", "id": "p4", "tabs": ["diff"], "activeTabIndex": 0 }
+					]
+				}
+			]
+		}
+	},
+	"views": {
+		"editor": { "title": "Editor", "icon": "code" },
+		"notes": { "title": "Notes.md", "icon": "doc" },
+		"preview": { "title": "Preview", "icon": "pane" },
+		"terminal": { "title": "Terminal", "icon": "term" },
+		"diff": { "title": "Diff", "icon": "layers" }
+	},
+	"regions": { "paneIds": ["p1", "p2", "p3", "p4"], "labels": { "p1": "top-left", "p2": "bottom-left", "p3": "top-right", "p4": "bottom-right" } },
+	"motion": { "preset": "full", "reflowMode": "clip", "easing": "expo", "springResponse": 0.3, "springDamping": 1.0, "tabEasing": "snappy", "tabDurMs": 170 },
+	"material": { "mode": "solid", "rim": "hairline" },
+	"guides": false
+}

@@ -20,6 +20,10 @@
     "format": "prettier --write .",
     "test:e2e": "playwright test",
     "test:unit-smoke": "bun scripts/run-unit-smokes.mjs",
+    "fixtures:build": "bun scripts/build-horizon-fixtures.mjs",
+    "fixtures:check": "bun scripts/build-horizon-fixtures.mjs --check",
+    "goldens:capture": "bun scripts/capture-horizon-goldens.mjs",
+    "goldens:check": "bun scripts/capture-horizon-goldens.mjs --check",
     "test:verify": "bun run test:unit-smoke && pnpm run test:e2e",
     "agent:smoke": "bun scripts/agent-smoke.mjs"
   },
@@ -56,7 +60,9 @@
     "svelte": "^5.0.0"
   },
   "dependencies": {
-    "@lucide/svelte": "^1.55.0"
+    "@lucide/svelte": "^1.55.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0"
   },
   "devDependencies": {
     "@eslint/compat": "^2.1.0",

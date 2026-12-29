@@ -55,5 +55,7 @@ export const BASE_BACKDROP_LABELS: Record<DemoSettings['baseBackdrop'], string> 
 	aurora: 'Aurora mesh',
 	ember: 'Ember glow',
 	dusk: 'Dusk mesh',
-	custom: 'Image URL'
+	mountain: 'Mountain Dusk',
+	coastal: 'Coastal Aurora',
+	custom: 'Custom image'
 };

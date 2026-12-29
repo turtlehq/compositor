@@ -1,0 +1,88 @@
+{
+	"fixture": "motion-reflow-split",
+	"contractVersion": 1,
+	"viewport": {
+		"w": 1440,
+		"h": 900
+	},
+	"motion": {
+		"preset": "full",
+		"reflowMode": "clip",
+		"easing": "expo",
+		"springResponse": 0.3,
+		"springDamping": 1,
+		"tabEasing": "snappy",
+		"tabDurMs": 170
+	},
+	"geometry": {
+		"workspaceCard": {
+			"x": 0,
+			"y": 0,
+			"w": 1440,
+			"h": 900
+		},
+		"stage": {
+			"x": 1,
+			"y": 1,
+			"w": 1438,
+			"h": 898
+		},
+		"panes": [
+			{
+				"id": "p1",
+				"path": "r.0",
+				"depth": 1,
+				"x": 7,
+				"y": 7,
+				"w": 710,
+				"h": 886
+			},
+			{
+				"id": "p2",
+				"path": "r.1",
+				"depth": 1,
+				"x": 723,
+				"y": 7,
+				"w": 710,
+				"h": 886
+			}
+		],
+		"resizers": [
+			{
+				"id": "rz:r:0",
+				"direction": "horizontal",
+				"ratio": 0.5,
+				"x": 714,
+				"y": 7,
+				"w": 12,
+				"h": 886
+			}
+		],
+		"content": [
+			{
+				"paneId": "p1",
+				"x": 14,
+				"y": 48,
+				"w": 696,
+				"h": 838
+			},
+			{
+				"paneId": "p2",
+				"x": 730,
+				"y": 48,
+				"w": 696,
+				"h": 838
+			}
+		]
+	},
+	"regions": {
+		"paneIds": [
+			"p1",
+			"p2"
+		],
+		"labels": {
+			"p1": "left 50%",
+			"p2": "right 50%"
+		}
+	}
+}

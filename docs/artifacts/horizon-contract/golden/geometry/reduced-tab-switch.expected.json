@@ -1,0 +1,60 @@
+{
+	"fixture": "reduced-tab-switch",
+	"contractVersion": 1,
+	"viewport": {
+		"w": 900,
+		"h": 600
+	},
+	"motion": {
+		"preset": "reduced",
+		"reflowMode": "instant",
+		"easing": "expo",
+		"springResponse": 0.3,
+		"springDamping": 1,
+		"tabEasing": "snappy",
+		"tabDurMs": 80
+	},
+	"geometry": {
+		"workspaceCard": {
+			"x": 0,
+			"y": 0,
+			"w": 900,
+			"h": 600
+		},
+		"stage": {
+			"x": 1,
+			"y": 1,
+			"w": 898,
+			"h": 598
+		},
+		"panes": [
+			{
+				"id": "p1",
+				"path": "r",
+				"depth": 0,
+				"x": 7,
+				"y": 7,
+				"w": 886,
+				"h": 586
+			}
+		],
+		"resizers": [],
+		"content": [
+			{
+				"paneId": "p1",
+				"x": 14,
+				"y": 48,
+				"w": 872,
+				"h": 538
+			}
+		]
+	},
+	"regions": {
+		"paneIds": [
+			"p1"
+		],
+		"labels": {
+			"p1": "reduced switch stage"
+		}
+	}
+}

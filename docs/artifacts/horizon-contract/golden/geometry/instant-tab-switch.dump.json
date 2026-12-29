@@ -1,0 +1,248 @@
+{
+	"fixture": "instant-tab-switch",
+	"contractVersion": 1,
+	"virtualTimeMs": 0,
+	"frame": 0,
+	"viewport": {
+		"w": 900,
+		"h": 600
+	},
+	"workspaceCard": {
+		"x": 0,
+		"y": 0,
+		"w": 900,
+		"h": 600
+	},
+	"stage": {
+		"x": 1,
+		"y": 1,
+		"w": 898,
+		"h": 598
+	},
+	"geometry": {
+		"panes": [
+			{
+				"id": "p1",
+				"path": "r.0",
+				"solved": {
+					"x": 7,
+					"y": 7,
+					"w": 886,
+					"h": 586
+				},
+				"dom": {
+					"x": 7,
+					"y": 7,
+					"w": 886,
+					"h": 586
+				},
+				"focused": true,
+				"activeViewId": "editor",
+				"tabs": [
+					"editor",
+					"preview",
+					"notes",
+					"terminal"
+				]
+			}
+		],
+		"content": [
+			{
+				"paneId": "p1",
+				"solved": {
+					"x": 14,
+					"y": 48,
+					"w": 872,
+					"h": 538
+				},
+				"wellDom": {
+					"x": 14,
+					"y": 48,
+					"w": 872,
+					"h": 538
+				}
+			}
+		],
+		"resizers": [],
+		"tabs": [
+			{
+				"paneId": "p1",
+				"viewId": "editor",
+				"active": true,
+				"collapsed": false,
+				"dom": {
+					"x": 14,
+					"y": 14,
+					"w": 91.38,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "preview",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 109.38,
+					"y": 14,
+					"w": 102.55,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "notes",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 215.92,
+					"y": 14,
+					"w": 113.11,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "terminal",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 333.03,
+					"y": 14,
+					"w": 106.39,
+					"h": 28
+				}
+			}
+		],
+		"views": [
+			{
+				"viewId": "editor",
+				"paneId": "p1",
+				"dom": {
+					"x": 14,
+					"y": 48,
+					"w": 872,
+					"h": 538
+				},
+				"visible": true
+			}
+		],
+		"pills": [
+			{
+				"paneId": "p1",
+				"x": 14,
+				"y": 14,
+				"w": 91,
+				"h": 28,
+				"opacity": 1
+			}
+		],
+		"pinChassis": null,
+		"dropGhosts": []
+	},
+	"regions": {
+		"paneIds": [
+			"p1"
+		],
+		"labels": {
+			"p1": "instant switch stage"
+		}
+	},
+	"layers": [
+		{
+			"id": "L0.root",
+			"z": 0,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "L1.workspace",
+			"z": 1,
+			"pointerEvents": "children"
+		},
+		{
+			"id": "L2.pane",
+			"z": 2,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "L3.content",
+			"z": 3,
+			"pointerEvents": "children"
+		},
+		{
+			"id": "view-layer",
+			"z": 4,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "resizer-layer",
+			"z": 5,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "overlay-layer",
+			"z": 10,
+			"pointerEvents": "none"
+		},
+		{
+			"id": "pin-overlay",
+			"z": 50,
+			"pointerEvents": "auto"
+		}
+	],
+	"tokens": {
+		"pad": 6,
+		"tabGap": 4,
+		"tabHeight": 28,
+		"radius": 4,
+		"radiusLayer2": 10,
+		"radiusLayer1": 16,
+		"tabMaxWidth": 168,
+		"tabFadeSize": 58,
+		"closeSize": 16,
+		"borderWidth": 1,
+		"tabDurationMs": 0,
+		"layoutDurationMs": 280,
+		"dragThreshold": 4,
+		"resolved": {
+			"layer0": "color(srgb 0.0395294 0.0362353 0.0351373)",
+			"layer1": "color(srgb 0.0875294 0.0802353 0.0778039)",
+			"borderLayer1": "color(srgb 0.368627 0.345098 0.329412 / 0.45)",
+			"layer2": "rgb(36, 33, 32)",
+			"borderLayer2": "color(srgb 0.368627 0.345098 0.329412 / 0.75)",
+			"layer3": "color(srgb 0.211765 0.199294 0.193961)",
+			"tabActiveBg": "color(srgb 0.27451 0.261412 0.254824)"
+		}
+	},
+	"states": {
+		"focusedInstId": "ws1",
+		"focusedPaneId": "p1",
+		"activePane": {
+			"id": "p1",
+			"activeViewId": "editor"
+		},
+		"activeWorkspace": "ws1",
+		"pin": {
+			"open": false,
+			"mode": "modal",
+			"dockWidth": 380
+		},
+		"motion": {
+			"preset": "instant",
+			"reflowMode": "instant",
+			"easing": "expo",
+			"springResponse": 0.3,
+			"springDamping": 1,
+			"tabEasing": "snappy",
+			"tabDurMs": 0,
+			"slowMo": false
+		},
+		"material": {
+			"mode": "solid",
+			"rim": "hairline"
+		},
+		"collapseInactiveTabs": false,
+		"guides": false,
+		"clockMode": "paused"
+	}
+}

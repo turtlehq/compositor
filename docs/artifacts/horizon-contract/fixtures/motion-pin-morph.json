@@ -1,0 +1,28 @@
+{
+	"fixture": "motion-pin-morph",
+	"version": 1,
+	"viewport": { "w": 1440, "h": 900 },
+	"layout": {
+		"root": {
+			"type": "split",
+			"direction": "horizontal",
+			"splitPoints": [0.5],
+			"views": [
+				{ "type": "tabGroup", "id": "p1", "tabs": ["editor"], "activeTabIndex": 0 },
+				{ "type": "tabGroup", "id": "p2", "tabs": ["preview"], "activeTabIndex": 0 }
+			]
+		}
+	},
+	"views": {
+		"editor": { "title": "Editor", "icon": "code" },
+		"preview": { "title": "Preview", "icon": "pane" }
+	},
+	"regions": { "paneIds": ["p1", "p2"], "labels": { "p1": "left", "p2": "right (docks beside pin)" } },
+	"motion": { "preset": "full", "reflowMode": "clip", "easing": "expo", "springResponse": 0.3, "springDamping": 1.0, "tabEasing": "snappy", "tabDurMs": 170 },
+	"material": { "mode": "solid", "rim": "hairline" },
+	"sequence": [
+		{ "atMs": 0, "action": { "type": "pinOpen" }, "label": "open Pin modal" },
+		{ "atMs": 120, "action": { "type": "pinDock" }, "label": "morph modal → dock, workspace reflows" }
+	],
+	"keyframes": [0, 120, 260, 400]
+}

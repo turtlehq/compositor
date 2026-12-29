@@ -8,4 +8,5 @@ export * from './utils.ts';
 export * from './operations.ts';
 export * from './dropHover.ts';
 export * from './resize.ts';
+export * from './contract.ts';
 

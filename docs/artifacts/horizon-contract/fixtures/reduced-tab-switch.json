@@ -1,0 +1,19 @@
+{
+	"fixture": "reduced-tab-switch",
+	"version": 1,
+	"viewport": { "w": 900, "h": 600 },
+	"layout": {
+		"root": { "type": "tabGroup", "id": "p1", "tabs": ["editor", "preview", "notes", "terminal"], "activeTabIndex": 0 }
+	},
+	"views": {
+		"editor": { "title": "Editor", "icon": "code", "text": "Reduced preset: token transitions only (<=80ms), no structural reflow." },
+		"preview": { "title": "Preview", "icon": "pane", "text": "Incoming view revealed under short clipped slide." },
+		"notes": { "title": "Notes.md", "icon": "doc" },
+		"terminal": { "title": "Terminal", "icon": "term" }
+	},
+	"regions": { "paneIds": ["p1"], "labels": { "p1": "reduced switch stage" } },
+	"motion": { "preset": "reduced", "reflowMode": "clip", "easing": "expo", "springResponse": 0.3, "springDamping": 1.0, "tabEasing": "snappy", "tabDurMs": 80 },
+	"material": { "mode": "solid", "rim": "hairline" },
+	"sequence": [{ "atMs": 0, "action": { "type": "switchTab", "paneId": "p1", "index": 1 }, "label": "switch to Preview (reduced)" }],
+	"keyframes": [0, 40, 80]
+}

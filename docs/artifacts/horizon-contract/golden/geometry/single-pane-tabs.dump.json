@@ -1,0 +1,352 @@
+{
+	"fixture": "single-pane-tabs",
+	"contractVersion": 1,
+	"virtualTimeMs": 0,
+	"frame": 0,
+	"viewport": {
+		"w": 1024,
+		"h": 680
+	},
+	"workspaceCard": {
+		"x": 0,
+		"y": 0,
+		"w": 1024,
+		"h": 680
+	},
+	"stage": {
+		"x": 1,
+		"y": 1,
+		"w": 1022,
+		"h": 678
+	},
+	"geometry": {
+		"panes": [
+			{
+				"id": "p1",
+				"path": "r.0",
+				"solved": {
+					"x": 7,
+					"y": 7,
+					"w": 1010,
+					"h": 666
+				},
+				"dom": {
+					"x": 7,
+					"y": 7,
+					"w": 1010,
+					"h": 666
+				},
+				"focused": true,
+				"activeViewId": "terminal",
+				"tabs": [
+					"specs",
+					"index",
+					"globals",
+					"palette",
+					"pane",
+					"notes",
+					"terminal",
+					"tokens",
+					"motion",
+					"fixture",
+					"resolver",
+					"overview"
+				]
+			}
+		],
+		"content": [
+			{
+				"paneId": "p1",
+				"solved": {
+					"x": 14,
+					"y": 48,
+					"w": 996,
+					"h": 618
+				},
+				"wellDom": {
+					"x": 14,
+					"y": 48,
+					"w": 996,
+					"h": 618
+				}
+			}
+		],
+		"resizers": [],
+		"tabs": [
+			{
+				"paneId": "p1",
+				"viewId": "specs",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 14,
+					"y": 14,
+					"w": 113.16,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "index",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 131.16,
+					"y": 14,
+					"w": 102.55,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "globals",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 237.7,
+					"y": 14,
+					"w": 121.97,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "palette",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 363.67,
+					"y": 14,
+					"w": 148.84,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "pane",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 516.52,
+					"y": 14,
+					"w": 109.2,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "notes",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 629.72,
+					"y": 14,
+					"w": 168,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "terminal",
+				"active": true,
+				"collapsed": false,
+				"dom": {
+					"x": 801.72,
+					"y": 14,
+					"w": 106.39,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "tokens",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 912.11,
+					"y": 14,
+					"w": 123.45,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "motion",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 1039.56,
+					"y": 14,
+					"w": 111.45,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "fixture",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 1155.02,
+					"y": 14,
+					"w": 122.23,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "resolver",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 1281.25,
+					"y": 14,
+					"w": 130.11,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "overview",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 1415.36,
+					"y": 14,
+					"w": 110.89,
+					"h": 28
+				}
+			}
+		],
+		"views": [
+			{
+				"viewId": "terminal",
+				"paneId": "p1",
+				"dom": {
+					"x": 14,
+					"y": 48,
+					"w": 996,
+					"h": 618
+				},
+				"visible": true
+			}
+		],
+		"pills": [
+			{
+				"paneId": "p1",
+				"x": 802,
+				"y": 14,
+				"w": 106,
+				"h": 28,
+				"opacity": 1
+			}
+		],
+		"pinChassis": null,
+		"dropGhosts": []
+	},
+	"regions": {
+		"paneIds": [
+			"p1"
+		],
+		"labels": {
+			"p1": "single overflowing pane"
+		}
+	},
+	"layers": [
+		{
+			"id": "L0.root",
+			"z": 0,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "L1.workspace",
+			"z": 1,
+			"pointerEvents": "children"
+		},
+		{
+			"id": "L2.pane",
+			"z": 2,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "L3.content",
+			"z": 3,
+			"pointerEvents": "children"
+		},
+		{
+			"id": "view-layer",
+			"z": 4,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "resizer-layer",
+			"z": 5,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "overlay-layer",
+			"z": 10,
+			"pointerEvents": "none"
+		},
+		{
+			"id": "pin-overlay",
+			"z": 50,
+			"pointerEvents": "auto"
+		}
+	],
+	"tokens": {
+		"pad": 6,
+		"tabGap": 4,
+		"tabHeight": 28,
+		"radius": 4,
+		"radiusLayer2": 10,
+		"radiusLayer1": 16,
+		"tabMaxWidth": 168,
+		"tabFadeSize": 58,
+		"closeSize": 16,
+		"borderWidth": 1,
+		"tabDurationMs": 170,
+		"layoutDurationMs": 280,
+		"dragThreshold": 4,
+		"resolved": {
+			"layer0": "color(srgb 0.0395294 0.0362353 0.0351373)",
+			"layer1": "color(srgb 0.0875294 0.0802353 0.0778039)",
+			"borderLayer1": "color(srgb 0.368627 0.345098 0.329412 / 0.45)",
+			"layer2": "rgb(36, 33, 32)",
+			"borderLayer2": "color(srgb 0.368627 0.345098 0.329412 / 0.75)",
+			"layer3": "color(srgb 0.211765 0.199294 0.193961)",
+			"tabActiveBg": "color(srgb 0.27451 0.261412 0.254824)"
+		}
+	},
+	"states": {
+		"focusedInstId": "ws1",
+		"focusedPaneId": "p1",
+		"activePane": {
+			"id": "p1",
+			"activeViewId": "terminal"
+		},
+		"activeWorkspace": "ws1",
+		"pin": {
+			"open": false,
+			"mode": "modal",
+			"dockWidth": 380
+		},
+		"motion": {
+			"preset": "full",
+			"reflowMode": "clip",
+			"easing": "expo",
+			"springResponse": 0.3,
+			"springDamping": 1,
+			"tabEasing": "snappy",
+			"tabDurMs": 170,
+			"slowMo": false
+		},
+		"material": {
+			"mode": "solid",
+			"rim": "hairline"
+		},
+		"collapseInactiveTabs": false,
+		"guides": false,
+		"clockMode": "paused"
+	}
+}

@@ -1,0 +1,31 @@
+{
+	"fixture": "single-pane-tabs",
+	"version": 1,
+	"viewport": { "w": 1024, "h": 680 },
+	"layout": {
+		"root": {
+			"type": "tabGroup",
+			"id": "p1",
+			"tabs": ["specs", "index", "globals", "palette", "pane", "notes", "terminal", "tokens", "motion", "fixture", "resolver", "overview"],
+			"activeTabIndex": 6
+		}
+	},
+	"views": {
+		"specs": { "title": "specs.md", "icon": "doc" },
+		"index": { "title": "index.ts", "icon": "code" },
+		"globals": { "title": "globals.css", "icon": "code" },
+		"palette": { "title": "Palette Explorer", "icon": "pane" },
+		"pane": { "title": "Pane.vue", "icon": "code" },
+		"notes": { "title": "release-notes-2026.md", "icon": "doc" },
+		"terminal": { "title": "Terminal", "icon": "term", "text": "$ echo overflowed tab strip\nactive tab is index 6 of 12" },
+		"tokens": { "title": "tokens.json", "icon": "doc" },
+		"motion": { "title": "motion.ts", "icon": "code" },
+		"fixture": { "title": "fixture.json", "icon": "doc" },
+		"resolver": { "title": "rectSolver.ts", "icon": "code" },
+		"overview": { "title": "Overview", "icon": "pane" }
+	},
+	"regions": { "paneIds": ["p1"], "labels": { "p1": "single overflowing pane" } },
+	"motion": { "preset": "full", "reflowMode": "clip", "easing": "expo", "springResponse": 0.3, "springDamping": 1.0, "tabEasing": "snappy", "tabDurMs": 170 },
+	"material": { "mode": "solid", "rim": "hairline" },
+	"guides": false
+}

@@ -3,11 +3,7 @@ import type { Id, LayoutConfig, Motion } from '$lib/types.js';
 import type { ShortcutChord } from '$lib/shortcuts/types.js';
 import { parseLayoutConfig } from '$lib/utils.js';
 import { isWorkspaceIconId, type WorkspaceIconId } from './workspaceIcons.js';
-import {
-	defaultCompositorMode,
-	isCompositorMode,
-	type CompositorMode
-} from './compositorModes.js';
+import { defaultCompositorMode, isCompositorMode, type CompositorMode } from './compositorModes.js';
 import type { LayoutPresetId } from './compositor/layoutPresets.js';
 import type { FloatingPresetId } from './compositor/floatingPresets.js';
 import { normalizeFloatingFrame, type FloatingFrameState } from './floatingWorkspace.js';
@@ -29,7 +25,14 @@ export type TopBarClockPosition = 'trailing' | 'center';
 /** Surface rendering material: solid opaque layers vs translucent frosted glass. */
 export type SurfaceMaterial = 'solid' | 'glass';
 /** Root pane (L0) backdrop source behind surfaces. */
-export type BaseBackdropPreset = 'theme' | 'aurora' | 'ember' | 'dusk' | 'custom';
+export type BaseBackdropPreset =
+	| 'theme'
+	| 'aurora'
+	| 'ember'
+	| 'dusk'
+	| 'mountain'
+	| 'coastal'
+	| 'custom';
 
 export interface DemoSettings {
 	themePresetId: string;
@@ -58,6 +61,8 @@ export interface DemoSettings {
 	baseBackdrop: BaseBackdropPreset;
 	/** Custom image URL or data URI rendered on L0 when `baseBackdrop === 'custom'`. */
 	baseImageUrl: string;
+	/** Display name of an uploaded wallpaper file (for the picker; not rendered). */
+	baseImageName: string;
 	accent: string;
 	pad: number;
 	/** Corner radius for tabs, chips, and nested cards (px). */
@@ -141,6 +146,7 @@ export const DEFAULT_SETTINGS: DemoSettings = {
 	glassScrim: 40,
 	baseBackdrop: 'theme',
 	baseImageUrl: '',
+	baseImageName: '',
 	accent: '#3db8ff',
 	pad: 6,
 	radius: 3,
@@ -510,8 +516,7 @@ function parseWorkspace(raw: unknown): Workspace | null {
 	const rawMode = o['compositorMode'];
 	const compositorMode = isCompositorMode(rawMode) ? rawMode : defaultCompositorMode();
 	const rawPreset = o['layoutPreset'];
-	const layoutPreset =
-		rawPreset === 'empty' || rawPreset === 'zed-like' ? rawPreset : undefined;
+	const layoutPreset = rawPreset === 'empty' || rawPreset === 'zed-like' ? rawPreset : undefined;
 	const rawFloatPreset = o['floatingPreset'];
 	const floatingPreset =
 		rawFloatPreset === 'empty' || rawFloatPreset === 'editor' ? rawFloatPreset : undefined;
@@ -646,7 +651,7 @@ export function loadPinOverlay(): PinOverlayUiState {
 	const raw = readJson<Partial<PinOverlayUiState>>(PIN_OVERLAY_KEY);
 	if (!raw) return { ...DEFAULT_PIN_OVERLAY, tabs: [] };
 	const tabs = Array.isArray(raw.tabs)
-		? (raw.tabs.filter((t): t is Id => typeof t === 'string' && t.length > 0))
+		? raw.tabs.filter((t): t is Id => typeof t === 'string' && t.length > 0)
 		: [];
 	const activeTab =
 		typeof raw.activeTab === 'string' && tabs.includes(raw.activeTab as Id)

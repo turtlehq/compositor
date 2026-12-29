@@ -63,6 +63,7 @@
 		GHOST_CLEANUP_GRACE_MS,
 		GHOST_LERP_SPEED,
 		inferPaneEntrySide,
+		layoutPaneRectsChanged,
 		lerpRect,
 		type MotionCause,
 		reflowTransformStyle,
@@ -626,7 +627,9 @@
 	// incrementally maintaining the map during tree mutations
 	// or using a cache with complex invalidation logic.
 	let nodeParentMap: Map<NodeConfig, ParentEntry> = $derived(
-		internalConfig?.root ? buildNodeParentMap(internalConfig.root) : new Map<NodeConfig, ParentEntry>()
+		internalConfig?.root
+			? buildNodeParentMap(internalConfig.root)
+			: new Map<NodeConfig, ParentEntry>()
 	);
 
 	// Propagate external config changes → internalConfig.
@@ -681,10 +684,7 @@
 	// Validates and deep-clones an external LayoutConfig, ensuring every leaf pane
 	// has a stable `id` (reusing previous pane ids where tab overlap matches).
 	// Returns null and logs an error if any constraint is violated.
-	function createInternalConfig(
-		input: LayoutConfig,
-		prevRoot?: NodeConfig
-	): LayoutConfig | null {
+	function createInternalConfig(input: LayoutConfig, prevRoot?: NodeConfig): LayoutConfig | null {
 		if (!skipValidation) {
 			if (minWidthRatio < 0 || minWidthRatio > 0.5) {
 				console.error('HorizonLayout: minWidthRatio must be between 0 and 0.5');
@@ -1077,9 +1077,14 @@
 	onMount(() => {
 		window.addEventListener('beforeunload', closeAllPopouts);
 		window.addEventListener('pagehide', closeAllPopouts);
+		// Capture phase so host shortcut handlers still see the cause of this event.
+		window.addEventListener('keydown', noteKeyboardMotionCause, true);
+		window.addEventListener('pointerdown', notePointerMotionCause, true);
 		return () => {
 			window.removeEventListener('beforeunload', closeAllPopouts);
 			window.removeEventListener('pagehide', closeAllPopouts);
+			window.removeEventListener('keydown', noteKeyboardMotionCause, true);
+			window.removeEventListener('pointerdown', notePointerMotionCause, true);
 			if (retryRafId !== null) cancelAnimationFrame(retryRafId);
 			cleanupMotionAndDrag();
 			closeAllPopouts();
@@ -1197,6 +1202,17 @@
 	const livePaneSprings = new Map<Id, SpringRectState>();
 	const liveViewSprings = new Map<Id, SpringRectState>();
 	const enteringFadeStarts = new Map<Id, number>();
+	let lastMotionCause: MotionCause = 'pointer';
+	let lastSolvedTargets: { panes: Map<Id, Rect>; views: Map<Id, Rect> } | null = null;
+	let lastMeasureKey = '';
+
+	function noteKeyboardMotionCause() {
+		lastMotionCause = 'keyboard';
+	}
+
+	function notePointerMotionCause() {
+		lastMotionCause = 'pointer';
+	}
 
 	const shakingPanes = new SvelteSet<Id>();
 	const shakeTimers = new Map<Id, ReturnType<typeof setTimeout>>();
@@ -1250,9 +1266,7 @@
 		retiringGhosts = [...retiringGhosts, { key, ...cand, leaving: false }];
 		requestAnimationFrame(() => {
 			requestAnimationFrame(() => {
-				retiringGhosts = retiringGhosts.map((g) =>
-					g.key === key ? { ...g, leaving: true } : g
-				);
+				retiringGhosts = retiringGhosts.map((g) => (g.key === key ? { ...g, leaving: true } : g));
 			});
 		});
 		const timer = setTimeout(() => {
@@ -1308,29 +1322,21 @@
 		});
 	}
 
-	function snapshotRects(): { panes: Map<Id, Rect>; views: Map<Id, Rect> } {
+	function snapshotSolvedTargets(): { panes: Map<Id, Rect>; views: Map<Id, Rect> } {
 		const panes = new Map<Id, Rect>();
 		const viewsMap = new Map<Id, Rect>();
 		for (const p of solved.paneList) {
-			const livePane = livePaneSprings.get(p.id);
-			panes.set(
-				p.id,
-				livePane
-					? { x: livePane.x, y: livePane.y, w: livePane.w, h: livePane.h }
-					: { x: p.x, y: p.y, w: p.w, h: p.h }
-			);
+			panes.set(p.id, { x: p.x, y: p.y, w: p.w, h: p.h });
 			const activeId = p.config.tabs[p.config.activeTabIndex];
 			if (activeId) {
-				const liveView = liveViewSprings.get(activeId);
-				viewsMap.set(
-					activeId,
-					liveView
-						? { x: liveView.x, y: liveView.y, w: liveView.w, h: liveView.h }
-						: contentRectForActivePane(p)
-				);
+				viewsMap.set(activeId, contentRectForActivePane(p));
 			}
 		}
 		return { panes, views: viewsMap };
+	}
+
+	function stageMeasureKey(): string {
+		return `${stageSize.width}x${stageSize.height}:${metrics.gap}:${metrics.tabBarH}:${metrics.toolbarH}:${metrics.cardGap}:${surface}:${hideTabBar ? 1 : 0}:${cardContentInset ? 1 : 0}`;
 	}
 
 	function startReflowAnimation(
@@ -1604,9 +1610,6 @@
 			return;
 		}
 
-		const isSamePaneReorder = hover.kind === 'tabbar' && drag.tabGroup === hover.pane.config;
-		const before = isSamePaneReorder ? null : snapshotRects();
-
 		const res = commitDropHover({
 			config: internalConfig,
 			source: drag.tabGroup,
@@ -1619,9 +1622,6 @@
 			return;
 		}
 		if (!res.committed) return;
-		if (before && !res.samePaneReorder) {
-			startReflowAnimation(before, 'pointer');
-		}
 		if (res.activeViewId) {
 			selectActiveView(res.activeViewId);
 		}
@@ -1717,30 +1717,20 @@
 		}
 	}
 
-	async function commitWithRetiringDiff(
-		action: () => void,
-		cause: MotionCause
-	) {
+	async function commitWithRetiringDiff(action: () => void, cause: MotionCause) {
 		const outSpec = resolveAnimationLeaf('panesOut', motion, cause);
-		const moveSpec = resolveAnimationLeaf('panesMove', motion, cause);
-		if ((!outSpec.enabled && !moveSpec.enabled) || !hasMeasuredStage) {
+		if (!outSpec.enabled || !hasMeasuredStage) {
 			action();
 			return;
 		}
-		const before = snapshotRects();
-		const candidates = outSpec.enabled ? snapshotRetiringCandidates() : new Map();
+		const candidates = snapshotRetiringCandidates();
 		action();
 		await tick();
 		const survivingIds = new Set(solved.paneList.map((p) => p.id));
-		let removedAny = false;
 		for (const [paneId, cand] of candidates) {
 			if (!survivingIds.has(paneId)) {
 				spawnRetiringGhost(cand);
-				removedAny = true;
 			}
-		}
-		if (removedAny || moveSpec.enabled) {
-			startReflowAnimation(before, cause);
 		}
 	}
 
@@ -1859,6 +1849,66 @@
 			minPaneH
 		})
 	);
+
+	// Start pane Move/In from solved-rect diffs so host splits, menu splits,
+	// keyboard splits, drops, and closes share one animation path (ADR-0010).
+	$effect.pre(() => {
+		const paneList = solved.paneList;
+		for (const pane of paneList) {
+			void pane.id;
+			void pane.x;
+			void pane.y;
+			void pane.w;
+			void pane.h;
+			void pane.config.activeTabIndex;
+		}
+		void stageSize.width;
+		void stageSize.height;
+		void metrics.gap;
+		void metrics.tabBarH;
+		void metrics.toolbarH;
+		void metrics.cardGap;
+		void surface;
+		void hideTabBar;
+		void cardContentInset;
+		void hasMeasuredStage;
+		void motion;
+
+		untrack(() => {
+			if (!hasMeasuredStage) {
+				lastSolvedTargets = null;
+				lastMeasureKey = '';
+				return;
+			}
+
+			const next = snapshotSolvedTargets();
+			const measureKey = stageMeasureKey();
+			const skipMotion =
+				activeResizerId !== null || Boolean(dragData) || Boolean(pointerDrag?.active);
+
+			if (!lastSolvedTargets || lastMeasureKey !== measureKey || skipMotion) {
+				lastSolvedTargets = next;
+				lastMeasureKey = measureKey;
+				if (activeResizerId !== null) {
+					if (reflowRaf) {
+						cancelAnimationFrame(reflowRaf);
+						reflowRaf = 0;
+					}
+					livePaneSprings.clear();
+					liveViewSprings.clear();
+					enteringFadeStarts.clear();
+					reflowTransforms = new Map();
+				}
+				return;
+			}
+
+			const before = lastSolvedTargets;
+			lastSolvedTargets = next;
+			lastMeasureKey = measureKey;
+			if (!layoutPaneRectsChanged(before.panes, next.panes)) return;
+			startReflowAnimation(before, lastMotionCause);
+		});
+	});
 
 	function rectToStyle(r: { x: number; y: number; w: number; h: number }): string {
 		if (hasMeasuredStage) {
@@ -2209,7 +2259,10 @@
 							? {
 									x: hasMeasuredStage ? 1 : 0,
 									y: hasMeasuredStage ? metrics.toolbarH + 1 : 0,
-									w: Math.max(0, (hasMeasuredStage ? stageSize.width : 100) - (hasMeasuredStage ? 2 : 0)),
+									w: Math.max(
+										0,
+										(hasMeasuredStage ? stageSize.width : 100) - (hasMeasuredStage ? 2 : 0)
+									),
 									h: Math.max(
 										0,
 										(hasMeasuredStage ? stageSize.height : 100) -
@@ -2330,9 +2383,7 @@
 					<div
 						class="{baseClass}__drop-ghost{pointerDrag.hover.blocked
 							? ` ${baseClass}__drop-ghost--blocked`
-							: ''}{pointerDrag.hover.kind === 'tabbar'
-							? ` ${baseClass}__drop-ghost--slot`
-							: ''}"
+							: ''}{pointerDrag.hover.kind === 'tabbar' ? ` ${baseClass}__drop-ghost--slot` : ''}"
 						style={rectToStyle(ghostPos)}
 						aria-hidden="true"
 					></div>
@@ -2409,8 +2460,8 @@
 					Close {pendingCloseGroup.tabs.length} tabs?
 				</h2>
 				<p class="{baseClass}__dialog-body">
-					This pane contains {pendingCloseGroup.tabs.length} open tabs. Closing it removes all of
-					them from this workspace.
+					This pane contains {pendingCloseGroup.tabs.length} open tabs. Closing it removes all of them
+					from this workspace.
 				</p>
 				<label class="{baseClass}__dialog-check">
 					<input type="checkbox" bind:checked={dontShowCloseConfirm} />

@@ -1,19 +1,13 @@
 <script lang="ts">
 	import { THEME_PRESETS } from '$lib/theme/index.js';
 	import { persistSettings, settings } from '../../demoState.svelte.ts';
-	import {
-		BASE_BACKDROP_LABELS,
-		COLOR_SCHEME_LABELS,
-		MOTION_LABELS,
-		SURFACE_MATERIAL_LABELS
-	} from '../labels.js';
+	import { COLOR_SCHEME_LABELS, MOTION_LABELS, SURFACE_MATERIAL_LABELS } from '../labels.js';
 	import SettingsSection from '../components/SettingsSection.svelte';
-	import SettingsRow from '../components/SettingsRow.svelte';
 	import SliderField from '../components/SliderField.svelte';
 	import SelectField from '../components/SelectField.svelte';
 	import ColorField from '../components/ColorField.svelte';
 	import SwitchRow from '../components/SwitchRow.svelte';
-	import { Input } from '$ui/input/index.js';
+	import WallpaperPicker from '../components/WallpaperPicker.svelte';
 
 	const themeOptions = $derived(
 		THEME_PRESETS.map((preset) => ({ value: preset.id, label: preset.name }))
@@ -27,11 +21,6 @@
 	const motionOptions = Object.entries(MOTION_LABELS).map(([value, label]) => ({ value, label }));
 
 	const materialOptions = Object.entries(SURFACE_MATERIAL_LABELS).map(([value, label]) => ({
-		value,
-		label
-	}));
-
-	const backdropOptions = Object.entries(BASE_BACKDROP_LABELS).map(([value, label]) => ({
 		value,
 		label
 	}));
@@ -91,25 +80,6 @@
 			format={(v) => `${v}%`}
 		/>
 	{/if}
-	<SelectField
-		label="Base backdrop"
-		description="Root layer (L0) fill behind all surfaces."
-		bind:value={settings.baseBackdrop}
-		options={backdropOptions}
-	/>
-	{#if settings.baseBackdrop === 'custom'}
-		<SettingsRow
-			label="Background image URL"
-			description="Paste an image URL or data:image URI for the L0 root backdrop."
-		>
-			<Input
-				type="url"
-				placeholder="https://… or data:image/…"
-				class="h-7 text-xs"
-				bind:value={settings.baseImageUrl}
-			/>
-		</SettingsRow>
-	{/if}
 	<SwitchRow
 		id="settings-brand-inset-layers"
 		label="Inset layer hierarchy (brand)"
@@ -126,7 +96,17 @@
 	<ColorField label="Accent color" bind:value={settings.accent} />
 </SettingsSection>
 
-<SettingsSection title="Layout tokens" description="Spacing and corner radii for the shell, panes, and tabs.">
+<SettingsSection
+	title="Wallpaper"
+	description="Root layer (L0) background behind all surfaces — a theme fill, mesh glow, photo, or your own image."
+>
+	<WallpaperPicker />
+</SettingsSection>
+
+<SettingsSection
+	title="Layout tokens"
+	description="Spacing and corner radii for the shell, panes, and tabs."
+>
 	<SliderField
 		label="Outer padding"
 		bind:value={settings.pad}

@@ -126,7 +126,11 @@ export interface ReflowTransform {
  * Translate + Clip delta from `from` to `to` at eased progress `p` in `[0, 1]`.
  * Never scales panes, keeping text crisp and corner radii undistorted.
  */
-export function computeReflowTransform(from: Rect, to: Rect, easedProgress: number): ReflowTransform {
+export function computeReflowTransform(
+	from: Rect,
+	to: Rect,
+	easedProgress: number
+): ReflowTransform {
 	const clamped = easedProgress <= 0 ? 0 : easedProgress >= 1 ? 1 : easedProgress;
 	const rem = 1 - clamped;
 	if (rem <= 0.0005) {
@@ -313,8 +317,7 @@ export function evaluateSpring(
 		const b = (v0 + zeta * omega * y0) / omegaD;
 		const y = decay * (a * cos + b * sin);
 		const dy =
-			decay *
-			((-zeta * omega * a + omegaD * b) * cos + (-zeta * omega * b - omegaD * a) * sin);
+			decay * ((-zeta * omega * a + omegaD * b) * cos + (-zeta * omega * b - omegaD * a) * sin);
 		return { position: 1 + y, velocity: dy };
 	}
 
@@ -378,9 +381,7 @@ export function stepSpring1D(
 		const a = y0;
 		const b = (v0 + zeta * omega * y0) / omegaD;
 		y = decay * (a * cos + b * sin);
-		dy =
-			decay *
-			((-zeta * omega * a + omegaD * b) * cos + (-zeta * omega * b - omegaD * a) * sin);
+		dy = decay * ((-zeta * omega * a + omegaD * b) * cos + (-zeta * omega * b - omegaD * a) * sin);
 	} else if (zeta <= 1 + 1e-4) {
 		const decay = Math.exp(-omega * dt);
 		const a = y0;
@@ -824,3 +825,27 @@ export function computeTabFlipDeltas(
 	return deltas;
 }
 
+/**
+ * True when pane ids or solved rectangles differ beyond `epsilon` px.
+ * Used to start layout reflow after host, keyboard, or pointer mutations.
+ */
+export function layoutPaneRectsChanged(
+	before: ReadonlyMap<string, Rect>,
+	after: ReadonlyMap<string, Rect>,
+	epsilon: number = 0.5
+): boolean {
+	if (before.size !== after.size) return true;
+	for (const [id, rect] of after) {
+		const prev = before.get(id);
+		if (!prev) return true;
+		if (
+			Math.abs(prev.x - rect.x) > epsilon ||
+			Math.abs(prev.y - rect.y) > epsilon ||
+			Math.abs(prev.w - rect.w) > epsilon ||
+			Math.abs(prev.h - rect.h) > epsilon
+		) {
+			return true;
+		}
+	}
+	return false;
+}

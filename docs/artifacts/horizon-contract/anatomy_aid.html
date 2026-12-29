@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon Layout — Anatomy &amp; Ontology (flat rendering contract)</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fbfbfb, #0c0c0c);
+  --panel: light-dark(#f1f1f1, #111111);
+  --card: light-dark(#ececec, #191919);
+  --well: light-dark(#e4e4e4, #222222);
+  --active: light-dark(#ffffff, #2b2b2b);
+  --text: light-dark(#5c5c5c, #aeaeae);
+  --strong: light-dark(#161616, #fafafa);
+  --muted: light-dark(#8a8a8a, #8f8f8f);
+  --border: light-dark(#dedede, #2e2e2e);
+  --border-strong: light-dark(#c4c4c4, #4b4b4b);
+  --accent: light-dark(#3b5cf6, #4f8bff);
+  --green: light-dark(#1f8a4c, #63a77e);
+  --amber: light-dark(#a06a00, #e0ad48);
+  --red: light-dark(#c8362f, #f06a62);
+  --mono: ui-monospace, Menlo, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 var(--sans); }
+main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+h1 { font: 600 22px var(--mono); color: var(--strong); margin: 0 0 4px; letter-spacing: -0.01em; }
+h2 { font: 600 13px var(--mono); color: var(--strong); margin: 36px 0 10px; padding-top: 14px; border-top: 1px solid var(--border); text-transform: uppercase; letter-spacing: 0.06em; }
+h3 { font: 600 12px var(--mono); color: var(--strong); margin: 18px 0 6px; }
+p { margin: 0 0 10px; max-width: 76ch; }
+.lede { font-size: 15px; max-width: 80ch; }
+code, .mono { font-family: var(--mono); font-size: 12px; color: var(--strong); }
+a { color: var(--accent); }
+table { border-collapse: collapse; width: 100%; font: 12px var(--mono); margin-top: 8px; }
+th, td { text-align: left; padding: 6px 9px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+td { color: var(--strong); }
+td.dim { color: var(--text); }
+.tag { display: inline-block; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); font: 11px var(--mono); color: var(--muted); }
+.tag.accent { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.tag.green { color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
+.tag.amber { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, var(--border)); }
+.tag.red { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
+
+/* Layer stack diagram */
+.stack { position: relative; padding: 16px; background: var(--card); border: 1px solid var(--border); border-radius: 4px; }
+.layerbox { position: relative; border: 1px dashed var(--border-strong); border-radius: 4px; padding: 12px 14px 12px 128px; margin: 6px 0; min-height: 54px; }
+.layerbox .name { position: absolute; left: 12px; top: 10px; width: 108px; font: 600 11px var(--mono); color: var(--strong); }
+.layerbox .meta { font: 11px var(--mono); color: var(--muted); }
+.layerbox .desc { font-size: 12px; color: var(--text); margin-top: 2px; }
+.l0 { background: color-mix(in srgb, var(--panel) 70%, black); border-color: var(--border-strong); }
+.l1 { background: var(--card); border-color: var(--border-strong); }
+.l2 { background: var(--well); border-color: var(--border-strong); }
+.l3 { background: var(--card); }
+.side { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 10px; }
+.side .layerbox { padding-left: 14px; min-height: 0; }
+.side .layerbox .name { position: static; width: auto; margin-bottom: 4px; display: block; }
+
+/* Radius math + spacing figure */
+.figure { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 18px; overflow-x: auto; }
+.radii { position: relative; width: 420px; height: 240px; margin: 6px auto; }
+.r1 { position: absolute; inset: 0; background: var(--card); border: 1px solid var(--border-strong); border-radius: 16px; }
+.r2 { position: absolute; inset: 6px; background: var(--well); border: 1px solid var(--border-strong); border-radius: 10px; }
+.r3 { position: absolute; left: 13px; right: 13px; top: 40px; bottom: 13px; background: var(--card); border: 1px solid var(--border); border-radius: 4px; }
+.r1 > span, .r2 > span, .r3 > span { position: absolute; font: 11px var(--mono); color: var(--strong); }
+
+.pane-fig { position: relative; width: 560px; height: 260px; }
+.pf-card { position: absolute; inset: 14px 0 0 0; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--card); padding: 6px; }
+.pf-tabbar { height: 28px; display: flex; align-items: center; gap: 4px; }
+.pf-tab { height: 28px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--border); display: inline-flex; align-items: center; font: 11px var(--mono); color: var(--strong); }
+.pf-tab.active { background: var(--active); border-color: var(--border-strong); }
+.pf-well { position: absolute; left: 6px; right: 6px; top: 40px; bottom: 6px; border-radius: 4px; border: 1px solid var(--border); background: var(--well); }
+.dim { position: absolute; font: 11px var(--mono); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+.kv { display: grid; grid-template-columns: 190px 1fr; gap: 2px 10px; font: 12px var(--mono); }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; color: var(--strong); }
+.note { border-left: 2px solid var(--accent); padding: 6px 10px; background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: 12.5px; margin: 10px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Horizon Layout — Anatomy &amp; Ontology</h1>
+  <p class="lede">One page, explicit numbers, for the flat keyed layout. Machine source: <code>src/lib/core/contract.ts</code> (<code>CONTRACT_VERSION</code>, <code>LAYOUT_TOKENS</code>, <code>MOTION_TOKENS</code>, <code>LAYER_STACK</code>, <code>ENTITIES</code>, <code>VISUAL_STATES</code>). Live reference: <code>flat-layout-motion_mockup.html?fixture=root-split-3pane&amp;guides=1</code>. Acceptance: <code>golden/</code> + <code>scripts/capture-horizon-goldens.mjs --check</code>.</p>
+
+  <h2>1 · Layer stack &amp; z-order</h2>
+  <div class="stack">
+    <div class="layerbox l0">
+      <span class="name">L0 root</span>
+      <span class="meta">z 0 · pointer-events: auto · full-bleed, radius 0, border 0</span>
+      <div class="desc">Darkest surface (or wallpaper/mesh). Status bar + workspace card are its direct children.</div>
+      <div class="layerbox l1">
+        <span class="name">L1 workspace</span>
+        <span class="meta">z 1 · pointer-events: children · radius 16 · border 1</span>
+        <div class="desc">Holds the active desk <code>layout-stage</code>. Fixture <code>viewport</code> = this border box (W×H).</div>
+        <div class="layerbox l2">
+          <span class="name">L2 pane card</span>
+          <span class="meta">z 2 · pointer-events: auto · radius 10 · border 1 · pad 6 · gap 6</span>
+          <div class="desc">Border-box card; tab bar (h 28) then content well. Flat keyed <code>pane-layer</code>.</div>
+          <div class="layerbox l3">
+            <span class="name">L3 content</span>
+            <span class="meta">z 3 · pointer-events: children · radius 4 · inset 7</span>
+            <div class="desc">Content well + keyed <code>ViewHost</code> (survives splits/moves).</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="layerbox"><span class="name">view-layer · z 4</span><span class="meta">pointer-events: auto (hosts) · ghosts none</span><div class="desc">ViewHost keyed by view id; RetiringGhost is pointer-transparent.</div></div>
+      <div class="layerbox"><span class="name">resizer-layer · z 5</span><span class="meta">pointer-events: auto</span><div class="desc">Invisible at rest. Hit band owns drag + dblclick-equalize.</div></div>
+      <div class="layerbox"><span class="name">overlay-layer · z 10</span><span class="meta">pointer-events: none</span><div class="desc">DropGhost + RetiringPaneGhost. Only place shadows are allowed.</div></div>
+      <div class="layerbox"><span class="name">pin-overlay · z 50</span><span class="meta">pointer-events: auto</span><div class="desc">Scrim (modal) + PinChassis + dock resizer. Travels across desks.</div></div>
+    </div>
+  </div>
+
+  <h2>2 · Entities</h2>
+  <table>
+    <thead><tr><th>Entity</th><th>Layer</th><th>Geometry</th><th>State keys</th></tr></thead>
+    <tbody>
+      <tr><td>Surface</td><td>L0 root</td><td class="dim">viewport</td><td class="dim">material solid|glass; rim hairline|lit</td></tr>
+      <tr><td>Pane</td><td>L2 pane</td><td class="dim">solver PaneRect (border box)</td><td class="dim">focused, containsFocus, shakeError, clipping</td></tr>
+      <tr><td>TabGroup</td><td>L2 pane</td><td class="dim">PaneRect (state container)</td><td class="dim">locked, activeIsGroup</td></tr>
+      <tr><td>Tab</td><td>L2 pane (inside tab bar)</td><td class="dim">flex row · max 168×28 · gap 4</td><td class="dim">active, collapsed, dragSource, hover, entering, exiting</td></tr>
+      <tr><td>ViewHost</td><td>L3 content</td><td class="dim">contentRectForPane</td><td class="dim">visible, focused, sliding</td></tr>
+      <tr><td>Resizer</td><td>resizer-layer</td><td class="dim">gutter ±4 = 14px mock / 12px core</td><td class="dim">active</td></tr>
+      <tr><td>RetiringGhost</td><td>overlay-layer</td><td class="dim">last pane rect → scale 0.96</td><td class="dim">fading</td></tr>
+      <tr><td>DropGhost</td><td>overlay-layer</td><td class="dim">half/full target pane rect or 3px tab slot</td><td class="dim">tab-slot|split, blocked</td></tr>
+      <tr><td>PinOverlay</td><td>pin-overlay</td><td class="dim">75% centered modal, or 380px right dock</td><td class="dim">open, modal|dock, resizingDock</td></tr>
+    </tbody>
+  </table>
+
+  <h2>3 · Radius math</h2>
+  <div class="grid2">
+    <div class="figure">
+      <div class="radii">
+        <div class="r1"><span style="right:10px;top:6px">L1 r = 4 + 2·6 = 16</span>
+          <div class="r2"><span style="right:10px;top:6px">L2 pane r = 4 + 6 = 10</span>
+            <div class="r3"><span style="left:10px;top:10px">L3 content / tab / controls r = 4</span></div>
+          </div>
+        </div>
+      </div>
+      <p style="text-align:center;font-size:12px;margin:0">Concentric: every layer adds one <code>pad</code> (6) to the inner radius.</p>
+    </div>
+    <div>
+      <dl class="kv">
+        <dt>--hl-radius (base)</dt><dd>4 px</dd>
+        <dt>--hl-radius-layer-2 (pane)</dt><dd>4 + pad = 10 px</dd>
+        <dt>--hl-radius-layer-1 (workspace)</dt><dd>4 + 2·pad = 16 px</dd>
+        <dt>nested group parent L2</dt><dd>same 10 px, transparent content well</dd>
+        <dt>nested child L2 surface</dt><dd>panel 94% + fg 6% (one step lighter)</dd>
+        <dt>nested child L3 surface</dt><dd>panel 87% + fg 13%</dd>
+        <dt>nested active tab bg</dt><dd>panel 79% + fg 21%</dd>
+        <dt>radius 0 mode</dt><dd>squares every layer</dd>
+      </dl>
+      <div class="note">Luminance direction is always back:darker → front:lighter: L0 &lt; L1 &lt; L2 &lt; L3-muted &lt; L3 &lt; tab-active.</div>
+    </div>
+  </div>
+
+  <h2>4 · Spacing &amp; chrome numbers</h2>
+  <div class="figure">
+    <div class="pane-fig">
+      <div class="pf-card">
+        <div class="pf-tabbar">
+          <span class="pf-tab active">Editor</span>
+          <span class="pf-tab">Preview</span>
+          <span class="pf-tab">Notes.md</span>
+          <span class="pf-tab">Terminal</span>
+        </div>
+        <div class="pf-well"></div>
+      </div>
+      <span class="dim" style="left:0;top:0">pane card: border 1 · pad 6 · radius 10</span>
+      <span class="dim" style="left:300px;top:22px">tab h 28 · max-w 168 · gap 4 · pad-x 8</span>
+      <span class="dim" style="left:300px;top:56px">header gap 6 · content well inset 7 · r 4</span>
+      <span class="dim" style="left:300px;top:236px">pane gap 6 (gutter) · resizer hit 14 mock / 12 core</span>
+      <span class="dim" style="left:0;top:236px">icon 12/2 · close 16×16 · overflow fade 58 · counter 11/600</span>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:12px">
+    <table>
+      <thead><tr><th>Token</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>outer pad / pane pad</td><td>6 px</td></tr>
+        <tr><td>tab gap</td><td>4 px</td></tr>
+        <tr><td>tab height</td><td>28 px</td></tr>
+        <tr><td>tab max width</td><td>168 px</td></tr>
+        <tr><td>tab horizontal padding</td><td>8 px</td></tr>
+        <tr><td>tab label gap (icon↔text)</td><td>6 px</td></tr>
+        <tr><td>close button</td><td>16 × 16 px, radius 3</td></tr>
+        <tr><td>border width (cards)</td><td>1 px</td></tr>
+        <tr><td>overflow fade size</td><td>58 px (stops at 24/42/58)</td></tr>
+        <tr><td>overflow counter</td><td>11 px / 600 / tabular</td></tr>
+      </tbody>
+    </table>
+    <table>
+      <thead><tr><th>Token</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>min pane (outer)</td><td>180 × 120 px</td></tr>
+        <tr><td>min pane (group child)</td><td>140 × 96 px</td></tr>
+        <tr><td>split ratio floor</td><td>0.10</td></tr>
+        <tr><td>drag threshold</td><td>4 px</td></tr>
+        <tr><td>drop edge band</td><td>25% of content rect</td></tr>
+        <tr><td>wheel tab throttle</td><td>95 ms</td></tr>
+        <tr><td>resizer handle mark</td><td>2 × 28 px (H) / 28 × 2 px (V)</td></tr>
+        <tr><td>resizer hit band</td><td>14 px mock (gap 6 + 2·4) · 12 px core default</td></tr>
+        <tr><td>pin modal</td><td>75% × 75% centered</td></tr>
+        <tr><td>pin dock</td><td>clamp(260, 55% viewport, dockWidth 380)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>5 · Text roles</h2>
+  <table>
+    <thead><tr><th>Role</th><th>Size</th><th>Weight</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>tabTitle</td><td>12</td><td>500</td><td class="dim">ellipsis, single line, no wrap</td></tr>
+      <tr><td>overflowCounter</td><td>11</td><td>600</td><td class="dim">tabular numerals, chevrons 11px / 2.2 stroke</td></tr>
+      <tr><td>viewSizeLabel</td><td>13</td><td>500</td><td class="dim">tabular; depth sub-label 11 / 0.04em</td></tr>
+      <tr><td>dropGhostLabel</td><td>11</td><td>600</td><td class="dim">"min size" on blocked</td></tr>
+      <tr><td>appBase / tab</td><td>12</td><td>400 / 500</td><td class="dim">ui-sans-serif system stack</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6 · Visual state matrix</h2>
+  <table>
+    <thead><tr><th>Element.state</th><th>Surface</th><th>Border</th><th>Text</th><th>Extra</th></tr></thead>
+    <tbody>
+      <tr><td>tab.rest</td><td class="dim">transparent</td><td class="dim">borderSubtle</td><td class="dim">muted</td><td class="dim">close opacity 0</td></tr>
+      <tr><td>tab.hover</td><td class="dim">layer3Hover</td><td class="dim">borderHover</td><td class="dim">fg</td><td class="dim">close opacity 1</td></tr>
+      <tr><td>tab.active</td><td class="dim">pill tabActiveBg</td><td class="dim">transparent</td><td class="dim">fg</td><td class="dim">close opacity 1</td></tr>
+      <tr><td>tab.dragSource</td><td class="dim">transparent</td><td class="dim">accent dashed</td><td class="dim">muted</td><td class="dim">opacity 0.32</td></tr>
+      <tr><td>tab.collapsed</td><td class="dim">transparent</td><td class="dim">borderSubtle</td><td class="dim">muted</td><td class="dim">28×28 icon-only, close hidden</td></tr>
+      <tr><td>pane.rest</td><td class="dim">layer2</td><td class="dim">borderLayer2</td><td class="dim">fg</td><td class="dim">well brightness 0.88</td></tr>
+      <tr><td>pane.focused</td><td class="dim">layer2</td><td class="dim">frame 75%</td><td class="dim">fg</td><td class="dim">—</td></tr>
+      <tr><td>pane.containsFocus</td><td class="dim">layer2</td><td class="dim">frame 62%</td><td class="dim">fg</td><td class="dim">—</td></tr>
+      <tr><td>pane.shakeError</td><td class="dim">layer2</td><td class="dim">danger</td><td class="dim">fg</td><td class="dim">danger ring 360ms, shake 280ms</td></tr>
+      <tr><td>resizer.rest</td><td class="dim">transparent</td><td class="dim">none</td><td class="dim">—</td><td class="dim">handle opacity 0</td></tr>
+      <tr><td>resizer.active</td><td class="dim">accent</td><td class="dim">none</td><td class="dim">—</td><td class="dim">2×28 handle opacity 1</td></tr>
+      <tr><td>dropGhost.split</td><td class="dim">accent 16%</td><td class="dim">accent 1.5px</td><td class="dim">fg</td><td class="dim">overlay shadow</td></tr>
+      <tr><td>dropGhost.blocked</td><td class="dim">danger 16%</td><td class="dim">danger dashed</td><td class="dim">danger</td><td class="dim">"min size"</td></tr>
+    </tbody>
+  </table>
+
+  <h2>7 · Coordinate contract</h2>
+  <p>All geometry is solved in explicit pixels by the pure rect solver (<code>src/lib/core/rectSolver.ts</code>). QML must not reintroduce <code>RowLayout</code>/<code>ColumnLayout</code> for pane geometry.</p>
+  <ul>
+    <li><b>Fixture viewport</b> <code>{w,h}</code> = the L1 workspace card <b>border box</b>.</li>
+    <li><b>Stage</b> = workspace card inset by its 1px border: <code>{x:1, y:1, w:w−2, h:h−2}</code>.</li>
+    <li><b>Solver input</b>: stage size + <code>outerPadding 6</code>, <code>gap 6</code>, min 180×120; pane rects are relative to the stage, then offset by the stage origin.</li>
+    <li><b>Pane</b> = pane card border box; <b>well</b> = pane inset by 1 border + 6 pad = 7; <b>view host</b> = well area below tab bar: <code>x+7, y+7+28+6, w−14, h−14−28−6</code>.</li>
+    <li><b>Drop hit-testing</b> and <b>resizers</b> consume the same solved rects; no DOM measurement is needed to decide layout.</li>
+  </ul>
+</main>
+</body>
+</html>

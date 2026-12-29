@@ -1,0 +1,19 @@
+{
+	"fixture": "motion-close-tab",
+	"version": 1,
+	"viewport": { "w": 1024, "h": 680 },
+	"layout": {
+		"root": { "type": "tabGroup", "id": "p1", "tabs": ["editor", "preview", "notes", "terminal"], "activeTabIndex": 1 }
+	},
+	"views": {
+		"editor": { "title": "Editor", "icon": "code" },
+		"preview": { "title": "Preview", "icon": "pane", "text": "Closing tab exit clone fades + scales to 0.86." },
+		"notes": { "title": "Notes.md", "icon": "doc" },
+		"terminal": { "title": "Terminal", "icon": "term" }
+	},
+	"regions": { "paneIds": ["p1"], "labels": { "p1": "tab close stage" } },
+	"motion": { "preset": "full", "reflowMode": "clip", "easing": "expo", "springResponse": 0.3, "springDamping": 1.0, "tabEasing": "snappy", "tabDurMs": 170 },
+	"material": { "mode": "solid", "rim": "hairline" },
+	"sequence": [{ "atMs": 0, "action": { "type": "closeTab", "paneId": "p1", "viewId": "preview" }, "label": "close active Preview tab" }],
+	"keyframes": [0, 45, 90, 136]
+}

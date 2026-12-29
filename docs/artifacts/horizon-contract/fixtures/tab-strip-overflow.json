@@ -1,0 +1,34 @@
+{
+	"fixture": "tab-strip-overflow",
+	"version": 1,
+	"viewport": { "w": 900, "h": 600 },
+	"layout": {
+		"root": {
+			"type": "split",
+			"direction": "horizontal",
+			"splitPoints": [0.5],
+			"views": [
+				{ "type": "tabGroup", "id": "p1", "tabs": ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10"], "activeTabIndex": 7 },
+				{ "type": "tabGroup", "id": "p2", "tabs": ["preview", "notes"], "activeTabIndex": 0 }
+			]
+		}
+	},
+	"views": {
+		"a1": { "title": "alpha-one.md", "icon": "doc" },
+		"a2": { "title": "alpha-two.ts", "icon": "code" },
+		"a3": { "title": "alpha-three.css", "icon": "code" },
+		"a4": { "title": "alpha-four.json", "icon": "doc" },
+		"a5": { "title": "alpha-five.ts", "icon": "code" },
+		"a6": { "title": "alpha-six.md", "icon": "doc" },
+		"a7": { "title": "alpha-seven.css", "icon": "code" },
+		"a8": { "title": "alpha-eight.ts", "icon": "code" },
+		"a9": { "title": "alpha-nine.md", "icon": "doc" },
+		"a10": { "title": "alpha-ten.json", "icon": "doc" },
+		"preview": { "title": "Preview", "icon": "pane" },
+		"notes": { "title": "Notes.md", "icon": "doc" }
+	},
+	"regions": { "paneIds": ["p1", "p2"], "labels": { "p1": "overflowing left strip", "p2": "short right strip" } },
+	"motion": { "preset": "full", "reflowMode": "clip", "easing": "expo", "springResponse": 0.3, "springDamping": 1.0, "tabEasing": "snappy", "tabDurMs": 170 },
+	"material": { "mode": "solid", "rim": "hairline" },
+	"guides": false
+}

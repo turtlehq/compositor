@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon motion contact sheets</title>
+<style>
+  :root { color-scheme: dark; --bg: #0c0c0c; --panel: #111; --border: #2e2e2e; --text: #aeaeae; --strong: #fafafa; --accent: #4f8bff; --mono: ui-monospace, Menlo, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 ui-sans-serif, system-ui; }
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font: 600 20px var(--mono); color: var(--strong); margin: 0 0 4px; }
+  h2 { font: 600 12px var(--mono); color: var(--strong); margin: 32px 0 8px; text-transform: uppercase; letter-spacing: 0.06em; }
+  p { max-width: 78ch; margin: 0 0 12px; }
+  a { color: var(--accent); }
+  code { font: 12px var(--mono); color: var(--strong); }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
+  figure { margin: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--panel); }
+  figure img { display: block; width: 100%; height: auto; background: #060606; }
+  figcaption { padding: 6px 8px; font: 11px var(--mono); color: var(--text); display: flex; justify-content: space-between; gap: 8px; }
+  figcaption b { color: var(--strong); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Horizon motion contact sheets</h1>
+  <p>Frame-stepped captures from the deterministic fixture harness (<code>window.__horizonHarness.scrubTo(ms)</code>). Regenerate with <code>bun scripts/capture-horizon-goldens.mjs</code>; verify with <code>--check</code>. Full timelines live in <a href="motion-catalog.md">motion-catalog.md</a>.</p>
+
+  <h2>Tab switch slide · 170ms Snappy · reveal underneath</h2>
+  <div class="grid">
+    <figure><img src="golden/keyframes/motion-tab-switch-t0.png" alt="t0"><figcaption><b>t 0ms</b><span>Editor active</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-tab-switch-t57.png" alt="t57"><figcaption><b>t 57ms</b><span>outgoing slides out</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-tab-switch-t113.png" alt="t113"><figcaption><b>t 113ms</b><span>mostly settled</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-tab-switch-t170.png" alt="t170"><figcaption><b>t 170ms</b><span>Preview at rest</span></figcaption></figure>
+  </div>
+
+  <h2>Tab close · 136ms exit clone + sibling FLIP</h2>
+  <div class="grid">
+    <figure><img src="golden/keyframes/motion-close-tab-t0.png" alt="t0"><figcaption><b>t 0ms</b><span>before close</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-close-tab-t45.png" alt="t45"><figcaption><b>t 45ms</b><span>clone fades, siblings FLIP</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-close-tab-t90.png" alt="t90"><figcaption><b>t 90ms</b><span>clone shrinking</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-close-tab-t136.png" alt="t136"><figcaption><b>t 136ms</b><span>settled</span></figcaption></figure>
+  </div>
+
+  <h2>Reflow split · 280ms Out Expo · translate + clip</h2>
+  <div class="grid">
+    <figure><img src="golden/keyframes/motion-reflow-split-t0.png" alt="t0"><figcaption><b>t 0ms</b><span>2 panes</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-reflow-split-t70.png" alt="t70"><figcaption><b>t 70ms</b><span>clip receding</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-reflow-split-t140.png" alt="t140"><figcaption><b>t 140ms</b><span>nearly settled</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-reflow-split-t280.png" alt="t280"><figcaption><b>t 280ms</b><span>3 panes</span></figcaption></figure>
+  </div>
+
+  <h2>Pin overlay morph · modal → dock · chassis spring + workspace reflow</h2>
+  <div class="grid">
+    <figure><img src="golden/keyframes/motion-pin-morph-t0.png" alt="t0"><figcaption><b>t 0ms</b><span>rest</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-pin-morph-t120.png" alt="t120"><figcaption><b>t 120ms</b><span>modal open, pinDock fires</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-pin-morph-t260.png" alt="t260"><figcaption><b>t 260ms</b><span>morphing right</span></figcaption></figure>
+    <figure><img src="golden/keyframes/motion-pin-morph-t400.png" alt="t400"><figcaption><b>t 400ms</b><span>docked, workspace reflowed</span></figcaption></figure>
+  </div>
+
+  <h2>Reduced vs instant presets · tab switch</h2>
+  <div class="grid">
+    <figure><img src="golden/keyframes/reduced-tab-switch-t0.png" alt="reduced t0"><figcaption><b>reduced t 0ms</b><span>preset reduced</span></figcaption></figure>
+    <figure><img src="golden/keyframes/reduced-tab-switch-t40.png" alt="reduced t40"><figcaption><b>reduced t 40ms</b><span>≤80ms token slide</span></figcaption></figure>
+    <figure><img src="golden/keyframes/instant-tab-switch-t0.png" alt="instant t0"><figcaption><b>instant t 0ms</b><span>preset instant</span></figcaption></figure>
+    <figure><img src="golden/keyframes/instant-tab-switch-t1.png" alt="instant t1"><figcaption><b>instant t 1ms</b><span>state flip, no tween</span></figcaption></figure>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,397 @@
+{
+	"fixture": "root-split-3pane",
+	"contractVersion": 1,
+	"virtualTimeMs": 0,
+	"frame": 0,
+	"viewport": {
+		"w": 1440,
+		"h": 900
+	},
+	"workspaceCard": {
+		"x": 0,
+		"y": 0,
+		"w": 1440,
+		"h": 900
+	},
+	"stage": {
+		"x": 1,
+		"y": 1,
+		"w": 1438,
+		"h": 898
+	},
+	"geometry": {
+		"panes": [
+			{
+				"id": "p1",
+				"path": "r.0",
+				"solved": {
+					"x": 7,
+					"y": 7,
+					"w": 766.8,
+					"h": 598.4
+				},
+				"dom": {
+					"x": 7,
+					"y": 7,
+					"w": 766.8,
+					"h": 598.39
+				},
+				"focused": true,
+				"activeViewId": "editor",
+				"tabs": [
+					"editor",
+					"preview"
+				]
+			},
+			{
+				"id": "p2",
+				"path": "r.1",
+				"solved": {
+					"x": 779.8,
+					"y": 7,
+					"w": 653.2,
+					"h": 598.4
+				},
+				"dom": {
+					"x": 779.8,
+					"y": 7,
+					"w": 653.19,
+					"h": 598.39
+				},
+				"focused": false,
+				"activeViewId": "notes",
+				"tabs": [
+					"notes"
+				]
+			},
+			{
+				"id": "p3",
+				"path": "r.2",
+				"solved": {
+					"x": 7,
+					"y": 611.4,
+					"w": 1426,
+					"h": 281.6
+				},
+				"dom": {
+					"x": 7,
+					"y": 611.4,
+					"w": 1426,
+					"h": 281.59
+				},
+				"focused": false,
+				"activeViewId": "terminal",
+				"tabs": [
+					"terminal"
+				]
+			}
+		],
+		"content": [
+			{
+				"paneId": "p1",
+				"solved": {
+					"x": 14,
+					"y": 48,
+					"w": 752.8,
+					"h": 550.4
+				},
+				"wellDom": {
+					"x": 14,
+					"y": 48,
+					"w": 752.8,
+					"h": 550.39
+				}
+			},
+			{
+				"paneId": "p2",
+				"solved": {
+					"x": 786.8,
+					"y": 48,
+					"w": 639.2,
+					"h": 550.4
+				},
+				"wellDom": {
+					"x": 786.8,
+					"y": 48,
+					"w": 639.19,
+					"h": 550.39
+				}
+			},
+			{
+				"paneId": "p3",
+				"solved": {
+					"x": 14,
+					"y": 652.4,
+					"w": 1412,
+					"h": 233.6
+				},
+				"wellDom": {
+					"x": 14,
+					"y": 652.4,
+					"w": 1412,
+					"h": 233.59
+				}
+			}
+		],
+		"resizers": [
+			{
+				"id": "rz:r.0:0",
+				"direction": "horizontal",
+				"solved": {
+					"x": 769.8,
+					"y": 7,
+					"w": 14,
+					"h": 598.4
+				},
+				"dom": {
+					"x": 769.8,
+					"y": 7,
+					"w": 14,
+					"h": 598.39
+				},
+				"minRatio": 0.13,
+				"maxRatio": 0.87
+			},
+			{
+				"id": "rz:r:0",
+				"direction": "vertical",
+				"solved": {
+					"x": 7,
+					"y": 601.4,
+					"w": 1426,
+					"h": 14
+				},
+				"dom": {
+					"x": 7,
+					"y": 601.39,
+					"w": 1426,
+					"h": 14
+				},
+				"minRatio": 0.14,
+				"maxRatio": 0.86
+			}
+		],
+		"tabs": [
+			{
+				"paneId": "p1",
+				"viewId": "editor",
+				"active": true,
+				"collapsed": false,
+				"dom": {
+					"x": 14,
+					"y": 14,
+					"w": 168,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p1",
+				"viewId": "preview",
+				"active": false,
+				"collapsed": false,
+				"dom": {
+					"x": 186,
+					"y": 14,
+					"w": 102.55,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p2",
+				"viewId": "notes",
+				"active": true,
+				"collapsed": false,
+				"dom": {
+					"x": 786.8,
+					"y": 14,
+					"w": 113.11,
+					"h": 28
+				}
+			},
+			{
+				"paneId": "p3",
+				"viewId": "terminal",
+				"active": true,
+				"collapsed": false,
+				"dom": {
+					"x": 14,
+					"y": 618.4,
+					"w": 106.39,
+					"h": 28
+				}
+			}
+		],
+		"views": [
+			{
+				"viewId": "editor",
+				"paneId": "p1",
+				"dom": {
+					"x": 14,
+					"y": 48,
+					"w": 752.8,
+					"h": 550.39
+				},
+				"visible": true
+			},
+			{
+				"viewId": "notes",
+				"paneId": "p2",
+				"dom": {
+					"x": 786.8,
+					"y": 48,
+					"w": 639.19,
+					"h": 550.39
+				},
+				"visible": true
+			},
+			{
+				"viewId": "terminal",
+				"paneId": "p3",
+				"dom": {
+					"x": 14,
+					"y": 652.4,
+					"w": 1412,
+					"h": 233.59
+				},
+				"visible": true
+			}
+		],
+		"pills": [
+			{
+				"paneId": "p1",
+				"x": 14,
+				"y": 14,
+				"w": 168,
+				"h": 28,
+				"opacity": 1
+			},
+			{
+				"paneId": "p2",
+				"x": 786.8,
+				"y": 14,
+				"w": 113,
+				"h": 28,
+				"opacity": 1
+			},
+			{
+				"paneId": "p3",
+				"x": 14,
+				"y": 618.4,
+				"w": 106,
+				"h": 28,
+				"opacity": 1
+			}
+		],
+		"pinChassis": null,
+		"dropGhosts": []
+	},
+	"regions": {
+		"paneIds": [
+			"p1",
+			"p2",
+			"p3"
+		],
+		"labels": {
+			"p1": "top-left editor",
+			"p2": "top-right notes",
+			"p3": "bottom terminal"
+		}
+	},
+	"layers": [
+		{
+			"id": "L0.root",
+			"z": 0,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "L1.workspace",
+			"z": 1,
+			"pointerEvents": "children"
+		},
+		{
+			"id": "L2.pane",
+			"z": 2,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "L3.content",
+			"z": 3,
+			"pointerEvents": "children"
+		},
+		{
+			"id": "view-layer",
+			"z": 4,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "resizer-layer",
+			"z": 5,
+			"pointerEvents": "auto"
+		},
+		{
+			"id": "overlay-layer",
+			"z": 10,
+			"pointerEvents": "none"
+		},
+		{
+			"id": "pin-overlay",
+			"z": 50,
+			"pointerEvents": "auto"
+		}
+	],
+	"tokens": {
+		"pad": 6,
+		"tabGap": 4,
+		"tabHeight": 28,
+		"radius": 4,
+		"radiusLayer2": 10,
+		"radiusLayer1": 16,
+		"tabMaxWidth": 168,
+		"tabFadeSize": 58,
+		"closeSize": 16,
+		"borderWidth": 1,
+		"tabDurationMs": 170,
+		"layoutDurationMs": 280,
+		"dragThreshold": 4,
+		"resolved": {
+			"layer0": "color(srgb 0.0395294 0.0362353 0.0351373)",
+			"layer1": "color(srgb 0.0875294 0.0802353 0.0778039)",
+			"borderLayer1": "color(srgb 0.368627 0.345098 0.329412 / 0.45)",
+			"layer2": "rgb(36, 33, 32)",
+			"borderLayer2": "color(srgb 0.368627 0.345098 0.329412 / 0.75)",
+			"layer3": "color(srgb 0.211765 0.199294 0.193961)",
+			"tabActiveBg": "color(srgb 0.27451 0.261412 0.254824)"
+		}
+	},
+	"states": {
+		"focusedInstId": "ws1",
+		"focusedPaneId": "p1",
+		"activePane": {
+			"id": "p1",
+			"activeViewId": "editor"
+		},
+		"activeWorkspace": "ws1",
+		"pin": {
+			"open": false,
+			"mode": "modal",
+			"dockWidth": 380
+		},
+		"motion": {
+			"preset": "full",
+			"reflowMode": "clip",
+			"easing": "expo",
+			"springResponse": 0.3,
+			"springDamping": 1,
+			"tabEasing": "snappy",
+			"tabDurMs": 170,
+			"slowMo": false
+		},
+		"material": {
+			"mode": "solid",
+			"rim": "hairline"
+		},
+		"collapseInactiveTabs": false,
+		"guides": false,
+		"clockMode": "paused"
+	}
+}

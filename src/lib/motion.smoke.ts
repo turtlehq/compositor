@@ -15,6 +15,7 @@ import {
 	GHOST_LERP_SPEED,
 	inferPaneEntrySide,
 	LAYOUT_DURATION_MS,
+	layoutPaneRectsChanged,
 	lerpRect,
 	programmaticScrollBehavior,
 	reflowTransformStyle,
@@ -117,7 +118,11 @@ const gMid = lerpRect({ x: 0, y: 0, w: 100, h: 100 }, { x: 100, y: 0, w: 200, h:
 assert.equal(gMid.settled, false);
 assert.ok(gMid.rect.x > 25 && gMid.rect.x < 40, `expected smooth step, got ${gMid.rect.x}`);
 assert.ok(gMid.rect.w > 125 && gMid.rect.w < 140, `expected smooth width, got ${gMid.rect.w}`);
-const gSnap = lerpRect({ x: 99.8, y: 0.1, w: 200.2, h: 100 }, { x: 100, y: 0, w: 200, h: 100 }, 0.016);
+const gSnap = lerpRect(
+	{ x: 99.8, y: 0.1, w: 200.2, h: 100 },
+	{ x: 100, y: 0, w: 200, h: 100 },
+	0.016
+);
 assert.equal(gSnap.settled, true);
 assert.deepEqual(gSnap.rect, { x: 100, y: 0, w: 200, h: 100 });
 // dt clamp check (0s clamps to 0.001s, huge dt clamps to 0.05s)
@@ -132,7 +137,10 @@ assert.equal(computeShakeOffset(-0.2), 0);
 assert.equal(computeShakeOffset(1), 0);
 assert.equal(computeShakeOffset(1.4), 0);
 assert.ok(computeShakeOffset(0.1) > 4, `expected initial peak > 4, got ${computeShakeOffset(0.1)}`);
-assert.ok(computeShakeOffset(0.3) < 0, `expected opposite swing < 0, got ${computeShakeOffset(0.3)}`);
+assert.ok(
+	computeShakeOffset(0.3) < 0,
+	`expected opposite swing < 0, got ${computeShakeOffset(0.3)}`
+);
 assert.ok(Math.abs(computeShakeOffset(0.9)) < Math.abs(computeShakeOffset(0.1)));
 
 // Sibling tab FLIP deltas (TRL-20)
@@ -261,5 +269,26 @@ assert.ok(Math.abs(entryRight.w - rightChild.w * 0.2) < 1e-6);
 const entryLeft = computePaneEntryFromRect(leftChild, 'left', 0.2);
 assert.equal(entryLeft.x, leftChild.x);
 assert.ok(Math.abs(entryLeft.w - leftChild.w * 0.2) < 1e-6);
+
+const samePanes = new Map([['a', { x: 0, y: 0, w: 100, h: 80 }]]);
+assert.equal(layoutPaneRectsChanged(samePanes, samePanes), false);
+assert.equal(
+	layoutPaneRectsChanged(samePanes, new Map([['a', { x: 0.2, y: 0, w: 100, h: 80 }]])),
+	false
+);
+assert.equal(
+	layoutPaneRectsChanged(samePanes, new Map([['a', { x: 12, y: 0, w: 88, h: 80 }]])),
+	true
+);
+assert.equal(
+	layoutPaneRectsChanged(
+		samePanes,
+		new Map([
+			['a', { x: 0, y: 0, w: 48, h: 80 }],
+			['b', { x: 52, y: 0, w: 48, h: 80 }]
+		])
+	),
+	true
+);
 
 console.log('motion smoke: ok');

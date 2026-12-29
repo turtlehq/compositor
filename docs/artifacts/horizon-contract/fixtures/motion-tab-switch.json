@@ -1,0 +1,19 @@
+{
+	"fixture": "motion-tab-switch",
+	"version": 1,
+	"viewport": { "w": 900, "h": 600 },
+	"layout": {
+		"root": { "type": "tabGroup", "id": "p1", "tabs": ["editor", "preview", "notes", "terminal"], "activeTabIndex": 0 }
+	},
+	"views": {
+		"editor": { "title": "Editor", "icon": "code", "text": "Outgoing view slides out over incoming view." },
+		"preview": { "title": "Preview", "icon": "pane", "text": "Incoming view is revealed underneath." },
+		"notes": { "title": "Notes.md", "icon": "doc" },
+		"terminal": { "title": "Terminal", "icon": "term" }
+	},
+	"regions": { "paneIds": ["p1"], "labels": { "p1": "tab switch stage" } },
+	"motion": { "preset": "full", "reflowMode": "clip", "easing": "expo", "springResponse": 0.3, "springDamping": 1.0, "tabEasing": "snappy", "tabDurMs": 170 },
+	"material": { "mode": "solid", "rim": "hairline" },
+	"sequence": [{ "atMs": 0, "action": { "type": "switchTab", "paneId": "p1", "index": 1 }, "label": "switch to Preview (dir +1)" }],
+	"keyframes": [0, 57, 113, 170]
+}

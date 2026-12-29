@@ -1,0 +1,27 @@
+{
+	"fixture": "motion-reflow-split",
+	"version": 1,
+	"viewport": { "w": 1440, "h": 900 },
+	"layout": {
+		"root": {
+			"type": "split",
+			"direction": "horizontal",
+			"splitPoints": [0.5],
+			"views": [
+				{ "type": "tabGroup", "id": "p1", "tabs": ["editor", "preview"], "activeTabIndex": 0 },
+				{ "type": "tabGroup", "id": "p2", "tabs": ["notes", "terminal"], "activeTabIndex": 0 }
+			]
+		}
+	},
+	"views": {
+		"editor": { "title": "Editor", "icon": "code" },
+		"preview": { "title": "Preview", "icon": "pane" },
+		"notes": { "title": "Notes.md", "icon": "doc" },
+		"terminal": { "title": "Terminal", "icon": "term" }
+	},
+	"regions": { "paneIds": ["p1", "p2"], "labels": { "p1": "left 50%", "p2": "right 50%" } },
+	"motion": { "preset": "full", "reflowMode": "clip", "easing": "expo", "springResponse": 0.3, "springDamping": 1.0, "tabEasing": "snappy", "tabDurMs": 170 },
+	"material": { "mode": "solid", "rim": "hairline" },
+	"sequence": [{ "atMs": 0, "action": { "type": "splitRight", "paneId": "p1" }, "label": "split p1 right (pointer cause)" }],
+	"keyframes": [0, 70, 140, 280]
+}

@@ -53,7 +53,7 @@ Status key: **Done** (implemented & unit-smoke/typecheck verified; live visual Q
 | 4-layer inset ladder (`L0–L3`, `back:darker → front:lighter`) | **Done** | `src/lib/horizon-layout.css` + Turtle `brand/system/tokens.css` |
 | Solid / Frosted glass mode + blur / saturation / contrast sliders | **Done** | `ThemePanel.svelte` + `horizon-layout.css` |
 | Smoky glass scrim (`--hl-glass-scrim`) slider | **Done** | `ThemePanel.svelte` + `demoState.svelte.ts` + `horizon-layout.css` |
-| Custom image URL wallpaper on `L0` | **Partial** | Supports URL / data URI input in `ThemePanel.svelte`; lacks mock's built-in photo presets (mountain/aurora canvas wallpapers) & local file upload picker |
+| Wallpaper picker: mesh presets + photo presets + local file upload on `L0` | **Done** | `WallpaperPicker.svelte` in `ThemePanel.svelte`; procedural Mountain Dusk / Coastal Aurora wallpapers in `src/routes/wallpapers.ts`; uploads downscale and persist as data URL; URL entry retained |
 | Tab overflow fade offset (`max(pill+4, 58px)`) | **Done** | `tabScrollEdgePad()` in `src/lib/TabGroup.svelte` + `--hl-tab-fade-size` |
 | Tab overflow 58px guide overlay | **Missing** | Mock-only diagnostic toggle (`#guides-btn`) |
 
@@ -89,5 +89,5 @@ Status key: **Done** (implemented & unit-smoke/typecheck verified; live visual Q
 2. **Retiring pane ghosts + tab create/close/reorder transitions** (`spawnRetiringPaneGhost`, `spawnClosingTabClone`, sibling FLIP inside `TabGroup.svelte`).
 3. **Cross-boundary drag** (parent ↔ nested `GroupPane`, and workspace ↔ `PinOverlay`).
 4. **Full layout instance inside `PinOverlay` + migrate `FloatingPaneFrame.svelte`** off `LayoutNode.svelte` so `LayoutNode.svelte` / `Split.svelte` can be retired.
-5. **Wallpaper file upload / built-in presets** in `ThemePanel.svelte` and `desktop/.gitignore` cleanup.
+5. `desktop/.gitignore` cleanup for `desktop/.cottontail-tmp/`.
 

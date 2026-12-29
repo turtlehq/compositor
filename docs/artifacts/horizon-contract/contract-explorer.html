@@ -1,0 +1,1224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon Contract — interactive explorer</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#fbfbfb, #0c0c0c);
+    --panel: light-dark(#f5f5f5, #161616);
+    --panel-2: light-dark(#eeeeee, #1a1a1a);
+    --text: light-dark(#5c5c5c, #aeaeae);
+    --strong: light-dark(#161616, #fafafa);
+    --muted: light-dark(#6b6b6b, #8f8f8f);
+    --border: light-dark(#e0e0e0, #2e2e2e);
+    --border-strong: light-dark(#d2d2d2, #4b4b4b);
+    --accent: light-dark(#3b5cf6, #4f8bff);
+    --brand: light-dark(#4f8a74, #7cbfa6);
+    --green: light-dark(#1f8a4c, #63a77e);
+    --amber: light-dark(#a06a00, #e0ad48);
+    --red: light-dark(#c8362f, #f06a62);
+    --mono: ui-monospace, Menlo, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+  header.top { position: sticky; top: 0; z-index: 100; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+  .top-inner { max-width: 1320px; margin: 0 auto; padding: 12px 20px 0; }
+  h1 { font: 600 18px var(--mono); color: var(--strong); margin: 0; letter-spacing: -0.01em; }
+  .sub { font-size: 12.5px; margin: 2px 0 10px; }
+  nav.tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+  nav.tabs button { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; font: 12px var(--mono); color: var(--muted); cursor: pointer; border-radius: 4px 4px 0 0; }
+  nav.tabs button:hover { color: var(--strong); background: var(--panel); }
+  nav.tabs button[aria-selected='true'] { color: var(--strong); border-bottom-color: var(--accent); }
+  main { max-width: 1320px; margin: 0 auto; padding: 20px 20px 72px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  h2 { font: 600 12px var(--mono); color: var(--strong); margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+  h3 { font: 600 12px var(--mono); color: var(--strong); margin: 0 0 8px; }
+  p { margin: 0 0 10px; max-width: 80ch; }
+  code, .mono { font-family: var(--mono); font-size: 12px; color: var(--strong); }
+  a { color: var(--accent); }
+  .muted { color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .controls label { display: inline-flex; align-items: center; gap: 6px; font: 11px var(--mono); color: var(--muted); }
+  select, button, input[type='number'] { font: 12px var(--mono); color: var(--strong); background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--border-strong); background: var(--panel-2); }
+  button.primary { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); color: var(--accent); }
+  input[type='range'] { accent-color: var(--accent); width: 150px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  .grid2.even { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 980px) { .grid2, .grid2.even { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 14px; }
+  .tag { display: inline-block; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); font: 11px var(--mono); color: var(--muted); }
+  .tag.accent { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .tag.red { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
+  .tag.green { color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
+  table { border-collapse: collapse; width: 100%; font: 12px var(--mono); }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  td { color: var(--strong); }
+  td.dim { color: var(--text); }
+  .kv { display: grid; grid-template-columns: 150px 1fr; gap: 3px 10px; font: 12px var(--mono); }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; color: var(--strong); word-break: break-word; }
+  pre { margin: 0; font: 11px/1.5 var(--mono); color: var(--strong); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 8px; overflow: auto; max-height: 260px; }
+
+  /* Geometry stage (fixed dark horizon tokens) */
+  .stage-scroll { background: #060606; border: 1px solid var(--border); border-radius: 6px; padding: 12px; overflow: auto; }
+  .stage-outer { position: relative; margin: 0 auto; }
+  .geo-card { position: absolute; left: 0; top: 0; transform-origin: top left; background: #111; border: 1px solid rgba(75,75,75,.55); border-radius: 16px; overflow: hidden; color: #fafafa; font-family: var(--sans); user-select: none; }
+  .g-pane { position: absolute; background: #191919; border: 1px solid rgba(94,88,84,.4); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+  .g-pane.selected { border-color: #4f8bff; box-shadow: 0 0 0 1px #4f8bff; }
+  .g-tabbar { height: 28px; flex: 0 0 28px; display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .g-tabs { position: relative; height: 28px; flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; }
+  .g-pill { position: absolute; left: 0; top: 0; height: 28px; border-radius: 4px; background: #2e2c2b; border: 1px solid rgba(94,88,84,.55); z-index: 0; pointer-events: none; }
+  .g-tab { position: relative; z-index: 1; height: 28px; max-width: 168px; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 4px; border: 1px solid rgba(94,88,84,.35); font: 500 12px var(--sans); color: #9a918a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .g-tab.active { border-color: transparent; color: #ece7e2; }
+  .g-tab .ico { width: 12px; height: 12px; flex: 0 0 12px; border: 1.5px solid currentColor; border-radius: 3px; opacity: .7; }
+  .g-barbtn { width: 28px; height: 28px; flex: 0 0 28px; display: inline-flex; align-items: center; justify-content: center; color: #9a918a; font-size: 12px; }
+  .g-well { flex: 1 1 0; min-height: 0; border-radius: 4px; border: 1px solid rgba(94,88,84,.28); background: #222; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow: hidden; position: relative; }
+  .g-well .t { font: 500 13px var(--sans); color: #aeaeae; }
+  .g-well .s { font: 11px var(--mono); color: #8f8f8f; }
+  .g-resizer { position: absolute; z-index: 40; pointer-events: auto; display: flex; align-items: center; justify-content: center; }
+  .g-resizer.horizontal { cursor: col-resize; }
+  .g-resizer.vertical { cursor: row-resize; }
+  .g-resizer::after { content: ''; display: block; border-radius: 999px; background: #4f8bff; opacity: 0; transition: opacity 90ms ease; }
+  .g-resizer.horizontal::after { width: 2px; height: 28px; }
+  .g-resizer.vertical::after { width: 28px; height: 2px; }
+  .g-resizer:hover::after, .g-resizer.active::after { opacity: 1; }
+  .g-guides { position: absolute; inset: 0; z-index: 50; pointer-events: none; }
+  .g-guides text { font: 9px var(--mono); fill: #ece7e2; paint-order: stroke; stroke: #000; stroke-width: 2.5px; stroke-linejoin: round; }
+  .inspect-card { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+  .inspect-card .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .inspect-card .head b { font: 600 12px var(--mono); color: var(--strong); }
+  .keyframes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .keyframes button { padding: 3px 7px; font-size: 11px; }
+  .keyframes button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+  .kf-preview img { display: block; max-width: 100%; height: auto; border-radius: 4px; border: 1px solid var(--border); margin-top: 8px; background: #060606; }
+
+  /* Motion lab */
+  .mini-pane { background: #191919; border: 1px solid rgba(94,88,84,.45); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 580px; height: 230px; }
+  .mini-tabbar { height: 28px; flex: 0 0 28px; display: flex; align-items: center; gap: 4px; position: relative; overflow: hidden; }
+  .mini-tab { position: relative; z-index: 1; height: 28px; max-width: 168px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 4px; border: 1px solid rgba(94,88,84,.35); font: 500 12px var(--sans); color: #9a918a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 0 auto; }
+  .mini-tab[data-active='true'] { color: #ece7e2; border-color: transparent; }
+  .mini-pill { position: absolute; left: 0; top: 0; height: 28px; border-radius: 4px; background: #2e2c2b; border: 1px solid rgba(94,88,84,.55); z-index: 0; pointer-events: none; }
+  .mini-body { position: relative; flex: 1 1 0; min-height: 0; border-radius: 4px; border: 1px solid rgba(94,88,84,.28); background: #222; overflow: hidden; }
+  .mini-view { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #aeaeae; font: 13px var(--sans); }
+  .mini-view small { font: 11px var(--mono); color: #8f8f8f; }
+  .mini-view.outgoing { z-index: 2; background: #222; }
+  .readout { font: 11px var(--mono); color: var(--muted); margin-top: 8px; min-height: 18px; }
+  .curve-box { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+  .curve-box svg { flex: 0 0 auto; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+  .mini-reflow-wrap { background: #060606; border: 1px solid rgba(75,75,75,.45); border-radius: 6px; padding: 8px; overflow-x: auto; }
+  .mini-reflow { position: relative; width: 620px; height: 240px; background: #111; border: 1px solid rgba(75,75,75,.55); border-radius: 16px; overflow: hidden; }
+  .rf-pane { position: absolute; background: #191919; border: 1px solid rgba(94,88,84,.45); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+  .rf-tab { height: 28px; align-self: flex-start; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 4px; background: #2e2c2b; font: 500 12px var(--sans); color: #ece7e2; }
+  .rf-well { flex: 1 1 0; min-height: 0; border-radius: 4px; border: 1px solid rgba(94,88,84,.28); background: #222; display: flex; align-items: center; justify-content: center; font: 11px var(--mono); color: #8f8f8f; }
+
+  /* Interaction sandbox */
+  .ix-wrap { background: #060606; border: 1px solid var(--border); border-radius: 6px; padding: 15px; overflow: auto; }
+  .ix-pane { position: relative; background: #191919; border: 1px solid rgba(94,88,84,.45); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .ix-tabbar { height: 28px; flex: 0 0 28px; display: flex; gap: 4px; align-items: center; }
+  .ix-tab { height: 28px; padding: 0 8px; border-radius: 4px; display: inline-flex; align-items: center; font: 500 12px var(--sans); color: #9a918a; border: 1px solid rgba(94,88,84,.35); }
+  .ix-tab.active { color: #ece7e2; border-color: transparent; background: #2e2c2b; }
+  .ix-content { position: relative; flex: 1 1 0; min-height: 0; border-radius: 4px; border: 1px solid rgba(94,88,84,.28); background: #222; overflow: hidden; cursor: crosshair; }
+  .ix-band { position: absolute; border: 1px dashed rgba(224,173,72,.45); display: flex; align-items: center; justify-content: center; font: 10px var(--mono); color: rgba(224,173,72,.85); pointer-events: none; }
+  .ix-ghost { position: absolute; pointer-events: none; background: rgba(79,139,255,.18); border: 1.5px solid #4f8bff; border-radius: 4px; display: flex; align-items: center; justify-content: center; font: 600 11px var(--mono); color: #fafafa; }
+  .ix-ghost.blocked { background: rgba(240,106,98,.16); border: 1.5px dashed #f06a62; color: #f06a62; }
+  .ix-dot { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #fafafa; transform: translate(-50%, -50%); pointer-events: none; }
+
+  /* Anatomy */
+  .layer-stack { display: flex; flex-direction: column; gap: 6px; }
+  .layer { border: 1px dashed var(--border-strong); border-radius: 6px; padding: 10px 12px; cursor: pointer; background: var(--panel); position: relative; }
+  .layer:hover { border-color: var(--accent); }
+  .layer[aria-pressed='true'] { border-color: var(--accent); border-style: solid; box-shadow: 0 0 0 1px var(--accent); }
+  .layer .lname { font: 600 12px var(--mono); color: var(--strong); }
+  .layer .lmeta { font: 11px var(--mono); color: var(--muted); }
+  .layer .ldesc { font-size: 12px; margin-top: 2px; }
+  .layer.nested { margin-left: 18px; }
+  .layer.l0 { background: color-mix(in srgb, var(--panel) 60%, #000); }
+  .layer.l1 { background: var(--panel-2); }
+  .layer.l2 { background: var(--bg); }
+  .layer.l3 { background: var(--panel); }
+  .side-layers { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px; margin-top: 8px; }
+  .side-layers .layer { padding: 8px 10px; }
+
+  /* QML filter */
+  .qml-table tr.hidden { display: none; }
+  #toast { position: fixed; right: 16px; bottom: 16px; z-index: 500; padding: 8px 12px; border-radius: 6px; background: var(--strong); color: var(--bg); font: 12px var(--mono); opacity: 0; transition: opacity 140ms ease; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <h1>Horizon Contract — interactive explorer</h1>
+    <p class="sub">Deterministic geometry workbench, scrubbable motion lab, drop-zone hit-tester, layer anatomy and QML mapping. Source: <code>src/lib/core/contract.ts</code> + <code>fixtures/*.json</code>. Companion docs: <a href="anatomy_aid.html">anatomy</a>, <a href="motion-catalog.md">motion catalog</a>, <a href="interaction-map.md">interaction map</a>, <a href="qml-mapping.md">QML mapping</a>.</p>
+    <nav class="tabs" role="tablist" aria-label="Contract sections">
+      <button role="tab" data-tab="geometry" aria-selected="true">Geometry</button>
+      <button role="tab" data-tab="motion" aria-selected="false">Motion lab</button>
+      <button role="tab" data-tab="interaction" aria-selected="false">Interaction</button>
+      <button role="tab" data-tab="anatomy" aria-selected="false">Anatomy</button>
+      <button role="tab" data-tab="qml" aria-selected="false">QML mapping</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- ══════════ GEOMETRY ══════════ -->
+  <section class="panel active" id="panel-geometry" role="tabpanel">
+    <div class="controls">
+      <label>Fixture <select id="geo-fixture"></select></label>
+      <button id="geo-reset" class="primary" type="button">Reset fixture</button>
+      <label>Width <input id="geo-w" type="number" min="360" max="2000" step="10"></label>
+      <label>Height <input id="geo-h" type="number" min="240" max="1400" step="10"></label>
+      <button type="button" data-vp="1440x900">1440×900</button>
+      <button type="button" data-vp="1024x680">1024×680</button>
+      <button type="button" data-vp="900x600">900×600</button>
+      <button type="button" data-vp="420x760">420×760</button>
+      <label><input id="geo-guides" type="checkbox" checked> Guides</label>
+    </div>
+    <div class="grid2">
+      <div>
+        <div class="stage-scroll" id="geo-scroll"><div class="stage-outer" id="geo-outer"></div></div>
+        <div class="readout" id="geo-hint">Click a pane to inspect · drag a gutter resizer to change splitPoints · double-click a resizer to equalize.</div>
+        <div class="inspect-card" id="geo-keyframes" style="margin-top:12px;display:none">
+          <div class="head"><b>Motion fixture keyframes</b><span class="tag accent">golden/keyframes</span></div>
+          <div class="keyframes" id="geo-kf-buttons"></div>
+          <div class="kf-preview"><img id="geo-kf-img" alt="keyframe preview"></div>
+        </div>
+      </div>
+      <aside class="inspect-card" id="geo-inspector" aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <!-- ══════════ MOTION ══════════ -->
+  <section class="panel" id="panel-motion" role="tabpanel">
+    <p>Scrub the pipeline, don't watch a video. Both demos evaluate the same cubic-bezier control points as the mock and contract. Defaults match the app: Tab <b>Snappy 170ms</b>, layout <b>Out Expo · Dur 0.40s</b>.</p>
+    <div class="grid2 even">
+      <div class="card">
+        <h3>Tab switch slide + pill glide</h3>
+        <div class="controls">
+          <label>Curve <select id="mt-curve">
+            <option value="snappy" selected>Snappy (0.2, 0, 0, 1)</option>
+            <option value="expo">Out Expo (0.16, 1, 0.3, 1)</option>
+            <option value="quint">Out Quint (0.22, 1, 0.36, 1)</option>
+            <option value="inout">In-Out Cubic (0.65, 0, 0.35, 1)</option>
+            <option value="back">Overshoot Back (0.34, 1.38, 0.64, 1)</option>
+          </select></label>
+          <label>Dur <input id="mt-dur" type="range" min="80" max="500" step="10" value="170"> <span id="mt-dur-val" class="mono">170ms</span></label>
+        </div>
+        <div class="controls">
+          <button type="button" id="mt-prev">← Prev</button>
+          <button type="button" id="mt-next" class="primary">Next →</button>
+          <button type="button" id="mt-play">▶ Play</button>
+          <label>Scrub <input id="mt-scrub" type="range" min="0" max="170" step="1" value="0"> <span id="mt-time" class="mono">0ms</span></label>
+        </div>
+        <div class="mini-pane" id="mt-pane">
+          <div class="mini-tabbar" id="mt-tabs"></div>
+          <div class="mini-body" id="mt-body"></div>
+        </div>
+        <div class="readout" id="mt-readout"></div>
+        <div class="curve-box">
+          <svg id="mt-curve-svg" width="150" height="130" viewBox="-8 -12 120 130"></svg>
+          <div class="kv" style="grid-template-columns:90px 1fr">
+            <dt>progress t</dt><dd id="mt-t">0.000</dd>
+            <dt>eased f(t)</dt><dd id="mt-eased">0.000</dd>
+            <dt>slide travel</dt><dd id="mt-travel">0px</dd>
+            <dt>pill x · w</dt><dd id="mt-pill-readout">0 · 0</dd>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Reflow · translate + clip <span class="tag accent">no scale</span></h3>
+        <div class="controls">
+          <label>Curve <select id="rf-curve">
+            <option value="expo" selected>Out Expo (0.16, 1, 0.3, 1)</option>
+            <option value="snappy">Snappy (0.2, 0, 0, 1)</option>
+            <option value="quint">Out Quint (0.22, 1, 0.36, 1)</option>
+            <option value="inout">In-Out Cubic (0.65, 0, 0.35, 1)</option>
+          </select></label>
+          <label>Dur <input id="rf-dur" type="range" min="200" max="500" step="10" value="400"> <span id="rf-dur-val" class="mono">400ms</span></label>
+        </div>
+        <div class="controls">
+          <button type="button" id="rf-split" class="primary">Split p1 → right</button>
+          <button type="button" id="rf-play">▶ Play</button>
+          <label>Scrub <input id="rf-scrub" type="range" min="0" max="400" step="1" value="400"> <span id="rf-time" class="mono">400ms</span></label>
+        </div>
+        <div class="mini-reflow-wrap"><div class="mini-reflow" id="rf-stage"></div></div>
+        <div class="readout" id="rf-readout"></div>
+        <div class="readout muted">p1: 300→147px wide, clipped from the right (layout box stays 300). p3 enters from the 72% seed rect, clipped from the right, then settles at x160 w147. p2 untouched. Clean rest styles at t=dur.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ INTERACTION ══════════ -->
+  <section class="panel" id="panel-interaction" role="tabpanel">
+    <p>Move the pointer inside the pane body. Hit-testing uses the content rect (pane inset 1 border + 6 pad, below the 28px tab bar + 6 gap): outer 25% on each side = split edge, remainder = center. This mirrors <code>hitTestGlobalDropTarget</code> in the mock.</p>
+    <div class="grid2">
+      <div class="card">
+        <div class="controls">
+          <label>Pane width <input id="ix-w" type="range" min="200" max="760" step="4" value="620"> <span id="ix-w-val" class="mono">620px</span></label>
+          <label>Pane height <input id="ix-h" type="range" min="200" max="380" step="4" value="300"> <span id="ix-h-val" class="mono">300px</span></label>
+        </div>
+        <div class="ix-wrap">
+          <div class="ix-pane" id="ix-pane">
+            <div class="ix-tabbar">
+              <span class="ix-tab active">Editor</span><span class="ix-tab">Preview</span><span class="ix-tab">Notes.md</span>
+            </div>
+            <div class="ix-content" id="ix-content">
+              <div class="ix-band" style="left:0;top:0;width:25%;height:100%">left</div>
+              <div class="ix-band" style="left:75%;top:0;width:25%;height:100%">right</div>
+              <div class="ix-band" style="left:25%;top:0;width:50%;height:25%">top</div>
+              <div class="ix-band" style="left:25%;bottom:0;width:50%;height:25%">bottom</div>
+              <div class="ix-band" style="left:25%;top:25%;width:50%;height:50%;border-color:transparent;color:#8f8f8f">center</div>
+              <div class="ix-ghost" id="ix-ghost" style="display:none"></div>
+              <div class="ix-dot" id="ix-dot" style="display:none"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <aside class="inspect-card">
+        <div class="head"><b>Drop target state machine</b><span class="tag accent">live</span></div>
+        <dl class="kv" id="ix-readout"></dl>
+        <p class="readout" style="margin-top:10px">Capacity: horizontal split needs <code>w ≥ 2·180+6 = 366</code>; vertical needs <code>h ≥ 2·120+6 = 246</code>. Shrink the pane to see the blocked state.</p>
+        <h3 style="margin-top:14px">State classes</h3>
+        <table>
+          <thead><tr><th>Class</th><th>Lives in</th></tr></thead>
+          <tbody>
+            <tr><td class="dim">State</td><td class="dim">splitPoints, tabs, activeTabIndex, focusedPaneId, pinState, motion settings</td></tr>
+            <tr><td class="dim">Derived</td><td class="dim">pane/resizer rects, content rect, hit-zones, ghost rects, overflow flags</td></tr>
+            <tr><td class="dim">Transient</td><td class="dim">spring states, dragState, activeResizer, ghosts, clones, FLIP snapshots</td></tr>
+          </tbody>
+        </table>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ══════════ ANATOMY ══════════ -->
+  <section class="panel" id="panel-anatomy" role="tabpanel">
+    <p>Click a layer to highlight it and filter its entities. Numbers come from <code>LAYOUT_TOKENS</code> / <code>MOTION_TOKENS</code> in <code>src/lib/core/contract.ts</code>.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3>Layer stack &amp; z-order</h3>
+        <div class="layer-stack" id="anat-layer-stack"></div>
+        <div class="side-layers" id="anat-side-layers"></div>
+      </div>
+      <aside class="inspect-card" id="anat-detail"></aside>
+    </div>
+    <div class="grid2 even" style="margin-top:16px">
+      <div class="card">
+        <h3>Radius math</h3>
+        <table>
+          <thead><tr><th>Layer</th><th>Formula</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>L3 content / tab / controls</td><td class="dim">base</td><td>4 px</td></tr>
+            <tr><td>L2 pane card</td><td class="dim">base + pad</td><td>10 px</td></tr>
+            <tr><td>L1 workspace card</td><td class="dim">base + 2·pad</td><td>16 px</td></tr>
+            <tr><td>Nested group child L2</td><td class="dim">panel 94% + fg 6%</td><td>10 px</td></tr>
+            <tr><td>Nested child L3</td><td class="dim">panel 87% + fg 13%</td><td>4 px</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Spacing &amp; defaults</h3>
+        <table>
+          <thead><tr><th>Token</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>outer pad · pane pad · pane gap</td><td>6 px</td></tr>
+            <tr><td>tab height · gap · max width</td><td>28 · 4 · 168 px</td></tr>
+            <tr><td>close button · icon</td><td>16×16 · 12 px stroke 2</td></tr>
+            <tr><td>overflow fade · drag threshold</td><td>58 px · 4 px</td></tr>
+            <tr><td>min pane outer / group</td><td>180×120 / 140×96</td></tr>
+            <tr><td>default look</td><td>Glass · Rim Lit · Blur 40 · Scrim 0 · Mountain Dusk</td></tr>
+            <tr><td>default motion</td><td>Clip · Out Expo · Dur 0.40s · Tab Snappy 170ms</td></tr>
+            <tr><td>default tabs</td><td>Fade: Old · Collapse inactive tabs</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ QML ══════════ -->
+  <section class="panel" id="panel-qml" role="tabpanel">
+    <p>Port the contract, not the DOM. Geometry is explicit pixels from the shared core; QML never uses RowLayout/ColumnLayout for pane geometry. Full details: <a href="qml-mapping.md">qml-mapping.md</a>.</p>
+    <div class="controls">
+      <label>Filter <input id="qml-filter" type="search" placeholder="blur, clip, spring, pointer…" style="width:260px"></label>
+    </div>
+    <div class="card" style="padding:0;overflow:auto">
+      <table class="qml-table" id="qml-table">
+        <thead><tr><th style="width:34%">Web mechanism</th><th>QML replacement / decision</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Coordinate contract</h3>
+      <p style="margin-bottom:0">Fixture <code>viewport {w,h}</code> = L1 workspace card border box. Stage = inset by border 1 → <code>{x:1, y:1, w:w−2, h:h−2}</code>. Solver input adds <code>outerPadding 6</code>, <code>gap 6</code>, min <code>180×120</code>. Pane = card border box; well inset <code>1+6=7</code>; view host = <code>x+7, y+41, w−14, h−14−28−6</code>. No DOM/text measurement in the layout path.</p>
+    </div>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="fixtures.bundle.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const fixtures = window.HORIZON_FIXTURES || [];
+
+  const T = { pad: 6, border: 1, radius: 4, rL2: 10, rL1: 16, tabH: 28, tabGap: 4, minW: 180, minH: 120, groupMinW: 140, groupMinH: 96, minRatio: 0.1, tabMaxW: 168, closeSize: 16 };
+  const CURVES = {
+    snappy: [0.2, 0, 0, 1],
+    expo: [0.16, 1, 0.3, 1],
+    quint: [0.22, 1, 0.36, 1],
+    inout: [0.65, 0, 0.35, 1],
+    back: [0.34, 1.38, 0.64, 1]
+  };
+  const CURVE_LABELS = {
+    snappy: 'Snappy (0.2, 0, 0, 1)',
+    expo: 'Out Expo (0.16, 1, 0.3, 1)',
+    quint: 'Out Quint (0.22, 1, 0.36, 1)',
+    inout: 'In-Out Cubic (0.65, 0, 0.35, 1)',
+    back: 'Overshoot Back (0.34, 1.38, 0.64, 1)'
+  };
+
+  function cubicBezier(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const sx = (u) => ((ax * u + bx) * u + cx) * u;
+    const sy = (u) => ((ay * u + by) * u + cy) * u;
+    const dx = (u) => (3 * ax * u + 2 * bx) * u + cx;
+    return (t) => {
+      if (t <= 0) return 0;
+      if (t >= 1) return 1;
+      let u = t;
+      for (let i = 0; i < 6; i++) {
+        const err = sx(u) - t;
+        if (Math.abs(err) < 1e-6) return sy(u);
+        const d = dx(u);
+        if (Math.abs(d) < 1e-6) break;
+        u -= err / d;
+        if (u < 0 || u > 1) break;
+      }
+      let lo = 0, hi = 1;
+      u = t;
+      for (let i = 0; i < 16; i++) {
+        const x = sx(u);
+        if (Math.abs(x - t) < 1e-6) break;
+        if (x < t) lo = u; else hi = u;
+        u = (lo + hi) * 0.5;
+      }
+      return sy(u);
+    };
+  }
+
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => t.classList.remove('show'), 1400);
+  }
+
+  // ── Tabs nav ────────────────────────────────────────────────────────────
+  const panels = ['geometry', 'motion', 'interaction', 'anatomy', 'qml'];
+  function activatePanel(name) {
+    $$('nav.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    panels.forEach((p) => $('#panel-' + p).classList.toggle('active', p === name));
+    if (name === 'geometry') { paintGeo(state.geo.solved); }
+    if (name === 'motion') { renderTabDemo(); renderReflow(); }
+    if (name === 'interaction') { updateDropdownSandbox(null); }
+  }
+  $$('nav.tabs button').forEach((b) => b.addEventListener('click', () => {
+    activatePanel(b.dataset.tab);
+    history.replaceState(null, '', '#' + b.dataset.tab);
+  }));
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // GEOMETRY WORKBENCH
+  // ═══════════════════════════════════════════════════════════════════════
+  function minSpanForNode(node, isHoriz, minW, minH, gap) {
+    if (!node) return 0;
+    if (node.type === 'tabGroup') return isHoriz ? minW : minH;
+    const sameAxis = (node.direction === 'horizontal') === isHoriz;
+    if (sameAxis) {
+      let sum = Math.max(0, node.views.length - 1) * gap;
+      for (const child of node.views) sum += minSpanForNode(child, isHoriz, minW, minH, gap);
+      return sum;
+    }
+    let maxSpan = 0;
+    for (const child of node.views) maxSpan = Math.max(maxSpan, minSpanForNode(child, isHoriz, minW, minH, gap));
+    return maxSpan;
+  }
+
+  function cloneLayout(root) { return JSON.parse(JSON.stringify(root)); }
+
+  function solveLayout(root, viewport) {
+    const stage = { x: T.border, y: T.border, w: Math.max(0, viewport.w - T.border * 2), h: Math.max(0, viewport.h - T.border * 2) };
+    const panes = new Map();
+    const resizers = [];
+    function walk(node, rect, path) {
+      if (!node) return;
+      if (node.type === 'tabGroup') {
+        const id = node.id || path;
+        panes.set(id, { id, path, x: rect.x + stage.x, y: rect.y + stage.y, w: Math.max(0, rect.w), h: Math.max(0, rect.h), node });
+        return;
+      }
+      const isHoriz = node.direction === 'horizontal';
+      const total = isHoriz ? rect.w : rect.h;
+      const count = node.views.length;
+      const usable = Math.max(0, total - Math.max(0, count - 1) * T.pad);
+      let prevRatio = 0;
+      let cursor = isHoriz ? rect.x : rect.y;
+      for (let i = 0; i < count; i++) {
+        const nextRatio = i < node.splitPoints.length ? node.splitPoints[i] : 1;
+        const frac = Math.max(0, nextRatio - prevRatio);
+        const isLast = i === count - 1;
+        const childSpan = isLast ? (isHoriz ? rect.x + rect.w : rect.y + rect.h) - cursor : usable * frac;
+        const childRect = isHoriz
+          ? { x: cursor, y: rect.y, w: Math.max(0, childSpan), h: rect.h }
+          : { x: rect.x, y: cursor, w: rect.w, h: Math.max(0, childSpan) };
+        walk(node.views[i], childRect, `${path}.${i}`);
+        cursor += childSpan;
+        if (i < node.splitPoints.length) {
+          const prevSp = node.splitPoints[i - 1] ?? 0;
+          const nextSp = node.splitPoints[i + 1] ?? 1;
+          const minLeftPx = minSpanForNode(node.views[i], isHoriz, T.minW, T.minH, T.pad);
+          const minRightPx = minSpanForNode(node.views[i + 1], isHoriz, T.minW, T.minH, T.pad);
+          const minLeftFrac = usable > 0 ? Math.max(T.minRatio, minLeftPx / usable) : T.minRatio;
+          const minRightFrac = usable > 0 ? Math.max(T.minRatio, minRightPx / usable) : T.minRatio;
+          let minR = prevSp + minLeftFrac;
+          let maxR = nextSp - minRightFrac;
+          if (minR > maxR) { const mid = (prevSp + nextSp) / 2; minR = mid; maxR = mid; }
+          const hitPad = 3;
+          const hit = T.pad + hitPad * 2;
+          resizers.push({
+            id: `rz:${path}:${i}`, splitNode: node, index: i, direction: node.direction,
+            parentRect: { x: rect.x + stage.x, y: rect.y + stage.y, w: rect.w, h: rect.h },
+            x: isHoriz ? cursor - hitPad + stage.x : rect.x + stage.x,
+            y: isHoriz ? rect.y + stage.y : cursor - hitPad + stage.y,
+            w: isHoriz ? hit : rect.w,
+            h: isHoriz ? rect.h : hit,
+            minRatio: minR, maxRatio: maxR, ratio: node.splitPoints[i], path
+          });
+          cursor += T.pad;
+        }
+        prevRatio = nextRatio;
+      }
+    }
+    if (root) {
+      walk(root, {
+        x: T.pad, y: T.pad,
+        w: Math.max(0, stage.w - T.pad * 2),
+        h: Math.max(0, stage.h - T.pad * 2)
+      }, 'r');
+    }
+    for (const p of panes.values()) {
+      const inset = T.border + T.pad;
+      p.content = {
+        x: p.x + inset, y: p.y + inset + T.tabH + T.pad,
+        w: Math.max(0, p.w - inset * 2),
+        h: Math.max(0, p.h - inset * 2 - T.tabH - T.pad)
+      };
+    }
+    return { stage, panes: Array.from(panes.values()), resizers };
+  }
+
+  const state = {
+    geo: { fixtureId: fixtures[0]?.fixture ?? '', root: null, viewport: { w: 1440, h: 900 }, selectedPaneId: null, guides: true, solved: null, scale: 1, dragRzId: null, kf: 0 }
+  };
+  const geoFixtureSel = $('#geo-fixture');
+  geoFixtureSel.innerHTML = fixtures.map((f) => `<option value="${esc(f.fixture)}">${esc(f.fixture)}</option>`).join('');
+
+  function currentGeoFixture() { return fixtures.find((f) => f.fixture === state.geo.fixtureId); }
+
+  function loadGeoFixture(id) {
+    const fx = fixtures.find((f) => f.fixture === id);
+    if (!fx) return;
+    state.geo.fixtureId = id;
+    state.geo.root = cloneLayout(fx.layout.root);
+    state.geo.viewport = { w: fx.viewport.w, h: fx.viewport.h };
+    state.geo.selectedPaneId = fx.regions?.paneIds?.[0] ?? null;
+    state.geo.kf = 0;
+    geoFixtureSel.value = id;
+    $('#geo-w').value = fx.viewport.w;
+    $('#geo-h').value = fx.viewport.h;
+    renderGeoFull();
+    renderGeoKeyframes(fx);
+  }
+
+  function iconGlyph(name) {
+    const map = { code: '{ }', term: '>_', doc: '≡', layers: '▤', pin: '⚲', pane: '◌', dock: '▥' };
+    return map[name] || '◌';
+  }
+
+  function renderGeoFull() {
+    const fx = currentGeoFixture();
+    if (!fx) return;
+    const root = state.geo.root;
+    const inner = document.createElement('div');
+    inner.className = 'geo-card';
+    inner.id = 'geo-card';
+    const html = [];
+    const allPanes = [];
+    const collect = (node) => {
+      if (!node) return;
+      if (node.type === 'tabGroup') allPanes.push(node);
+      else node.views.forEach(collect);
+    };
+    collect(root);
+    for (const pane of allPanes) {
+      const tabs = pane.tabs.map((vid, idx) => {
+        const meta = fx.views[vid] || { title: vid, icon: 'pane' };
+        const active = idx === pane.activeTabIndex;
+        return `<div class="g-tab ${active ? 'active' : ''}" data-tab-idx="${idx}" data-active="${active}"><span class="ico">${esc(iconGlyph(meta.icon))}</span><span>${esc(meta.title)}</span></div>`;
+      }).join('');
+      const activeVid = pane.tabs[pane.activeTabIndex];
+      const activeMeta = fx.views[activeVid] || { title: activeVid || 'empty' };
+      html.push(`<div class="g-pane" data-pane="${esc(pane.id)}" style="left:0;top:0;width:0;height:0">
+        <div class="g-tabbar">
+          <div class="g-tabs"><div class="g-pill"></div>${tabs}</div>
+          <div class="g-barbtn">+</div><div class="g-barbtn">⋯</div>
+        </div>
+        <div class="g-well"><span class="t">${esc(activeMeta.title)}</span><span class="s" data-sub>${esc(pane.id)}</span></div>
+      </div>`);
+    }
+    // resizer elements are created after first solve (ids depend on path)
+    const solved = solveLayout(root, state.geo.viewport);
+    for (const rz of solved.resizers) {
+      html.push(`<div class="g-resizer ${rz.direction}" data-rz="${esc(rz.id)}" style="left:0;top:0;width:0;height:0"></div>`);
+    }
+    html.push(`<svg class="g-guides" id="geo-guides"></svg>`);
+    inner.innerHTML = html.join('');
+    const outer = $('#geo-outer');
+    outer.innerHTML = '';
+    outer.append(inner);
+    // wire panes + resizers
+    inner.querySelectorAll('.g-pane').forEach((el) => {
+      el.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.g-resizer')) return;
+        state.geo.selectedPaneId = el.dataset.pane;
+        paintGeo(state.geo.solved);
+      });
+    });
+    wireGeoResizers(solved);
+    paintGeo(solved);
+  }
+
+  function wireGeoResizers(solved) {
+    const inner = $('#geo-card');
+    inner.querySelectorAll('.g-resizer').forEach((el) => {
+      let activeRz = null;
+      el.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        const rz = state.geo.solved.resizers.find((r) => r.id === el.dataset.rz);
+        if (!rz) return;
+        e.preventDefault();
+        el.setPointerCapture(e.pointerId);
+        el.classList.add('active');
+        activeRz = rz;
+        state.geo.dragRzId = rz.id;
+        const onMove = (ev) => {
+          if (!activeRz) return;
+          const card = $('#geo-card').getBoundingClientRect();
+          const x = (ev.clientX - card.left) / state.geo.scale;
+          const y = (ev.clientY - card.top) / state.geo.scale;
+          const pr = activeRz.parentRect;
+          let ratio = activeRz.direction === 'horizontal' ? (x - pr.x) / Math.max(1, pr.w) : (y - pr.y) / Math.max(1, pr.h);
+          ratio = Math.max(activeRz.minRatio, Math.min(activeRz.maxRatio, ratio));
+          activeRz.splitNode.splitPoints[activeRz.index] = Number(ratio.toFixed(4));
+          const next = solveLayout(state.geo.root, state.geo.viewport);
+          paintGeo(next);
+        };
+        const onUp = () => {
+          activeRz = null;
+          state.geo.dragRzId = null;
+          el.classList.remove('active');
+          el.removeEventListener('pointermove', onMove);
+          el.removeEventListener('pointerup', onUp);
+          el.removeEventListener('pointercancel', onUp);
+        };
+        el.addEventListener('pointermove', onMove);
+        el.addEventListener('pointerup', onUp);
+        el.addEventListener('pointercancel', onUp);
+      });
+      el.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        const rz = state.geo.solved.resizers.find((r) => r.id === el.dataset.rz);
+        if (!rz) return;
+        const node = rz.splitNode;
+        const prev = node.splitPoints[rz.index - 1] ?? 0;
+        const next = node.splitPoints[rz.index + 1] ?? 1;
+        const mid = (prev + next) / 2;
+        node.splitPoints[rz.index] = Number(Math.max(rz.minRatio, Math.min(rz.maxRatio, mid)).toFixed(4));
+        paintGeo(solveLayout(state.geo.root, state.geo.viewport));
+      });
+    });
+  }
+
+  function paintGeo(solved) {
+    if (!solved) return;
+    state.geo.solved = solved;
+    const fx = currentGeoFixture();
+    const inner = $('#geo-card');
+    if (!inner) return;
+    const vp = state.geo.viewport;
+    const avail = Math.max(240, $('#geo-scroll').clientWidth - 24);
+    const scale = Math.min(1, avail / vp.w);
+    state.geo.scale = scale;
+    const outer = $('#geo-outer');
+    outer.style.width = `${vp.w * scale}px`;
+    outer.style.height = `${vp.h * scale}px`;
+    inner.style.width = `${vp.w}px`;
+    inner.style.height = `${vp.h}px`;
+    inner.style.transform = `scale(${scale})`;
+
+    for (const p of solved.panes) {
+      const el = inner.querySelector(`.g-pane[data-pane="${CSS.escape(p.id)}"]`);
+      if (!el) continue;
+      el.style.left = `${p.x}px`;
+      el.style.top = `${p.y}px`;
+      el.style.width = `${p.w}px`;
+      el.style.height = `${p.h}px`;
+      el.classList.toggle('selected', p.id === state.geo.selectedPaneId);
+      const sub = el.querySelector('[data-sub]');
+      if (sub) sub.textContent = `${p.id} · ${r2(p.w)}×${r2(p.h)}`;
+    }
+    for (const rz of solved.resizers) {
+      const el = inner.querySelector(`.g-resizer[data-rz="${CSS.escape(rz.id)}"]`);
+      if (!el) continue;
+      el.style.left = `${rz.x}px`;
+      el.style.top = `${rz.y}px`;
+      el.style.width = `${rz.w}px`;
+      el.style.height = `${rz.h}px`;
+    }
+    // pills
+    inner.querySelectorAll('.g-pane').forEach((paneEl) => {
+      const active = paneEl.querySelector('.g-tab[data-active="true"]');
+      const pill = paneEl.querySelector('.g-pill');
+      if (active && pill) {
+        pill.style.transform = `translate3d(${active.offsetLeft}px, 0, 0)`;
+        pill.style.width = `${active.offsetWidth}px`;
+      }
+    });
+    paintGeoGuides(solved, inner, vp);
+    paintGeoInspector(solved, fx);
+  }
+
+  function paintGeoGuides(solved, inner, vp) {
+    const svg = inner.querySelector('#geo-guides');
+    if (!svg) return;
+    const show = state.geo.guides || $('#geo-guides')?.checked;
+    svg.setAttribute('viewBox', `0 0 ${vp.w} ${vp.h}`);
+    svg.setAttribute('width', vp.w);
+    svg.setAttribute('height', vp.h);
+    if (!show) { svg.innerHTML = ''; return; }
+    const parts = [];
+    const box = (x, y, w, h, color, dash = '4 3', fill = 'none', sw = 1) => `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(h)}" fill="${fill}" stroke="${color}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+    const label = (x, y, text, color = '#ece7e2') => `<text x="${r2(x)}" y="${r2(y)}" fill="${color}">${esc(text)}</text>`;
+    // workspace border/radius
+    parts.push(`<rect x="0.5" y="0.5" width="${vp.w - 1}" height="${vp.h - 1}" rx="16" fill="none" stroke="#4b4b4b" stroke-dasharray="2 3"/>`);
+    parts.push(label(8, 16, `workspace card ${vp.w}×${vp.h} · radius 16 · border 1`));
+    for (const p of solved.panes) {
+      const selected = p.id === state.geo.selectedPaneId;
+      parts.push(box(p.content.x, p.content.y, p.content.w, p.content.h, '#56c271', '4 3', 'rgba(86,194,113,0.04)', selected ? 1.2 : 0.8));
+      parts.push(label(p.x + 8, p.y + p.h - 8, `${p.id}  x${r2(p.x)} y${r2(p.y)} ${r2(p.w)}×${r2(p.h)} · r10`));
+      if (selected) {
+        const c = p.content;
+        parts.push(label(p.x + p.w - 196, p.y + 7 + T.tabH - 4, `tab bar h28 · gap 4 · tab max-w 168`, '#e0ad48'));
+        parts.push(label(c.x + 5, c.y + 12, `content inset 7 · r4`, '#56c271'));
+        for (const side of ['left', 'right', 'top', 'bottom']) {
+          if (side === 'left') parts.push(box(c.x, c.y, c.w * 0.25, c.h, '#e0ad48', '1 4', 'rgba(224,173,72,0.08)'));
+          if (side === 'right') parts.push(box(c.x + c.w * 0.75, c.y, c.w * 0.25, c.h, '#e0ad48', '1 4', 'rgba(224,173,72,0.08)'));
+          if (side === 'top') parts.push(box(c.x, c.y, c.w, c.h * 0.25, '#e0ad48', '1 4', 'rgba(224,173,72,0.07)'));
+          if (side === 'bottom') parts.push(box(c.x, c.y + c.h * 0.75, c.w, c.h * 0.25, '#e0ad48', '1 4', 'rgba(224,173,72,0.07)'));
+        }
+        parts.push(label(c.x + c.w / 2 - 56, c.y + c.h - 10, 'drop edges 25% · center', '#e0ad48'));
+      }
+    }
+    for (const rz of solved.resizers) {
+      parts.push(box(rz.x, rz.y, rz.w, rz.h, '#f06a62', '3 2', 'rgba(240,106,98,0.16)', 1));
+      parts.push(label(rz.x + rz.w + 3, rz.y + 12, `rz ${r2(rz.w)}px`, '#f06a62'));
+    }
+    svg.innerHTML = parts.join('');
+  }
+
+  function paintGeoInspector(solved, fx) {
+    const el = $('#geo-inspector');
+    if (!el) return;
+    const selected = solved.panes.find((p) => p.id === state.geo.selectedPaneId) || solved.panes[0];
+    const labels = fx.regions?.labels || {};
+    const rzRows = solved.resizers.map((r) => `<tr><td class="dim">${esc(r.id)}</td><td>${r.direction === 'horizontal' ? 'H' : 'V'}</td><td>${r2(r.ratio)}</td><td class="dim">[${r2(r.minRatio)}, ${r2(r.maxRatio)}]</td></tr>`).join('');
+    let paneBlock = '';
+    if (selected) {
+      const c = selected.content;
+      const tabs = selected.node.tabs.map((vid, idx) => `${idx === selected.node.activeTabIndex ? '<b>' + esc(vid) + '</b>' : esc(vid)}`).join(' · ');
+      paneBlock = `
+        <div class="head"><b>${esc(selected.id)}</b><span class="tag accent">${esc(labels[selected.id] || 'pane')}</span></div>
+        <dl class="kv">
+          <dt>path</dt><dd>${esc(selected.path)}</dd>
+          <dt>pane rect</dt><dd>x ${r2(selected.x)} · y ${r2(selected.y)} · w ${r2(selected.w)} · h ${r2(selected.h)}</dd>
+          <dt>content rect</dt><dd>x ${r2(c.x)} · y ${r2(c.y)} · w ${r2(c.w)} · h ${r2(c.h)}</dd>
+          <dt>derivation</dt><dd>content = pane + 7 left · + 41 top · −14 w · −48 h</dd>
+          <dt>tabs</dt><dd>${tabs}</dd>
+          <dt>activeTabIndex</dt><dd>${selected.node.activeTabIndex}</dd>
+        </dl>
+        <div style="margin-top:10px" class="readout">Solved in card coordinates, stage origin (1, 1), outer pad 6, gap 6.</div>`;
+    }
+    el.innerHTML = `
+      ${paneBlock}
+      <div class="head" style="margin-top:14px"><b>Resizers</b><span class="tag">${solved.resizers.length}</span></div>
+      <table><thead><tr><th>id</th><th>dir</th><th>ratio</th><th>clamp</th></tr></thead><tbody>${rzRows || '<tr><td class="dim" colspan="4">none</td></tr>'}</tbody></table>
+      <div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" id="geo-copy">Copy geometry JSON</button>
+      </div>
+      <pre id="geo-json" style="margin-top:8px">${esc(JSON.stringify({
+        fixture: fx.fixture,
+        viewport: state.geo.viewport,
+        panes: solved.panes.map((p) => ({ id: p.id, path: p.path, x: r2(p.x), y: r2(p.y), w: r2(p.w), h: r2(p.h), content: p.content && { x: r2(p.content.x), y: r2(p.content.y), w: r2(p.content.w), h: r2(p.content.h) } })),
+        resizers: solved.resizers.map((rz) => ({ id: rz.id, direction: rz.direction, ratio: r2(rz.ratio), minRatio: r2(rz.minRatio), maxRatio: r2(rz.maxRatio) }))
+      }, null, 1))}</pre>`;
+    const copyBtn = $('#geo-copy');
+    if (copyBtn) copyBtn.addEventListener('click', () => {
+      const text = $('#geo-json').textContent;
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(() => {});
+      toast('Geometry JSON copied');
+    });
+  }
+
+  function renderGeoKeyframes(fx) {
+    const card = $('#geo-keyframes');
+    const kfs = fx.keyframes || [];
+    if (!fx.sequence || kfs.length === 0) { card.style.display = 'none'; return; }
+    card.style.display = '';
+    const pre = kfs[0];
+    state.geo.kf = pre;
+    const btns = $('#geo-kf-buttons');
+    btns.innerHTML = kfs.map((t) => `<button type="button" data-kf="${t}" aria-pressed="${t === pre}">t ${t}ms</button>`).join('');
+    const img = $('#geo-kf-img');
+    const setImg = (t) => {
+      state.geo.kf = t;
+      img.src = `golden/keyframes/${fx.fixture}-t${t}.png`;
+      img.alt = `${fx.fixture} keyframe t=${t}ms`;
+      btns.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.kf) === t)));
+    };
+    btns.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setImg(Number(b.dataset.kf))));
+    setImg(pre);
+  }
+
+  geoFixtureSel.addEventListener('change', (e) => loadGeoFixture(e.target.value));
+  $('#geo-reset').addEventListener('click', () => loadGeoFixture(state.geo.fixtureId));
+  const syncViewportInputs = () => {
+    state.geo.viewport = { w: Math.max(360, Number($('#geo-w').value) || 1440), h: Math.max(240, Number($('#geo-h').value) || 900) };
+    paintGeo(solveLayout(state.geo.root, state.geo.viewport));
+  };
+  $('#geo-w').addEventListener('change', syncViewportInputs);
+  $('#geo-h').addEventListener('change', syncViewportInputs);
+  $$('button[data-vp]').forEach((b) => b.addEventListener('click', () => {
+    const [w, h] = b.dataset.vp.split('x').map(Number);
+    $('#geo-w').value = w; $('#geo-h').value = h;
+    syncViewportInputs();
+  }));
+  $('#geo-guides').addEventListener('change', (e) => { state.geo.guides = e.target.checked; paintGeo(state.geo.solved); });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // MOTION LAB
+  // ═══════════════════════════════════════════════════════════════════════
+  const TAB_DEMO = { titles: ['Editor', 'Preview', 'Notes.md', 'Terminal'], active: 0, from: 0, to: 1, dir: 1, dur: 170, curve: 'snappy', playhead: 0, playing: false, raf: 0 };
+  const mtTabsEl = $('#mt-tabs');
+  const mtBodyEl = $('#mt-body');
+
+  function buildTabDemoDom() {
+    mtTabsEl.innerHTML = `<div class="mini-pill" id="mt-pill"></div>` + TAB_DEMO.titles.map((title, i) => `<div class="mini-tab" data-idx="${i}">${esc(title)}</div>`).join('');
+    mtBodyEl.innerHTML = `
+      <div class="mini-view" id="mt-incoming"><span id="mt-in-title"></span><small>incoming · revealed underneath</small></div>
+      <div class="mini-view outgoing" id="mt-outgoing"><span id="mt-out-title"></span><small>outgoing · clipped to pane body</small></div>`;
+  }
+
+  function drawCurveSvg(svgEl, curveName, t, eased) {
+    const [x1, y1, x2, y2] = CURVES[curveName];
+    const sx = (u) => u * 100, sy = (v) => 100 - v * 100;
+    const d = `M 0 100 C ${x1 * 100} ${100 - y1 * 100} ${x2 * 100} ${100 - y2 * 100} 100 0`;
+    const px = sx(t), py = sy(eased);
+    svgEl.innerHTML = `
+      <line x1="0" y1="100" x2="100" y2="100" stroke="currentColor" stroke-opacity=".25" stroke-width="1"/>
+      <line x1="0" y1="100" x2="0" y2="0" stroke="currentColor" stroke-opacity=".25" stroke-width="1"/>
+      <line x1="0" y1="100" x2="100" y2="0" stroke="currentColor" stroke-opacity=".15" stroke-width="1" stroke-dasharray="2 3"/>
+      <path d="${d}" fill="none" stroke="#4f8bff" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <line x1="${px}" y1="${py}" x2="${px}" y2="100" stroke="#4f8bff" stroke-opacity=".35" stroke-width="1"/>
+      <line x1="0" y1="${py}" x2="${px}" y2="${py}" stroke="#4f8bff" stroke-opacity=".35" stroke-width="1"/>
+      <circle cx="${px}" cy="${py}" r="3" fill="#fafafa" stroke="#4f8bff" stroke-width="1.5"/>
+      <text x="0" y="116" font-size="8" font-family="monospace" fill="#8f8f8f">0</text>
+      <text x="86" y="116" font-size="8" font-family="monospace" fill="#8f8f8f">t=1</text>`;
+  }
+
+  function renderTabDemo() {
+    if (!mtTabsEl.children.length) buildTabDemoDom();
+    const d = TAB_DEMO;
+    const ease = cubicBezier(...CURVES[d.curve]);
+    const prog = d.dur > 0 ? Math.max(0, Math.min(1, d.playhead / d.dur)) : 1;
+    const eased = ease(prog);
+    const tabs = $$('.mini-tab', mtTabsEl);
+    if (tabs.length === 0) return;
+    tabs.forEach((el, i) => el.setAttribute('data-active', String(i === d.to)));
+    const fromTab = tabs[d.from], toTab = tabs[d.to];
+    const pill = $('#mt-pill');
+    let pillX = 0, pillW = 0;
+    if (fromTab && toTab && pill) {
+      pillX = fromTab.offsetLeft + (toTab.offsetLeft - fromTab.offsetLeft) * eased;
+      pillW = fromTab.offsetWidth + (toTab.offsetWidth - fromTab.offsetWidth) * eased;
+      pill.style.transform = `translate3d(${pillX}px, 0, 0)`;
+      pill.style.width = `${pillW}px`;
+    }
+    const travel = Math.max(1, mtBodyEl.clientWidth);
+    const outgoing = $('#mt-outgoing');
+    if (outgoing) outgoing.style.transform = `translate3d(${-d.dir * travel * eased}px, 0, 0)`;
+    $('#mt-in-title').textContent = d.titles[d.to];
+    $('#mt-out-title').textContent = d.titles[d.from];
+    $('#mt-dur-val').textContent = `${d.dur}ms`;
+    $('#mt-time').textContent = `${Math.round(d.playhead)}ms`;
+    $('#mt-scrub').max = String(d.dur);
+    $('#mt-scrub').value = String(Math.round(d.playhead));
+    $('#mt-readout').textContent = `dir ${d.dir > 0 ? '+1 →' : '−1 ←'} · playing=${d.playing} · outgoing translate = ${r2(-d.dir * travel * eased)}px (travel ${travel}px)`;
+    $('#mt-t').textContent = prog.toFixed(3);
+    $('#mt-eased').textContent = eased.toFixed(3);
+    $('#mt-travel').textContent = `${r2(-d.dir * travel * eased)}px / ${travel}px`;
+    $('#mt-pill-readout').textContent = `${r2(pillX)} · ${r2(pillW)}px`;
+    drawCurveSvg($('#mt-curve-svg'), d.curve, prog, eased);
+  }
+
+  function stopTabPlay() {
+    TAB_DEMO.playing = false;
+    if (TAB_DEMO.raf) cancelAnimationFrame(TAB_DEMO.raf);
+    TAB_DEMO.raf = 0;
+    const b = $('#mt-play');
+    if (b) b.textContent = '▶ Play';
+  }
+
+  function playTabDemo() {
+    if (TAB_DEMO.playing) { stopTabPlay(); renderTabDemo(); return; }
+    TAB_DEMO.playing = true;
+    $('#mt-play').textContent = '⏸ Pause';
+    if (TAB_DEMO.playhead >= TAB_DEMO.dur) TAB_DEMO.playhead = 0;
+    let last = performance.now();
+    const tick = (now) => {
+      if (!TAB_DEMO.playing) return;
+      const dt = Math.min(48, now - last);
+      last = now;
+      TAB_DEMO.playhead = Math.min(TAB_DEMO.dur, TAB_DEMO.playhead + dt);
+      renderTabDemo();
+      if (TAB_DEMO.playhead >= TAB_DEMO.dur) { stopTabPlay(); renderTabDemo(); return; }
+      TAB_DEMO.raf = requestAnimationFrame(tick);
+    };
+    TAB_DEMO.raf = requestAnimationFrame(tick);
+  }
+
+  function switchTabDemo(step) {
+    stopTabPlay();
+    const d = TAB_DEMO;
+    const n = d.titles.length;
+    d.from = d.to;
+    d.to = (d.to + step + n) % n;
+    d.dir = step > 0 ? 1 : -1;
+    d.playhead = 0;
+    renderTabDemo();
+    playTabDemo();
+  }
+
+  $('#mt-curve').addEventListener('change', (e) => { TAB_DEMO.curve = e.target.value; stopTabPlay(); renderTabDemo(); });
+  $('#mt-dur').addEventListener('input', (e) => {
+    TAB_DEMO.dur = Number(e.target.value);
+    TAB_DEMO.playhead = Math.min(TAB_DEMO.playhead, TAB_DEMO.dur);
+    renderTabDemo();
+  });
+  $('#mt-scrub').addEventListener('input', (e) => { stopTabPlay(); TAB_DEMO.playhead = Number(e.target.value); renderTabDemo(); });
+  $('#mt-next').addEventListener('click', () => switchTabDemo(1));
+  $('#mt-prev').addEventListener('click', () => switchTabDemo(-1));
+  $('#mt-play').addEventListener('click', playTabDemo);
+
+  // Reflow demo
+  const RF = { dur: 400, curve: 'expo', playhead: 400, playing: false, raf: 0 };
+  const RF_A = { p1: { x: 7, y: 7, w: 300, h: 226 }, p2: { x: 313, y: 7, w: 300, h: 226 } };
+  const RF_B = {
+    p1: { x: 7, y: 7, w: 147, h: 226 },
+    p3: { x: 160, y: 7, w: 147, h: 226 },
+    p2: { x: 313, y: 7, w: 300, h: 226 }
+  };
+  const RF_FROM = {
+    p1: RF_A.p1,
+    p3: { x: 7 + 300 * 0.72, y: 7, w: 300 * 0.28, h: 226 },
+    p2: RF_A.p2
+  };
+  const rfPaneMeta = { p1: 'Editor', p2: 'Preview', p3: 'Terminal' };
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  function renderReflow() {
+    const stage = $('#rf-stage');
+    if (!stage) return;
+    if (!stage.children.length) {
+      stage.innerHTML = ['p1', 'p3', 'p2'].map((id) => `<div class="rf-pane" data-rf="${id}">
+        <div class="rf-tab">${rfPaneMeta[id]}</div>
+        <div class="rf-well" data-rf-well="${id}">${id}</div>
+      </div>`).join('');
+    }
+    const prog = RF.dur > 0 ? Math.max(0, Math.min(1, RF.playhead / RF.dur)) : 1;
+    const eased = cubicBezier(...CURVES[RF.curve])(prog);
+    const info = [];
+    for (const id of ['p1', 'p3', 'p2']) {
+      const from = RF_FROM[id], to = RF_B[id];
+      const el = stage.querySelector(`[data-rf="${id}"]`);
+      const atRest = prog >= 1;
+      const cur = atRest ? { ...to } : {
+        x: lerp(from.x, to.x, eased), y: lerp(from.y, to.y, eased),
+        w: lerp(from.w, to.w, eased), h: lerp(from.h, to.h, eased)
+      };
+      const layoutW = atRest ? to.w : Math.max(from.w, to.w);
+      const layoutH = atRest ? to.h : Math.max(from.h, to.h);
+      const clipR = Math.max(0, layoutW - cur.w);
+      const clipB = Math.max(0, layoutH - cur.h);
+      el.style.left = `${cur.x}px`;
+      el.style.top = `${cur.y}px`;
+      el.style.width = `${layoutW}px`;
+      el.style.height = `${layoutH}px`;
+      el.style.clipPath = `inset(0px ${clipR}px ${clipB}px 0px round 10px)`;
+      el.style.opacity = id === 'p3' ? (prog > 0 ? '1' : '0') : '1';
+      info.push(`${id} x${r2(cur.x)} w${r2(cur.w)} clipR ${r2(clipR)}`);
+    }
+    $('#rf-dur-val').textContent = `${RF.dur}ms`;
+    $('#rf-time').textContent = `${Math.round(RF.playhead)}ms`;
+    $('#rf-scrub').max = String(RF.dur);
+    $('#rf-scrub').value = String(Math.round(RF.playhead));
+    $('#rf-readout').textContent = `t=${r2(prog)} eased=${r2(eased)} · ${info.join(' · ')}`;
+  }
+
+  function stopRfPlay() {
+    RF.playing = false;
+    if (RF.raf) cancelAnimationFrame(RF.raf);
+    RF.raf = 0;
+    const b = $('#rf-play');
+    if (b) b.textContent = '▶ Play';
+  }
+  function playRf() {
+    if (RF.playing) { stopRfPlay(); renderReflow(); return; }
+    RF.playing = true;
+    $('#rf-play').textContent = '⏸ Pause';
+    if (RF.playhead >= RF.dur) RF.playhead = 0;
+    let last = performance.now();
+    const tick = (now) => {
+      if (!RF.playing) return;
+      const dt = Math.min(48, now - last);
+      last = now;
+      RF.playhead = Math.min(RF.dur, RF.playhead + dt);
+      renderReflow();
+      if (RF.playhead >= RF.dur) { stopRfPlay(); renderReflow(); return; }
+      RF.raf = requestAnimationFrame(tick);
+    };
+    RF.raf = requestAnimationFrame(tick);
+  }
+  $('#rf-curve').addEventListener('change', (e) => { RF.curve = e.target.value; stopRfPlay(); renderReflow(); });
+  $('#rf-dur').addEventListener('input', (e) => { RF.dur = Number(e.target.value); RF.playhead = Math.min(RF.playhead, RF.dur); renderReflow(); });
+  $('#rf-scrub').addEventListener('input', (e) => { stopRfPlay(); RF.playhead = Number(e.target.value); renderReflow(); });
+  $('#rf-play').addEventListener('click', playRf);
+  $('#rf-split').addEventListener('click', () => { stopRfPlay(); RF.playhead = 0; renderReflow(); playRf(); });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // INTERACTION SANDBOX
+  // ═══════════════════════════════════════════════════════════════════════
+  const IX = { w: 620, h: 300 };
+  function canSplitGeom(w, h, side) {
+    const minW = T.minW, minH = T.minH, gap = T.pad;
+    return side === 'left' || side === 'right' ? w >= minW * 2 + gap : h >= minH * 2 + gap;
+  }
+  function updateDropdownSandbox(evt) {
+    const pane = $('#ix-pane');
+    const content = $('#ix-content');
+    if (!pane || !content) return;
+    pane.style.width = `${IX.w}px`;
+    pane.style.height = `${IX.h}px`;
+    $('#ix-w-val').textContent = `${IX.w}px`;
+    $('#ix-h-val').textContent = `${IX.h}px`;
+    const readout = $('#ix-readout');
+    const ghost = $('#ix-ghost');
+    const dot = $('#ix-dot');
+    const cw = content.clientWidth, ch = content.clientHeight;
+    if (!evt) {
+      if (ghost) ghost.style.display = 'none';
+      if (dot) dot.style.display = 'none';
+      readout.innerHTML = `
+        <dt>pane</dt><dd>${IX.w} × ${IX.h}px</dd>
+        <dt>content rect</dt><dd>${cw} × ${ch}px</dd>
+        <dt>pointer</dt><dd class="muted">move over the content well</dd>
+        <dt>side</dt><dd class="muted">—</dd>
+        <dt>blocked</dt><dd class="muted">—</dd>`;
+      return;
+    }
+    const cr = content.getBoundingClientRect();
+    const x = Math.max(0, Math.min(cw, evt.clientX - cr.left));
+    const y = Math.max(0, Math.min(ch, evt.clientY - cr.top));
+    const nx = cw > 0 ? x / cw : 0.5;
+    const ny = ch > 0 ? y / ch : 0.5;
+    let side = 'center';
+    if (nx < 0.25) side = 'left';
+    else if (nx > 0.75) side = 'right';
+    else if (ny < 0.25) side = 'top';
+    else if (ny > 0.75) side = 'bottom';
+    const paneW = IX.w, paneH = IX.h;
+    const blocked = side !== 'center' && !canSplitGeom(paneW, paneH, side);
+    // Ghost geometry in content coords: half of pane body (content height/width) per mock ghostRect
+    let gx = 0, gy = 0, gw = cw, gh = ch;
+    if (side === 'left') { gw = Math.max(24, (cw - T.pad) / 2); }
+    else if (side === 'right') { gw = Math.max(24, (cw - T.pad) / 2); gx = cw - gw; }
+    else if (side === 'top') { gh = Math.max(24, (ch - T.pad) / 2); }
+    else if (side === 'bottom') { gh = Math.max(24, (ch - T.pad) / 2); gy = ch - gh; }
+    else { gx = 0; gy = 0; gw = cw; gh = ch; }
+    if (ghost) {
+      ghost.style.display = 'flex';
+      ghost.style.left = `${gx}px`; ghost.style.top = `${gy}px`;
+      ghost.style.width = `${gw}px`; ghost.style.height = `${gh}px`;
+      ghost.classList.toggle('blocked', blocked);
+      ghost.textContent = blocked ? 'min size' : side;
+    }
+    if (dot) {
+      dot.style.display = 'block';
+      dot.style.left = `${x}px`; dot.style.top = `${y}px`;
+    }
+    const reason = side === 'center'
+      ? 'center → move full pane (no split)'
+      : blocked
+        ? `${side} split blocked: ${side === 'left' || side === 'right' ? `w ${paneW} < 366` : `h ${paneH} < 246`}`
+        : `${side} split allowed`;
+    readout.innerHTML = `
+      <dt>pane</dt><dd>${paneW} × ${paneH}px</dd>
+      <dt>content rect</dt><dd>${cw} × ${ch}px</dd>
+      <dt>pointer</dt><dd>x ${r2(x)} · y ${r2(y)} → nx ${nx.toFixed(2)} · ny ${ny.toFixed(2)}</dd>
+      <dt>side</dt><dd><span class="tag ${side === 'center' ? '' : blocked ? 'red' : 'accent'}">${side}</span></dd>
+      <dt>blocked</dt><dd>${blocked ? '<span class="tag red">true</span>' : '<span class="tag green">false</span>'}</dd>
+      <dt>ghost rect</dt><dd>x ${r2(gx)} · y ${r2(gy)} · w ${r2(gw)} · h ${r2(gh)}</dd>
+      <dt>rule</dt><dd>${esc(reason)}</dd>`;
+  }
+  const ixContent = $('#ix-content');
+  ixContent.addEventListener('pointermove', (e) => updateDropdownSandbox(e));
+  ixContent.addEventListener('pointerleave', () => updateDropdownSandbox(null));
+  $('#ix-w').addEventListener('input', (e) => { IX.w = Number(e.target.value); updateDropdownSandbox(null); });
+  $('#ix-h').addEventListener('input', (e) => { IX.h = Number(e.target.value); updateDropdownSandbox(null); });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // ANATOMY
+  // ═══════════════════════════════════════════════════════════════════════
+  const LAYERS = [
+    { id: 'L0.root', z: 0, pe: 'auto', children: ['StatusBar', 'WorkspaceCard'], notes: 'Full-bleed darkest surface (or wallpaper bed), radius 0, border 0. Carries root chrome.', cls: 'l0', nested: false },
+    { id: 'L1.workspace', z: 1, pe: 'children', children: ['LayoutStage', 'PinOverlay'], notes: 'Rounded workspace card (radius 16, border 1) holding the active desk stage. Fixture viewport = this border box.', cls: 'l1', nested: true },
+    { id: 'L2.pane', z: 2, pe: 'auto', children: ['PaneCard[border 1 + padding 6]', 'TabBar'], notes: 'Keyed pane card, radius 10, border 1, padding 6, gap 6.', cls: 'l2', nested: true },
+    { id: 'L3.content', z: 3, pe: 'children', children: ['ViewHost'], notes: 'Content well radius 4; inset 7 from pane edges (1 border + 6 pad); view host sits over it.', cls: 'l3', nested: true }
+  ];
+  const SIDE_LAYERS = [
+    { id: 'view-layer', z: 4, pe: 'auto (hosts) · none (ghosts)', children: ['ViewHost', 'RetiringGhost'], notes: 'Flat keyed view hosts; survive splits/moves. Ghost is pointer-transparent.' },
+    { id: 'resizer-layer', z: 5, pe: 'auto', children: ['Resizer'], notes: 'Gutters silent at rest; hit band owns drag + double-click equalize.' },
+    { id: 'overlay-layer', z: 10, pe: 'none', children: ['DropGhost', 'RetiringPaneGhost'], notes: 'Passing overlays only: shadows and hints allowed here.' },
+    { id: 'pin-overlay', z: 50, pe: 'auto', children: ['PinScrim', 'PinChassis', 'PinResizer'], notes: 'Persistent pinned host; modal scrim; dock reserves workspace width.' }
+  ];
+  const ENTITIES = [
+    { id: 'Surface', layer: 'L0.root', geometry: 'viewport', states: 'material solid|glass · rim hairline|lit' },
+    { id: 'Pane', layer: 'L2.pane', geometry: 'solver PaneRect (border box)', states: 'focused · containsFocus · shakeError · clipping' },
+    { id: 'TabGroup', layer: 'L2.pane', geometry: 'PaneRect', states: 'locked · activeIsGroup' },
+    { id: 'Tab', layer: 'L2.pane', geometry: 'flex row · max 168×28 · gap 4', states: 'active · collapsed · dragSource · hover · entering · exiting' },
+    { id: 'ViewHost', layer: 'L3.content', geometry: 'contentRectForPane', states: 'visible · focused · sliding' },
+    { id: 'Resizer', layer: 'resizer-layer', geometry: 'gutter ±4 = 14px mock / 12px core', states: 'active' },
+    { id: 'RetiringGhost', layer: 'overlay-layer', geometry: 'last pane rect → scale 0.96', states: 'fading' },
+    { id: 'DropGhost', layer: 'overlay-layer', geometry: 'half/full target pane rect or 3px tab slot', states: 'tab-slot|split · blocked' },
+    { id: 'PinOverlay', layer: 'pin-overlay', geometry: '75% centered modal · 380px right dock', states: 'open · modal|dock · resizingDock' }
+  ];
+  let anatSelected = 'L1.workspace';
+
+  function renderAnatomy() {
+    const stack = $('#anat-layer-stack');
+    const side = $('#anat-side-layers');
+    const layerBtn = (l) => `<div class="layer ${l.cls || ''} ${l.nested ? 'nested' : ''}" role="button" tabindex="0" data-layer="${l.id}" aria-pressed="${anatSelected === l.id}">
+      <div class="lname">${l.id} <span class="tag">z ${l.z}</span></div>
+      <div class="lmeta">pointer-events: ${l.pe} · children: ${esc(l.children.join(', '))}</div>
+      <div class="ldesc">${esc(l.notes)}</div>
+    </div>`;
+    stack.innerHTML = LAYERS.map(layerBtn).join('');
+    side.innerHTML = SIDE_LAYERS.map(layerBtn).join('');
+    $$('[data-layer]').forEach((el) => {
+      const pick = () => { anatSelected = el.dataset.layer; renderAnatomy(); };
+      el.addEventListener('click', pick);
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+    });
+    const active = [...LAYERS, ...SIDE_LAYERS].find((l) => l.id === anatSelected) || LAYERS[1];
+    const ents = ENTITIES.filter((e) => e.layer === active.id);
+    $('#anat-detail').innerHTML = `
+      <div class="head"><b>${esc(active.id)}</b><span class="tag accent">z ${active.z}</span></div>
+      <dl class="kv">
+        <dt>pointer-events</dt><dd>${esc(active.pe)}</dd>
+        <dt>children</dt><dd>${esc(active.children.join(', '))}</dd>
+        <dt>notes</dt><dd>${esc(active.notes)}</dd>
+      </dl>
+      <div class="head" style="margin-top:12px"><b>Entities on layer</b><span class="tag">${ents.length}</span></div>
+      <table><thead><tr><th>Entity</th><th>Geometry</th><th>States</th></tr></thead><tbody>
+        ${ents.map((e) => `<tr><td>${esc(e.id)}</td><td class="dim">${esc(e.geometry)}</td><td class="dim">${esc(e.states)}</td></tr>`).join('') || '<tr><td class="dim" colspan="3">No direct entity; structural container.</td></tr>'}
+      </tbody></table>
+      <div class="readout" style="margin-top:10px">Click any layer box to inspect. Stack order = ascending z; pointer-events ownership per layer is listed above.</div>`;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // QML MAPPING
+  // ═══════════════════════════════════════════════════════════════════════
+  const QML_ROWS = [
+    ['CSS transform: translate3d(x, y, 0)', 'Bind x/y/width/height on plain Items. Do not use Transform.translate for pane geometry (complicates hit-testing / child coordinates).'],
+    ['clip-path: inset(0 r b 0 round 10px)', 'Keep final layout box; animate a clipping parent Item { clip: true } (or rounded Rectangle clip) from current w×h to solved rect. Rounded corners via radius 10 / MultiEffect mask.'],
+    ['overflow: hidden', 'Item { clip: true }; rounded host = Rectangle { radius: 4; clip: true } container.'],
+    ['backdrop-filter + color-mix()', 'Precompute resolved RGBA tokens per theme/material (dumpGeometry().tokens.resolved is browser truth); glass = layer stack + MultiEffect blur or ShaderEffect. No CSS color-mix parsing in QML.'],
+    ['mask-image linear-gradient (tab fade)', 'Horizontal gradient Rectangle overlay on each edge (58px, opaque→transparent) or OpacityMask shader. Never alters tab geometry/hit targets; overlay above scroller, below overflow counters.'],
+    ['box-shadow / inset rim', 'Rectangle border 1px for hairlines; MultiEffect shadowEnabled only on passing overlays; ShaderEffect if inset rim needed. Static chrome has no shadows; rim lit is mockup-only.'],
+    ['CSS cubic-bezier tokens', 'QEasingCurve Spline / PropertyAnimation easing.bezierCurve with (0.16,1,0.3,1) Out Expo and (0.2,0,0,1) Snappy; duration from motion tokens (280/170ms) or default app 0.40s drag / 170ms tab.'],
+    ['Spring easing (response/damping)', 'SpringAnimation calibrated to response = 2π/ω, or run the same stepSpring1D integrator (≤1/240s sub-step) driven by fixture clock for pixel parity.'],
+    ['DOM text metrics / text-overflow', 'Text { elide: Text.ElideRight; font.pixelSize; font.weight; maximumLineCount: 1 } with explicit metrics; tab max width 168. Font rasterization is an accepted difference.'],
+    ['pointer capture / capture phase', 'PointerHandler grab semantics on stage root (DragHandler/TapHandler grabPermissions, or root MouseArea preventStealing). Capture root = workspace card; 4px threshold; middle-click close; Escape cancel.'],
+    ['pointerenter focus activation', 'HoverHandler / MouseArea hoverEnabled gated by overlay-blocking state. Touch has no hover; active tab still shows close.'],
+    ['dblclick resizer equalize', 'TapHandler onDoubleTapped or MouseArea onDoubleClicked; midpoint clamped to [minRatio, maxRatio].'],
+    ['wheel tab strip', 'WheelHandler: vertical delta ≥4 and |dy|>|dx| → step active tab ±1, throttle 95ms per pane, clamp ends (no wrap). Horizontal wheel scrolls strip.'],
+    ['keys / ARIA / focus', 'Keys.onPressed + FocusScope per pane; ArrowLeft/Right tab switch, Alt+Arrows instant split, Alt+/ P pin keys; skip when text input focused. Map accessible roles: PageTab/Button/Grouping, checkable/checked, expanded.'],
+    ['CSS custom properties / color-scheme', 'pragma Singleton token object with explicit dark/light variants per material. Brand tokens take precedence. NO runtime color-mix strings.'],
+    ['requestAnimationFrame + performance.now()', 'Fixture mode: deterministic clock, disable native RenderLoop, advance one 1/60s frame per stepFrames(1) or scrub to exact t. Production: normal render loop.'],
+    ['RowLayout / ColumnLayout temptation', 'NOT allowed for pane geometry, tab strip geometry, or resizers. Solver output is explicit pixel rects; bind those rects directly.'],
+    ['Drop ghost follow', 'Mock: 240ms eased cubic retarget. Core: GHOST_LERP_SPEED=24 exponential smoother. Either is accepted until a drop-ghost fixture is frozen; record in parity-log.md.']
+  ];
+  function renderQmlTable(filter = '') {
+    const q = filter.trim().toLowerCase();
+    const tbody = $('#qml-table tbody');
+    tbody.innerHTML = QML_ROWS.map(([web, qml]) => {
+      const hide = q && !(web + ' ' + qml).toLowerCase().includes(q);
+      return `<tr class="${hide ? 'hidden' : ''}"><td>${esc(web)}</td><td class="dim">${esc(qml)}</td></tr>`;
+    }).join('');
+  }
+  $('#qml-filter').addEventListener('input', (e) => renderQmlTable(e.target.value));
+
+  // ── boot ────────────────────────────────────────────────────────────────
+  renderAnatomy();
+  renderQmlTable();
+  if (fixtures.length > 0) {
+    const first = fixtures.some((f) => f.fixture === 'root-split-3pane') ? 'root-split-3pane' : fixtures[0].fixture;
+    loadGeoFixture(first);
+  }
+  const hash = (location.hash || '').replace('#', '');
+  if (panels.includes(hash)) activatePanel(hash);
+  window.addEventListener('resize', () => {
+    if ($('#panel-geometry').classList.contains('active')) paintGeo(state.geo.solved);
+    if ($('#panel-motion').classList.contains('active')) { renderTabDemo(); renderReflow(); }
+  });
+  // Tab demo needs measurement after first paint when panel becomes active; also initial hidden build.
+  buildTabDemoDom();
+})();
+</script>
+</body>
+</html>
