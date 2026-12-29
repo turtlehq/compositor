@@ -7,7 +7,9 @@ import type { ShortcutContext } from './shortcutContext.ts';
 export type Mod =
 	| 'mod'
 	| 'mod+alt'
+	| 'mod+ctrl'
 	| 'mod+shift'
+	| 'mod+ctrl+shift'
 	| 'mod+alt+ctrl'
 	| 'mod+alt+shift'
 	| 'alt'

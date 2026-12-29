@@ -24,8 +24,8 @@
 		actions: ActionDef[];
 	} = $props();
 
-	const APP_NAME = 'Horizon Layout';
-	const APP_VERSION = '1.1.0';
+	const APP_NAME = 'TurtleOS Desktop';
+	const APP_VERSION = '0.0.1';
 
 	let activeSection = $state<SettingsPanelId>('shortcuts');
 

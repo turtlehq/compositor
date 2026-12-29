@@ -40,7 +40,7 @@ function readColor(cssValue: string, property: 'background-color' | 'color'): st
 }
 
 function readTerminalTheme() {
-	const background = readColor('var(--hl-layer-3)', 'background-color') || '#1f1d1c';
+	const background = 'rgba(0, 0, 0, 0)';
 	const foreground = readColor('var(--hl-fg)', 'color') || '#ece7e2';
 	const selection =
 		readColor('color-mix(in srgb, var(--hl-local-accent) 32%, transparent)', 'background-color') ||
@@ -191,6 +191,7 @@ class TerminalSession {
 				lineHeight: 1.25,
 				scrollback: 5000,
 				allowProposedApi: false,
+				allowTransparency: true,
 				screenReaderMode: true,
 				theme: readTerminalTheme()
 			});

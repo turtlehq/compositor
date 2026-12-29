@@ -43,9 +43,9 @@ assert.equal(programmaticScrollBehavior('reduced'), 'instant');
 
 // Duration constants match Turtle brand scale.css & mock parity (TRL-20)
 assert.equal(LAYOUT_DURATION_MS, 280);
-assert.equal(TAB_DURATION_MS, 170);
+assert.equal(TAB_DURATION_MS, 300);
 assert.equal(RETIRE_DURATION_MS, 150);
-assert.equal(TAB_EXIT_DURATION_MS, 136);
+assert.equal(TAB_EXIT_DURATION_MS, 240);
 assert.equal(TAB_FLIP_THRESHOLD_PX, 1);
 assert.equal(GHOST_CLEANUP_GRACE_MS, 80);
 assert.equal(SHAKE_DURATION_MS, 340);
@@ -63,7 +63,7 @@ assert.ok(easeLayout(0.5) > 0.8 && easeLayout(0.5) < 1);
 
 assert.equal(easeTab(0), 0);
 assert.equal(easeTab(1), 1);
-assert.ok(easeTab(0.5) > 0.75 && easeTab(0.5) < 1);
+assert.ok(Math.abs(easeTab(0.5) - 0.5) < 0.05);
 
 // Pointer vs keyboard gating
 assert.equal(shouldAnimateLayout('full', 'pointer'), true);

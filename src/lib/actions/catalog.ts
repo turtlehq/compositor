@@ -2,7 +2,6 @@ import type { ActionDef, LayoutActionOptions } from './types.ts';
 import type { ShortcutChord } from '../shortcuts/types.ts';
 import { isMacPlatform } from '../shortcuts/mod.ts';
 import { PANE_KEYBOARD_NUDGE_STEP } from '../operations.ts';
-import { defaultTabCloseAltChords, defaultTabCloseChord } from './shellCatalog.ts';
 
 /** Filter an action list to those that declare at least one chord. */
 export function chordedActions(actions: ActionDef[]): ActionDef[] {
@@ -56,8 +55,8 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 		id: 'tab.close',
 		label: 'Close tab',
 		category: 'tab',
-		chord: chord('tab.close', defaultTabCloseChord()),
-		altChords: alts('tab.close', defaultTabCloseAltChords()),
+		chord: chord('tab.close', { modifier: 'mod', key: 'x' }),
+		altChords: alts('tab.close', [{ modifier: 'alt', key: 'x' }]),
 		allowInContent: true,
 		keywords: ['close', 'kill'],
 		run: () => layout()?.closeActiveTab()
@@ -107,7 +106,7 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 		id: 'tab.appendPane',
 		label: 'New pane right',
 		category: 'tab',
-		chord: chord('tab.appendPane', { modifier: 'ctrl+alt', key: '/' }),
+		chord: chord('tab.appendPane', { modifier: 'mod+alt', key: '/' }),
 		allowInContent: true,
 		keywords: ['split', 'pane', 'blank', 'right', 'horizontal'],
 		run: () => layout()?.appendActivePane()
@@ -119,11 +118,8 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 					id: 'tab.new',
 					label: 'New tab',
 					category: 'tab',
-					chord: chord('tab.new', { modifier: 'ctrl', key: 't' }),
-					altChords: alts('tab.new', [
-						{ modifier: 'ctrl', key: ' ' },
-						{ modifier: 'alt', key: ' ' }
-					]),
+					chord: chord('tab.new', { modifier: 'alt', key: ' ' }),
+					altChords: alts('tab.new', [{ modifier: 'mod+shift', key: ' ' }, { modifier: 'ctrl', key: 't' }]),
 					allowInContent: true,
 					keywords: ['blank', 'empty', 'pane', 'tab'],
 					run: () => onNewTab()
@@ -137,7 +133,7 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 					id: 'tab.newGroup',
 					label: 'New grouped tab',
 					category: 'tab',
-					chord: chord('tab.newGroup', { modifier: 'ctrl', key: 'g' }),
+					chord: chord('tab.newGroup', { modifier: 'mod', key: 'm' }),
 					allowInContent: true,
 					keywords: ['group', 'grouped', 'tabs', 'container', 'nest'],
 					run: () => onNewGroup()
@@ -149,7 +145,7 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 		id: 'layout.splitRight',
 		label: 'Split right',
 		category: 'layout',
-		chord: chord('layout.splitRight', { modifier: 'ctrl', key: '\\' }),
+		chord: chord('layout.splitRight', { modifier: 'mod', key: '\\' }),
 		allowInContent: true,
 		keywords: ['split', 'horizontal', 'right'],
 		run: () => layout()?.splitActivePane('right')
@@ -159,7 +155,7 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 		id: 'layout.splitDown',
 		label: 'Split down',
 		category: 'layout',
-		chord: chord('layout.splitDown', { modifier: 'ctrl+shift', key: '\\' }),
+		chord: chord('layout.splitDown', { modifier: 'mod+alt', key: '\\' }),
 		allowInContent: true,
 		keywords: ['split', 'vertical', 'down'],
 		run: () => layout()?.splitActivePane('down')
@@ -169,7 +165,7 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 		id: 'layout.splitFibonacci',
 		label: 'Fibonacci split',
 		category: 'layout',
-		chord: chord('layout.splitFibonacci', { modifier: 'ctrl+shift', key: '/' }),
+		chord: chord('layout.splitFibonacci', { modifier: 'mod+ctrl', key: '\\' }),
 		allowInContent: true,
 		keywords: ['split', 'fibonacci', 'spiral'],
 		run: () => layout()?.splitActivePaneFibonacci()
@@ -179,7 +175,7 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 		id: 'layout.frame',
 		label: 'Frame active pane',
 		category: 'layout',
-		chord: chord('layout.frame', { modifier: 'ctrl+alt', key: 'f' }),
+		chord: chord('layout.frame', { modifier: 'mod+alt', key: 'f' }),
 		allowInContent: true,
 		keywords: ['maximize', 'fullscreen', 'focus'],
 		run: () => layout()?.frameActive()
@@ -207,7 +203,7 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 	// because Spaces often eats ⌃←/→, and keep the previous ⌘⇧←/→ fallback.
 	const macPaneFocusAlts = (key: string): ShortcutChord[] | undefined => {
 		if (!isMacPlatform()) return undefined;
-		const alts: ShortcutChord[] = [{ modifier: 'ctrl', key }];
+		const alts: ShortcutChord[] = [{ modifier: 'ctrl', key }, { modifier: 'ctrl+alt', key }];
 		if (key === 'ArrowLeft' || key === 'ArrowRight') {
 			alts.push({ modifier: 'mod+shift', key });
 		}
@@ -242,17 +238,17 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 		});
 
 	const nudge = PANE_KEYBOARD_NUDGE_STEP;
-	paneResize('pane.growWidth', 'Grow pane width', 'horizontal', nudge, { modifier: 'ctrl', key: '=' });
+	paneResize('pane.growWidth', 'Grow pane width', 'horizontal', nudge, { modifier: 'mod', key: '=' });
 	paneResize('pane.shrinkWidth', 'Shrink pane width', 'horizontal', -nudge, {
-		modifier: 'ctrl',
+		modifier: 'mod',
 		key: '-'
 	});
 	paneResize('pane.growHeight', 'Grow pane height', 'vertical', nudge, {
-		modifier: 'ctrl+alt',
+		modifier: 'mod+shift',
 		key: '='
 	});
 	paneResize('pane.shrinkHeight', 'Shrink pane height', 'vertical', -nudge, {
-		modifier: 'ctrl+alt',
+		modifier: 'mod+shift',
 		key: '-'
 	});
 
@@ -263,7 +259,7 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 					id: 'settings.open',
 					label: 'Open settings',
 					category: 'system',
-					chord: chord('settings.open', { modifier: 'ctrl+shift', key: ',' }),
+					chord: chord('settings.open', { modifier: 'mod+shift', key: ',' }),
 					allowInContent: true,
 					keywords: ['preferences', 'options', 'keybindings'],
 					run: () => onOpenSettings()
@@ -276,7 +272,7 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 					id: 'commandPalette.toggle',
 					label: 'Command palette',
 					category: 'system',
-					chord: chord('commandPalette.toggle', { modifier: 'ctrl', key: 'k' }),
+					chord: chord('commandPalette.toggle', { modifier: 'mod', key: ' ' }),
 					allowInContent: true,
 					keywords: ['search', 'commands'],
 					run: () => onCommandPalette()
@@ -289,7 +285,7 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 					id: 'theme.openPalette',
 					label: 'Switch theme',
 					category: 'system',
-					chord: chord('theme.openPalette', { modifier: 'alt+shift', key: 't' }),
+					chord: chord('theme.openPalette', { modifier: 'alt', key: 't' }),
 					allowInContent: true,
 					keywords: ['theme', 'appearance', 'color', 'preset', 'palette'],
 					run: () => onToggleThemePalette()

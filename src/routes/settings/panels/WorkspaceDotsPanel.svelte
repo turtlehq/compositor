@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { settings } from '../../demoState.svelte.ts';
+	import { DEFAULT_SETTINGS, settings } from '../../demoState.svelte.ts';
 	import { DOT_SHAPE_LABELS } from '../labels.js';
 	import SettingsSection from '../components/SettingsSection.svelte';
 	import SliderField from '../components/SliderField.svelte';
@@ -54,6 +54,7 @@
 	<SliderField
 		label="Inactive opacity"
 		bind:value={settings.workspaceDotInactiveOpacity}
+		defaultValue={DEFAULT_SETTINGS.workspaceDotInactiveOpacity}
 		min={0.1}
 		max={1}
 		step={0.01}
@@ -63,6 +64,7 @@
 	<SliderField
 		label="Active opacity"
 		bind:value={settings.workspaceDotActiveOpacity}
+		defaultValue={DEFAULT_SETTINGS.workspaceDotActiveOpacity}
 		min={0.1}
 		max={1}
 		step={0.01}
@@ -75,6 +77,7 @@
 	<SliderField
 		label="Dot size"
 		bind:value={settings.workspaceDotSize}
+		defaultValue={DEFAULT_SETTINGS.workspaceDotSize}
 		min={4}
 		max={14}
 		step={1}
@@ -84,6 +87,7 @@
 	<SliderField
 		label="Active width"
 		bind:value={settings.workspaceDotActiveWidth}
+		defaultValue={DEFAULT_SETTINGS.workspaceDotActiveWidth}
 		min={6}
 		max={32}
 		step={1}
@@ -93,6 +97,7 @@
 	<SliderField
 		label="Gap"
 		bind:value={settings.workspaceDotGap}
+		defaultValue={DEFAULT_SETTINGS.workspaceDotGap}
 		min={2}
 		max={20}
 		step={1}

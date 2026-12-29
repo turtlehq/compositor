@@ -44,7 +44,7 @@ export function buildDemoShellActionCatalog(options: DemoShellActionOptions): Ac
 			id: 'browser.zoomIn',
 			label: 'Zoom in',
 			category: 'browser',
-			chord: chord('browser.zoomIn', { modifier: 'ctrl+shift', key: '=' }),
+			chord: chord('browser.zoomIn', { modifier: 'mod+alt', key: '=' }),
 			allowInContent: true,
 			keywords: ['zoom', 'scale', 'magnify'],
 			run: () => onBrowserZoom(0.1)
@@ -53,7 +53,7 @@ export function buildDemoShellActionCatalog(options: DemoShellActionOptions): Ac
 			id: 'browser.zoomOut',
 			label: 'Zoom out',
 			category: 'browser',
-			chord: chord('browser.zoomOut', { modifier: 'ctrl+shift', key: '-' }),
+			chord: chord('browser.zoomOut', { modifier: 'mod+alt', key: '-' }),
 			allowInContent: true,
 			keywords: ['zoom', 'scale'],
 			run: () => onBrowserZoom(-0.1)
@@ -66,7 +66,7 @@ export function buildDemoShellActionCatalog(options: DemoShellActionOptions): Ac
 					id: 'explorer.toggle',
 					label: 'Focus explorer',
 					category: 'navigation',
-					chord: chord('explorer.toggle', { modifier: 'ctrl', key: '/' }),
+					chord: chord('explorer.toggle', { modifier: 'mod', key: 'b' }),
 					keywords: ['files', 'sidebar', 'toggle', 'focus', 'explorer'],
 					allowInContent: true,
 					run: () => onToggleExplorer()
@@ -79,7 +79,7 @@ export function buildDemoShellActionCatalog(options: DemoShellActionOptions): Ac
 			id: 'sidebar.left',
 			label: 'Toggle left sidebar',
 			category: 'navigation',
-			chord: chord('sidebar.left', { modifier: 'ctrl', key: '[' }),
+			chord: chord('sidebar.left', { modifier: 'mod', key: '[' }),
 			keywords: ['sidebar', 'panel', 'show', 'hide'],
 			allowInContent: true,
 			run: () => onToggleSidebar('left')
@@ -88,7 +88,7 @@ export function buildDemoShellActionCatalog(options: DemoShellActionOptions): Ac
 			id: 'sidebar.right',
 			label: 'Toggle right sidebar',
 			category: 'navigation',
-			chord: chord('sidebar.right', { modifier: 'ctrl', key: ']' }),
+			chord: chord('sidebar.right', { modifier: 'mod', key: ']' }),
 			keywords: ['sidebar', 'panel', 'show', 'hide'],
 			allowInContent: true,
 			run: () => onToggleSidebar('right')
@@ -101,7 +101,7 @@ export function buildDemoShellActionCatalog(options: DemoShellActionOptions): Ac
 					id: 'commandPalette.toggle',
 					label: 'Command palette',
 					category: 'system',
-					chord: chord('commandPalette.toggle', { modifier: 'ctrl', key: 'k' }),
+					chord: chord('commandPalette.toggle', { modifier: 'mod', key: ' ' }),
 					allowInContent: true,
 					keywords: ['search', 'commands', 'palette'],
 					run: () => onToggleCommandPalette()
@@ -115,7 +115,7 @@ export function buildDemoShellActionCatalog(options: DemoShellActionOptions): Ac
 					id: 'theme.openPalette',
 					label: 'Switch theme',
 					category: 'system',
-					chord: chord('theme.openPalette', { modifier: 'alt+shift', key: 't' }),
+					chord: chord('theme.openPalette', { modifier: 'alt', key: 't' }),
 					allowInContent: true,
 					keywords: ['theme', 'appearance', 'color', 'preset', 'palette'],
 					run: () => onToggleThemePalette()
@@ -127,7 +127,7 @@ export function buildDemoShellActionCatalog(options: DemoShellActionOptions): Ac
 		id: 'window.reload',
 		label: 'Reload window',
 		category: 'system',
-		chord: chord('window.reload', { modifier: 'mod', key: 'r' }),
+		chord: chord('window.reload', { modifier: 'mod+shift', key: 'r' }),
 		keywords: ['reload', 'refresh', 'restart', 'window'],
 		allowInContent: true,
 		run: () => {
@@ -154,7 +154,7 @@ export function buildDemoShellActionCatalog(options: DemoShellActionOptions): Ac
 					id: 'settings.open',
 					label: 'Open settings',
 					category: 'system',
-					chord: chord('settings.open', { modifier: 'ctrl+shift', key: ',' }),
+					chord: chord('settings.open', { modifier: 'mod+shift', key: ',' }),
 					keywords: ['preferences', 'options', 'keybindings'],
 					allowInContent: true,
 					run: () => onOpenSettings()

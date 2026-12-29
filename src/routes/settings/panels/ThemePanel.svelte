@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { THEME_PRESETS } from '$lib/theme/index.js';
-	import { persistSettings, settings } from '../../demoState.svelte.ts';
+	import { DEFAULT_SETTINGS, persistSettings, settings } from '../../demoState.svelte.ts';
 	import { COLOR_SCHEME_LABELS, MOTION_LABELS, SURFACE_MATERIAL_LABELS } from '../labels.js';
 	import SettingsSection from '../components/SettingsSection.svelte';
 	import SliderField from '../components/SliderField.svelte';
@@ -49,6 +49,7 @@
 		<SliderField
 			label="Glass blur"
 			bind:value={settings.glassBlur}
+		defaultValue={DEFAULT_SETTINGS.glassBlur}
 			min={0}
 			max={32}
 			step={1}
@@ -57,6 +58,7 @@
 		<SliderField
 			label="Glass saturation"
 			bind:value={settings.glassSaturate}
+		defaultValue={DEFAULT_SETTINGS.glassSaturate}
 			min={80}
 			max={220}
 			step={5}
@@ -65,6 +67,7 @@
 		<SliderField
 			label="Glass contrast"
 			bind:value={settings.glassContrast}
+		defaultValue={DEFAULT_SETTINGS.glassContrast}
 			min={85}
 			max={130}
 			step={2}
@@ -74,6 +77,7 @@
 			label="Glass scrim"
 			description="Theme-derived smoky tint behind frosted glass for text legibility over bright wallpapers."
 			bind:value={settings.glassScrim}
+		defaultValue={DEFAULT_SETTINGS.glassScrim}
 			min={0}
 			max={85}
 			step={5}
@@ -110,6 +114,7 @@
 	<SliderField
 		label="Outer padding"
 		bind:value={settings.pad}
+		defaultValue={DEFAULT_SETTINGS.pad}
 		min={0}
 		max={16}
 		step={1}
@@ -118,6 +123,7 @@
 	<SliderField
 		label="Corner radius"
 		bind:value={settings.radius}
+		defaultValue={DEFAULT_SETTINGS.radius}
 		min={0}
 		max={16}
 		step={1}

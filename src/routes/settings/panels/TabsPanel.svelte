@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { settings } from '../../demoState.svelte.ts';
+	import { DEFAULT_SETTINGS, settings } from '../../demoState.svelte.ts';
 	import { STYLE_LABELS } from '../labels.js';
 	import SettingsSection from '../components/SettingsSection.svelte';
 	import SliderField from '../components/SliderField.svelte';
@@ -54,6 +54,7 @@
 	<SliderField
 		label="Tab gap"
 		bind:value={settings.tabGap}
+		defaultValue={DEFAULT_SETTINGS.tabGap}
 		min={0}
 		max={10}
 		step={1}
@@ -62,6 +63,7 @@
 	<SliderField
 		label="Tab height"
 		bind:value={settings.tabH}
+		defaultValue={DEFAULT_SETTINGS.tabH}
 		min={22}
 		max={36}
 		step={1}
@@ -70,6 +72,7 @@
 	<SliderField
 		label="Toolbar height"
 		bind:value={settings.toolbarH}
+		defaultValue={DEFAULT_SETTINGS.toolbarH}
 		min={22}
 		max={36}
 		step={1}

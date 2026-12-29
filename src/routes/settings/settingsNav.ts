@@ -1,4 +1,5 @@
 import type { IconName } from '$lib/icons/iconCatalog.js';
+import { SETTINGS_BRAND, SETTINGS_SECTIONS } from '$lib/settingsSchema.js';
 
 export type SettingsPanelId =
 	| 'shortcuts'
@@ -76,6 +77,28 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
 		icon: 'grip'
 	}
 ];
+
+// Shared schema labels/descriptions drive both QML and Electrobun nav copy.
+const SHARED_SECTIONS = new Map<string, { label: string; description: string }>(
+	SETTINGS_SECTIONS.map((section: { id: string; label: string; description: string }) => [section.id, section] as const)
+);
+const PANEL_TO_SCHEMA: Record<SettingsPanelId, string> = {
+	shortcuts: 'shortcuts',
+	panes: 'layout',
+	tabs: 'tabs',
+	focus: 'focus',
+	theme: 'look',
+	shell: 'shell',
+	'workspace-dots': 'dots'
+};
+for (const item of SETTINGS_NAV) {
+	const shared = SHARED_SECTIONS.get(PANEL_TO_SCHEMA[item.id]);
+	if (shared) {
+		item.label = shared.label;
+		item.description = shared.description;
+	}
+}
+export { SETTINGS_BRAND };
 
 const GROUP_LABELS: Record<SettingsNavGroupId, string> = {
 	layout: 'Layout',

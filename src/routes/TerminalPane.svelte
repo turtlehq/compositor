@@ -66,7 +66,7 @@
 		min-width: 0;
 		min-height: 0;
 		overflow: hidden;
-		background: var(--hl-layer-3);
+		background: transparent;
 		color: var(--hl-fg);
 	}
 
@@ -74,7 +74,7 @@
 		position: absolute;
 		inset: 0;
 		box-sizing: border-box;
-		padding: 8px 8px 6px;
+		padding: 0;
 		overflow: hidden;
 	}
 

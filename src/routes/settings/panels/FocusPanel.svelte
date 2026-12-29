@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { settings } from '../../demoState.svelte.ts';
+	import { DEFAULT_SETTINGS, settings } from '../../demoState.svelte.ts';
 	import SettingsSection from '../components/SettingsSection.svelte';
 	import SliderField from '../components/SliderField.svelte';
 	import SwitchRow from '../components/SwitchRow.svelte';
@@ -17,6 +17,7 @@
 	<SliderField
 		label="Hover dim opacity"
 		bind:value={settings.dimHoverOpacity}
+		defaultValue={DEFAULT_SETTINGS.dimHoverOpacity}
 		min={0.4}
 		max={1}
 		step={0.01}
@@ -42,6 +43,7 @@
 	<SliderField
 		label="Inactive surface lightness"
 		bind:value={settings.inactivePaneSurfaceMix}
+		defaultValue={DEFAULT_SETTINGS.inactivePaneSurfaceMix}
 		min={35}
 		max={100}
 		step={1}
@@ -51,6 +53,7 @@
 	<SliderField
 		label="Inactive pane brightness"
 		bind:value={settings.inactivePaneBrightness}
+		defaultValue={DEFAULT_SETTINGS.inactivePaneBrightness}
 		min={0.65}
 		max={1}
 		step={0.01}

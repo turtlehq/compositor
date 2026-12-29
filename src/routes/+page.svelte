@@ -944,7 +944,7 @@
 			id: 'workspace.new',
 			label: 'New workspace',
 			category: 'workspace',
-			...resolveActionChord('workspace.new', { modifier: 'ctrl+alt', key: 'n' }, [
+			...resolveActionChord('workspace.new', { modifier: 'mod+ctrl', key: 'n' }, [
 				{ modifier: 'ctrl+shift', key: 'd' }
 			]),
 			allowInContent: true,
@@ -955,7 +955,7 @@
 			id: 'workspace.close',
 			label: 'Close workspace',
 			category: 'workspace',
-			...resolveActionChord('workspace.close', { modifier: 'ctrl+alt+shift', key: 'x' }),
+			...resolveActionChord('workspace.close', { modifier: 'mod+ctrl+shift', key: 'x' }),
 			allowInContent: true,
 			keywords: ['desktop', 'space', 'workspace', 'close', 'delete', 'remove'],
 			run: closeActiveWorkspace
@@ -964,7 +964,7 @@
 			id: 'workspace.next',
 			label: 'Next workspace',
 			category: 'workspace',
-			...resolveActionChord('workspace.next', { modifier: 'ctrl+alt', key: 'ArrowRight' }, [
+			...resolveActionChord('workspace.next', { modifier: 'mod+ctrl', key: 'ArrowRight' }, [
 				{ modifier: 'ctrl', key: 'PageDown' },
 				{ modifier: 'ctrl', key: 'Tab' }
 			]),
@@ -977,7 +977,7 @@
 			id: 'workspace.prev',
 			label: 'Previous workspace',
 			category: 'workspace',
-			...resolveActionChord('workspace.prev', { modifier: 'ctrl+alt', key: 'ArrowLeft' }, [
+			...resolveActionChord('workspace.prev', { modifier: 'mod+ctrl', key: 'ArrowLeft' }, [
 				{ modifier: 'ctrl', key: 'PageUp' },
 				{ modifier: 'ctrl+shift', key: 'Tab' }
 			]),

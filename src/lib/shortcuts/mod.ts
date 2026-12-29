@@ -12,6 +12,8 @@ export function getNormalizedModifier(event: KeyboardEvent): Mod | null {
 	const { metaKey, ctrlKey, altKey, shiftKey } = event;
 	const mod = mac ? metaKey : ctrlKey;
 
+	if (mod && ctrlKey && shiftKey && !altKey && mac) return 'mod+ctrl+shift';
+	if (mac && mod && ctrlKey && !altKey && !shiftKey) return 'mod+ctrl';
 	if (mac && mod && altKey && ctrlKey && !shiftKey) return 'mod+alt+ctrl';
 	if (mod && altKey && shiftKey) return 'mod+alt+shift';
 	if (mod && altKey) return 'mod+alt';

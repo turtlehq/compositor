@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { settings, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../../demoState.svelte.ts';
+	import { DEFAULT_SETTINGS, settings, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../../demoState.svelte.ts';
 	import { CLOCK_LABELS, WORKSPACE_BAR_LABELS } from '../labels.js';
 	import SettingsSection from '../components/SettingsSection.svelte';
 	import SliderField from '../components/SliderField.svelte';
@@ -36,6 +36,7 @@
 	<SliderField
 		label="Left sidebar width"
 		bind:value={settings.leftSidebarWidth}
+		defaultValue={DEFAULT_SETTINGS.leftSidebarWidth}
 		min={SIDEBAR_MIN_WIDTH}
 		max={SIDEBAR_MAX_WIDTH}
 		step={4}
@@ -49,6 +50,7 @@
 	<SliderField
 		label="Right sidebar width"
 		bind:value={settings.rightSidebarWidth}
+		defaultValue={DEFAULT_SETTINGS.rightSidebarWidth}
 		min={SIDEBAR_MIN_WIDTH}
 		max={SIDEBAR_MAX_WIDTH}
 		step={4}
