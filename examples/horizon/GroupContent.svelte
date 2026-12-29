@@ -11,10 +11,14 @@
     PANE_KEYBOARD_NUDGE_STEP,
     pointerToSplitRatio,
     removeViewFromLayout,
+    resolveEffectiveMotion,
     splitNewPaneInLayout,
   } from '../../src/vendor/horizon-core.js'
   import { contentRectForPane, easeTab } from '../../src/vendor/formula-motion.js'
-  import { HL_GLASS, HL_NESTED, HORIZON_METRICS } from './tokens.js'
+  import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
+  import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from './scroll-motion.js'
+  import { curveByName, groupSlidePlan, sampleGroupSlide } from './group-motion.js'
+  import { HL_GLASS, HL_NESTED, HORIZON_METRICS, MOTION } from './tokens.js'
   import GroupContentRecursive from './GroupContent.svelte'
   import {
     applyJunctionResize,
@@ -32,6 +36,8 @@
     height = 400,
     material = 'glass',
     rim = 'hairline',
+    motion = 'full',
+    motionOptions = null,
     collapseInactiveTabs = true,
     collapseAllTabs = false,
     groupLayouts = {},
@@ -79,6 +85,17 @@
   let pendingReveal = new Set()
   let overflowBootstrapped = false
   let scrollRaf = 0
+  const nestedWheelPending = new Map()
+  let systemReduced = $state(prefersReducedMotion())
+  const effectiveMotion = $derived(resolveEffectiveMotion(motion, systemReduced))
+  const motionCfg = $derived({
+    groupSwitchMs: Number.isFinite(Number(motionOptions?.groupSwitchMs)) ? Number(motionOptions?.groupSwitchMs) : MOTION.groupSwitchMs,
+    hoverMs: Number.isFinite(Number(motionOptions?.hoverMs)) ? Number(motionOptions?.hoverMs) : MOTION.hoverMs,
+    tabCurve: motionOptions?.tabCurve ?? MOTION.tabCurve
+  })
+  const effectiveHoverMs = $derived(effectiveMotion === 'full' ? motionCfg.hoverMs : 0)
+  let groupSlide = $state(null)
+  let groupSlideRaf = 0
   const pendingTimers = new Set()
 
   const isGlass = $derived(material === 'glass')
@@ -198,11 +215,20 @@
 
   function attachRoot(node) {
     rootNode = node
+    const offMotion = onMotionChange(() => {
+      systemReduced = prefersReducedMotion()
+    })
     return () => {
+      offMotion?.()
       if (rootNode === node) rootNode = null
       if (scrollRaf) {
         cancelAnimationFrame(scrollRaf)
         scrollRaf = 0
+      }
+      if (groupSlideRaf) {
+        cancelAnimationFrame(groupSlideRaf)
+        groupSlideRaf = 0
+        groupSlide = null
       }
       for (const id of [...pendingTimers]) clearTimeout(id)
       pendingTimers.clear()
@@ -250,7 +276,8 @@
     return fn
   }
 
-  // Horizontal wheel / trackpad scroll moves the nested strip; vertical wheel switches tabs.
+  // Overflowing nested strip: wheel scrolls the strip (never switches tabs).
+  // Fitting strip: preserve vertical-wheel tab switching.
   const nestedTabWheelAt = new Map()
   function handleNestedTabWheel(paneId, ev) {
     const entry = nestedOverflow.get(paneId)
@@ -260,14 +287,24 @@
       dx = dy
       dy = 0
     }
-    if (Math.abs(dx) > Math.abs(dy)) {
-      if (!entry || entry.maxScroll <= 0.5) return
+    if (entry && wheelShouldHandle({ maxScroll: entry.maxScroll })) {
+      const wheel = classifyWheel(ev)
+      if (wheel.axis === 'none') return
       ev.preventDefault?.()
-      if (scrollRaf) {
-        cancelAnimationFrame(scrollRaf)
-        scrollRaf = 0
+      if (wheel.kind === 'continuous' || effectiveMotion !== 'full') {
+        if (scrollRaf) {
+          cancelAnimationFrame(scrollRaf)
+          scrollRaf = 0
+        }
+        const dest = retargetDestination({ current: entry.scrollX, pending: entry.scrollX, deltaPx: wheel.deltaPx, maxScroll: entry.maxScroll })
+        nestedWheelPending.set(paneId, dest)
+        setNestedScroll(paneId, dest)
+        return
       }
-      setNestedScroll(paneId, entry.scrollX + dx)
+      const basePending = nestedWheelPending.has(paneId) ? nestedWheelPending.get(paneId) : entry.scrollX
+      const nextPending = retargetDestination({ current: entry.scrollX, pending: basePending, deltaPx: wheel.deltaPx, maxScroll: entry.maxScroll })
+      nestedWheelPending.set(paneId, nextPending)
+      animateWheelNested(paneId, nextPending)
       return
     }
     if (Math.abs(dy) < 4 || !entry) return
@@ -285,6 +322,41 @@
     nestedTabWheelAt.set(paneId, now)
     const next = Math.max(0, Math.min(pane.config.tabs.length - 1, pane.config.activeTabIndex + (dy > 0 ? 1 : -1)))
     if (next !== pane.config.activeTabIndex) activateTab(pane, next)
+  }
+
+  function animateWheelNested(paneId, to) {
+    const entry = nestedOverflow.get(paneId)
+    if (!entry) return
+    const from = entry.scrollX
+    if (Math.abs(to - from) < 0.5) {
+      setNestedScroll(paneId, to)
+      return
+    }
+    if (effectiveMotion !== 'full') {
+      nestedWheelPending.set(paneId, to)
+      setNestedScroll(paneId, to)
+      return
+    }
+    if (scrollRaf) {
+      cancelAnimationFrame(scrollRaf)
+      scrollRaf = 0
+    }
+    const dur = wheelDurationMs(to - from)
+    const startedAt = Date.now()
+    const step = () => {
+      if (!rootNode) {
+        scrollRaf = 0
+        return
+      }
+      const sample = sampleWheelScroll({ from, to, elapsedMs: Date.now() - startedAt, durationMs: dur })
+      setNestedScroll(paneId, sample.x)
+      if (!sample.done) scrollRaf = requestAnimationFrame(step)
+      else {
+        scrollRaf = 0
+        setNestedScroll(paneId, to)
+      }
+    }
+    step()
   }
 
   function attachFadeMask(paneId) {
@@ -510,17 +582,19 @@ Component {
     const from = entry.scrollX
     const to = Math.max(0, Math.min(entry.maxScroll, targetX))
     if (Math.abs(to - from) < 0.5) return
+    nestedWheelPending.set(paneId, to)
     if (scrollRaf) {
       cancelAnimationFrame(scrollRaf)
       scrollRaf = 0
     }
+    const dur = effectiveMotion === 'full' ? 160 : 0
     const startedAt = Date.now()
     const step = () => {
       if (!rootNode) {
         scrollRaf = 0
         return
       }
-      const raw = Math.min(1, (Date.now() - startedAt) / 160)
+      const raw = dur > 0 ? Math.min(1, (Date.now() - startedAt) / dur) : 1
       setNestedScroll(paneId, from + (to - from) * easeTab(raw))
       if (raw < 1) scrollRaf = requestAnimationFrame(step)
       else {
@@ -603,10 +677,68 @@ Component {
     onGroupFocusChange?.(groupId, paneId)
   }
 
+  function startGroupSlide(pane, fromIdx, toIdx) {
+    if (groupSlideRaf) {
+      cancelAnimationFrame(groupSlideRaf)
+      groupSlideRaf = 0
+    }
+    groupSlide = null
+    if (effectiveMotion !== 'full' || systemReduced) return
+    const fromViewId = pane.config.tabs[fromIdx]
+    const toViewId = pane.config.tabs[toIdx]
+    if (!fromViewId || !toViewId || !groupLayouts[fromViewId] || !groupLayouts[toViewId]) return
+    const bodyW = contentRectForPane(pane, CONTENT_OPTS).w
+    if (bodyW <= 0) return
+    const plan = groupSlidePlan({ fromIndex: fromIdx, toIndex: toIdx, bodyWidth: bodyW })
+    const durationMs = motionCfg.groupSwitchMs
+    const curve = curveByName(motionCfg.tabCurve)
+    const startedAt = Date.now()
+    groupSlide = { paneId: pane.id, fromViewId, toViewId, outgoingX: 0, plan }
+    const step = () => {
+      if (!groupSlide || groupSlide.paneId !== pane.id) {
+        groupSlideRaf = 0
+        return
+      }
+      const sample = sampleGroupSlide(plan, Date.now() - startedAt, durationMs, curve)
+      groupSlide = { ...groupSlide, outgoingX: sample.outgoingX }
+      if (!sample.done) groupSlideRaf = requestAnimationFrame(step)
+      else {
+        groupSlideRaf = 0
+        groupSlide = null
+      }
+    }
+    groupSlideRaf = requestAnimationFrame(step)
+  }
+
+  function onNestedTabKeyDown(ev, pane, idx, tabId) {
+    const len = pane.config.tabs.length
+    if (ev.key === 'ArrowRight' && len > 1) {
+      ev.preventDefault?.()
+      activateTab(pane, (idx + 1) % len)
+      return
+    }
+    if (ev.key === 'ArrowLeft' && len > 1) {
+      ev.preventDefault?.()
+      activateTab(pane, (idx - 1 + len) % len)
+      return
+    }
+    if (ev.key === 'Home' && len > 1) {
+      ev.preventDefault?.()
+      activateTab(pane, 0)
+      return
+    }
+    if (ev.key === 'End' && len > 1) {
+      ev.preventDefault?.()
+      activateTab(pane, len - 1)
+      return
+    }
+  }
+
   function activateTab(pane, idx) {
     focusPane(pane.id)
     menuPaneId = null
     if (pane.config.activeTabIndex === idx) return
+    startGroupSlide(pane, pane.config.activeTabIndex, idx)
     pendingReveal.add(pane.id)
     const next = cloneConfig(config)
     const p = findPaneNode(next.root, pane.id)
@@ -878,8 +1010,10 @@ Component {
                     objectName={`group-tab-${tabId}`}
                     role="tab"
                     aria-selected={isActive}
-                    class={`group relative flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? `justify-center gap-0 px-[7px] ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? `${wellBorder} bg-[${nestedTabActive}]` : tabRest}`}
+                    tabindex={isActive ? 0 : -1}
+                    class={`group relative flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden transition duration-${effectiveHoverMs} ease-out ${isCollapsed ? `justify-center gap-0 px-[7px] ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? `${wellBorder} bg-[${nestedTabActive}]` : tabRest}`}
                     onpointerdown={(ev) => handleTabPointerDown(ev, pane, idx, tabId)}
+                    onkeydown={(ev) => onNestedTabKeyDown(ev, pane, idx, tabId)}
                     onpointermove={onTabDragMove}
                     onpointerup={onTabDragUp}
                     onpointercancel={onTabDragCancel}
@@ -963,14 +1097,16 @@ Component {
   <!-- Nested group views (recursive chrome; leaf ViewCards render in the outer stage layer for m:1) -->
   {#each viewEntries as entry (entry.viewId)}
     {@const r = entry.rect}
+    {@const slide = groupSlide}
+    {@const isOutgoingView = Boolean(slide && slide.paneId === entry.pane.id && slide.fromViewId === entry.viewId && slide.toViewId !== entry.viewId)}
     {#if groupLayouts[entry.viewId]}
       <box
         objectName={`group-view-${entry.viewId}`}
-        x={r.x}
+        x={r.x + (isOutgoingView ? slide.outgoingX : 0)}
         y={r.y}
         width={r.w}
         height={r.h}
-        class={`absolute rounded overflow-hidden ${entry.isActive ? '' : 'hidden'}`}>
+        class={`absolute rounded overflow-hidden ${entry.isActive || isOutgoingView ? '' : 'hidden'} ${isOutgoingView ? 'z-10' : ''}`}>
         <box class="absolute" x={0} y={0} width={r.w} height={r.h}>
           <GroupContentRecursive
             groupId={entry.viewId}
@@ -978,6 +1114,8 @@ Component {
             width={r.w}
             height={r.h}
             {material}
+            {motion}
+            {motionOptions}
             {rim}
             {collapseInactiveTabs}
             {collapseAllTabs}

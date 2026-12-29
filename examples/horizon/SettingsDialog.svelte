@@ -9,8 +9,8 @@
   import GlassPlate from './GlassPlate.svelte'
   import { applySettingsJson, snapshotSettings } from './settings-json.js'
   import { SETTINGS_BRAND, SETTINGS_SECTIONS, sectionGroups } from './settings-schema.js'
-  import { defaultExtraSettings, loadExtraSettings, saveExtraSettings, resetExtraSettings } from './settings-extra.js'
-  import { onMount, untrack } from 'svelte'
+  import { loadExtraSettings, saveExtraSettings, normalizeExtraSettings } from './settings-extra.js'
+  import { untrack } from 'svelte'
   import { HL } from './tokens.js'
 
   const DEFAULT_DIALOG_WIDTH = 960
@@ -32,6 +32,12 @@
     { value: 'reduced', label: 'Reduced' },
     { value: 'none', label: 'None' }
   ]
+  const TAB_CURVE_OPTIONS = [
+    { value: 'softEaseOut', label: 'Soft ease out' },
+    { value: 'easeOutQuint', label: 'Ease out quint' },
+    { value: 'easeInOutCubic', label: 'Ease in-out cubic' },
+    { value: 'quick', label: 'Quick' }
+  ]
 
   const SECTIONS = SETTINGS_SECTIONS
   const SECTION_GROUPS = sectionGroups()
@@ -49,6 +55,7 @@
     wsIcon = 'layers',
     wsIconChoices = [],
     pinLabel = 'Pinned',
+    onExtraChange = () => {},
     onRenameWorkspace = () => {},
     onSetWorkspaceName = () => {},
     onChooseIcon = () => {},
@@ -65,8 +72,7 @@
   let jsonDraft = $state('')
   let jsonError = $state('')
   let wsIconPickerOpen = $state(false)
-  let extra = $state(defaultExtraSettings())
-  onMount(() => { Object.assign(extra, loadExtraSettings()) })
+  let extra = $state(loadExtraSettings())
   function persistExtra() { saveExtraSettings(extra) }
   const SHORTCUT_DEFAULTS = [
     ['Focus explorer', '⌘B'],
@@ -149,6 +155,7 @@
   const materialLabel = $derived(labelOf(MATERIAL_OPTIONS, material))
   const rimLabel = $derived(labelOf(RIM_OPTIONS, rim))
   const motionLabel = $derived(labelOf(MOTION_OPTIONS, motionTier))
+  const tabCurveLabel = $derived(labelOf(TAB_CURVE_OPTIONS, extra.tabCurve))
   const activeMeta = $derived(SECTIONS.find((section) => section.id === activeSection) ?? SECTIONS[0])
   // The dialog is centered by the overlay; the frosted plate needs its root-relative origin.
   const dialogX = $derived(Math.max(0, ((bounds?.width || 1440) - dialogWidth) / 2))
@@ -170,7 +177,13 @@
     })
   }
 
-  $effect(() => { JSON.stringify(extra); untrack(() => saveExtraSettings(extra)) })
+  $effect(() => {
+    JSON.stringify(extra)
+    untrack(() => {
+      saveExtraSettings(extra)
+      onExtraChange?.(normalizeExtraSettings(extra))
+    })
+  })
 
   function setViewMode(mode) {
     if (mode === 'json') {
@@ -601,6 +614,73 @@
                             </Select.Content>
                           </Select.Portal>
                         </Select.Root>
+                      </box>
+                    </box>
+
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-t border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Tab geometry duration</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">How long tab and active-pill layout changes take (ms). Reduced/none motion bypasses this.</text>
+                      </box>
+                      <box class="ml-auto shrink-0 w-[96px]">
+                        <Input objectName="input-tab-geometry-ms" value={String(extra.tabGeometryMs)} aria-label="Tab geometry duration" class="h-8 text-xs text-right" oninput={(ev) => { const n = Number(ev?.target?.value); if (Number.isFinite(n)) extra.tabGeometryMs = Math.max(0, Math.min(600, n)) }} />
+                      </box>
+                    </box>
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Group switch duration</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Reveal-underneath slide length when switching group tabs (ms).</text>
+                      </box>
+                      <box class="ml-auto shrink-0 w-[96px]">
+                        <Input objectName="input-group-switch-ms" value={String(extra.groupSwitchMs)} aria-label="Group switch duration" class="h-8 text-xs text-right" oninput={(ev) => { const n = Number(ev?.target?.value); if (Number.isFinite(n)) extra.groupSwitchMs = Math.max(0, Math.min(900, n)) }} />
+                      </box>
+                    </box>
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Tab motion curve</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Easing curve shared with TurtleOS grouped tabs.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <Select.Root type="single" value={extra.tabCurve} onValueChange={(value) => { if (value) extra.tabCurve = value }}>
+                          <Select.Trigger
+                            objectName="btn-tab-curve"
+                            aria-label="Tab motion curve"
+                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
+                            <text objectName="tab-curve-label" class="text-[13px] text-foreground">{tabCurveLabel}</text>
+                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
+                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
+                            </box>
+                          </Select.Trigger>
+                          <Select.Portal>
+                            <Select.Content
+                              align="end"
+                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
+                              <Select.Viewport class="flex flex-col gap-0.5">
+                                {#each TAB_CURVE_OPTIONS as option (option.value)}
+                                  <Select.Item
+                                    objectName={`btn-tab-curve-opt-${option.value}`}
+                                    value={option.value}
+                                    label={option.label}
+                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
+                                    {#snippet children({ selected })}
+                                      <text objectName={`btn-tab-curve-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
+                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
+                                    {/snippet}
+                                  </Select.Item>
+                                {/each}
+                              </Select.Viewport>
+                            </Select.Content>
+                          </Select.Portal>
+                        </Select.Root>
+                      </box>
+                    </box>
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Hover emphasis duration</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Inactive tab hover fade (ms).</text>
+                      </box>
+                      <box class="ml-auto shrink-0 w-[96px]">
+                        <Input objectName="input-hover-ms" value={String(extra.hoverMs)} aria-label="Hover emphasis duration" class="h-8 text-xs text-right" oninput={(ev) => { const n = Number(ev?.target?.value); if (Number.isFinite(n)) extra.hoverMs = Math.max(0, Math.min(300, n)) }} />
                       </box>
                     </box>
 

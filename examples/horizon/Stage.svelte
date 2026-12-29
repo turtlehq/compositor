@@ -13,6 +13,8 @@
   } from '#platform'
   import { PRESS_ICON_MOTION } from '../../src/bits/mount-motion.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
+  import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from './scroll-motion.js'
+  import { shouldSnapLayout } from './group-motion.js'
   import {
     applySplitRatio,
     canSplitRect,
@@ -47,7 +49,7 @@
   import ViewCard from './ViewCard.svelte'
   import { groupDragPayload, isInvalidGroupTarget, moveGroupInConfig } from './group-drag.js'
   import GroupContent from './GroupContent.svelte'
-  import { HL, HL_GLASS, HORIZON_METRICS } from './tokens.js'
+  import { HL, HL_GLASS, HORIZON_METRICS, MOTION } from './tokens.js'
   import {
     applyJunctionResize,
     computeResizeJunctions,
@@ -62,6 +64,7 @@
     viewTitles = {},
     viewIcons = {},
     motion = 'full',
+    motionOptions = null,
     material = 'glass',
     rim = 'hairline',
     collapseInactiveTabs = true,
@@ -130,6 +133,11 @@
   // Effective motion tier: user preference capped by system reduced-motion setting.
   let systemReduced = $state(prefersReducedMotion())
   const effectiveMotion = $derived(resolveEffectiveMotion(motion, systemReduced))
+  const motionCfg = $derived({
+    tabGeometryMs: Number.isFinite(Number(motionOptions?.tabGeometryMs)) ? Number(motionOptions?.tabGeometryMs) : MOTION.tabGeometryMs,
+    hoverMs: Number.isFinite(Number(motionOptions?.hoverMs)) ? Number(motionOptions?.hoverMs) : MOTION.hoverMs
+  })
+  const effectiveHoverMs = $derived(effectiveMotion === 'full' ? motionCfg.hoverMs : 0)
 
   // Material tokens: glass (default) uses clear fg-alpha surfaces + lit rim over
   // the blurred workspace backdrop; solid returns the opaque fixture surfaces.
@@ -185,6 +193,7 @@
   let flipRaf = 0
   let shakeRaf = 0
   let scrollRaf = 0
+  const tabWheelPending = new Map()
   const pendingTimers = new Set()
   const livePaneSprings = new Map() // paneId -> SpringRectState
   const liveViewSprings = new Map() // viewId -> SpringRectState
@@ -287,8 +296,10 @@
     const sz = getSize(stageNode)
     if (sz.width > 0 && sz.height > 0) {
       if (sz.width !== stageSize.width || sz.height !== stageSize.height) {
+        const snapWidth = shouldSnapLayout({ prevWidth: stageSize.width, nextWidth: sz.width })
         stageSize = { width: sz.width, height: sz.height }
         suppressPillGlide = true
+        if (snapWidth) tabFlipDx = new Map()
       }
     }
   }
@@ -348,26 +359,32 @@
     return fn
   }
 
-  // Horizontal wheel / trackpad scroll moves the strip; vertical wheel switches tabs.
+  // Overflowing strip: wheel scrolls the strip (Ladybird physics) and never switches tabs.
+  // Fitting strip: preserve vertical-wheel tab switching.
   const tabWheelAt = new Map()
   function handleTabWheel(paneId, ev) {
     const entry = overflowByPane.get(paneId)
-    let dx = ev.deltaX || 0
-    let dy = ev.deltaY || 0
-    if (ev.shiftKey && Math.abs(dx) < 0.01) {
-      dx = dy
-      dy = 0
-    }
-    if (Math.abs(dx) > Math.abs(dy)) {
-      if (!entry || entry.maxScroll <= 0.5) return
+    if (entry && wheelShouldHandle({ maxScroll: entry.maxScroll })) {
+      const wheel = classifyWheel(ev)
+      if (wheel.axis === 'none') return
       ev.preventDefault?.()
-      if (scrollRaf) {
-        cancelFrame(scrollRaf)
-        scrollRaf = 0
+      if (wheel.kind === 'continuous' || effectiveMotion !== 'full') {
+        if (scrollRaf) {
+          cancelFrame(scrollRaf)
+          scrollRaf = 0
+        }
+        const dest = retargetDestination({ current: entry.scrollX, pending: entry.scrollX, deltaPx: wheel.deltaPx, maxScroll: entry.maxScroll })
+        tabWheelPending.set(paneId, dest)
+        setPaneScroll(paneId, dest)
+        return
       }
-      setPaneScroll(paneId, entry.scrollX + dx)
+      const basePending = tabWheelPending.has(paneId) ? tabWheelPending.get(paneId) : entry.scrollX
+      const nextPending = retargetDestination({ current: entry.scrollX, pending: basePending, deltaPx: wheel.deltaPx, maxScroll: entry.maxScroll })
+      tabWheelPending.set(paneId, nextPending)
+      animateWheelStrip(paneId, nextPending)
       return
     }
+    const dy = ev.deltaY || 0
     if (Math.abs(dy) < 4 || !entry) return
     let pane = null
     for (let i = 0; i < solved.paneList.length; i++) {
@@ -383,6 +400,38 @@
     tabWheelAt.set(paneId, now)
     const next = Math.max(0, Math.min(pane.config.tabs.length - 1, pane.config.activeTabIndex + (dy > 0 ? 1 : -1)))
     if (next !== pane.config.activeTabIndex) activateTab(pane.config, next, 'pointer')
+  }
+
+  function animateWheelStrip(paneId, to) {
+    const entry = overflowByPane.get(paneId)
+    if (!entry) return
+    const from = entry.scrollX
+    if (Math.abs(to - from) < 0.5) {
+      setPaneScroll(paneId, to)
+      return
+    }
+    if (effectiveMotion !== 'full') {
+      tabWheelPending.set(paneId, to)
+      setPaneScroll(paneId, to)
+      return
+    }
+    if (scrollRaf) {
+      cancelFrame(scrollRaf)
+      scrollRaf = 0
+    }
+    const dur = wheelDurationMs(to - from)
+    const startedAt = nowMs()
+    const step = () => {
+      const sample = sampleWheelScroll({ from, to, elapsedMs: nowMs() - startedAt, durationMs: dur })
+      setPaneScroll(paneId, sample.x)
+      if (!sample.done) {
+        scrollRaf = requestFrame(step)
+      } else {
+        scrollRaf = 0
+        setPaneScroll(paneId, to)
+      }
+    }
+    step()
   }
 
   // True alpha-edge fade for the tab strip via a MultiEffect gradient mask
@@ -971,6 +1020,7 @@ Component {
     const from = entry.scrollX
     const to = Math.max(0, Math.min(entry.maxScroll, targetX))
     if (Math.abs(to - from) < 0.5) return
+    tabWheelPending.set(paneId, to)
     if (scrollRaf) {
       cancelFrame(scrollRaf)
       scrollRaf = 0
@@ -1364,7 +1414,7 @@ Component {
       cancelFrame(flipRaf)
       flipRaf = 0
     }
-    const moveSpec = resolveAnimationLeaf('tabsMove', effectiveMotion, cause)
+    const moveSpec = resolveAnimationLeaf('tabsMove', effectiveMotion, cause, { tabsMove: { durationMs: motionCfg.tabGeometryMs } })
     if (!moveSpec.enabled) {
       tabFlipDx = new Map()
       return
@@ -1424,7 +1474,7 @@ Component {
   }
 
   function animateActivePills(cause) {
-    const moveSpec = resolveAnimationLeaf('tabsMove', effectiveMotion, cause)
+    const moveSpec = resolveAnimationLeaf('tabsMove', effectiveMotion, cause, { tabsMove: { durationMs: motionCfg.tabGeometryMs } })
     const targets = new Map()
     for (let i = 0; i < solved.paneList.length; i++) {
       const pane = solved.paneList[i]
@@ -2459,7 +2509,7 @@ Component {
                   role="tab"
                   aria-selected={isActive}
                   tabindex={isActive ? 0 : -1}
-                  class={`group relative z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? `justify-center gap-0 px-[7px] ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? 'bg-transparent border-transparent' : tabRest} ${isDraggingThis ? 'border-dashed border-[#5ab6f8]' : flipDx !== 0 ? `translate-x-[${flipDx}px]` : 'transition duration-150 ease-out'} ${isEntering ? 'scale-90 -translate-x-1.5' : 'scale-100'} opacity-${fadePct}`}
+                  class={`group relative z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? `justify-center gap-0 px-[7px] ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? 'bg-transparent border-transparent' : tabRest} ${isDraggingThis ? 'border-dashed border-[#5ab6f8]' : flipDx !== 0 ? `translate-x-[${flipDx}px]` : `transition duration-${effectiveHoverMs} ease-out`} ${isEntering ? 'scale-90 -translate-x-1.5' : 'scale-100'} opacity-${fadePct}`}
                   onpointerdown={(ev) => onTabPointerDown(ev, pane, tabId)}
                   onpointermove={onTabPointerMove}
                   onpointerup={onTabPointerUp}
@@ -2585,6 +2635,8 @@ Component {
           <GroupContent
             groupId={viewId}
             config={groupLayouts[viewId]}
+            {motion}
+            {motionOptions}
             width={rect.w}
             height={rect.h}
             {material}

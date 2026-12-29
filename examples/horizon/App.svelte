@@ -32,6 +32,7 @@
   import GlassPlate from './GlassPlate.svelte'
   import { Input } from '../../src/ui/index.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
+  import { loadExtraSettings } from './settings-extra.js'
   import { HL, HL_GLASS, HORIZON_METRICS, HORIZON_THEME, TURTLE_MARK_SRC, WALLPAPER_SRC } from './tokens.js'
 
   setTheme(HORIZON_THEME)
@@ -272,6 +273,22 @@
   let viewTitles = $state(startOverflow ? { ...INITIAL_TITLES, ...OVERFLOW_TITLES } : { ...INITIAL_TITLES })
   let viewIcons = $state(startOverflow ? { ...INITIAL_ICONS, ...OVERFLOW_ICONS } : { ...INITIAL_ICONS })
   let motionTier = $state('full')
+  const bootExtra = loadExtraSettings()
+  let motionOptions = $state({
+    tabGeometryMs: bootExtra.tabGeometryMs,
+    groupSwitchMs: bootExtra.groupSwitchMs,
+    tabCurve: bootExtra.tabCurve,
+    hoverMs: bootExtra.hoverMs
+  })
+  function handleExtraChange(next) {
+    if (!next) return
+    motionOptions = {
+      tabGeometryMs: next.tabGeometryMs,
+      groupSwitchMs: next.groupSwitchMs,
+      tabCurve: next.tabCurve,
+      hoverMs: next.hoverMs
+    }
+  }
   let material = $state('glass')
   let rim = $state('hairline')
   let collapseInactiveTabs = $state(!startOverflow)
@@ -2685,6 +2702,7 @@
         <Stage
           bind:config
           motion={motionTier}
+          {motionOptions}
           {material}
           {rim}
           {collapseInactiveTabs}
@@ -2741,6 +2759,7 @@
         <Stage
           bind:config={pinConfig}
           motion={motionTier}
+          {motionOptions}
           {material}
           {rim}
           {collapseInactiveTabs}
@@ -3019,6 +3038,7 @@
       onRenameWorkspace={() => beginRenameDesk(activeDesk)}
       onSetWorkspaceName={setWorkspaceName}
       onChooseIcon={chooseDeskIcon}
+      onExtraChange={handleExtraChange}
       onTogglePin={togglePinOpen}
       onSplitRoot={splitRoot}
       onMoveMain={moveMainPane}

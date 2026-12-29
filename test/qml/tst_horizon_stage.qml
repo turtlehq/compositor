@@ -138,6 +138,39 @@ Item {
             return n
         }
 
+        function collectPrefix(prefix, item, out) {
+            item = item ?? stage
+            out = out ?? []
+            if ((item.objectName || "").indexOf(prefix) === 0) out.push(item)
+            for (let i = 0; i < item.children.length; i++) collectPrefix(prefix, item.children[i], out)
+            return out
+        }
+
+        function selectedTabIn(strip) {
+            for (let i = 0; i < strip.children.length; i++) {
+                const ch = strip.children[i]
+                if ((ch.objectName || "").indexOf("tab-") === 0 && ch.Accessible && ch.Accessible.selected) return ch.objectName
+            }
+            return ""
+        }
+
+        function nestedTabsIn(strip) {
+            const out = []
+            for (let i = 0; i < strip.children.length; i++) {
+                const name = strip.children[i].objectName || ""
+                if (name.indexOf("group-tab-") === 0 && name.indexOf("group-tab-close-") !== 0) out.push(strip.children[i])
+            }
+            return out
+        }
+
+        function findSelectedPrefixIn(strip) {
+            const tabs = nestedTabsIn(strip)
+            for (let i = 0; i < tabs.length; i++) {
+                if (tabs[i].Accessible && tabs[i].Accessible.selected) return tabs[i].objectName
+            }
+            return ""
+        }
+
         function firstPrefix(prefix, item) {
             item = item ?? stage
             if ((item.objectName || "").indexOf(prefix) === 0) return item
@@ -542,6 +575,30 @@ Item {
             mouseClick(addBtn, addBtn.width / 2, addBtn.height / 2)
             tryVerify(() => countPrefix("group-tab-") >= 3, 1200, "nested tab added")
             tryVerify(() => countPrefix("group-view-") >= 3, 1200, "nested tab view mounted")
+
+            // Nested tab keyboard navigation: Arrow/Home/End activate sibling nested tabs.
+            const groupTabs = collectPrefix("group-tab-").filter((t) => {
+                const name = t.objectName || ""
+                return name.indexOf("group-tab-close-") !== 0 && t.parent && (t.parent.objectName || "").indexOf("group-tabs-") === 0
+            })
+            const activeNested = groupTabs.filter((t) => t.Accessible && t.Accessible.selected)
+            verify(activeNested.length >= 1, "nested tab exposes selected state")
+            const nestedPaneWithTwo = activeNested[0].parent
+            const siblings = nestedTabsIn(nestedPaneWithTwo)
+            verify(siblings.length >= 2, "nested pane has multiple tabs")
+            const beforeNested = activeNested[0].objectName
+            activeNested[0].forceActiveFocus()
+            wait(20)
+            keyClick(Qt.Key_Left)
+            wait(100)
+            const afterLeft = findSelectedPrefixIn(nestedPaneWithTwo)
+            verify(afterLeft !== "" && afterLeft !== beforeNested, "ArrowLeft moves nested active tab: " + beforeNested + " -> " + afterLeft)
+            keyClick(Qt.Key_End)
+            wait(100)
+            verify(findSelectedPrefixIn(nestedPaneWithTwo) === siblings[siblings.length - 1].objectName, "End selects last nested tab")
+            keyClick(Qt.Key_Home)
+            wait(100)
+            verify(findSelectedPrefixIn(nestedPaneWithTwo) === siblings[0].objectName, "Home selects first nested tab")
 
             // Closing the outer Group tab unmounts the nested layout.
             const groupClose = firstPrefix("tab-close-g-")
@@ -1462,6 +1519,47 @@ Item {
             wait(260)
             verify(find("pin-chassis") !== null, "reopened pin mounted")
             verify(find("mount-v-pin-note").text === "m:1" || find("mount-v-pin-note") !== null, "pin content mount survives")
+        }
+
+        function test_motionSettingsControls() {
+            click("btn-settings")
+            tryVerify(() => find("settings-dialog") !== null, 800)
+            click("settings-nav-motion")
+            verify(find("input-tab-geometry-ms") !== null, "tab geometry input rendered")
+            verify(find("input-group-switch-ms") !== null, "group switch input rendered")
+            verify(find("btn-tab-curve") !== null, "tab curve select rendered")
+            verify(find("input-hover-ms") !== null, "hover input rendered")
+            verify(find("btn-motion-tier") !== null, "motion tier select rendered")
+            closeSettings()
+            keyClick(Qt.Key_Escape)
+            wait(40)
+
+            // Overflow the outer tab strip; reveal active last tab, then wheel-scroll without switching tabs.
+            const add = find("tab-add-p-main")
+            verify(add !== null, "tab add button exists")
+            for (let i = 0; i < 20; i++) {
+                mouseClick(add, add.width / 2, add.height / 2)
+                wait(20)
+            }
+            wait(450)
+            const vp = find("tabviewport-p-main")
+            const strip = find("tabs-p-main")
+            verify(vp !== null && strip !== null, "outer tab strip mounted")
+            const stripScroll = () => vp.mapToItem(stage, 0, 0).x - strip.mapToItem(stage, 0, 0).x
+            tryVerify(() => strip.width > vp.width + 20, 1500, "tab strip overflows its viewport")
+            tryVerify(() => stripScroll() > 1, 1500, "active last tab revealed into view")
+            const activeBefore = selectedTabIn(strip)
+            verify(activeBefore !== "", "active outer tab exposed")
+            const scrollBefore = stripScroll()
+            mouseWheel(vp, vp.width / 2, vp.height / 2, 0, -120)
+            wait(350)
+            tryVerify(() => stripScroll() < scrollBefore - 1, 1500, "wheel scrolls overflowing strip left without throwing")
+            compare(selectedTabIn(strip), activeBefore, "wheel never switches active tab")
+            const scrollAfterLeft = stripScroll()
+            mouseWheel(vp, vp.width / 2, vp.height / 2, 0, 120)
+            wait(350)
+            tryVerify(() => stripScroll() > scrollAfterLeft + 1, 1500, "wheel scrolls overflowing strip right")
+            compare(selectedTabIn(strip), activeBefore, "reverse wheel never switches active tab")
         }
     }
 }

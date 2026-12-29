@@ -14,6 +14,10 @@ test('horizon settings extra: defaults, legacy migration, persistence, reset', (
   const d = defaultExtraSettings();
   assert.equal(d.dimOtherPanes, true);
   assert.equal(d.clockPosition, 'trailing');
+  assert.equal(d.tabGeometryMs, 300);
+  assert.equal(d.groupSwitchMs, 450);
+  assert.equal(d.tabCurve, 'softEaseOut');
+  assert.equal(d.hoverMs, 140);
   const legacy = memStorage({ 'horizon:extra-settings': JSON.stringify({ clockPos: 'center', showLogo: true, barStyle: 'dots', shortcuts: { 'tab.new': { modifier: 'alt', key: ' ' } } }) });
   const loaded = loadExtraSettings(legacy);
   assert.equal(loaded.clockPosition, 'center');

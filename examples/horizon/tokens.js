@@ -179,3 +179,18 @@ export const HORIZON_METRICS = {
 	groupMinH: 96,
 	resizerHitSize: 12
 };
+
+// Semantic motion tokens (TRL-27): curve slugs + durations shared with the
+// settings Motion section and the scroll/group motion helpers.
+export const MOTION = {
+	tabGeometryMs: 300,
+	groupSwitchMs: 450,
+	hoverMs: 140,
+	tabCurve: 'softEaseOut',
+	curves: {
+		softEaseOut: [0.25, 1, 0.5, 1],
+		easeOutQuint: [0.23, 1, 0.32, 1],
+		easeInOutCubic: [0.65, 0.05, 0.36, 1],
+		quick: [0.15, 0, 0.1, 1]
+	}
+};

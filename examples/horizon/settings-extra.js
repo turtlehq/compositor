@@ -18,6 +18,10 @@ export function defaultExtraSettings() {
     workspaceDotShape: d.workspaceDotShape,
     workspaceDotSize: d.workspaceDotSize,
     workspaceDotGap: d.workspaceDotGap,
+    tabGeometryMs: d.tabGeometryMs,
+    groupSwitchMs: d.groupSwitchMs,
+    tabCurve: d.tabCurve,
+    hoverMs: d.hoverMs,
     shortcutOverrides: {}
   }
 }
@@ -29,6 +33,12 @@ export function normalizeExtraSettings(raw) {
   for (const key of Array.isArray(raw.platformOnly) ? [] : Object.keys(base)) {
     if (raw[key] !== undefined) out[key] = raw[key]
   }
+  // Coerce motion numerics/curve from legacy strings safely.
+  for (const [key, min, max] of [['tabGeometryMs', 0, 600], ['groupSwitchMs', 0, 900], ['hoverMs', 0, 300]]) {
+    const n = Number(out[key])
+    out[key] = Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : base[key]
+  }
+  if (!['softEaseOut', 'easeOutQuint', 'easeInOutCubic', 'quick'].includes(out.tabCurve)) out.tabCurve = base.tabCurve
   // Legacy/migrated keys rename to canonical schema keys.
   if (raw.clockPosition === undefined && raw.clockPos !== undefined) out.clockPosition = raw.clockPos
   if (raw.showLogo !== undefined && raw.showTopBarLogo === undefined) out.showTopBarLogo = Boolean(raw.showLogo)
