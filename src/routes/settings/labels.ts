@@ -23,6 +23,13 @@ export const MOTION_LABELS: Record<DemoSettings['motion'], string> = {
 	none: 'None'
 };
 
+export const TAB_CURVE_LABELS: Record<DemoSettings['tabCurve'], string> = {
+	softEaseOut: 'Soft ease out',
+	easeOutQuint: 'Ease out quint',
+	easeInOutCubic: 'Ease in-out cubic',
+	quick: 'Quick'
+};
+
 export const STYLE_LABELS: Record<DemoSettings['style'], string> = {
 	accent: 'Strong accent',
 	thin: 'Thin accent',

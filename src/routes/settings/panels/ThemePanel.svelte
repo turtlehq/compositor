@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { THEME_PRESETS } from '$lib/theme/index.js';
 	import { DEFAULT_SETTINGS, persistSettings, settings } from '../../demoState.svelte.ts';
-	import { COLOR_SCHEME_LABELS, MOTION_LABELS, SURFACE_MATERIAL_LABELS } from '../labels.js';
+	import { COLOR_SCHEME_LABELS, MOTION_LABELS, SURFACE_MATERIAL_LABELS, TAB_CURVE_LABELS } from '../labels.js';
 	import SettingsSection from '../components/SettingsSection.svelte';
 	import SliderField from '../components/SliderField.svelte';
 	import SelectField from '../components/SelectField.svelte';
@@ -19,6 +19,7 @@
 	}));
 
 	const motionOptions = Object.entries(MOTION_LABELS).map(([value, label]) => ({ value, label }));
+	const tabCurveOptions = Object.entries(TAB_CURVE_LABELS).map(([value, label]) => ({ value, label }));
 
 	const materialOptions = Object.entries(SURFACE_MATERIAL_LABELS).map(([value, label]) => ({
 		value,
@@ -97,6 +98,43 @@
 		bind:checked={settings.insetHierarchy}
 	/>
 	<SelectField label="Motion" bind:value={settings.motion} options={motionOptions} />
+	<SliderField
+		label="Tab geometry duration"
+		description="How long tab and active-pill layout changes take (ms). Reduced/none motion bypasses this."
+		bind:value={settings.tabGeometryMs}
+		defaultValue={DEFAULT_SETTINGS.tabGeometryMs}
+		min={0}
+		max={600}
+		step={10}
+		format={(v) => `${v}ms`}
+	/>
+	<SliderField
+		label="Group switch duration"
+		description="Reveal-underneath slide length when switching group tabs (ms)."
+		bind:value={settings.groupSwitchMs}
+		defaultValue={DEFAULT_SETTINGS.groupSwitchMs}
+		min={0}
+		max={900}
+		step={10}
+		format={(v) => `${v}ms`}
+	/>
+	<SelectField
+		label="Tab motion curve"
+		description="Easing curve shared with TurtleOS grouped tabs."
+		bind:value={settings.tabCurve}
+		options={tabCurveOptions}
+		onValueChange={() => persistSettings()}
+	/>
+	<SliderField
+		label="Hover emphasis duration"
+		description="Inactive tab hover fade (ms)."
+		bind:value={settings.hoverMs}
+		defaultValue={DEFAULT_SETTINGS.hoverMs}
+		min={0}
+		max={300}
+		step={10}
+		format={(v) => `${v}ms`}
+	/>
 	<ColorField label="Accent color" bind:value={settings.accent} />
 </SettingsSection>
 
