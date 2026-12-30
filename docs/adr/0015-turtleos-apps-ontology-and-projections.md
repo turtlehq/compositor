@@ -86,7 +86,7 @@ Every app is a domain core plus one typed command surface, projected through cli
 ```
 
 - **GUI client:** Svelte views on svelte-qml primitives, host-rendered pane chrome descriptors, drag and drop, shortcuts. Custom `chromeSlots` renderers are deferred to v1.1 (ADR-0019). Runs in Stage on Qt and web.
-- **CLI client:** argv adapter over the same command handlers. Human text by default, `--json` and NDJSON for structured output, stable exit codes, stdin entity refs. Generated app binary plus `turtle app <id> <command>` multiplexer (ADR-0017).
+- **CLI client:** argv adapter over the same command handlers. Human text by default, `--json` and NDJSON for structured output, stable exit codes, stdin entity refs. Canonical public spelling is `turtle app <id> <command>`; generated per-app binaries are optional TurtleOS PATH shims (ADR-0017).
 - **Agent client:** tool definitions generated from the same command descriptors, same capability grants and confirmation gate, same origin tagging. No second automation API.
 - **Optional HTTP/server client:** an app can run its own server and expose the same commands over HTTP/SSE. The host never imports it.
 
@@ -98,7 +98,7 @@ The test: every app GUI action has a command verb with a JSON shape, and every C
 - **`--json` everywhere.** Every command returns typed data, especially `EntityRef`s, so output pipes into another app or opens in a pane.
 - **Entity refs in and out.** Commands accept URIs and print URIs. A CLI result can become a mention, location-bar item, or new pane.
 - **Capabilities and confirmation on commands (ADR-0017, supersedes the earlier `free` / `confirm` permission model).** Commands declare capability scopes (`fs:read`, `fs:write`, `graph:write`, `stage:commands`, and others) plus `confirm: "free" | "confirm"`. The host gateway gates capabilities, records confirmation per origin, shows an inline dialog in the GUI, prompts on a CLI TTY or fails exit 3 without `--yes`, and requires a human approval token for agents.
-- **CLI shape is settled (ADR-0017).** Each app gets a generated binary from its command descriptors, and the host also exposes `turtle app <id> <command>` as a discovery multiplexer over the same adapter.
+- **CLI shape is settled (ADR-0017).** The canonical public CLI is `turtle app <id> <command>` for macOS, scripts, and agents, attached or detached. Each app also gets a generated per-app binary as an opt-in TurtleOS PATH shim over the same adapter; it stays off the default macOS PATH and never overwrites existing binaries such as `music` or `agent`.
 - **Help, completion, and schemas from descriptors.** The command manifest is the source for `--help`, shell completion, and agent tool schemas.
 - **`--dry-run` for mutating commands.**
 - **Streams and exit codes.** Stdout is data, stderr is diagnostics, exit codes are stable. Long-running commands can stream NDJSON events.
@@ -107,18 +107,20 @@ The test: every app GUI action has a command verb with a JSON shape, and every C
 Example CLI surface:
 
 ```sh
-code open src/main.js             # opens a pane in the stage, prints EntityRef
-code search "paneChrome" --json   # structured results for an agent or pipe
-code split --view code.editor     # stage command if a stage is attached
-code format src/main.js --dry-run
+turtle app code open src/main.js             # opens a pane in the stage, prints EntityRef
+turtle app code search "paneChrome" --json   # structured results for an agent or pipe
+turtle app code split --view code.editor     # stage command if a stage is attached
+turtle app code format src/main.js --dry-run
 
-prose open turtle://note/123
-prose blocks turtle://note/123 --json
-prose append turtle://note/123 "new paragraph"
+turtle app prose open turtle://note/123
+turtle app prose blocks turtle://note/123 --json
+turtle app prose append turtle://note/123 "new paragraph"
 
-music search "ambient" --json
-music play turtle://track/42
+turtle app music search "ambient" --json
+turtle app music play turtle://track/42
 ```
+
+Bare `code`, `prose`, and `music` work only where TurtleOS owns PATH and the shim is opted in. They are not installed on the default macOS PATH.
 
 ### 4. Root and app boundary
 
@@ -262,7 +264,7 @@ In the settled shape, `app.json` is scanned and validated before code loads; `de
 ## Open questions
 
 - **Shared vocabulary scope.** Resolved by ADR-0019: root owns `shared@1` kinds, apps declare one-way native mappings, and root review handles additions.
-- **CLI shape.** Resolved by ADR-0017: generated per-app binaries plus `turtle app <id> <command>` multiplexer over the same adapter.
+- **CLI shape.** Resolved by ADR-0017: `turtle app <id> <command>` is canonical; generated per-app binaries are optional TurtleOS PATH shims that never overwrite existing binaries.
 - **Install and trust.** ADR-0017 settles v1 builtin/local tiers, capability grants, confirmation, and loopback server tokens. Still open: FS and network scope, secrets, sandboxed tier, and audit retention.
 - **App server boundary.** ADR-0018 settles the local service mode and embedded/detached core modes. Still open: which apps need their own server versus a shared host endpoint.
 - **Native-only apps.** Does an app declare a missing web target and degrade to a message, or hide from web entirely?
@@ -274,7 +276,7 @@ ADR-0017, ADR-0018, and ADR-0019 narrow and supersede parts of the sketch above.
 
 - **Declarative manifest first (supersedes section 5).** `app.json` is scanned, validated, and shown before any app code loads. `defineApp` generates and validates it at build time; runtime handlers and components live in `app.js` and resolve by declared ids. `ontology.actions` is removed: entity actions are commands with `appliesTo`. Manifest permissions are capability scopes, not the old `free` / `confirm` pair (ADR-0017).
 - **Capability and confirmation are separate (supersedes section 3).** Commands declare capabilities plus `confirm: "free" | "confirm"`. GUI shows an inline confirmation dialog, CLI prompts on a TTY or fails exit 3 without `--yes`, and agent calls wait for a human approval token. One `CommandDescriptor` generates GUI, CLI, help, and agent tool surfaces, including result envelopes and streaming (ADR-0017).
-- **CLI shape is settled.** Each app gets a generated binary from its descriptors, and the host also exposes `turtle app <id> <command>` as a discovery multiplexer over the same adapter (ADR-0017).
+- **CLI shape is settled.** `turtle app <id> <command>` is the canonical public CLI on macOS, in scripts, and for agents, attached or detached. Generated per-app binaries are optional opt-in TurtleOS PATH shims over the same adapter (ADR-0017).
 - **Shared vocabulary is root-owned, not optional (supersedes section 2).** The root publishes `shared@1` kinds; apps declare one-way mappings from native kinds. Unmapped kinds still render generic cards, pins, and mentions through `EntityRef` (ADR-0019).
 - **One app core serves every client (extends sections 3 and 4).** The app core is the only writer of its store. GUI, CLI, agent, and optional server clients call commands and subscribe to events. Stable URIs are separate from locators, mutations carry revisions and transactions, and events publish after commit (ADR-0018). Stage and app undo stacks stay separate and correlate cross-boundary entries by transaction id.
 - **Contribution catalog and v1 cut (supersedes section 5 catalog sketch).** ADR-0019 defines the closed contribution catalog, UI obligations, versioning, migrations, dependencies, shared vocabulary, and conformance kit, including the v1 cut. Custom `chromeSlots` renderers are deferred until Stage mounts them in Qt and web. Native wells use an explicit host well carve-out and token bridge, not only a canvas redraw rule.

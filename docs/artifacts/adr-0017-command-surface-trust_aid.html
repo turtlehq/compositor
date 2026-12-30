@@ -250,7 +250,7 @@ function renderConfirm(c,baseMeta,requestId){
   const detail=origin==='gui'
     ? `${c.title}. This mutates state. Confirm to record approval in the audit log.`
     : origin==='cli'
-      ? `$ code ${c.id==='code.renameSymbol'?'rename-symbol':'format'} ...\n${c.title}. Proceed? [y/N]`
+      ? `$ turtle app code ${c.id==='code.renameSymbol'?'rename-symbol':'format'} ...\n${c.title}. Proceed? [y/N]`
       : 'Agent cannot self-confirm. A human must approve with a token bound to the request id, args hash, and expiry.';
   const approveLabel=origin==='gui'?'Confirm':origin==='cli'?'y (approve)':'Approve as human';
   wrap.innerHTML=`<div class="confirm" role="${origin==='gui'?'dialog':'group'}" aria-label="${title}"><p class="label" style="margin:0 0 4px">${title}</p><p class="small">${detail.replace(/\n/g,'<br>')}</p><div class="cmds"><button type="button" id="approve">${approveLabel}</button><button type="button" id="deny">${origin==='cli'?'N (deny, exit 3)':'Cancel'}</button></div></div>`;

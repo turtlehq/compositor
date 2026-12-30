@@ -72,7 +72,7 @@ One descriptor feeds the CLI adapter, agent tool definition, help text, permissi
   cancellable: true,
   capabilities: ['fs:write'],
   confirm: 'free',
-  examples: ['code format turtle://code/file/01H... --dry-run']
+  examples: ['turtle app code format turtle://code/file/01H... --dry-run']
 }
 ```
 
@@ -83,7 +83,9 @@ One descriptor feeds the CLI adapter, agent tool definition, help text, permissi
 
 #### CLI mapping
 
-The SDK generates a thin per-app binary from the descriptor (`code format ...`). The host also exposes `turtle app code format ...` as a discovery multiplexer over the same adapter. Both use the same generated adapter and dispatch path.
+The canonical public CLI spelling is `turtle app <id> <command>` (`turtle app code format ...`) on macOS, in scripts, and for agents. It stays inside the host CLI namespace and names the app explicitly, so app ids never compete with host commands (`agent`, `music`, `graph`) or existing binaries on PATH.
+
+The SDK also generates a thin per-app binary from the descriptor (`code format ...`). It is an optional TurtleOS PATH shim over the same adapter and dispatch path. On macOS and in Horizon it stays out of the default PATH, installs only after explicit opt-in, and must not overwrite an existing binary such as `music` or `agent`; the desktop terminal can offer it on collision. On TurtleOS, where the PATH is host-owned, the shim can be the bare spelling.
 
 - The primary `positional: true` argument becomes the positional argument; other args become flags.
 - Booleans accept `--flag` and `--no-flag`, arrays repeat `--item`, and `entityRef` args accept a URI or stdin lines.
@@ -181,7 +183,7 @@ Other rules:
 - **Loader stages:** discover manifests, validate, enable and grant, load runtime entries, register contributions, mark ready or failed. A failed app disables only itself with a structured error and the host plus other apps keep running.
 - **Targets:** native entries check `targets`. A missing target disables only that surface; the app core stays available and the surface shows a clear unsupported message.
 - **App servers:** bind loopback only by default, authenticate with a per-launch bearer token, and never expose themselves on the network without explicit configuration. The host talks to the server as a client.
-- **Detached CLI:** runs as the OS user directly against the app core. It still validates confirmations, prompts on a TTY, and records audit events. Attached CLI calls go through the host gateway and stage permission rules.
+- **Attached and detached CLI:** `turtle app <id> <command>` uses one spelling. With a host running, it goes through the host gateway and stage permission rules. Without a host, it runs as the OS user directly against the app core. Detached calls still validate confirmations, prompt on a TTY, and record audit events. The generated per-app shim dispatches the same way.
 - **Audit log:** the gateway records app, command, actor, origin, request id, confirmation reference, capabilities used, transaction id, and result. Retention and location are open.
 - **Dev reload:** hot reload is dev-only for builtin and local apps; contributions unregister and re-register without leaking subscriptions.
 
@@ -230,6 +232,7 @@ Other rules:
 7. NDJSON streaming emits progress records followed by exactly one terminal result or error; SIGINT cancels and reports code 7.
 8. A failed app load leaves the host and other apps running.
 9. Deprecated commands warn and run; removed commands return `unknownCommand` with replacement details.
+10. `turtle app <id> <command>` returns equivalent envelopes attached and detached. A bare per-app shim is absent from default PATH unless explicitly opted in, and never overwrites `music` or `agent`.
 
 ## Open questions
 
