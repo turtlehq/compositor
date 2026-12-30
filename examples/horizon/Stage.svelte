@@ -47,6 +47,8 @@
     stepSpringRect,
   } from '../../src/vendor/formula-motion.js'
   import ViewCard from './ViewCard.svelte'
+  import ViewToolbar from './ViewToolbar.svelte'
+  import { toolbarForPane, toolbarHeightForPane } from './toolbars.js'
   import { groupDragPayload, isInvalidGroupTarget, moveGroupInConfig } from './group-drag.js'
   import {
     DRAG_MORPH_DURATION_MS,
@@ -100,6 +102,9 @@
     onPinDragMove,
     onPinDragCancel,
     onPinDragEnd,
+    viewToolbars = {},
+    toolbarHeight = HORIZON_METRICS.toolbarHeight,
+    onToolbarAction,
     contextScope = 'main',
     backdropSrc = '',
     backdropWidth = 1440,
@@ -907,7 +912,6 @@ Component {
       minPaneH: HORIZON_METRICS.groupMinH,
       resizerHitSize,
     }
-    const contentOpts = { panePadding, borderWidth, tabBarHeight, headerGap }
     const walkGroup = (groupId, rect, chain, outerPaneId, ancestorActive, visiting) => {
       const gcfg = groupLayouts[groupId]
       if (!gcfg?.root || visiting.has(groupId)) return
@@ -919,7 +923,7 @@ Component {
       )
       for (let i = 0; i < inner.paneList.length; i++) {
         const gp = inner.paneList[i]
-        const well = contentRectForPane(gp, contentOpts)
+        const well = contentRectForPane(gp, contentOptsForPane(gp))
         const absRect = { x: rect.x + well.x, y: rect.y + well.y, w: well.w, h: well.h }
         const activeId = gp.config.tabs[gp.config.activeTabIndex]
         const chainNext = [...chain, { groupId, paneId: gp.id }]
@@ -997,7 +1001,6 @@ Component {
       minPaneH: HORIZON_METRICS.groupMinH,
       resizerHitSize,
     }
-    const contentOpts = { panePadding, borderWidth, tabBarHeight, headerGap }
     const walk = (groupId, rect, outerPaneId, chain, visiting) => {
       const gcfg = groupLayouts[groupId]
       if (!gcfg?.root || visiting.has(groupId)) return
@@ -1010,7 +1013,7 @@ Component {
       for (let j = 0; j < inner.paneList.length; j++) {
         const np = inner.paneList[j]
         const abs = { ...np, x: rect.x + np.x, y: rect.y + np.y, groupId, outerPaneId }
-        const well = contentRectForPane(np, contentOpts)
+        const well = contentRectForPane(np, contentOptsForPane(np))
         const absWell = { x: rect.x + well.x, y: rect.y + well.y, w: well.w, h: well.h }
         const activeId = np.config.tabs[np.config.activeTabIndex]
         const nextChain = [...chain, { groupId, paneId: np.id }]
@@ -1080,13 +1083,19 @@ Component {
     onNewGroupTab(pane.id)
   }
 
-  function contentRect(pane) {
-    return contentRectForPane(pane, {
+  function contentOptsForPane(pane) {
+    return {
       panePadding,
       borderWidth,
       tabBarHeight,
       headerGap,
-    })
+      toolbarHeight: toolbarHeightForPane(pane, viewToolbars, toolbarHeight),
+      toolbarSide: 'top',
+    }
+  }
+
+  function contentRect(pane) {
+    return contentRectForPane(pane, contentOptsForPane(pane))
   }
 
   // ── Snapshot / measurement helpers ──
@@ -2832,6 +2841,8 @@ Component {
       panePadding,
       borderWidth,
       tabBarHeight,
+      toolbarHeight: (pane) => toolbarHeightForPane(pane, viewToolbars, toolbarHeight),
+      toolbarSide: 'top',
       gap,
       minPaneW,
       minPaneH,
@@ -2921,6 +2932,8 @@ Component {
       panePadding,
       borderWidth,
       tabBarHeight,
+      toolbarHeight: (pane) => toolbarHeightForPane(pane, viewToolbars, toolbarHeight),
+      toolbarSide: 'top',
       gap,
       minPaneW,
       minPaneH,
@@ -3224,6 +3237,7 @@ Component {
         dragState.sourcePaneId === pane.id,
     )}
     {@const well = contentRect(pane)}
+    {@const viewToolbar = toolbarForPane(pane, viewToolbars)}
     {@const faceBg = isGlass ? HL_GLASS.layer2 : HL.layer2}
     {@const faceBorder = isShaking
       ? 'border-[var(--hl-tone-danger)]'
@@ -3428,6 +3442,17 @@ Component {
             </button>
           {/if}
         </box>
+        {#if viewToolbar && toolbarHeight > 0}
+          <ViewToolbar
+            objectName={`pane-toolbar-${pane.id}`}
+            toolbar={viewToolbar}
+            height={toolbarHeight}
+            x={panePadding}
+            y={panePadding + tabBarHeight + headerGap}
+            width={Math.max(0, pane.w - (borderWidth + panePadding) * 2)}
+            {material}
+            onAction={(actionId) => onToolbarAction?.(activeTabId, actionId)} />
+        {/if}
       </box>
     </box>
   {/each}
@@ -3466,6 +3491,9 @@ Component {
             height={rect.h}
             {material}
             {rim}
+            {viewToolbars}
+            {toolbarHeight}
+            {onToolbarAction}
             {collapseInactiveTabs}
             {collapseAllTabs}
             {groupLayouts}

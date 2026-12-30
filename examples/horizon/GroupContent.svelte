@@ -20,6 +20,8 @@
   import { curveByName, groupSlidePlan, sampleGroupSlide } from './group-motion.js'
   import { HL_GLASS, HL_NESTED, HORIZON_METRICS, MOTION } from './palette.js'
   import GroupContentRecursive from './GroupContent.svelte'
+  import ViewToolbar from './ViewToolbar.svelte'
+  import { toolbarForPane, toolbarHeightForPane } from './toolbars.js'
   import {
     applyJunctionResize,
     computeResizeJunctions,
@@ -42,6 +44,9 @@
     collapseAllTabs = false,
     groupLayouts = {},
     groupFocusMap = {},
+    viewToolbars = {},
+    toolbarHeight = HORIZON_METRICS.toolbarHeight,
+    onToolbarAction,
     viewTitles = {},
     viewIcons = {},
     onGroupConfigChange,
@@ -64,6 +69,14 @@
     borderWidth: HORIZON_METRICS.borderWidth,
     tabBarHeight: HORIZON_METRICS.tabBarHeight,
     headerGap: HORIZON_METRICS.headerGap,
+  }
+
+  function contentOptsForPane(pane) {
+    return {
+      ...CONTENT_OPTS,
+      toolbarHeight: toolbarHeightForPane(pane, viewToolbars, toolbarHeight),
+      toolbarSide: 'top',
+    }
   }
 
   let rootNode = null
@@ -166,7 +179,7 @@
     const out = []
     for (let i = 0; i < solved.paneList.length; i++) {
       const pane = solved.paneList[i]
-      const rect = contentRectForPane(pane, CONTENT_OPTS)
+      const rect = contentRectForPane(pane, contentOptsForPane(pane))
       for (let t = 0; t < pane.config.tabs.length; t++) {
         out.push({
           viewId: pane.config.tabs[t],
@@ -687,7 +700,7 @@ Component {
     const fromViewId = pane.config.tabs[fromIdx]
     const toViewId = pane.config.tabs[toIdx]
     if (!fromViewId || !toViewId || !groupLayouts[fromViewId] || !groupLayouts[toViewId]) return
-    const bodyW = contentRectForPane(pane, CONTENT_OPTS).w
+    const bodyW = contentRectForPane(pane, contentOptsForPane(pane)).w
     if (bodyW <= 0) return
     const plan = groupSlidePlan({ fromIndex: fromIdx, toIndex: toIdx, bodyWidth: bodyW })
     const durationMs = motionCfg.groupSwitchMs
@@ -917,8 +930,9 @@ Component {
     {@const minimalHeader = pane.w < 250}
     {@const collapseActiveTab = compactHeader && collapseInactiveTabs}
     {@const paneFocused = effectiveFocusedPaneId === pane.id}
-    {@const well = contentRectForPane(pane, CONTENT_OPTS)}
+    {@const well = contentRectForPane(pane, contentOptsForPane(pane))}
     {@const activeTabId = pane.config.tabs[pane.config.activeTabIndex]}
+    {@const viewToolbar = toolbarForPane(pane, viewToolbars)}
     {@const activeIsGroup = Boolean(activeTabId && groupLayouts[activeTabId])}
     {@const faceBorder = isGlass
       ? isLitRim
@@ -1090,6 +1104,17 @@ Component {
             </button>
           {/if}
         </box>
+        {#if viewToolbar && toolbarHeight > 0}
+          <ViewToolbar
+            objectName={`group-toolbar-${pane.id}`}
+            toolbar={viewToolbar}
+            height={toolbarHeight}
+            x={HORIZON_METRICS.panePadding}
+            y={HORIZON_METRICS.panePadding + HORIZON_METRICS.tabBarHeight + HORIZON_METRICS.headerGap}
+            width={Math.max(0, pane.w - (HORIZON_METRICS.borderWidth + HORIZON_METRICS.panePadding) * 2)}
+            {material}
+            onAction={(actionId) => { if (activeTabId) onToolbarAction?.(activeTabId, actionId) }} />
+        {/if}
       </box>
     </box>
   {/each}
@@ -1117,6 +1142,9 @@ Component {
             {motion}
             {motionOptions}
             {rim}
+            {viewToolbars}
+            {toolbarHeight}
+            {onToolbarAction}
             {collapseInactiveTabs}
             {collapseAllTabs}
             {groupLayouts}

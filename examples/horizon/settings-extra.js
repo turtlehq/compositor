@@ -22,6 +22,7 @@ export function defaultExtraSettings() {
     tabGeometryMs: d.tabGeometryMs,
     groupSwitchMs: d.groupSwitchMs,
     tabCurve: d.tabCurve,
+    toolbarH: d.toolbarH,
     hoverMs: d.hoverMs,
     themePresetId: 'system',
     wallpaperId: 'mountain',
@@ -39,7 +40,7 @@ export function normalizeExtraSettings(raw) {
     if (raw[key] !== undefined) out[key] = raw[key]
   }
   // Coerce motion numerics/curve from legacy strings safely.
-  for (const [key, min, max] of [['tabGeometryMs', 0, 600], ['groupSwitchMs', 0, 900], ['hoverMs', 0, 300]]) {
+  for (const [key, min, max] of [['tabGeometryMs', 0, 600], ['groupSwitchMs', 0, 900], ['hoverMs', 0, 300], ['toolbarH', 22, 36]]) {
     const n = Number(out[key])
     out[key] = Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : base[key]
   }

@@ -95,6 +95,48 @@
     'd5-preview': 'circle'
   }
 
+  // App-owned window toolbar descriptors (ADR 0048, 2026-12-30 ruling).
+  // Views listed here opt in to a strip directly under their pane's tab strip;
+  // unlisted views (terminals, logs, new tabs) decline and keep the full well.
+  const VIEW_TOOLBARS = {
+    'v-main': {
+      label: 'Editor toolbar',
+      controls: [{ id: 'find', icon: 'search', label: 'Find in file' }],
+      field: { icon: 'code', text: 'main.svelte' },
+      status: 'Saved'
+    },
+    'v-top': {
+      label: 'Browser toolbar',
+      controls: [
+        { id: 'back', icon: 'arrow-left', label: 'Back' },
+        { id: 'forward', icon: 'arrow-right', label: 'Forward' },
+        { id: 'reload', icon: 'refresh-cw', label: 'Reload' }
+      ],
+      field: { icon: 'globe', text: 'https://localhost:4173/preview' },
+      status: 'Live'
+    },
+    v5: {
+      label: 'Browser toolbar',
+      controls: [
+        { id: 'back', icon: 'arrow-left', label: 'Back' },
+        { id: 'forward', icon: 'arrow-right', label: 'Forward' },
+        { id: 'reload', icon: 'refresh-cw', label: 'Reload' }
+      ],
+      field: { icon: 'globe', text: 'https://turtleos.local/docs' },
+      status: 'Live'
+    },
+    'd5-preview': {
+      label: 'Browser toolbar',
+      controls: [
+        { id: 'back', icon: 'arrow-left', label: 'Back' },
+        { id: 'forward', icon: 'arrow-right', label: 'Forward' },
+        { id: 'reload', icon: 'refresh-cw', label: 'Reload' }
+      ],
+      field: { icon: 'globe', text: 'https://localhost:4173/d5' },
+      status: 'Live'
+    }
+  }
+
   // Default material/backdrop from the mockup (DEFAULT_APP_SETTINGS):
   // glass over Mountain Dusk (WALLPAPER_SRC in tokens.js). Panes use the hairline
   // rim by default; the lit highlight ring is opt-in from the status bar / Settings > Look.
@@ -291,6 +333,7 @@
   let themePresetId = $state(bootExtra.themePresetId === 'darkmatter' ? 'darkmatter' : 'system')
   let cssVarOverrides = $state.raw(sanitizeCssVars(bootExtra.cssVars))
   let wallpaperId = $state(bootExtra.wallpaperId ?? 'mountain')
+  let toolbarH = $state(bootExtra.toolbarH)
   let wallpaperSrc = $state(wallpaperSource(wallpaperId, null))
 
   function refreshThemePalette() {
@@ -328,6 +371,7 @@
       tabCurve: next.tabCurve,
       hoverMs: next.hoverMs
     }
+    if (Number.isFinite(Number(next.toolbarH))) toolbarH = Number(next.toolbarH)
     const nextPreset = next.themePresetId === 'darkmatter' ? 'darkmatter' : 'system'
     let paletteDirty = false
     if (nextPreset !== themePresetId) {
@@ -2957,6 +3001,8 @@
           rightInset={pinDockInset}
           {viewTitles}
           {viewIcons}
+          viewToolbars={VIEW_TOOLBARS}
+          toolbarHeight={toolbarH}
           benchMode={args.includes('--bench')}
           onStageReady={(api) => { stageApi = api }}
           onFocusView={(vid) => { navSelectedId = vid }}
@@ -3023,6 +3069,8 @@
           outerPadding={0}
           {viewTitles}
           {viewIcons}
+          viewToolbars={VIEW_TOOLBARS}
+          toolbarHeight={toolbarH}
           onStageReady={(api) => { pinStageApi = api }}
           onSplitPane={handlePinSplitPane}
           onAddTab={handlePinAddTab}

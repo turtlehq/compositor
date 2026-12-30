@@ -1670,5 +1670,47 @@ Item {
             tryVerify(() => stripScroll() > scrollAfterLeft + 1, 1500, "wheel scrolls overflowing strip right")
             compare(selectedTabIn(strip), activeBefore, "reverse wheel never switches active tab")
         }
+
+        function test_zyWindowToolbarUnderTabs() {
+            // App-owned toolbar slot: views opt in; unlisted views decline.
+            const pad = 6
+            const border = 1
+            const tabH = 24
+            const gap = 6
+            const toolbarH = 28
+            const tabbarMain = find("tabbar-p-main")
+            const toolbarMain = find("pane-toolbar-p-main")
+            const wellMain = find("pane-well-p-main")
+            verify(tabbarMain !== null && toolbarMain !== null && wellMain !== null, "main pane toolbar mounted")
+            compare(toolbarMain.height, toolbarH)
+            compare(toolbarMain.y, tabbarMain.y + tabbarMain.height + gap)
+            compare(wellMain.y, toolbarMain.y + toolbarMain.height)
+            verify(find("pane-toolbar-p-main-control-find") !== null, "editor toolbar control exists")
+            verify(find("pane-toolbar-p-main-field") !== null, "editor toolbar field exists")
+
+            // Browser-style toolbar: URL/navigation row, the ruling's model.
+            const toolbarTop = find("pane-toolbar-p-top")
+            verify(toolbarTop !== null, "preview pane has browser toolbar")
+            verify(textIn(find("pane-toolbar-p-top-field")).indexOf("https://localhost:4173/preview") !== -1, "browser field shows url")
+            verify(find("pane-toolbar-p-top-control-back") !== null && find("pane-toolbar-p-top-control-reload") !== null, "browser toolbar controls exist")
+
+            // Logs view declines: no strip and the well keeps the full height.
+            compare(find("pane-toolbar-p-bot"), null)
+            const wellBot = find("pane-well-p-bot")
+            verify(wellBot !== null, "logs well exists")
+            compare(wellBot.y, pad + border + tabH + gap)
+
+            // Switching to a declining tab removes the strip and reclaims its height.
+            const wellWithToolbarY = wellMain.y
+            click("tab-v-notes")
+            tryVerify(() => find("pane-toolbar-p-main") === null, 800, "notes declines the toolbar")
+            const wellNotes = find("pane-well-p-main")
+            compare(wellNotes.y, pad + border + tabH + gap)
+            compare(wellWithToolbarY - wellNotes.y, toolbarH)
+            click("tab-v-main")
+            tryVerify(() => find("pane-toolbar-p-main") !== null, 800, "editor restores toolbar")
+            compare(find("pane-toolbar-p-main").height, toolbarH)
+            compare(find("pane-well-p-main").y, wellWithToolbarY)
+        }
     }
 }

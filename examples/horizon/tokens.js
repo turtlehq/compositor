@@ -166,6 +166,7 @@ export const HORIZON_METRICS = {
 	panePadding: 6,
 	borderWidth: 1,
 	tabBarHeight: 24,
+	toolbarHeight: 28,
 	headerGap: 6,
 	tabGap: 4,
 	tabHeight: 24,
