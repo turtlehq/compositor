@@ -1,6 +1,9 @@
 // generated, do not edit
 // Source: horizon-layout @ d1882ecebd02796439413b90b5db7283bd86b53f
 // Command: node scripts/sync-horizon-core.mjs
+// 2026-12-30: contentRectForPane/hitTestLayout/computeDropHover ported by hand
+// from compositor @ fcfb657 (toolbarSide, per-pane toolbarHeight, toolbar hit
+// zone). A full sync currently drops exports this snapshot still uses.
 var __defProp = Object.defineProperty;
 var __defProps = Object.defineProperties;
 var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
@@ -164,12 +167,13 @@ function contentRectForPane(paneRect, opts = {}) {
   const tabBarHeight = opts.tabBarHeight !== void 0 ? opts.tabBarHeight : 28;
   const headerGap = opts.headerGap !== void 0 ? opts.headerGap : DEFAULT_GAP;
   const toolbarHeight = opts.toolbarHeight !== void 0 ? opts.toolbarHeight : 0;
+  const toolbarSide = opts.toolbarSide !== void 0 ? opts.toolbarSide : "top";
   const contentInsetSide = opts.contentInsetSide !== void 0 ? opts.contentInsetSide : 0;
   const contentInsetBottom = opts.contentInsetBottom !== void 0 ? opts.contentInsetBottom : 0;
   const insetX = borderWidth + panePadding + contentInsetSide;
   const topHeader = tabBarHeight > 0 ? tabBarHeight + headerGap : 0;
-  const insetTop = borderWidth + panePadding + topHeader + toolbarHeight;
-  const insetBottom = borderWidth + panePadding + contentInsetBottom;
+  const insetTop = borderWidth + panePadding + topHeader + (toolbarSide === "top" ? toolbarHeight : 0);
+  const insetBottom = borderWidth + panePadding + contentInsetBottom + (toolbarSide === "bottom" ? toolbarHeight : 0);
   return {
     x: paneRect.x + insetX,
     y: paneRect.y + insetTop,
@@ -181,6 +185,8 @@ function hitTestLayout(panes, point, opts = {}) {
   const panePadding = opts.panePadding !== void 0 ? opts.panePadding : DEFAULT_GAP;
   const borderWidth = opts.borderWidth !== void 0 ? opts.borderWidth : 1;
   const tabBarHeight = opts.tabBarHeight !== void 0 ? opts.tabBarHeight : 28;
+  const headerGap = opts.headerGap !== void 0 ? opts.headerGap : DEFAULT_GAP;
+  const toolbarSide = opts.toolbarSide !== void 0 ? opts.toolbarSide : "top";
   const edgeRatio = opts.edgeRatio !== void 0 ? opts.edgeRatio : 0.25;
   const list = Array.isArray(panes) ? panes : Array.from(panes.values());
   let target = null;
@@ -196,13 +202,31 @@ function hitTestLayout(panes, point, opts = {}) {
   if (tabBarHeight > 0 && point.y <= tabBottom) {
     return { kind: "tabbar", paneId: target.id, pane: target };
   }
-  const bodyY = tabBarHeight > 0 ? tabBottom : target.y;
+  const rawToolbar = opts.toolbarHeight !== void 0 ? opts.toolbarHeight : 0;
+  const toolbarHeight = typeof rawToolbar === "function" ? rawToolbar(target) : rawToolbar;
+  let bodyTop = tabBarHeight > 0 ? tabBottom + headerGap : target.y + borderWidth + panePadding;
+  let bodyBottom = target.y + target.h - borderWidth - panePadding;
+  if (toolbarHeight > 0) {
+    if (toolbarSide === "top") {
+      const toolbarBottom = bodyTop + toolbarHeight;
+      if (point.y >= bodyTop && point.y <= toolbarBottom) {
+        return { kind: "toolbar", paneId: target.id, pane: target };
+      }
+      bodyTop = Math.min(bodyBottom, toolbarBottom);
+    } else {
+      const toolbarTop = bodyBottom - toolbarHeight;
+      if (point.y >= toolbarTop) {
+        return { kind: "toolbar", paneId: target.id, pane: target };
+      }
+      bodyBottom = Math.max(bodyTop, toolbarTop);
+    }
+  }
   const bodyW = Math.max(1, target.w);
-  const bodyH = Math.max(1, target.y + target.h - bodyY);
+  const bodyH = Math.max(1, bodyBottom - bodyTop);
   const dLeft = (point.x - target.x) / bodyW;
   const dRight = (target.x + target.w - point.x) / bodyW;
-  const dTop = (point.y - bodyY) / bodyH;
-  const dBottom = (bodyY + bodyH - point.y) / bodyH;
+  const dTop = (point.y - bodyTop) / bodyH;
+  const dBottom = (bodyBottom - point.y) / bodyH;
   let minD = dLeft;
   let side = "left";
   if (dRight < minD) {
@@ -1868,11 +1892,14 @@ function computeDropHover(input) {
   const hit = hitTestLayout(input.panes, input.point, {
     panePadding: input.panePadding,
     borderWidth,
-    tabBarHeight: input.tabBarHeight
+    tabBarHeight: input.tabBarHeight,
+    toolbarHeight: input.toolbarHeight,
+    toolbarSide: input.toolbarSide
   });
   if (!hit) return null;
   const pane = hit.pane;
   if (pane.config.locked) return null;
+  if (hit.kind === "toolbar") return null;
   if (hit.kind === "tabbar") {
     const measurement = input.measureTabStrip ? input.measureTabStrip(pane) : null;
     if (!measurement) return null;
