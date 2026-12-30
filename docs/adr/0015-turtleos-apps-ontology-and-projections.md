@@ -3,7 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-30
 - Deciders: Trent (Turtle Labs)
-- Related: [ADR-0001](./0001-workspaces-above-layout-engine.md), [ADR-0008](./0008-surface-color-and-inset-hierarchy.md), [ADR-0012](./0012-shared-layout-core-and-pane-vantage.md), [ADR-0013](./0013-entity-projections-and-stage-contract.md), [ADR-0016](./0016-gestures-events-and-shortcuts.md), svelte-qml [ADR-0001](../../svelte-qml/docs/adr/0001-layered-architecture-and-primitive-contract.md)
+- Related: [ADR-0001](./0001-workspaces-above-layout-engine.md), [ADR-0008](./0008-surface-color-and-inset-hierarchy.md), [ADR-0012](./0012-shared-layout-core-and-pane-vantage.md), [ADR-0013](./0013-entity-projections-and-stage-contract.md), [ADR-0016](./0016-gestures-events-and-shortcuts.md), [ADR-0017](./0017-app-command-surface-permissions-trust.md), [ADR-0018](./0018-app-state-identity-events-undo.md), [ADR-0019](./0019-app-contributions-versioning-conformance.md), svelte-qml [ADR-0001](../../svelte-qml/docs/adr/0001-layered-architecture-and-primitive-contract.md)
 - Visual: [adr-0015-turtleos-apps_aid.html](../artifacts/adr-0015-turtleos-apps_aid.html)
 
 ## Context
@@ -265,3 +265,17 @@ export default defineApp({
 - **App server boundary.** Which apps need their own server versus a shared host endpoint?
 - **Native-only apps.** Does an app declare a missing web target and degrade to a message, or hide from web entirely?
 - **Ontology versioning.** How do stored entity refs survive a kind rename or app upgrade?
+
+## Addendum (2026-12-30): follow-up decisions
+
+ADR-0017, ADR-0018, and ADR-0019 narrow and supersede parts of the sketch above. Where this ADR and a follow-up differ, the follow-up wins.
+
+- **Declarative manifest first (supersedes section 5).** `app.json` is scanned, validated, and shown before any app code loads. `defineApp` generates and validates it at build time; runtime handlers and components live in `app.js` and resolve by declared ids. `ontology.actions` is removed: entity actions are commands with `appliesTo`. Manifest permissions are capability scopes, not the old `free` / `confirm` pair (ADR-0017).
+- **Capability and confirmation are separate (supersedes section 3).** Commands declare capabilities plus `confirm: "free" | "confirm"`. GUI shows an inline confirmation dialog, CLI prompts on a TTY or fails exit 3 without `--yes`, and agent calls wait for a human approval token. One `CommandDescriptor` generates GUI, CLI, help, and agent tool surfaces, including result envelopes and streaming (ADR-0017).
+- **CLI shape is settled.** Each app gets a generated binary from its descriptors, and the host also exposes `turtle app <id> <command>` as a discovery multiplexer over the same adapter (ADR-0017).
+- **Shared vocabulary is root-owned, not optional (supersedes section 2).** The root publishes `shared@1` kinds; apps declare one-way mappings from native kinds. Unmapped kinds still render generic cards, pins, and mentions through `EntityRef` (ADR-0019).
+- **One app core serves every client (extends sections 3 and 4).** The app core is the only writer of its store. GUI, CLI, agent, and optional server clients call commands and subscribe to events. Stable URIs are separate from locators, mutations carry revisions and transactions, and events publish after commit (ADR-0018). Stage and app undo stacks stay separate and correlate cross-boundary entries by transaction id.
+- **Contribution catalog and v1 cut (supersedes section 5 catalog sketch).** ADR-0019 defines the closed contribution catalog, UI obligations, versioning, migrations, dependencies, shared vocabulary, and conformance kit, including the v1 cut. Custom `chromeSlots` renderers are deferred until Stage mounts them in Qt and web. Native wells use an explicit host well carve-out and token bridge, not only a canvas redraw rule.
+- **Stage chrome is not an app command.** Stage chrome actions such as `chrome.toggleSidebar`, split, focus, and pin are root `StageCommands` with stage undo. "Every GUI action has a command" applies to app GUI actions, which call app commands; host chrome actions call `StageCommands`.
+
+Remaining open questions move to the follow-ups: FS and network scope, secrets, sandboxed tier, and audit retention in ADR-0017; stable ids for plain files, durable event logs, and collaboration in ADR-0018; v1.1 contribution sequencing, locale negotiation, and sandboxed UI in ADR-0019.

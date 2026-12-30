@@ -199,13 +199,21 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--link);outl
     <div class="owner"><h3>No injection</h3><p>An app renders only in its own views and slots. Cross-app UI goes through mentions, drop targets, and palette entries.</p></div>
     <div class="owner"><h3>Disable is complete</h3><p>Removing an app unregisters contributions, handlers, subscriptions, and tasks. Unknown refs fall back to the generic card.</p></div>
     <div class="owner"><h3>Every GUI action is a command</h3><p>Settings, context menus, palette items, and drop handlers call descriptors from the command surface.</p></div>
+    <p class="label" style="margin-top:12px">v1 catalog cut</p>
+    <div class="owner">
+      <h3>In v1</h3>
+      <p>Data, commands, input, views, settings schema, palette, menus, mention and location providers, drag and drop, host-framed dialogs, events, tasks, native elements, docs. Pane chrome describes host-rendered content keys and commands.</p>
+    </div>
+    <div class="owner">
+      <h3>Deferred to v1.1</h3>
+      <p>Custom `chromeSlots` renderers (Stage does not mount them yet), custom settings panels, status items, workspace templates. V1 validation rejects them with the named release.</p>
+    </div>
     <p class="label" style="margin-top:12px">Manifest sketch</p>
     <pre class="tree"><b>prose/app.json</b>
   contributions:
     data      prose:document -> shared:note
     commands  prose.append, prose.export
     views     DocumentView, previewCard
-    chrome    bottom: word count
     input     shortcut: scope prose
     runtime   event: prose.changed
               task: export</pre>
@@ -236,11 +244,11 @@ const CATALOG={
     {id:'card.preview',name:'Preview card for prose:document',own:'app component · host ladder'}
   ],
   Chrome:[
-    {id:'chrome.bottom',name:'Bottom slot: word count',own:'app content · host frame/state'},
-    {id:'chrome.sidebar',name:'Sidebar slot: outline',own:'app content · host frame/state'}
+    {id:'chrome.bottom',name:'Custom slot renderer: word count',own:'host frame/state',deferred:true},
+    {id:'chrome.sidebar',name:'Custom slot renderer: outline',own:'host frame/state',deferred:true}
   ],
   Shell:[
-    {id:'settings.panel',name:'Settings panel prose.editor',own:'app fields · host frame'},
+    {id:'settings.panel',name:'Custom settings panel prose.editor',own:'host frame',deferred:true},
     {id:'mention.provider',name:'Mention provider prose:document',own:'app lookup · host overlay'},
     {id:'drag.payload',name:'Drag payload prose:paragraph',own:'app payload · host arbitration'},
     {id:'drop.target',name:'Drop target prose:document',own:'app handler · host arbitration'}
@@ -268,7 +276,7 @@ function renderContribs(){
   CATALOG[category].forEach(item=>{
     const d=document.createElement('div');
     d.className='contrib'+(appEnabled?'':' removed');
-    d.innerHTML=`<div><span class="name">${item.name}</span><span class="id">${item.id}</span></div><div class="own">${item.own}</div>`;
+    d.innerHTML=`<div><span class="name">${item.name}</span><span class="id">${item.id}</span></div><div class="own">${item.deferred?'<span class="tag">v1.1</span> ':''}${item.own}</div>`;
     el.append(d);
   });
   const total=Object.values(CATALOG).reduce((n,l)=>n+l.length,0);
@@ -372,7 +380,7 @@ renderContribs();
 renderStore();
 renderDep();
 $('#run').click();
-setTrace('Browse the contribution catalog, disable the app, migrate the store, and run the conformance suite.');
+setTrace('Browse the catalog (v1.1 items are tagged), disable the app, migrate the store, and run the conformance suite.');
 </script>
 </body>
 </html>

@@ -71,6 +71,9 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--link);outl
 .code .key{color:var(--hl-accent)}
 .envelope{background:var(--hl-layer-2);border:1px solid var(--hl-border-subtle);border-radius:var(--hl-radius);padding:10px;font:11px/1.65 var(--mono);color:var(--hl-fg);white-space:pre-wrap;overflow:auto;margin:0;min-height:150px}
 .envelope.err{border-color:var(--danger)}
+.confirm{border:1px solid var(--hl-accent);background:var(--hl-layer-2);border-radius:var(--hl-radius);padding:10px;margin-top:8px}
+.confirm .small{margin:0 0 8px;color:var(--hl-muted)}
+.confirm .cmds{gap:6px}
 .meta{display:flex;flex-wrap:wrap;gap:6px;font:10.5px var(--mono)}
 .tag{border:1px solid var(--hl-border-subtle);padding:2px 6px;color:var(--hl-muted);border-radius:3px}
 .tag.ok{color:var(--hl-accent);border-color:var(--hl-accent)}
@@ -207,7 +210,7 @@ function renderCommands(){
   const el=$('#cmds');el.innerHTML='';
   Object.values(COMMANDS).forEach(c=>{
     const b=document.createElement('button');b.type='button';b.className='cmd';b.dataset.cmd=c.id;b.textContent=c.id;b.setAttribute('aria-pressed',String(c.id===selected));
-    b.onclick=()=>{selected=c.id;render()};
+    b.onclick=()=>{selected=c.id;pending=null;last='';$('#approveWrap').innerHTML='';render()};
     el.append(b);
   });
 }
@@ -241,6 +244,33 @@ function render(){
     $('#approveWrap').innerHTML='';
   }
 }
+function renderConfirm(c,baseMeta,requestId){
+  const wrap=$('#approveWrap');
+  const title=origin==='gui'?'Inline GUI confirmation':origin==='cli'?'CLI TTY prompt':'Agent approval required';
+  const detail=origin==='gui'
+    ? `${c.title}. This mutates state. Confirm to record approval in the audit log.`
+    : origin==='cli'
+      ? `$ code ${c.id==='code.renameSymbol'?'rename-symbol':'format'} ...\n${c.title}. Proceed? [y/N]`
+      : 'Agent cannot self-confirm. A human must approve with a token bound to the request id, args hash, and expiry.';
+  const approveLabel=origin==='gui'?'Confirm':origin==='cli'?'y (approve)':'Approve as human';
+  wrap.innerHTML=`<div class="confirm" role="${origin==='gui'?'dialog':'group'}" aria-label="${title}"><p class="label" style="margin:0 0 4px">${title}</p><p class="small">${detail.replace(/\n/g,'<br>')}</p><div class="cmds"><button type="button" id="approve">${approveLabel}</button><button type="button" id="deny">${origin==='cli'?'N (deny, exit 3)':'Cancel'}</button></div></div>`;
+  $('#approve').onclick=()=>{
+    const token='approval_'+requestId.slice(4);
+    pushLog(`human approved ${c.id} · origin ${origin} · token ${token}`);
+    wrap.innerHTML='';
+    pending=null;
+    run(c.id,token);
+  };
+  $('#deny').onclick=()=>{
+    const env={ok:false,error:{code:'confirmationDenied',message:'Confirmation denied by human.'},meta:baseMeta};
+    envelope(env,true);
+    last=`${c.id} denied (exit 3): confirmation denied. No mutation occurred.`;
+    pushLog(`denied · ${c.id} · origin ${origin} · confirmation`);
+    $('#trace').textContent=last;
+    wrap.innerHTML='';
+    pending=null;
+  };
+}
 function run(cmdId, approvedToken){
   const c=COMMANDS[cmdId];
   const requestId='req_'+Math.random().toString(36).slice(2,8);
@@ -260,19 +290,19 @@ function run(cmdId, approvedToken){
     pushLog(`refused · ${c.id} · --dry-run unsupported`);
     $('#trace').textContent=last; $('#approveWrap').innerHTML=''; return;
   }
-  if(c.confirm==='confirm' && origin==='agent' && !approvedToken){
-    pending={cmdId,requestId};
-    const env={ok:false,error:{code:'approvalRequired',message:'Agent cannot self-confirm. Human approval token needed.',details:{requestId}},meta:baseMeta};
+  if(c.confirm==='confirm' && !approvedToken && !dry){
+    pending={cmdId,requestId,origin};
+    const isAgent=origin==='agent';
+    const env=isAgent
+      ? {ok:false,error:{code:'approvalRequired',message:'Agent cannot self-confirm. Human approval token needed.',details:{requestId}},meta:baseMeta}
+      : {ok:false,error:{code:'confirmationRequired',message:origin==='gui'?'Inline GUI confirmation required before mutation.':'CLI TTY confirmation required before mutation.',details:{requestId}},meta:baseMeta};
     envelope(env,true);
-    last=`${c.id} waits for a human approval token bound to ${requestId}. Agent cannot self-confirm.`;
-    pushLog(`approval required · ${c.id} · ${requestId}`);
+    last=isAgent
+      ? `${c.id} waits for a human approval token bound to ${requestId}. Agent cannot self-confirm.`
+      : `${c.id} awaits ${origin==='gui'?'inline GUI confirmation':'a CLI TTY prompt'}. No mutation yet.`;
+    pushLog(isAgent?`approval required · ${c.id} · ${requestId}`:`confirmation required · ${c.id} · ${origin} · ${requestId}`);
     $('#trace').textContent=last;
-    $('#approveWrap').innerHTML='<button type="button" id="approve">Approve as human</button>';
-    $('#approve').onclick=()=>{
-      const token='approval_'+requestId.slice(4);
-      pushLog(`human approved ${c.id} · token ${token}`);
-      pending=null; run(cmdId,token);
-    };
+    renderConfirm(c,baseMeta,requestId);
     return;
   }
   $('#approveWrap').innerHTML='';
@@ -284,7 +314,7 @@ function run(cmdId, approvedToken){
         ? (dry?{planned:true,changed:false,files:3}:{changed:true,files:3})
         : [];
   const meta={...baseMeta};
-  if(c.confirm==='confirm' && origin==='agent' && approvedToken) meta.approval=approvedToken;
+  if(c.confirm==='confirm' && approvedToken) meta.approval=approvedToken;
   if(c.mutating && !dry) meta.revision=42;
   if(dry) meta.dryRun=true;
   const env={ok:true,data:resultData,meta};
@@ -307,7 +337,7 @@ $('#theme').addEventListener('click',()=>{
   r.colorScheme=dark?'light':'dark';
 });
 render();
-$('#trace').textContent='Pick a command and invoke it as GUI, CLI, or agent. Revoke a capability to see the gateway deny before any mutation.';
+$('#trace').textContent='Pick a command and invoke it as GUI, CLI, or agent. Confirm commands show an inline dialog, a TTY prompt, or a human approval gate. Revoke a capability to see the gateway deny before any mutation.';
 </script>
 </body>
 </html>

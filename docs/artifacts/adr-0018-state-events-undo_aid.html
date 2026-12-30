@@ -226,10 +226,10 @@ $('#move').onclick=()=>{
   moved=!moved;
   renderIdentity();
   if(moved){
-    pushEvent('entity.moved',{from:oldLocator,to:movedLocator});
+    pushEvent('entity.moved',{from:oldLocator,to:movedLocator},'gui');
     setTrace('Move file: stable URI unchanged, locator updated, old locator kept as alias. Pinned card still resolves.');
   } else {
-    pushEvent('entity.moved',{from:movedLocator,to:oldLocator});
+    pushEvent('entity.moved',{from:movedLocator,to:oldLocator},'gui');
     setTrace('Move file back: same stable URI, alias clears once the old locator is current again.');
   }
 };
@@ -244,7 +244,7 @@ let events=[];
 let lastEnvelope=null;
 function pushEvent(type,payload,origin){
   const id='evt_01J8'+(revision+100);
-  const ev={id,type,subject:URI,revision,at:'2026-12-30T12:00:00Z',actor:origin==='agent'?'agent':'user',origin,causation:'req_01J8'+(revision+50),payload};
+  const ev={id,type,subject:URI,revision,at:'2026-12-30T12:00:00Z',actor:origin==='agent'?'agent':'user',origin:origin||'gui',causation:'req_01J8'+(revision+50),payload};
   events.unshift(ev);
   events=events.slice(0,12);
   lastEnvelope=ev;

@@ -12,7 +12,7 @@ ADR-0015 shows a manifest with views, chrome, providers, commands, CLI, and sett
 
 ## Decision
 
-### 1. Full contribution catalog
+### 1. Contribution catalog and v1 cut
 
 Every contribution is declared in `app.json` with a namespaced id, owned by one app, registered on enable, and removed on disable. The host validates the type and schema before load. Unknown contribution types fail validation.
 
@@ -33,7 +33,29 @@ Rules:
 - **Duplicate ids are rejected.** Contribution ids are namespaced and comparable across apps only where the host defines a shared registry (shared kinds, drag payload kinds).
 - **Lazy registration.** Heavy views and native elements load on first use; manifest indexing does not import them.
 - **Disable is complete.** Removing an app unregisters every contribution, its handlers, subscriptions, and tasks; unknown entity refs degrade to the generic card.
-- **Every GUI action has a command.** Settings toggles, context menu items, palette entries, and drop handlers invoke commands from the descriptor set rather than hidden callbacks (ADR-0015 test).
+- **Every app GUI action has a command.** Settings toggles, context menu items, palette entries, drop handlers, and app-owned chrome slot buttons invoke commands from the app descriptor set rather than hidden callbacks (ADR-0015 test).
+- **Stage chrome actions are StageCommands, not app commands.** Host chrome such as `chrome.toggleSidebar`, `chrome.toggleBottom`, `chrome.resizeBottom`, split, focus, and pin are root `StageCommands` with stage undo (ADR-0013). Apps call them through `stage:commands` and do not redeclare or shadow them in their app command surface. The "toggle sidebar" entry in the ADR-0018 aid is a stage undo entry by design.
+
+#### v1 catalog cut
+
+V1 freezes the catalog to what the host can register, validate, and unregister in both targets. Deferred items are rejected by the v1 validator with a message naming the deferred release.
+
+| Category | Ships in v1 | Deferred |
+| --- | --- | --- |
+| Identity | id, name, icon, version, targets, `apiVersion`, capability permissions | none |
+| Data | Ontology kinds and relations, entity providers, shared kind maps, store schema version and migrations | none |
+| Commands | Command descriptors, `appliesTo` commands, CLI entry, optional loopback server endpoint | none |
+| Input | Shortcuts and scopes, gesture bindings | none |
+| Views | Pill, card, view, preview card, and window projections over host frames | none |
+| Chrome | Pane chrome descriptors for toolbar, sidebar, bottom, and rail with host-rendered content keys and `chrome.*` StageCommands | App-provided `chromeSlots` renderers and custom floating chrome until Stage mounts them in Qt and web |
+| Shell surfaces | Declarative settings schema rendered by the host, command palette entries, context menus, location bar and mention providers, drag payload kinds and drop targets, host-framed dialogs | Custom settings panels, status items, workspace templates |
+| Runtime | Typed events, background tasks with progress and cancel, native element registrations per target, documentation and help entries | none |
+
+Rules for the cut:
+
+- V1 pane chrome descriptors use host-rendered standard content keys or command items. An app cannot declare a custom `chromeSlots` component in v1; that contribution type is reserved for v1.1 once Stage implements slot mounting on both Qt and web.
+- Native element registrations are in v1, but they must satisfy the native well contract below before they pass conformance.
+- Settings contributions in v1 are declarative schemas rendered in the host settings frame. The settings panel API question moves to v1.1.
 
 ### 2. Obligations for app-rendered UI
 
@@ -47,6 +69,14 @@ App content runs inside host chrome, so it inherits host guarantees and must hon
 - **Locale.** User-facing strings come from app locale catalogs; dates, numbers, and plurals use platform formatting. Layout tolerates text expansion and declares RTL support if claimed.
 - **Size.** Chrome slots handle narrow panes and auto-collapse thresholds from the pane chrome contract; views declare a minimum sensible size and degrade instead of overflowing.
 - **No host internals.** Apps use public platform and stage APIs, never raw DOM or QML access into host chrome.
+- **Native wells and foreign surfaces.** Embedded surfaces that do not share the host token cascade (`monaco-qt` on Qt WebEngine, Ghostty terminal canvas, figlib canvas, `prose-qml`, other Qt WebEngine views) need an explicit host well carve-out and token bridge. Canvas redraw from tokens is not enough. The host owns the well frame: `--hl-well-*` background, hairline border, radius, and the `borderWidth + panePadding` inset from the pane chrome contract. The native element fills the content rect and paints no additional frame, titlebar, or margin. The host passes the resolved token snapshot on mount and on every theme change through the element's declared bridge (theme object, palette or QML properties, or config); the element applies it synchronously and repaints. Focus, popup, and overlay ownership across the native boundary are declared in the native element registration. Token lint exempts only the declared bridge configuration, never hardcoded colors inside app Svelte or QML chrome.
+
+| Native surface | Token bridge | Well chrome owner |
+| --- | --- | --- |
+| `monaco-qt` / Qt WebEngine | Host token snapshot mapped to Monaco theme options | Host |
+| Ghostty terminal canvas | Palette and config snapshot from host tokens | Host |
+| figlib canvas | Canvas reads host token snapshot and repaints | Host |
+| `prose-qml` | QML token properties and bindings from host snapshot | Host |
 
 These are contract obligations with lint and conformance checks where automation is practical, and a review checklist where it is not.
 
@@ -117,6 +147,7 @@ Checks:
 | Skip migrations and break stored refs across majors | Pins, recents, and agent references break silently; migration hooks plus aliases keep them resolvable |
 | Hand-written tests per app for parity | Parity is exactly what apps forget; a shared kit makes the same guarantees run everywhere |
 | Hard app-to-app imports for reuse | Couples release cycles and bypasses commands, permissions, and audit; shared libraries belong in packages, not app internals |
+| Freeze the full catalog in v1 while Stage lacks `chromeSlots` mounting | Apps would declare contributions the host cannot render or test; a smaller, honest v1 cut keeps validation and conformance exact |
 
 ## Consequences
 
@@ -127,11 +158,12 @@ Checks:
 
 ## Rollout
 
-1. **Catalog schema and validator.** Encode the contribution table, reject unknown types, and implement complete unregister on disable.
+1. **Catalog schema and v1 validator.** Encode the v1 cut, reject unknown types and deferred v1.1 types with a named release, and implement complete unregister on disable.
 2. **Conformance kit skeleton.** Ship manifest, command adapter, and parity checks first; wire `just test` templates.
 3. **Shared vocabulary registry.** Publish `shared@1`, mapping validation, and cross-app query tests.
 4. **Migration harness and dependency resolution.** Add transaction-backed migrations, app requires/optional resolution, and cycle rejection.
-5. **UI lint and smoke fixtures.** Add token lint, accessibility smoke, reduced-motion check, and locale fixture.
+5. **UI lint, native wells, and smoke fixtures.** Add token lint with the native well bridge exemption, accessibility smoke, reduced-motion check, and locale fixture.
+6. **v1.1 slots.** Implement `chromeSlots` mounting in Stage for Qt and web, then open custom chrome slots, custom settings panels, status items, and workspace templates.
 
 ## Verification plan
 
@@ -143,11 +175,13 @@ Checks:
 6. Two apps mapping kinds to `shared:file` appear together in cross-app search and mention lookup.
 7. The conformance kit rejects fixture apps with a missing envelope, a mutating dry run, an off-token color, or an unlabeled control.
 8. Switching locale and theme updates app labels and surfaces without overflow or off-token colors.
+9. V1 manifest validation rejects deferred contributions (`chromeSlots`, custom settings panels, status items, workspace templates) with a message naming v1.1.
+10. A native well smoke fixture keeps the host well frame token-driven, pushes a token snapshot on theme change so the element repaints, and records focus and popup handoff.
+11. A Stage chrome action such as `chrome.toggleSidebar` adds a stage undo entry and never appears as an app command descriptor.
 
 ## Open questions
 
-- **Catalog sequencing.** Which contribution types ship in v1 versus later phases?
-- **Settings panel API.** Do apps contribute settings forms declaratively or as Svelte components inside a host settings frame?
+- **v1.1 catalog order.** After Stage mounts `chromeSlots` in Qt and web, confirm whether custom chrome slots, custom settings panels, status items, or workspace templates land first.
 - **Shared kind proposals.** Can app authors propose additions through a documented root process, and who reviews them?
 - **Locale negotiation.** Does the host pick locale per user or per workspace, and how are app translations distributed and reviewed?
 - **Sandboxed UI.** If the sandboxed tier lands, which contributions remain declarative-only?
