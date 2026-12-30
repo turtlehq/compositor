@@ -15,8 +15,23 @@ How we catch regressions on **Node (mock renderer)**, **QV4 (real Qt JS engine)*
 | QML headless smoke | `just local-selftest` | Counter increments, then Bits tab landmark (`main.qml --selftest`) |
 | QML touch | `just test-touch` | Scroll + touch on `test/qml/TouchApp.svelte` |
 | Web e2e | `pnpm test:e2e` | Bits dropdown in Chromium (DOM only) |
+| Horizon web | `just test-horizon-web` | Horizon web target in Chromium: pane fullscreen from the pane header icon, menu, context menu, shortcut, Escape, and nested groups; 24px tab sizing, borderless toolbar field, hide tab bar/toolbar, animated toolbar presence, pane-level app sidebars beside content with animated open/close (`e2e/horizon-web.spec.ts`) |
 
-For a side-by-side look on a Mac, `just run --no-glass` turns off Apple glass and the browser frost, so both hosts draw the plain panel. `just test-glass` still uses the plugin.
+For a side-by-side look on a Mac, `just showcase --no-glass` turns off Apple glass and the browser frost, so both hosts draw the plain panel. `just test-glass` still uses the plugin.
+
+Horizon web target: build it with `APP=examples/horizon/App.svelte OUT_DIR=dist/horizon node build.mjs --web` (or run `just horizon-web`). `test/theme.test.mjs` asserts `src/platform.js` and `src/platform-web.js` expose the same runtime exports. `test/web-classes.test.mjs` covers the browser-only class lowering (safe-area expansion plus var-opacity → `color-mix()`); `test/horizon-palette.test.mjs` covers palette/web token publication.
+
+**Fast Horizon loop while iterating:** target the test you touched instead of rerunning the full suite after every edit:
+
+```bash
+just horizon-fast test_workspacePlusAndDebugStats
+just horizon-check --stage --jobs 4            # full QML stage suite, sharded (default max 4)
+pnpm test:e2e:horizon --grep "workspace plus"  # one Playwright case
+```
+
+`just horizon-fast [test...]` builds once, runs the pure Horizon Node tests and the named QML stage test(s), and skips visual/browser gates. Run the full QML gate (`just horizon-check --stage --visual`) and `just test-horizon-web` once at the end. The stage suite lists its `test_*` functions automatically and shards them round-robin across `--jobs N` `qmltestrunner` processes (default `min(4, cores)`); use `--jobs 1` for serial logs. If a sharded run reports a named test failure, `horizon-check` retries only those tests serially once before failing, absorbing animation-timing flakes under CPU contention.
+
+**Horizon changes require both targets.** Qt and the browser build the same `examples/horizon/App.svelte`, so verify the QML gate **and** the browser target rather than claiming done from one alone. `just test-horizon-web` runs the Horizon Playwright spec; use the live web preview (`just run` / `just horizon-web`) for visual checks. Add a web regression case whenever you add or change Horizon interaction; a QML-only test is not enough. If a change touches the legacy SvelteKit host (`src/routes`), mirror and verify it there separately.
 
 `just test-haptic` builds and tests the native `SvelteQml.Haptic` module on any host. Real ticks run on Linux through `turtle-haptic` with the udev rule; elsewhere they are a no-op.
 

@@ -26,7 +26,8 @@ Other ways to run it:
 | `just example bits --web` | The same example in the browser |
 | `just agent` | A scripted agent chat in a phone-sized window |
 | `just agent-web` | The same chat in the browser |
-| `just run` | Qt, browser and devtools together |
+| `just run` | Default: Horizon Stage in Qt, browser and devtools together |
+| `just showcase` | Previous default: the showcase in Qt, browser and devtools together |
 
 The browser preview loads Tailwind from its CDN, so it needs a network connection.
 

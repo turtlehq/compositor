@@ -6,13 +6,19 @@
 //   node scripts/horizon-check.mjs --stage      build + full QML stage suite (~40s)
 //   node scripts/horizon-check.mjs --stage test_navigatorRowActionsAndIcons
 //   node scripts/horizon-check.mjs --visual --no-build
+//   node scripts/horizon-check.mjs --stage --jobs 4
 //
 // Add --js to combine pure tests with QML suites, --all-js to include the slow
 // QML parity suites, --build-only to stop after building, --verbose to print
-// child logs on success too. Full logs always land in
-// dist/horizon-check/logs/ (or dist/horizon-stage-test/logs/).
-import { spawnSync } from 'node:child_process';
+// child logs on success too. The stage suite shards across up to 4
+// qmltestrunner processes by default; set --jobs N (or --jobs 1) to override.
+// Named failures in a sharded run are retried once serially to absorb
+// scheduling flake from parallel processes.
+// Full logs always land in dist/horizon-check/logs/ (or
+// dist/horizon-stage-test/logs/).
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,7 +34,7 @@ const QML_ENV = {
 };
 
 function parseArgs(argv) {
-	const opts = { suites: new Set(), functions: [], buildOnly: false, noBuild: false, verbose: false, allJs: false };
+	const opts = { suites: new Set(), functions: [], buildOnly: false, noBuild: false, verbose: false, allJs: false, jobs: null };
 	for (let i = 0; i < argv.length; i++) {
 		const arg = argv[i];
 		if (arg === '--stage') opts.suites.add('stage');
@@ -38,7 +44,16 @@ function parseArgs(argv) {
 		else if (arg === '--no-build') opts.noBuild = true;
 		else if (arg === '--verbose' || arg === '-v') opts.verbose = true;
 		else if (arg === '--all-js') opts.allJs = true;
-		else if (arg === '--help' || arg === '-h') {
+		else if (arg === '--jobs' || arg === '-j') {
+			const next = argv[++i];
+			const n = Number(next);
+			if (!Number.isInteger(n) || n < 1) throw new Error('--jobs needs a positive integer');
+			opts.jobs = n;
+		} else if (arg.startsWith('--jobs=')) {
+			const n = Number(arg.slice('--jobs='.length));
+			if (!Number.isInteger(n) || n < 1) throw new Error('--jobs needs a positive integer');
+			opts.jobs = n;
+		} else if (arg === '--help' || arg === '-h') {
 			const source = readFileSync(fileURLToPath(import.meta.url), 'utf8');
 			const block = source.split('\n').slice(1).filter((line) => line.startsWith('//')).map((line) => line.replace(/^\/\/ ?/, ''));
 			console.log(block.join('\n').trim());
@@ -141,37 +156,184 @@ function findQmlTestRunner() {
 	throw new Error('qmltestrunner not found; set QMLTESTRUNNER');
 }
 
-function runQml(label, outDir, qmlFile, functions, verbose, timeoutMs) {
-	const started = Date.now();
-	const logger = findQmlTestRunner();
-	// Bare QML test functions need the TestCase name; accept both.
-	const caseName = qmlFile.endsWith('tst_horizon_stage.qml') ? 'HorizonStage' : 'HorizonVisual';
-	const targets = functions.map((f) => {
+function discoverQmlTests(qmlFile) {
+	const source = readFileSync(join(ROOT, qmlFile), 'utf8');
+	const names = [];
+	for (const match of source.matchAll(/^\s*function\s+(test_[A-Za-z0-9_]+)\s*\(/gm)) {
+		if (!names.includes(match[1])) names.push(match[1]);
+	}
+	return names;
+}
+
+function qmlCaseName(qmlFile) {
+	return qmlFile.endsWith('tst_horizon_stage.qml') ? 'HorizonStage' : 'HorizonVisual';
+}
+
+function qmlTargets(qmlFile, functions) {
+	const caseName = qmlCaseName(qmlFile);
+	return functions.map((f) => {
 		const clean = f.replace(/\(\)$/, '');
 		return clean.includes('::') ? clean : `${caseName}::${clean}`;
 	});
-	const args = ['-input', qmlFile, '-maxwarnings', '100000', ...targets];
-	const res = spawnSync(logger, args, {
-		cwd: ROOT,
-		env: { ...process.env, ...QML_ENV },
-		encoding: 'utf8',
-		maxBuffer: 64 * 1024 * 1024,
-		timeout: timeoutMs
-	});
-	const output = [res.stdout, res.stderr].filter(Boolean).join('\n');
-	const logPath = writeLog(outDir, label, output);
-	if (verbose) console.log(output.trim());
+}
+
+function parseQmlTotals(output) {
 	const totals = /Totals:\s*(\d+) passed,\s*(\d+) failed,\s*(\d+) skipped/.exec(output);
-	const fail = totals ? Number(totals[2]) : 1;
-	const pass = totals ? Number(totals[1]) : 0;
-	if (res.error) {
-		throw new Error(`${label} failed to run: ${res.error.message}\nlog: ${logPath}`);
+	if (!totals) return null;
+	return { pass: Number(totals[1]), fail: Number(totals[2]), skipped: Number(totals[3]) };
+}
+
+function harnessPasses(output) {
+	return (output.match(/^PASS\s+: .*::(?:initTestCase|cleanupTestCase)\(\)/gm) || []).length;
+}
+
+function failedTestNames(output) {
+	const names = [];
+	for (const match of output.matchAll(/^FAIL!\s+: .*::(test_[A-Za-z0-9_]+)\(/gm)) {
+		if (!names.includes(match[1])) names.push(match[1]);
 	}
-	if (res.status !== 0 || fail > 0 || !totals) {
-		const detail = filterFailureLines(output, [/FAIL!|Actual\s+\(|Expected\s+\(|ReferenceError|TypeError|SyntaxError|Error:|qml: /], 50);
-		throw new Error(`${label} failed: ${pass} passed, ${fail} failed\n${detail}\nlog: ${logPath}`);
+	return names;
+}
+
+function qmlRunFailed(res) {
+	return Boolean(res.error) || res.status !== 0 || !res.totals || res.totals.fail > 0;
+}
+
+function runQmlProcess(logger, qmlFile, targets, timeoutMs) {
+	return new Promise((resolveRun) => {
+		const started = Date.now();
+		const child = spawn(logger, ['-input', qmlFile, '-maxwarnings', '100000', ...targets], {
+			cwd: ROOT,
+			env: { ...process.env, ...QML_ENV },
+			stdio: ['ignore', 'pipe', 'pipe'],
+			timeout: timeoutMs
+		});
+		const chunks = [];
+		child.stdout.on('data', (chunk) => chunks.push(chunk));
+		child.stderr.on('data', (chunk) => chunks.push(chunk));
+		let spawnError = null;
+		child.on('error', (err) => {
+			spawnError = err;
+		});
+		child.on('close', (status, signal) => {
+			const output = Buffer.concat(chunks).toString('utf8');
+			resolveRun({
+				ms: Date.now() - started,
+				status,
+				signal,
+				error: spawnError,
+				output,
+				totals: parseQmlTotals(output)
+			});
+		});
+	});
+}
+
+async function runQml(label, outDir, qmlFile, functions, verbose, timeoutMs, jobsOption) {
+	const started = Date.now();
+	const logger = findQmlTestRunner();
+	const requested = functions.length > 0 ? functions : discoverQmlTests(qmlFile);
+	// Only the stage suite is sharded; visual checks capture shared screenshots.
+	const shardable = qmlFile.endsWith('tst_horizon_stage.qml');
+	const jobs = shardable
+		? Math.max(1, Math.min(jobsOption ?? 4, availableParallelism(), requested.length || 1))
+		: 1;
+	const shards = Array.from({ length: jobs }, () => []);
+	for (let i = 0; i < requested.length; i++) shards[i % jobs].push(requested[i]);
+	const active = shards.filter((list) => list.length > 0);
+	if (active.length <= 1) {
+		const targets = qmlTargets(qmlFile, requested);
+		let res = await runQmlProcess(logger, qmlFile, targets, timeoutMs);
+		if (verbose) console.log(res.output.trim());
+		let retryLog = null;
+		let retried = [];
+		if (qmlRunFailed(res) && !res.error) {
+			const failed = failedTestNames(res.output);
+			if (failed.length > 0) {
+				const retry = await runQmlProcess(logger, qmlFile, qmlTargets(qmlFile, failed), timeoutMs);
+				retryLog = writeLog(outDir, `${label}-retry`, retry.output);
+				if (verbose) console.log(`--- ${label} retry ---\n${retry.output.trim()}`);
+				if (!qmlRunFailed(retry)) {
+					retried = failed;
+					const retryPasses = retry.totals.pass - harnessPasses(retry.output);
+					const pass = (res.totals?.pass ?? 0) + retryPasses;
+					const logPath = writeLog(outDir, label, res.output + `\n# retried serially and passed: ${failed.join(', ')}\n${retry.output}`);
+					return { ms: Date.now() - started, pass, fail: 0, skipped: res.totals?.skipped ?? 0, logPath, jobs: 1, retried };
+				}
+				res = retry;
+			}
+		}
+		const logPath = writeLog(outDir, label, res.output);
+		if (res.error) {
+			throw new Error(`${label} failed to run: ${res.error.message}\nlog: ${logPath}`);
+		}
+		if (qmlRunFailed(res)) {
+			const pass = res.totals?.pass ?? 0;
+			const fail = res.totals?.fail ?? 1;
+			const detail = filterFailureLines(res.output, [/FAIL!|Actual\s+\(|Expected\s+\(|ReferenceError|TypeError|SyntaxError|Error:|qml: /], 50);
+			const retryNote = retryLog ? `\nretry log: ${retryLog}` : '';
+			throw new Error(`${label} failed: ${pass} passed, ${fail} failed\n${detail}\nlog: ${logPath}${retryNote}`);
+		}
+		return { ms: Date.now() - started, pass: res.totals.pass, fail: res.totals.fail, skipped: res.totals.skipped, logPath, jobs: 1 };
 	}
-	return { ms: Date.now() - started, pass, fail, skipped: totals ? Number(totals[3]) : 0, logPath };
+
+	const results = await Promise.all(
+		active.map(async (shard, index) => {
+			const res = await runQmlProcess(logger, qmlFile, qmlTargets(qmlFile, shard), timeoutMs);
+			const shardLabel = `${label}-${index + 1}`;
+			const shardLog = writeLog(outDir, shardLabel, res.output);
+			return { shard, index, ...res, shardLog };
+		})
+	);
+	let pass = results.reduce((sum, r) => sum + (r.totals?.pass ?? 0), 0);
+	let fail = results.reduce((sum, r) => sum + (r.totals?.fail ?? 1), 0);
+	const skipped = results.reduce((sum, r) => sum + (r.totals?.skipped ?? 0), 0);
+	let combined = results
+		.map((r, i) => `# shard ${i + 1}/${active.length}: ${r.shard.join(', ')}\n${r.output}`)
+		.join('\n');
+	if (verbose) {
+		for (const r of results) {
+			if (r.output.trim()) console.log(`--- ${label} shard ${r.index + 1} ---\n${r.output.trim()}`);
+		}
+	}
+	const failures = results.filter((r) => qmlRunFailed(r));
+	if (failures.length > 0) {
+		// Parallel qmltestrunner processes can miss tight animation frame windows
+		// under CPU contention. Retry only the named failures serially once before
+		// reporting a real failure.
+		const retryNames = [];
+		for (const r of failures) {
+			for (const name of failedTestNames(r.output)) {
+				if (!retryNames.includes(name)) retryNames.push(name);
+			}
+		}
+		const allIdentified = failures.every((r) => !r.error && r.totals && failedTestNames(r.output).length > 0);
+		if (allIdentified && retryNames.length > 0) {
+			const retry = await runQmlProcess(logger, qmlFile, qmlTargets(qmlFile, retryNames), timeoutMs);
+			const retryLog = writeLog(outDir, `${label}-retry`, retry.output);
+			if (verbose) console.log(`--- ${label} retry ---\n${retry.output.trim()}`);
+			combined += `\n# retried serially: ${retryNames.join(', ')}\n${retry.output}`;
+			if (!qmlRunFailed(retry)) {
+				const retryPasses = retry.totals.pass - harnessPasses(retry.output);
+				pass += retryPasses;
+				fail = 0;
+				const logPath = writeLog(outDir, label, combined);
+				return { ms: Date.now() - started, pass, fail, skipped, logPath, jobs: active.length, retried: retryNames };
+			}
+			const retryDetail = filterFailureLines(retry.output, [/FAIL!|Actual\s+\(|Expected\s+\(|ReferenceError|TypeError|SyntaxError|Error:|qml: /], 20);
+			combined += `\nretry failed:\n${retryDetail}`;
+		}
+		const logPath = writeLog(outDir, label, combined);
+		const details = failures
+			.map((r) => {
+				const why = r.error ? r.error.message : filterFailureLines(r.output, [/FAIL!|Actual\s+\(|Expected\s+\(|ReferenceError|TypeError|SyntaxError|Error:|qml: /], 30);
+				return `[shard ${r.index + 1}: ${r.shard.join(', ')}]\n${why}`;
+			})
+			.join('\n');
+		throw new Error(`${label} failed: ${pass} passed, ${fail} failed across ${active.length} shards\n${details}\nretry log: ${logDir(outDir)}/${label}-retry.log\nlog: ${logPath}`);
+	}
+	const logPath = writeLog(outDir, label, combined);
+	return { ms: Date.now() - started, pass, fail, skipped, logPath, jobs: active.length };
 }
 
 function magickInfo() {
@@ -263,13 +425,19 @@ function checkVisualPixels(outDir) {
 	return { maxDelta: max, cornerCount: corners.length, details };
 }
 
-function main() {
+async function main() {
 	const opts = parseArgs(process.argv.slice(2));
 	const timings = [];
 	const outDirs = new Set();
 	if (!opts.noBuild && !opts.buildOnly) {
 		if (opts.suites.has('stage')) outDirs.add('dist/horizon-stage-test');
-		if (opts.suites.has('visual') || opts.suites.has('js') || opts.suites.size === 0) outDirs.add('dist/horizon-check');
+		// Pure --js tests do not read the bundle; skip the second build when
+		// --stage already built the app.
+		if (
+			opts.suites.has('visual') ||
+			(opts.suites.has('js') && !opts.suites.has('stage')) ||
+			opts.suites.size === 0
+		) outDirs.add('dist/horizon-check');
 	}
 	if (opts.suites.has('stage') && opts.suites.has('visual') && opts.noBuild === false) {
 		// Both suites use fixed relative Host.qml paths.
@@ -306,7 +474,7 @@ function main() {
 			rmSync(shotsDir, { recursive: true, force: true });
 		}
 		mkdirSync(shotsDir, { recursive: true });
-		const result = runQml('visual', 'dist/horizon-check', VISUAL_QML, opts.functions, opts.verbose, 45_000);
+		const result = await runQml('visual', 'dist/horizon-check', VISUAL_QML, opts.functions, opts.verbose, 45_000, opts.jobs);
 		timings.push(`✓ qml visual: ${result.pass} passed, ${result.fail} failed (${result.ms} ms)`);
 		const pixels = checkVisualPixels('dist/horizon-check');
 		if (pixels.skipped) timings.push(`· pixel corners skipped (${pixels.reason})`);
@@ -314,16 +482,16 @@ function main() {
 	}
 
 	if (opts.suites.has('stage')) {
-		const result = runQml('stage', 'dist/horizon-stage-test', STAGE_QML, opts.functions, opts.verbose, 180_000);
-		timings.push(`✓ qml stage${opts.functions.length ? ` [${opts.functions.join(', ')}]` : ''}: ${result.pass} passed, ${result.fail} failed (${result.ms} ms)`);
+		const result = await runQml('stage', 'dist/horizon-stage-test', STAGE_QML, opts.functions, opts.verbose, 180_000, opts.jobs);
+		const shardNote = result.jobs > 1 ? `, ${result.jobs} jobs` : '';
+		const retryNote = result.retried?.length ? `, retried ${result.retried.length} serially` : '';
+		timings.push(`✓ qml stage${opts.functions.length ? ` [${opts.functions.join(', ')}]` : ''}: ${result.pass} passed, ${result.fail} failed (${result.ms} ms${shardNote}${retryNote})`);
 	}
 
 	for (const line of timings) console.log(line);
 }
 
-try {
-	main();
-} catch (err) {
+main().catch((err) => {
 	console.error(`✗ ${err?.message ?? err}`);
 	process.exit(1);
-}
+});

@@ -1,22 +1,28 @@
 # turtleOS Stage — the tile-engine library + the compositor host.
 #
-# `just run` opens the native Electrobun wrapper by default (see docs/adr/0002).
-# `just dev` is the browser dev server; the rest are the library gates.
+# `just run` opens the Horizon Stage by default: Qt window + browser preview +
+# devtools hub (via svelte-qml). `just desktop` keeps the legacy Electrobun
+# wrapper (docs/adr/0002); `just dev` is the legacy SvelteKit browser host.
 
 default:
     @just --list
 
-# Open the native Electrobun wrapper with Vite HMR (starts Vite if needed)
-run: desktop
+# Open Horizon Stage: Qt window + web preview + devtools hub (svelte-qml)
+run *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{justfile_directory()}}/svelte-qml"
+    exec just horizon-dev {{args}}
 
+# Legacy native Electrobun wrapper with Vite HMR (starts Vite if needed)
 desktop:
     "{{justfile_directory()}}/scripts/stage-dev.sh"
 
-# Browser dev server only (Vite, no native window)
+# Legacy SvelteKit browser dev server only (Vite, no native window)
 dev:
     pnpm dev
 
-# Same as `just run` when Vite is already running
+# Legacy Electrobun wrapper when Vite is already running
 desktop-hmr:
     "{{justfile_directory()}}/scripts/stage-dev.sh"
 

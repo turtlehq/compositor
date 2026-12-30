@@ -1,6 +1,6 @@
 # Spike: Svelte 5 components rendered as Qt Quick items through a custom
 # renderer (Svelte's experimental customRenderer). Local default: `just run`
-# (devtools + web + QML showcase). VM desktop: `just dev` / `just vm-run`.
+# (Horizon Stage: Qt + web preview + devtools). VM desktop: `just dev` / `just vm-run`.
 
 vm := "svelte-qml"
 ssh := "ssh -F " + env_var("HOME") / ".local/state/vm/ssh_config"
@@ -86,10 +86,13 @@ local-dev *args: glass haptic build
     trap 'kill $! 2>/dev/null' EXIT
     QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml "${extra[@]}"
 
-# Default local session: devtools hub + inspector window, web preview, main.qml showcase.
+# Default local session: Horizon Stage in Qt + browser preview + devtools hub.
 # One checkout only — multiple watchers; shares dist/ like local-dev.
+run *args: (horizon-dev args)
+
+# Previous default: devtools hub + inspector window, web preview, main.qml showcase.
 # `--no-glass` puts QML and the browser on the same plain panels.
-run *args: glass haptic build build-web
+showcase *args: glass haptic build build-web
     node devtools/run.mjs --web --showcase {{args}}
 
 # Devtools hub + inspector only (same as `pnpm devtools`).
@@ -261,23 +264,41 @@ horizon *args: haptic
 
 # Live interactive Horizon session: 1440x900 Qt window with 150ms hot-reload, Cmd+Shift+C picker,
 # devtools RPC hub (127.0.0.1:4320) so agents can drive tests live on screen, + web preview (:4175).
-horizon-dev: haptic
+# Opens the web preview in the default browser unless --no-browser / SVELTE_QML_NO_BROWSER=1.
+horizon-dev *args: haptic
     #!/usr/bin/env bash
     set -uo pipefail
+    port="${PORT:-4175}"
     out="dist/horizon-devtools"
     DEVTOOLS=1 APP=examples/horizon/App.svelte OUT_DIR="$out" node build.mjs
     node -e 'import("./devtools/hub.mjs").then(m => m.createHub({ projectRoot: process.cwd() }).listen(m.hubPort()).then(p => console.log("horizon devtools hub: http://127.0.0.1:" + p)))' &
     pid_hub=$!
     DEVTOOLS=1 APP=examples/horizon/App.svelte OUT_DIR="$out" node build.mjs --watch &
     pid_qml=$!
-    APP=examples/horizon/App.svelte OUT_DIR=dist/horizon PORT=4175 node build.mjs --web --watch --serve &
+    APP=examples/horizon/App.svelte OUT_DIR=dist/horizon PORT="$port" node build.mjs --web --watch --serve &
     pid_web=$!
     cleanup() {
         kill "$pid_hub" "$pid_qml" "$pid_web" 2>/dev/null || true
         wait "$pid_hub" "$pid_qml" "$pid_web" 2>/dev/null || true
     }
     trap cleanup EXIT INT TERM
-    echo "horizon web preview: http://127.0.0.1:4175/examples/horizon/web.html"
+    url="http://127.0.0.1:${port}/examples/horizon/web.html"
+    echo "horizon web preview: $url"
+    if [[ " {{args}} " != *" --no-browser "* ]] && [[ " {{args}} " != *" --no-open "* ]] && [[ -z "${SVELTE_QML_NO_BROWSER:-}" ]]; then
+        (
+            for _ in $(seq 1 100); do
+                if curl -sf -o /dev/null "$url" 2>/dev/null; then
+                    if command -v open >/dev/null 2>&1; then
+                        open "$url" >/dev/null 2>&1
+                    elif command -v xdg-open >/dev/null 2>&1; then
+                        xdg-open "$url" >/dev/null 2>&1
+                    fi
+                    break
+                fi
+                sleep 0.1
+            done
+        ) &
+    fi
     QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} examples/horizon/main.qml -- --devtools "$out"
     cleanup
 
@@ -285,11 +306,22 @@ horizon-dev: haptic
 horizon-web:
     APP=examples/horizon/App.svelte OUT_DIR=dist/horizon PORT=4175 node build.mjs --web --watch --serve
 
+# Horizon Stage browser regression checks (Playwright against the web target).
+test-horizon-web:
+    pnpm test:e2e:horizon
+
 # Quiet check loop: build + pure Horizon tests; --visual adds QML pixel checks;
-# --stage [function...] runs the QML stage suite (optionally filtered);
-# --all-js also runs the slow parity suites.
+# --stage [function...] runs the QML stage suite (optionally filtered, sharded
+# across 4 processes by default; --jobs N overrides); --all-js also runs the
+# slow parity suites.
 horizon-check *args:
     node scripts/horizon-check.mjs {{args}}
+
+# Fast Horizon loop while iterating: pure helper tests + targeted QML stage
+# test(s), building once and skipping visual/browser gates. Pass test names,
+# e.g. `just horizon-fast test_workspacePlusAndDebugStats`.
+horizon-fast *args:
+    node scripts/horizon-check.mjs --js --stage {{args}}
 
 # The selftest below, on this machine and without a window.
 local-selftest: build

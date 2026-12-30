@@ -23,6 +23,15 @@ trellis issue check <id> --path ~/repos/turtlehq/turtleos
 
 Slice specs live under `docs/issues/sqml-parity-*/summary.md` with `test:*` AC mirrors.
 
+## Horizon changes (Qt + web)
+
+Horizon Stage is dual-target: Qt and web both render `examples/horizon/App.svelte`. A Horizon UI or interaction change is incomplete until both are verified.
+
+1. Keep logic in shared Svelte/JS modules; mirror platform, token, or renderer changes to `src/platform-web.js`, `src/css-vars.js`, `src/web-classes.js`, and `src/renderer-web.js` as applicable.
+2. Run the QML gate: `just horizon-check --stage` (and `--visual` when chrome/layout changed). While iterating, use `just horizon-fast <test_name>` for the targeted stage test plus pure helpers; `--stage` shards across 4 `qmltestrunner` processes by default.
+3. Run the web gate: `just test-horizon-web` (add a case in `e2e/horizon-web.spec.ts` or a sibling Horizon spec for new behavior), or inspect the live preview for visual-only changes. Target one case with `pnpm test:e2e:horizon --grep "<case>"`.
+4. Do not claim done from QML-only or web-only results. Note Qt/web differences in `docs/horizon.md` / `docs/testing.md`.
+
 ## Spread / bits touches
 
 When editing `src/bits/**`, trigger `*.svelte`, `spread-contract.js`, or `renderer-qml-passthrough.js`:

@@ -8,7 +8,7 @@ alwaysApply: false
 
 # Stage desk logs (agent debugging)
 
-When the user runs `just run` / `pnpm desktop` / `scripts/stage-dev.sh`, logs are mirrored for **you** (the agent), not exposed in the compositor.
+When the user runs `just desktop` / `pnpm desktop` / `scripts/stage-dev.sh`, logs are mirrored for **you** (the agent), not exposed in the compositor.
 
 | File | Contents |
 | ---- | -------- |
