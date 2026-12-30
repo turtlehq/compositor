@@ -248,6 +248,12 @@ horizon-dev:
 horizon-web:
     APP=examples/horizon/App.svelte OUT_DIR=dist/horizon PORT=4175 node build.mjs --web --watch --serve
 
+# Quiet check loop: build + pure Horizon tests; --visual adds QML pixel checks;
+# --stage [function...] runs the QML stage suite (optionally filtered);
+# --all-js also runs the slow parity suites.
+horizon-check *args:
+    node scripts/horizon-check.mjs {{args}}
+
 # The selftest below, on this machine and without a window.
 local-selftest: build
     QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen {{qml}} main.qml -- --selftest
