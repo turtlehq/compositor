@@ -1458,6 +1458,17 @@ Component {
         if (owner) return { x: sr.x + owner.pane.x, y: sr.y + owner.pane.y, w: owner.pane.w, h: owner.pane.h }
         return null
       },
+      reloadHost: () => {
+        let item = stageNode?.item ?? null
+        while (item) {
+          if (typeof item.requestHostReload === 'function') {
+            item.requestHostReload()
+            return true
+          }
+          item = item.parent ?? null
+        }
+        return false
+      },
       switchFocusedTab,
       moveFocusedTab,
       activateView: activateViewById,

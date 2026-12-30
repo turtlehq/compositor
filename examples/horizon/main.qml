@@ -34,7 +34,11 @@ Window {
 
     Item {
         anchors.fill: parent
-        Item { id: stage; anchors.fill: parent }
+        Item {
+            id: stage
+            anchors.fill: parent
+            function requestHostReload() { win.refreshHost() }
+        }
         Item { id: pickOverlay; anchors.fill: parent; z: 10000001; enabled: false; visible: false }
     }
     Item { id: parking; visible: false }
@@ -51,6 +55,30 @@ Window {
         host.setSource(Qt.resolvedUrl(win.bundleDir + target), props)
     }
 
+    function readRev(callback) {
+        const xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            const next = (xhr.status === 200 || xhr.status === 0) ? xhr.responseText.trim() : ""
+            callback(next)
+        }
+        xhr.open("GET", Qt.resolvedUrl(win.bundleDir + "rev.txt"))
+        xhr.send()
+    }
+
+    function refreshHost() {
+        readRev(function(next) {
+            win.currentRev = ""
+            win.loadHost(next || "Host.qml")
+        })
+    }
+
+    Shortcut {
+        sequence: "Alt+R"
+        enabled: !win.bench && win.shotPath === ""
+        onActivated: win.refreshHost()
+    }
+
     Component.onCompleted: {
         if (!win.hotReload) win.loadHost("Host.qml")
     }
@@ -62,14 +90,9 @@ Window {
         running: win.hotReload
         triggeredOnStart: true
         onTriggered: {
-            const xhr = new XMLHttpRequest()
-            xhr.onreadystatechange = function() {
-                if (xhr.readyState !== XMLHttpRequest.DONE) return
-                const next = (xhr.status === 200 || xhr.status === 0) ? xhr.responseText.trim() : ""
+            win.readRev(function(next) {
                 win.loadHost(next || "Host.qml")
-            }
-            xhr.open("GET", Qt.resolvedUrl(win.bundleDir + "rev.txt"))
-            xhr.send()
+            })
         }
     }
 
