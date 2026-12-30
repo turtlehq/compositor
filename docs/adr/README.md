@@ -15,8 +15,12 @@
 | [0011](./0011-pin-overlay-and-coalesced-ops.md) | Persistent pin overlay and coalesced ops | Proposed | [mock](../artifacts/flat-layout-motion_mockup.html) |
 | [0012](./0012-shared-layout-core-and-pane-vantage.md) | Shared layout core, two renderers, and pane vantage | Proposed | [aid](../artifacts/adr-0012-shared-core-and-pane-vantage_aid.html) |
 | [0013](./0013-entity-projections-and-stage-contract.md) | Self-similar UI: entities, projections, and one stage contract | Proposed | [aid](../artifacts/adr-0013-self-similar-ui_aid.html) · [chrome aid](../artifacts/adr-0013-pane-chrome_aid.html) |
+| [0014](./0014-formula-runtime-tuning-layer.md) | Formula runtime tuning layer for Horizon motion and geometry | Proposed | [aid](../artifacts/adr-0014-formula-runtime-tuning-layer_aid.html) |
 | [0015](./0015-turtleos-apps-ontology-and-projections.md) | TurtleOS apps: ontology, CLI and GUI projections | Proposed | [aid](../artifacts/adr-0015-turtleos-apps_aid.html) |
 | [0016](./0016-gestures-events-and-shortcuts.md) | Gestures, events, scrolling, and shortcuts at the primitive layer | Proposed | [aid](../artifacts/adr-0016-gestures-events-shortcuts_aid.html) |
+| [0017](./0017-app-command-surface-permissions-trust.md) | App command surface, permissions, and trust | Proposed | [aid](../artifacts/adr-0017-command-surface-trust_aid.html) |
+| [0018](./0018-app-state-identity-events-undo.md) | App state, identity, events, and undo | Proposed | — |
+| [0019](./0019-app-contributions-versioning-conformance.md) | App contributions, versioning, and conformance | Proposed | — |
 
 Scaffold: `node ~/.cursor/scripts/adr-scaffold.mjs <slug> --title "…"`
 

@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0017 · App command surface, permissions, and trust</title>
+<!--
+  Aid chrome: Turtle brand tokens, inlined from ~/turtle/company/brand/system/.
+  Product panels use Horizon --hl-* tokens from DESIGN.md.
+  Companion to ADR-0017 (app command surface, permissions, trust).
+  A model of the command contract, not the running host.
+-->
+<style>
+:root{
+  color-scheme:light dark;
+  --grey-1:light-dark(#fbfbfb,#0c0c0c);
+  --grey-2:light-dark(#ffffff,#161616);
+  --grey-3:light-dark(#f5f5f5,#1a1a1a);
+  --grey-5:light-dark(#e0e0e0,#2e2e2e);
+  --grey-8:light-dark(#6b6b6b,#8f8f8f);
+  --grey-9:light-dark(#5c5c5c,#aeaeae);
+  --grey-11:light-dark(#161616,#fafafa);
+  --bg:var(--grey-1);
+  --bg-weak:var(--grey-3);
+  --text-strong:var(--grey-11);
+  --text:var(--grey-9);
+  --text-weak:var(--grey-8);
+  --border:var(--grey-5);
+  --link:light-dark(#3b5cf6,#4f8bff);
+  --brand:light-dark(#4f8a74,#7cbfa6);
+  --danger:light-dark(#b42318,#ff7a70);
+  --mono:"OpenMono","Turtle Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:"Inter",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --hl-layer-0:light-dark(#ebebeb,#0c0c0c);
+  --hl-layer-2:light-dark(#f5f5f5,#191919);
+  --hl-layer-3:light-dark(#fafafa,#222222);
+  --hl-layer-3-hover:light-dark(#ededed,#2b2b2b);
+  --hl-tab-active-bg:light-dark(#ffffff,#2b2b2b);
+  --hl-fg:light-dark(#161616,#fafafa);
+  --hl-muted:light-dark(#6b6b6b,#8f8f8f);
+  --hl-border-subtle:light-dark(#e0e0e0,#2e2e2e);
+  --hl-frame:light-dark(#c9c9c9,#444444);
+  --hl-accent:light-dark(#4f8a74,#7cbfa6);
+  --hl-radius:6px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 var(--sans)}
+main{max-width:1180px;margin:auto;padding:24px 20px 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:14px}
+h1{font:600 19px var(--mono);color:var(--text-strong);margin:0}
+p{margin:0 0 12px;max-width:74ch}
+.thesis{color:var(--text-weak);font-size:14px}
+button{font:13px var(--mono);color:var(--text-strong);background:none;border:1px solid var(--border);padding:6px 11px;cursor:pointer;border-radius:0}
+button[aria-pressed="true"]{background:var(--text-strong);color:var(--bg);border-color:var(--text-strong)}
+button:hover{border-color:var(--text-weak)}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.label{font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-weak);margin:0 0 6px}
+.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.9fr);gap:20px;align-items:start}
+@media (max-width:880px){.layout{grid-template-columns:1fr}}
+.panel{border:1px solid var(--border);padding:14px;background:var(--bg-weak)}
+#projection{min-height:380px;border:1px solid var(--border);background:var(--hl-layer-0);padding:12px;display:flex;flex-direction:column;gap:10px}
+.trace{margin:12px 0 0;font:12.5px/1.5 var(--mono);color:var(--text-strong);border-left:2px solid var(--link);padding-left:10px;min-height:3em}
+.cmds{display:flex;flex-wrap:wrap;gap:6px}
+.cmd{font:11.5px var(--mono);padding:5px 8px;border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);color:var(--hl-fg)}
+.cmd[aria-pressed="true"]{border-color:var(--hl-accent);color:var(--hl-accent)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;flex:1;min-height:0}
+@media (max-width:760px){.split{grid-template-columns:1fr}}
+.code{background:var(--hl-layer-2);border:1px solid var(--hl-border-subtle);border-radius:var(--hl-radius);padding:10px;font:11px/1.7 var(--mono);color:var(--hl-fg);white-space:pre-wrap;overflow:auto;margin:0}
+.code .dim{color:var(--hl-muted)}
+.code .key{color:var(--hl-accent)}
+.envelope{background:var(--hl-layer-2);border:1px solid var(--hl-border-subtle);border-radius:var(--hl-radius);padding:10px;font:11px/1.65 var(--mono);color:var(--hl-fg);white-space:pre-wrap;overflow:auto;margin:0;min-height:150px}
+.envelope.err{border-color:var(--danger)}
+.meta{display:flex;flex-wrap:wrap;gap:6px;font:10.5px var(--mono)}
+.tag{border:1px solid var(--hl-border-subtle);padding:2px 6px;color:var(--hl-muted);border-radius:3px}
+.tag.ok{color:var(--hl-accent);border-color:var(--hl-accent)}
+.tag.bad{color:var(--danger);border-color:var(--danger)}
+.owners{display:grid;gap:8px}
+.owner{border:1px solid var(--border);padding:9px 10px;background:var(--bg)}
+.owner h2{font:600 12px var(--mono);color:var(--text-strong);margin:0 0 4px}
+.owner p{margin:0;font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.chip{font:10.5px var(--mono);border:1px solid var(--border);padding:2px 6px;color:var(--text);background:var(--bg);cursor:pointer}
+.chip[aria-pressed="true"]{border-color:var(--brand);color:var(--brand)}
+.chip[aria-pressed="false"]{color:var(--text-weak);text-decoration:line-through}
+.small{font:11px/1.6 var(--mono);color:var(--text-weak);white-space:pre-wrap;margin:0}
+.log{margin:10px 0 0;padding:0;list-style:none;font:11px/1.7 var(--mono);color:var(--text-weak);max-height:150px;overflow:auto}
+.log li{border-top:1px solid var(--border);padding:3px 0}
+.legend{font-size:12px;color:var(--text-weak);margin-top:10px}
+.tree{margin:6px 0 0;padding:9px 10px;border:1px solid var(--border);background:var(--bg);font:11px/1.7 var(--mono);color:var(--text-weak);white-space:pre;overflow:auto}
+.tree b{color:var(--text-strong);font-weight:600}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>One descriptor, every client</h1>
+    <p class="thesis">A declarative manifest is scanned before code loads. One command descriptor generates GUI, CLI, and agent surfaces. Capabilities gate what is touched, confirmation gates whether a human approves, and the gateway audits every call.</p>
+  </div>
+  <button id="theme" type="button">Theme</button>
+</header>
+
+<p class="label">Invoke as</p>
+<div class="bar" id="origins" role="group" aria-label="Calling client">
+  <button type="button" data-o="gui" aria-pressed="true">GUI</button>
+  <button type="button" data-o="cli" aria-pressed="false">CLI</button>
+  <button type="button" data-o="agent" aria-pressed="false">Agent tool</button>
+  <button type="button" id="dry" aria-pressed="false">--dry-run</button>
+</div>
+
+<div class="layout">
+  <section aria-label="Command gateway demo">
+    <div id="projection">
+      <p class="label" style="margin:0">code app · command surface</p>
+      <div class="cmds" id="cmds" role="group" aria-label="Commands"></div>
+      <div class="split">
+        <div>
+          <p class="label" style="margin:0 0 4px">Descriptor</p>
+          <pre class="code" id="descriptor"></pre>
+        </div>
+        <div>
+          <p class="label" style="margin:0 0 4px">Gateway result</p>
+          <pre class="envelope" id="envelope" aria-live="polite"></pre>
+          <div class="meta" id="meta" style="margin-top:6px"></div>
+          <div id="approveWrap" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </div>
+    <p class="trace" id="trace" aria-live="polite"></p>
+  </section>
+
+  <aside class="panel" aria-label="Manifest, capabilities, and audit">
+    <p class="label">Declarative manifest first</p>
+    <pre class="tree"><b>turtleos/apps/code/</b>
+  <b>app.json</b>   scanned before code loads
+  app.js       runtime handlers + components
+  core/        domain + command handlers
+  cli/         generated from descriptors</pre>
+    <p class="label" style="margin-top:12px">Capability grants</p>
+    <p class="small">Click to grant or revoke. Commands missing a capability return permissionDenied with no mutation.</p>
+    <div class="chips" id="caps" role="group" aria-label="Capability grants"></div>
+    <p class="label" style="margin-top:12px">Trust tier</p>
+    <div class="owner">
+      <h2>local (v1)</h2>
+      <p>In-process after explicit enable and grant. Capability checks are policy and audit boundaries, not a hostile-code sandbox.</p>
+    </div>
+    <p class="label" style="margin-top:12px">Audit log</p>
+    <ul class="log" id="log"></ul>
+  </aside>
+</div>
+<p class="legend">Aid chrome uses Turtle brand tokens. Product panels use Horizon <code>--hl-*</code> tokens. This is the command and trust contract behind ADR-0017, not the running host.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const COMMANDS={
+  'code.openAt':{
+    id:'code.openAt',title:'Open symbol',summary:'Open a symbol at a location.',
+    appliesTo:['code:symbol'],
+    args:{uri:{type:'entityRef',kinds:['code:symbol'],required:true,positional:true}},
+    result:{type:'object',properties:{uri:{type:'entityRef'}}},
+    errors:['notFound','permissionDenied'],
+    mutating:false,idempotent:true,dryRun:false,streaming:false,cancellable:false,
+    capabilities:['fs:read'],confirm:'free'
+  },
+  'code.format':{
+    id:'code.format',title:'Format document',summary:'Format one file in place.',
+    appliesTo:['code:file'],
+    args:{uri:{type:'entityRef',kinds:['code:file'],required:true,positional:true}},
+    result:{type:'object',properties:{changed:{type:'boolean'},uri:{type:'entityRef'}}},
+    errors:['notFound','permissionDenied','conflict'],
+    mutating:true,idempotent:true,dryRun:true,streaming:false,cancellable:true,
+    capabilities:['fs:write'],confirm:'free'
+  },
+  'code.renameSymbol':{
+    id:'code.renameSymbol',title:'Rename symbol',summary:'Rename a symbol across the workspace.',
+    appliesTo:['code:symbol'],
+    args:{uri:{type:'entityRef',kinds:['code:symbol'],required:true,positional:true},to:{type:'string',required:true,flag:'--to'}},
+    result:{type:'object',properties:{changed:{type:'boolean'},files:{type:'number'}}},
+    errors:['notFound','permissionDenied','conflict'],
+    mutating:true,idempotent:false,dryRun:true,streaming:false,cancellable:true,
+    capabilities:['fs:write'],confirm:'confirm'
+  },
+  'code.search':{
+    id:'code.search',title:'Search workspace',summary:'Stream matching entities as NDJSON.',
+    appliesTo:[],
+    args:{query:{type:'string',required:true,positional:true}},
+    result:{type:'array',items:{type:'entityRef'}},
+    errors:['permissionDenied'],
+    mutating:false,idempotent:true,dryRun:false,streaming:true,cancellable:true,
+    capabilities:['fs:read'],confirm:'free'
+  }
+};
+const grants=new Set(['fs:read','fs:write']);
+let origin='gui', selected='code.format', dry=false, log=[], last='', pending=null;
+
+function pushLog(line){
+  log.unshift(line);
+  log=log.slice(0,10);
+  $('#log').innerHTML=log.map(l=>'<li>'+l+'</li>').join('');
+}
+function envelope(obj,isErr){
+  const el=$('#envelope');el.textContent=JSON.stringify(obj,null,2);el.classList.toggle('err',Boolean(isErr));
+}
+function renderCommands(){
+  const el=$('#cmds');el.innerHTML='';
+  Object.values(COMMANDS).forEach(c=>{
+    const b=document.createElement('button');b.type='button';b.className='cmd';b.dataset.cmd=c.id;b.textContent=c.id;b.setAttribute('aria-pressed',String(c.id===selected));
+    b.onclick=()=>{selected=c.id;render()};
+    el.append(b);
+  });
+}
+function renderCaps(){
+  const el=$('#caps');el.innerHTML='';
+  ['fs:read','fs:write','stage:commands','network'].forEach(cap=>{
+    const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=cap;
+    const on=grants.has(cap);b.setAttribute('aria-pressed',String(on));
+    b.title=on?'Granted. Click to revoke':'Revoked. Click to grant';
+    b.onclick=()=>{if(grants.has(cap)) grants.delete(cap); else grants.add(cap);pushLog(`grant ${cap} = ${grants.has(cap)}`);render()};
+    el.append(b);
+  });
+}
+function render(){
+  $$('#origins [data-o]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.o===origin)));
+  $('#dry').setAttribute('aria-pressed',String(dry));
+  renderCommands();renderCaps();
+  const c=COMMANDS[selected];
+  const snippet={
+    id:c.id,title:c.title,appliesTo:c.appliesTo,args:c.args,result:c.result,
+    errors:c.errors,mutating:c.mutating,idempotent:c.idempotent,dryRun:c.dryRun,
+    streaming:c.streaming,cancellable:c.cancellable,capabilities:c.capabilities,confirm:c.confirm
+  };
+  $('#descriptor').textContent=JSON.stringify(snippet,null,2);
+  const meta=$('#meta');meta.innerHTML='';
+  const add=(text,cls)=>{const s=document.createElement('span');s.className='tag '+(cls||'');s.textContent=text;meta.append(s)};
+  add(`origin: ${origin}`);add(`confirm: ${c.confirm}`);add(`caps: ${c.capabilities.join(', ')}`,c.capabilities.every(x=>grants.has(x))?'ok':'bad');
+  if(c.mutating) add(c.dryRun?'dry-run supported':'not dry-runnable');
+  if(!last){
+    envelope({ready:true,command:c.id,hint:`Invoke ${c.id} as ${origin}${dry?' with --dry-run':''}`});
+    $('#approveWrap').innerHTML='';
+  }
+}
+function run(cmdId, approvedToken){
+  const c=COMMANDS[cmdId];
+  const requestId='req_'+Math.random().toString(36).slice(2,8);
+  const baseMeta={schema:1,command:c.id,actor:origin==='agent'?'agent':'user',origin,requestId,transactionId:'txn_'+requestId.slice(4)};
+  const missing=c.capabilities.filter(cap=>!grants.has(cap));
+  if(missing.length){
+    const env={ok:false,error:{code:'permissionDenied',message:`Missing capability: ${missing.join(', ')}`},meta:baseMeta};
+    envelope(env,true);
+    last=`${c.id} denied (exit 3): missing ${missing.join(', ')}. No mutation occurred.`;
+    pushLog(`denied · ${c.id} · origin ${origin} · missing ${missing.join(', ')}`);
+    $('#trace').textContent=last; $('#approveWrap').innerHTML=''; return;
+  }
+  if(c.dryRun===false && dry){
+    const env={ok:false,error:{code:'validationFailed',message:'Command does not support --dry-run'},meta:baseMeta};
+    envelope(env,true);
+    last=`${c.id} refused dry-run (exit 2): descriptor has dryRun false.`;
+    pushLog(`refused · ${c.id} · --dry-run unsupported`);
+    $('#trace').textContent=last; $('#approveWrap').innerHTML=''; return;
+  }
+  if(c.confirm==='confirm' && origin==='agent' && !approvedToken){
+    pending={cmdId,requestId};
+    const env={ok:false,error:{code:'approvalRequired',message:'Agent cannot self-confirm. Human approval token needed.',details:{requestId}},meta:baseMeta};
+    envelope(env,true);
+    last=`${c.id} waits for a human approval token bound to ${requestId}. Agent cannot self-confirm.`;
+    pushLog(`approval required · ${c.id} · ${requestId}`);
+    $('#trace').textContent=last;
+    $('#approveWrap').innerHTML='<button type="button" id="approve">Approve as human</button>';
+    $('#approve').onclick=()=>{
+      const token='approval_'+requestId.slice(4);
+      pushLog(`human approved ${c.id} · token ${token}`);
+      pending=null; run(cmdId,token);
+    };
+    return;
+  }
+  $('#approveWrap').innerHTML='';
+  const resultData=c.id==='code.format'
+    ? (dry?{planned:true,changed:false,uri:'turtle://code/file/01J8Z9V6K4Q2N7R3T5W8X1Y2Z3'}:{changed:true,uri:'turtle://code/file/01J8Z9V6K4Q2N7R3T5W8X1Y2Z3'})
+    : c.id==='code.openAt'
+      ? {uri:'turtle://code/symbol/01J8Z9W1Q7M2'}
+      : c.id==='code.renameSymbol'
+        ? (dry?{planned:true,changed:false,files:3}:{changed:true,files:3})
+        : [];
+  const meta={...baseMeta};
+  if(c.confirm==='confirm' && origin==='agent' && approvedToken) meta.approval=approvedToken;
+  if(c.mutating && !dry) meta.revision=42;
+  if(dry) meta.dryRun=true;
+  const env={ok:true,data:resultData,meta};
+  envelope(env,false);
+  const code=origin==='cli'?0:null;
+  last=`${c.id} ok${dry?' (dry-run, no mutation)':''}${code!==null?' · exit 0':''}${meta.approval?' · human approval '+meta.approval:''}.`;
+  pushLog(`ok · ${c.id} · origin ${origin}${dry?' · dry-run':''}`);
+  $('#trace').textContent=last;
+}
+$('#cmds').addEventListener('click',e=>{const b=e.target.closest('[data-cmd]');if(b) run(b.dataset.cmd)});
+$('#origins').addEventListener('click',e=>{
+  const b=e.target.closest('[data-o]');if(!b) return;
+  origin=b.dataset.o;pending=null;$('#approveWrap').innerHTML='';last='';render();
+  $('#trace').textContent=`Now calling as ${origin}.`;
+});
+$('#dry').addEventListener('click',()=>{dry=!dry;pending=null;$('#approveWrap').innerHTML='';last='';render();$('#trace').textContent=dry?'--dry-run enabled: mutation confirmation skipped, read capability still required.':'--dry-run disabled.'});
+$('#theme').addEventListener('click',()=>{
+  const r=document.documentElement.style;
+  const dark=r.colorScheme?r.colorScheme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+  r.colorScheme=dark?'light':'dark';
+});
+render();
+$('#trace').textContent='Pick a command and invoke it as GUI, CLI, or agent. Revoke a capability to see the gateway deny before any mutation.';
+</script>
+</body>
+</html>
