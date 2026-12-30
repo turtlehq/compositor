@@ -48,6 +48,12 @@
   } from '../../src/vendor/formula-motion.js'
   import ViewCard from './ViewCard.svelte'
   import { groupDragPayload, isInvalidGroupTarget, moveGroupInConfig } from './group-drag.js'
+  import {
+    DRAG_MORPH_DURATION_MS,
+    dragChassisTargetRect,
+    dragLandingRect,
+    sampleDragSettle,
+  } from './drag-morph.js'
   import GroupContent from './GroupContent.svelte'
   import { HL, HL_GLASS, HORIZON_METRICS, MOTION } from './palette.js'
   import {
@@ -176,7 +182,11 @@
   })
 
   let dragState = $state(null)
+  // Floating pane chassis: { x, y, w, h, label, blocked, preview, opacity }
   let groupGhost = $state(null)
+  let dragGhostRaf = 0
+  let dragGhostLastTs = 0
+  let dragGhostGoal = null // { rect, label, blocked, preview }
   let liveAnnouncement = $state('')
   let activeDragCapture = null
   let focusedPaneId = $state(null)
@@ -237,6 +247,11 @@
       cancelFrame(ghostRaf)
       ghostRaf = 0
     }
+    if (dragGhostRaf) {
+      cancelFrame(dragGhostRaf)
+      dragGhostRaf = 0
+    }
+    dragGhostGoal = null
     if (pillRaf) {
       cancelFrame(pillRaf)
       pillRaf = 0
@@ -263,6 +278,7 @@
     reflowPanes = new Map()
     reflowViews = new Map()
     enteringPanes = new Set()
+    groupGhost = null
     retiringGhosts = []
     tabExitClones = []
     tabFlipDx = new Map()
@@ -280,12 +296,22 @@
     }
   })
 
-  // Immediately clear live animations when effectiveMotion drops below 'full'.
+  // Immediately settle/snap live animations when effectiveMotion drops below 'full'.
   $effect(() => {
     if (effectiveMotion !== 'full') {
+      const pendingGhost = dragGhostGoal
       stopAllAnimations()
       if (dragState?.active && dragState.hover?.ghostRect) {
         ghostPos = { ...dragState.hover.ghostRect }
+      }
+      if (pendingGhost && dragState?.active) {
+        groupGhost = {
+          ...pendingGhost.rect,
+          label: pendingGhost.label,
+          blocked: pendingGhost.blocked,
+          preview: pendingGhost.preview,
+          opacity: 1,
+        }
       }
       snapAllActivePills()
     }
@@ -1654,6 +1680,94 @@ Component {
     }
   }
 
+  // ── Floating pane/group drag chassis (source → pointer/target → destination) ──
+  function sourcePaneRectFor(group) {
+    if (!group) return null
+    for (let i = 0; i < solved.paneList.length; i++) {
+      const p = solved.paneList[i]
+      if (p.config === group) return { x: p.x, y: p.y, w: p.w, h: p.h }
+    }
+    return null
+  }
+
+  function stopDragGhostAnim() {
+    if (dragGhostRaf) {
+      cancelFrame(dragGhostRaf)
+      dragGhostRaf = 0
+    }
+    dragGhostGoal = null
+  }
+
+  function clearGroupGhost() {
+    stopDragGhostAnim()
+    groupGhost = null
+  }
+
+  function stepDragGhostFollow() {
+    dragGhostRaf = 0
+    if (!dragGhostGoal || !groupGhost) return
+    const goal = dragGhostGoal
+    const now = nowMs()
+    const dtSec = Math.max(0, Math.min(0.05, (now - dragGhostLastTs) / 1000))
+    dragGhostLastTs = now
+    const res = lerpRect(groupGhost, goal.rect, dtSec, GHOST_LERP_SPEED, 0.5)
+    groupGhost = {
+      ...res.rect,
+      label: goal.label,
+      blocked: goal.blocked,
+      preview: goal.preview,
+      opacity: 1,
+    }
+    if (!res.settled) dragGhostRaf = requestFrame(stepDragGhostFollow)
+  }
+
+  function updateDragGhost(goal, opts = {}) {
+    if (!goal || !goal.rect) {
+      clearGroupGhost()
+      return
+    }
+    dragGhostGoal = goal
+    if (!groupGhost) {
+      groupGhost = { ...(opts.from ?? goal.rect), label: goal.label, blocked: goal.blocked, preview: goal.preview, opacity: 1 }
+    }
+    if (effectiveMotion !== 'full') {
+      groupGhost = { ...goal.rect, label: goal.label, blocked: goal.blocked, preview: goal.preview, opacity: 1 }
+      return
+    }
+    if (!dragGhostRaf) {
+      dragGhostLastTs = nowMs()
+      dragGhostRaf = requestFrame(stepDragGhostFollow)
+    }
+  }
+
+  function settleGroupGhost(toRect, opts = {}) {
+    const from = groupGhost
+      ? { x: groupGhost.x, y: groupGhost.y, w: groupGhost.w, h: groupGhost.h }
+      : null
+    const label = groupGhost?.label ?? ''
+    const preview = Boolean(groupGhost?.preview)
+    stopDragGhostAnim()
+    if (!from || !toRect || effectiveMotion !== 'full') {
+      groupGhost = null
+      return
+    }
+    const startedAt = nowMs()
+    const dur = opts.duration ?? DRAG_MORPH_DURATION_MS
+    const blocked = Boolean(opts.blocked)
+    const step = () => {
+      dragGhostRaf = 0
+      const raw = Math.min(1, (nowMs() - startedAt) / dur)
+      if (raw >= 1) {
+        groupGhost = null
+        return
+      }
+      const sample = sampleDragSettle(from, toRect, raw)
+      groupGhost = { ...sample.rect, label, blocked, preview, opacity: sample.opacity }
+      dragGhostRaf = requestFrame(step)
+    }
+    step()
+  }
+
   // Frame-0 synchronous fallback from `pendingBefore` so newly mounted/moved panes
   // never flash at their final unclipped rect between microtasks in Qt or Web.
   function resolvePaneClipBox(pane) {
@@ -1917,15 +2031,35 @@ Component {
     }
   }
 
-  function cancelTabDrag() {
+  function cancelTabDrag(opts) {
+    const current = dragState
+    const optsObj = opts && typeof opts === 'object' && !opts.currentTarget ? opts : {}
+    const shouldSettle = Boolean(
+      !optsObj.discard &&
+      current?.isGroupDrag &&
+      current.active &&
+      groupGhost &&
+      effectiveMotion === 'full',
+    )
+    let settleRect = optsObj.settleTo ?? null
+    if (shouldSettle && !settleRect) {
+      settleRect = sourcePaneRectFor(current.sourceGroup)
+    }
     if (activeDragCapture) {
       releasePointerCapture(activeDragCapture.node, activeDragCapture.pointerId)
       activeDragCapture = null
     }
     if (isPinOverlay) onPinDragCancel?.()
     dragState = null
-    groupGhost = null
     updateGhostTarget(null)
+    if (shouldSettle && settleRect) {
+      settleGroupGhost(settleRect, {
+        blocked: Boolean(optsObj.blocked),
+        duration: optsObj.duration,
+      })
+    } else {
+      clearGroupGhost()
+    }
   }
 
   function onGroupGripPointerDown(ev, pane) {
@@ -1937,6 +2071,7 @@ Component {
     const payload = groupDragPayload(pane)
     focusedPaneId = pane.id
     menuPaneId = null
+    clearGroupGhost()
     activeDragCapture = { node: target, pointerId: ev.pointerId }
     setPointerCapture(target, ev.pointerId)
     dragState = {
@@ -1953,6 +2088,8 @@ Component {
       py: pt.y - stageRect.y,
       grabOffsetX: pt.x - gripRect.x,
       grabOffsetY: pt.y - gripRect.y,
+      grabPaneX: pt.x - stageRect.x - pane.x,
+      grabPaneY: pt.y - stageRect.y - pane.y,
       active: false,
       hover: null,
       lastClientX: pt.x,
@@ -2079,16 +2216,31 @@ Component {
     const stageRect = getRect(stageNode)
     const px = pt.x - stageRect.x
     const py = pt.y - stageRect.y
-    if (dragState.isGroupDrag) {
-      const srcPane = solved.paneList.find((p) => p.config === dragState.sourceGroup)
-      groupGhost = active
-        ? { x: px + 30, y: py + 30, w: srcPane?.w ?? 220, h: srcPane?.h ?? 140, label: dragState.sourceGroup.tabs[paneActiveIndex(dragState.sourceGroup)] ?? 'Group' }
-        : null
-    }
     if (isPinOverlay) {
       const outsideStage =
         pt.x < stageRect.x || pt.x > stageRect.x + stageRect.width || pt.y < stageRect.y || pt.y > stageRect.y + stageRect.height
       if (outsideStage && onPinDragMove) {
+        if (dragState.isGroupDrag && active) {
+          const srcPane = solved.paneList.find((p) => p.config === dragState.sourceGroup)
+          if (srcPane) {
+            const label = dragState.sourceGroup.tabs[paneActiveIndex(dragState.sourceGroup)] ?? 'Group'
+            updateDragGhost(
+              {
+                rect: dragChassisTargetRect(
+                  srcPane,
+                  dragState.grabPaneX ?? dragState.grabOffsetX ?? 0,
+                  dragState.grabPaneY ?? dragState.grabOffsetY ?? 0,
+                  { x: px, y: py },
+                  null,
+                ),
+                label,
+                blocked: false,
+                preview: false,
+              },
+              { from: { x: srcPane.x, y: srcPane.y, w: srcPane.w, h: srcPane.h } },
+            )
+          }
+        }
         dragState = { ...dragState, active, px, py, hover: null, lastClientX: pt.x, lastClientY: pt.y }
         updateGhostTarget(null)
         onPinDragMove(pt.x, pt.y, {
@@ -2120,7 +2272,7 @@ Component {
       measureTabStrip: measureTabStripInStage,
     })
     if (dragState.isGroupDrag && hover && hover.pane && isInvalidGroupTarget(dragState.sourceGroup, hover.pane, groupLayouts)) {
-      hover = null
+      hover = { ...hover, blocked: true }
     }
     if (hover && hover.pane && hover.pane.groupId) {
       // Nested targets use the smaller group minimums for edge splits.
@@ -2149,7 +2301,30 @@ Component {
       lastClientX: pt.x,
       lastClientY: pt.y,
     }
-    updateGhostTarget(hover ? hover.ghostRect : null)
+    if (dragState.isGroupDrag) {
+      const srcPane = solved.paneList.find((p) => p.config === dragState.sourceGroup)
+      if (active && srcPane) {
+        const label = dragState.sourceGroup.tabs[paneActiveIndex(dragState.sourceGroup)] ?? 'Group'
+        updateDragGhost(
+          {
+            rect: dragChassisTargetRect(
+              srcPane,
+              dragState.grabPaneX ?? dragState.grabOffsetX ?? 0,
+              dragState.grabPaneY ?? dragState.grabOffsetY ?? 0,
+              { x: px, y: py },
+              hover,
+            ),
+            label,
+            blocked: Boolean(hover?.blocked),
+            preview: Boolean(hover && (hover.kind === 'edge' || hover.kind === 'center')),
+          },
+          { from: { x: srcPane.x, y: srcPane.y, w: srcPane.w, h: srcPane.h } },
+        )
+      }
+      updateGhostTarget(hover && hover.kind === 'tabbar' ? hover.ghostRect : null)
+    } else {
+      updateGhostTarget(hover ? hover.ghostRect : null)
+    }
   }
 
   function computeExternalHover(clientX, clientY, sourceGroup, tabIds) {
@@ -2233,7 +2408,7 @@ Component {
       const outside =
         current.lastClientX < sr.x || current.lastClientX > sr.x + sr.width || current.lastClientY < sr.y || current.lastClientY > sr.y + sr.height
       if (outside) {
-        cancelTabDrag()
+        cancelTabDrag({ discard: true })
         onPinDragEnd(current.lastClientX, current.lastClientY, {
           sourceGroup: current.sourceGroup,
           tabIds: [...current.tabIds],
@@ -2242,8 +2417,23 @@ Component {
         return
       }
     }
-    cancelTabDrag()
-    if (current.isGroupDrag) liveAnnouncement = current.hover ? 'Group moved' : 'Group move cancelled'
+    const willLand = Boolean(
+      current.active && current.hover && !current.hover.blocked && config?.root,
+    )
+    const settleOpts =
+      current.isGroupDrag && current.active
+        ? willLand
+          ? { settleTo: dragLandingRect(current.hover, gap), blocked: false }
+          : { blocked: Boolean(current.hover?.blocked) }
+        : { discard: true }
+    cancelTabDrag(settleOpts)
+    if (current.isGroupDrag) {
+      liveAnnouncement = !current.active || !current.hover
+        ? 'Group move cancelled'
+        : current.hover.blocked
+          ? 'Group move blocked'
+          : 'Group moved'
+    }
     if (!current.active || !current.hover || !config?.root) return
     if (current.hover.blocked) {
       shakeTargetPane(current.hover.pane)
@@ -2711,7 +2901,14 @@ Component {
       y={groupGhost.y}
       width={groupGhost.w}
       height={groupGhost.h}
-      class={`absolute z-[8000] pointer-events-none rounded-[10px] border px-2 py-1 ${isGlass ? 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]/88' : 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]'}`}>
+      opacity={groupGhost.opacity ?? 1}
+      class={`absolute z-[8000] pointer-events-none rounded-[10px] border px-2 py-1 ${groupGhost.blocked
+        ? 'border-[var(--hl-tone-danger)] bg-[var(--hl-tone-danger)]/16'
+        : groupGhost.preview
+          ? 'border-[var(--hl-accent)] bg-[var(--hl-accent)]/16'
+          : isGlass
+            ? 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]/88'
+            : 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]'}`}>
       <text class="text-[11px] font-medium text-[var(--hl-fg)]">{groupGhost.label}</text>
     </box>
   {/if}
@@ -2883,7 +3080,7 @@ Component {
   {/each}
 
   {#if dragState && dragState.active}
-    {#if dragState.hover && ghostPos}
+    {#if dragState.hover && ghostPos && (!dragState.isGroupDrag || dragState.hover.kind === 'tabbar')}
       {@const h = dragState.hover}
       <box
         objectName="drop-ghost"
@@ -2893,13 +3090,15 @@ Component {
         height={ghostPos.h}
         class={`absolute pointer-events-none ${h.kind === 'tabbar' ? 'bg-[var(--hl-accent)] rounded-sm' : h.blocked ? 'rounded border border-[var(--hl-tone-danger)] bg-[var(--hl-tone-danger)]/16' : 'rounded border border-[var(--hl-accent)] bg-[var(--hl-accent)]/16'}`} />
     {/if}
-    <box
-      objectName="drag-chip"
-      x={dragState.px - dragState.grabOffsetX}
-      y={dragState.py - dragState.grabOffsetY}
-      class={`absolute pointer-events-none rounded border px-2 py-1 opacity-95 ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[${HL_GLASS.tabActiveBg}]` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-tab-active-bg)]'}`}>
-      <text class="text-xs font-medium text-[var(--hl-fg)]">{viewTitle(dragState.activeTabId)}</text>
-    </box>
+    {#if !dragState.isGroupDrag}
+      <box
+        objectName="drag-chip"
+        x={dragState.px - dragState.grabOffsetX}
+        y={dragState.py - dragState.grabOffsetY}
+        class={`absolute pointer-events-none rounded border px-2 py-1 opacity-95 ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[${HL_GLASS.tabActiveBg}]` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-tab-active-bg)]'}`}>
+        <text class="text-xs font-medium text-[var(--hl-fg)]">{viewTitle(dragState.activeTabId)}</text>
+      </box>
+    {/if}
   {/if}
 
   {#if externalDrag && externalDrag.active && externalDrag.hover && externalDrag.hover.ghostRect}

@@ -28,6 +28,7 @@ components:
     outline: "{colors.accent}"
     fill: "{colors.active}"
     opacity: 0.88
+    previewFillAlpha: 0.16
   drop-hint:
     edge: "{colors.accent}"
     fillAlpha: 0.16
@@ -54,33 +55,42 @@ horizon-layout `TabGroup.svelte` `__tab-bar-drag` prior art.
 - The whole pane is the dragged object: its tabs, active tab, nested group
   layouts and owners move together. The source pane dims to 55% opacity while
   dragging (no layout reflow during drag).
-- Ghost: translucent card outline (accent 1px, `cb-1` fill, radius 10px) tracks
-  the pointer at 30px offset, sized to the source pane, with tab label pill.
+- Drag chassis: a floating pane-sized chassis (`group-drag-ghost`) lifts from
+  the source pane rect, keeps the grabbed pane point anchored to the pointer,
+  and follows motion through the shared rect lerp (`GHOST_LERP_SPEED`). It is
+  the drag preview rather than a separate chip, with the active tab label pill
+  inside.
 - Drop targets:
-  - Pane edge (left/right/top/bottom): split the target's parent and place the
-    dragged group as a sibling on that side using the existing edge-ghost style.
-  - Tab bar center: move all dragged tabs into the target pane at the active
-    insertion index (same as multi-tab drag commit).
+  - Pane edge (left/right/top/bottom): the chassis morphs over 220ms
+    (`DRAG_MORPH_DURATION_MS`) into the half-pane drop preview (`hover.ghostRect`)
+    with accent border and 16% accent fill; the release commits the split.
+  - Pane center: the chassis morphs to the full target pane preview; the release
+    merges the dragged tabs into that pane.
+  - Tab bar center: the chassis keeps following the pointer at source pane size
+    while the tab-slot insertion marker (`drop-ghost`) shows the insert point.
   - Workspace outer edge: move group to root edge; dropping onto itself cancels.
-  - Invalid (nested group dropped into its own descendant, or min-size cannot
-    fit): red dashed outline + on release, 340ms shake on target, no mutation.
-- During drag, disable source clicks/activation; Escape or pointercancel cancels
-  with no mutation. Motion follows existing pointer drag (no eased ghost; rAF
-  lerp), and drop commit animates via existing reflow.
+  - Invalid (outer group over a nested pane, or min-size cannot fit): the
+    chassis stays over the target in danger colors; release shakes the target
+    with no mutation. Dropping onto the source pane has no target and cancels.
+- On a valid drop the chassis settles from its current rect into the landing
+  pane rect over 220ms and fades after 45% progress. Escape/pointercancel
+  settles it back to the source pane rect, then clears; reduced motion snaps
+  and clears without easing. Drop commit still uses the existing reflow.
 
 ## Interaction matrix
 
 | State | Input | Output / motion |
 | --- | --- | --- |
 | Idle | hover top-bar spacer | grab cursor, subtle bar highlight |
-| Armed | pointerdown + move >4px | source dims 55%, ghost appears at pointer +30px |
-| Over valid edge | drag to pane outer 25% | accent edge hint appears, target rect updates |
-| Over tab bar | drag to target tab strip | insertion marker between tabs |
-| Over workspace edge | drag to root border | root split hint at outer edge |
-| Over invalid | drag to descendant/self/too small | red dashed ghost/hint; release shakes target |
-| Drop valid | pointerup | commit group move; source/target reflow; ghost clears |
-| Cancel | Escape / pointercancel / release outside | ghost disappears, no config mutation |
-| Reduced motion | motionTier reduced/none | same states minus transitions; drop instant |
+| Armed | pointerdown + move >4px | source dims 55%, pane-sized chassis lifts at refined grab point |
+| Over valid edge | drag to pane outer 25% | chassis morphs (220ms) to half-pane accent preview |
+| Over pane center | drag to pane middle | chassis morphs to full-pane accent preview |
+| Over tab bar | drag to target tab strip | chassis follows pointer; insertion marker between tabs |
+| Over workspace edge | drag to root border | root split preview at outer edge |
+| Over invalid | drag to nested pane/too small | danger-colored chassis/hint; release shakes target |
+| Drop valid | pointerup | commit move; chassis settles into landing pane rect and fades; layout reflows |
+| Cancel | Escape / pointercancel / release outside | chassis settles back to source pane, fades, no mutation |
+| Reduced motion | motionTier reduced/none | same states minus morph/settle easing; drop instant |
 
 ## Accessibility
 
