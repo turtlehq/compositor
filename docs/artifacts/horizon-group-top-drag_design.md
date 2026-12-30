@@ -57,10 +57,12 @@ horizon-layout `TabGroup.svelte` `__tab-bar-drag` prior art.
   dragging (no layout reflow during drag).
 - Drag chassis: a floating pane-sized chassis (`group-drag-ghost`) lifts from
   the source pane rect, keeps the grabbed pane point anchored to the pointer,
-  and follows motion through the shared rect lerp (`GHOST_LERP_SPEED`). It is
-  the drag preview rather than a separate chip, with the active tab label pill
-  inside.
-- Drop targets:
+  and follows motion through the shared rect lerp (`GHOST_LERP_SPEED`). While
+  free-following, the source pane chrome and active view are hidden and their
+  live rendering is mirrored into the chassis (glass backdrop included), so
+  the actual pane content floats under the pointer; the source dims to 55%
+  only for target-preview/blocked states where the chassis becomes an outline
+  hint. Drop targets:
   - Pane edge (left/right/top/bottom): the chassis morphs over 220ms
     (`DRAG_MORPH_DURATION_MS`) into the half-pane drop preview (`hover.ghostRect`)
     with accent border and 16% accent fill; the release commits the split.
@@ -82,10 +84,10 @@ horizon-layout `TabGroup.svelte` `__tab-bar-drag` prior art.
 | State | Input | Output / motion |
 | --- | --- | --- |
 | Idle | hover top-bar spacer | grab cursor, subtle bar highlight |
-| Armed | pointerdown + move >4px | source dims 55%, pane-sized chassis lifts at refined grab point |
+| Armed | pointerdown + move >4px | source lifts/hides, pane-sized live chassis follows pointer at refined grab point |
 | Over valid edge | drag to pane outer 25% | chassis morphs (220ms) to half-pane accent preview |
 | Over pane center | drag to pane middle | chassis morphs to full-pane accent preview |
-| Over tab bar | drag to target tab strip | chassis follows pointer; insertion marker between tabs |
+| Over tab bar | drag to target tab strip | live chassis follows pointer; insertion marker between tabs |
 | Over workspace edge | drag to root border | root split preview at outer edge |
 | Over invalid | drag to nested pane/too small | danger-colored chassis/hint; release shakes target |
 | Drop valid | pointerup | commit move; chassis settles into landing pane rect and fades; layout reflows |

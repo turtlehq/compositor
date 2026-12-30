@@ -2947,6 +2947,11 @@
           {motionOptions}
           {material}
           {rim}
+          backdropSrc={wallpaperSrc}
+          backdropWidth={rootSize.width}
+          backdropHeight={rootSize.height}
+          backdropOriginX={wsRect.x}
+          backdropOriginY={wsRect.y}
           {collapseInactiveTabs}
           {collapseAllTabs}
           rightInset={pinDockInset}
@@ -3005,6 +3010,11 @@
           {motionOptions}
           {material}
           {rim}
+          backdropSrc={wallpaperSrc}
+          backdropWidth={rootSize.width}
+          backdropHeight={rootSize.height}
+          backdropOriginX={wsRect.x + pinRect.x}
+          backdropOriginY={wsRect.y + pinRect.y}
           {collapseInactiveTabs}
           {collapseAllTabs}
           isPinOverlay={true}

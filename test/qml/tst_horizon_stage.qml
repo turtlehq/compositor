@@ -1550,6 +1550,8 @@ Item {
             verify(Math.abs(ghost.width - mainPane.width) < 3, "chassis keeps source pane width while free-following")
             verify(Math.abs(ghost.height - mainPane.height) < 3, "chassis keeps source pane height while free-following")
             verify(find("drag-chip") === null, "group drag uses chassis instead of drag chip")
+            tryVerify(() => find("drag-live-content") !== null && find("drag-live-content").hideSource === true, 500, "free follow mirrors live pane chrome")
+            tryVerify(() => find("drag-live-view") !== null && find("drag-live-view").hideSource === true, 500, "free follow mirrors live pane view content")
             verify(find("live-announcement") !== null, "group drag live region mounted")
             // Hover another pane's left edge: chassis morphs to that drop preview rect.
             const target = find("pane-p-top")
@@ -1564,6 +1566,7 @@ Item {
             wait(30)
             verify(find("group-drag-ghost") !== null, "chassis stays mounted while settling back")
             tryVerify(() => find("group-drag-ghost") === null, 700, "chassis clears after cancel settle")
+            verify(find("drag-live-content") === null && find("drag-live-view") === null, "live mirrors disposed after cancel")
             verify(find("pane-p-main") !== null, "cancel keeps group in place")
             verify(find("mount-v-main").text === "m:1", "mount survives cancel")
         }

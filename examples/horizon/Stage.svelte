@@ -100,6 +100,11 @@
     onPinDragCancel,
     onPinDragEnd,
     contextScope = 'main',
+    backdropSrc = '',
+    backdropWidth = 1440,
+    backdropHeight = 900,
+    backdropOriginX = 0,
+    backdropOriginY = 0,
     onContextMenu,
     gap = HORIZON_METRICS.gap,
     outerPadding = HORIZON_METRICS.outerPadding,
@@ -167,6 +172,8 @@
   const tabStripNodes = new Map()
   const tabViewportNodes = new Map()
   const tabNodes = new Map()
+  const paneFaceNodes = new Map()
+  const viewNodes = new Map()
   const groupNodeRegistry = { tabStripNodes, tabNodes }
 
   // Tab-strip overflow: paneId -> { scrollX, leftCount, rightCount, viewportW, contentW, maxScroll, tabs }
@@ -187,6 +194,19 @@
   let dragGhostRaf = 0
   let dragGhostLastTs = 0
   let dragGhostGoal = null // { rect, label, blocked, preview }
+  let ghostSurfaceNode = $state.raw(null)
+  let ghostFaceHostNode = $state.raw(null)
+  let ghostViewHostNode = $state.raw(null)
+  let liveGhostComp = null
+  let liveGhostHost = null
+  let liveGhostSource = null
+  let liveGhostPaneId = ''
+  let liveGhostViewComp = null
+  let liveGhostViewHost = null
+  let liveGhostViewSource = null
+  let liveGhostViewId = ''
+  let liveGhostWell = $state({ x: 0, y: 0, w: 0, h: 0 })
+  let liveGhostActive = $state(false)
   let liveAnnouncement = $state('')
   let activeDragCapture = null
   let focusedPaneId = $state(null)
@@ -317,6 +337,110 @@
     }
   })
 
+  // While a lifted pane follows the pointer, mirror its live face into the
+  // chassis so the real tab bar/content floats instead of an empty outline.
+  function disposeLiveGhost() {
+    const comp = liveGhostComp
+    const viewComp = liveGhostViewComp
+    liveGhostComp = null
+    liveGhostHost = null
+    liveGhostSource = null
+    liveGhostPaneId = ''
+    liveGhostViewComp = null
+    liveGhostViewHost = null
+    liveGhostViewSource = null
+    liveGhostViewId = ''
+    liveGhostActive = false
+    for (const c of [comp, viewComp]) {
+      if (!c) continue
+      try {
+        c.destroy()
+      } catch {}
+    }
+  }
+
+  function createLiveMirror(parent, name) {
+    const comp = Qt.createQmlObject(
+      `import QtQuick
+ShaderEffectSource {
+  objectName: "${name}"
+  anchors.fill: parent
+  live: true
+  hideSource: true
+  mipmap: true
+}`,
+      parent,
+      `horizon-group-drag-${name}`,
+    )
+    return comp
+  }
+
+  $effect(() => {
+    const host = ghostSurfaceNode?.item ?? null
+    const faceHost = ghostFaceHostNode?.item ?? null
+    const viewHost = ghostViewHostNode?.item ?? null
+    const paneId = dragState?.isGroupDrag && dragState.active ? dragState.sourcePaneId : null
+    const shouldLive = Boolean(
+      host && faceHost && viewHost && paneId && groupGhost && !groupGhost.preview && !groupGhost.blocked && effectiveMotion === 'full',
+    )
+    if (!shouldLive) {
+      disposeLiveGhost()
+      return
+    }
+    const pane = solved.paneList.find((p) => p.id === paneId)
+    const activeTabId = pane ? pane.config.tabs[pane.config.activeTabIndex] : null
+    const source = paneFaceNodes.get(paneId)?.item ?? null
+    const viewSource = activeTabId ? viewNodes.get(activeTabId)?.item ?? null : null
+    if (!pane || !source || !viewSource) {
+      disposeLiveGhost()
+      return
+    }
+    if (
+      liveGhostComp &&
+      liveGhostViewComp &&
+      liveGhostHost === faceHost &&
+      liveGhostViewHost === viewHost &&
+      liveGhostSource === source &&
+      liveGhostViewSource === viewSource &&
+      liveGhostPaneId === paneId &&
+      liveGhostViewId === activeTabId
+    ) {
+      return
+    }
+    disposeLiveGhost()
+    try {
+      const face = createLiveMirror(faceHost, 'drag-live-content')
+      face.sourceItem = source
+      face.sourceRect = Qt.rect(0, 0, source.width, source.height)
+      const view = createLiveMirror(viewHost, 'drag-live-view')
+      view.sourceItem = viewSource
+      view.sourceRect = Qt.rect(0, 0, viewSource.width, viewSource.height)
+      const well = contentRect(pane)
+      const sx = pane.w > 1 ? (pane.w - 2) / (pane.w - 1) : 1
+      const sy = pane.h > 1 ? (pane.h - 2) / (pane.h - 1) : 1
+      liveGhostWell = {
+        x: 1 + (well.x - pane.x) * sx,
+        y: 1 + (well.y - pane.y) * sy,
+        w: Math.max(0, well.w * sx),
+        h: Math.max(0, well.h * sy),
+      }
+      liveGhostComp = face
+      liveGhostHost = faceHost
+      liveGhostSource = source
+      liveGhostPaneId = paneId
+      liveGhostViewComp = view
+      liveGhostViewHost = viewHost
+      liveGhostViewSource = viewSource
+      liveGhostViewId = activeTabId
+      liveGhostActive = true
+    } catch (err) {
+      disposeLiveGhost()
+      console.warn('horizon group drag live preview unavailable:', err?.message ?? err)
+    }
+  })
+
+  $effect(() => () => disposeLiveGhost())
+
   function measureStage() {
     if (!stageNode) return
     const sz = getSize(stageNode)
@@ -355,6 +479,45 @@
       tabBarNodes.set(paneId, node)
       return () => {
         if (tabBarNodes.get(paneId) === node) tabBarNodes.delete(paneId)
+      }
+    }
+  }
+
+  function attachPaneFace(paneId) {
+    return (node) => {
+      paneFaceNodes.set(paneId, node)
+      return () => {
+        if (paneFaceNodes.get(paneId) === node) paneFaceNodes.delete(paneId)
+      }
+    }
+  }
+
+  function attachGhostSurface(node) {
+    ghostSurfaceNode = node
+    return () => {
+      if (ghostSurfaceNode === node) ghostSurfaceNode = null
+    }
+  }
+
+  function attachGhostFaceHost(node) {
+    ghostFaceHostNode = node
+    return () => {
+      if (ghostFaceHostNode === node) ghostFaceHostNode = null
+    }
+  }
+
+  function attachGhostViewHost(node) {
+    ghostViewHostNode = node
+    return () => {
+      if (ghostViewHostNode === node) ghostViewHostNode = null
+    }
+  }
+
+  function attachViewNode(viewId) {
+    return (node) => {
+      viewNodes.set(viewId, node)
+      return () => {
+        if (viewNodes.get(viewId) === node) viewNodes.delete(viewId)
       }
     }
   }
@@ -2645,7 +2808,7 @@ Component {
     {@const collapseActiveTab = compactHeader && collapseInactiveTabs}
     <box
       objectName={`pane-${pane.id}`}
-      class={`absolute rounded-[10px] overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config ? 'opacity-55' : 'opacity-100'}`}
+      class={`absolute rounded-[10px] overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config ? (liveGhostActive ? 'opacity-100' : 'opacity-55') : 'opacity-100'}`}
       x={px}
       y={py}
       width={pw}
@@ -2654,6 +2817,7 @@ Component {
       onpointerdown={() => { focusedPaneId = pane.id; menuPaneId = null }}
       oncontextmenu={(ev) => emitContextMenu(ev, { region: 'pane', paneId: pane.id, tabId: activeTabId })}>
       <box
+        {@attach attachPaneFace(pane.id)}
         class={`absolute rounded-[10px] border bg-[${faceBg}] overflow-hidden ${faceBorder}`}
         x={0}
         y={0}
@@ -2836,6 +3000,7 @@ Component {
       ? `absolute overflow-hidden rounded ${viewVisible ? '' : 'hidden'}`
       : `absolute overflow-hidden transition-opacity duration-150 ease-out ${isGroupView ? 'rounded-[10px]' : 'rounded'} ${isViewPaneEntering ? 'opacity-0' : 'opacity-100'}${viewVisible ? '' : ' hidden'}`}
     <box
+      {@attach attachViewNode(viewId)}
       objectName={isNestedLeaf ? `group-view-${viewId}` : `view-${viewId}`}
       x={(vClip ? vClip.x : rect.x) + shakeDx}
       y={vClip ? vClip.y : rect.y}
@@ -2896,20 +3061,56 @@ Component {
 
   {#if groupGhost}
     <box
+      {@attach attachGhostSurface}
       objectName="group-drag-ghost"
       x={groupGhost.x}
       y={groupGhost.y}
       width={groupGhost.w}
       height={groupGhost.h}
       opacity={groupGhost.opacity ?? 1}
-      class={`absolute z-[8000] pointer-events-none rounded-[10px] border px-2 py-1 ${groupGhost.blocked
+      class={`absolute z-[8000] pointer-events-none rounded-[10px] border overflow-hidden px-2 py-1 ${groupGhost.blocked
         ? 'border-[var(--hl-tone-danger)] bg-[var(--hl-tone-danger)]/16'
         : groupGhost.preview
           ? 'border-[var(--hl-accent)] bg-[var(--hl-accent)]/16'
-          : isGlass
-            ? 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]/88'
-            : 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]'}`}>
-      <text class="text-[11px] font-medium text-[var(--hl-fg)]">{groupGhost.label}</text>
+          : liveGhostActive
+            ? 'border-[var(--hl-accent)] bg-transparent'
+            : isGlass
+              ? 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]/88'
+              : 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]'}`}>
+      {#if liveGhostActive && isGlass && backdropSrc}
+        <image
+          src={backdropSrc}
+          x={-groupGhost.x - backdropOriginX}
+          y={-groupGhost.y - backdropOriginY}
+          width={backdropWidth}
+          height={backdropHeight}
+          class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
+        <box
+          class={`absolute pointer-events-none bg-[${HL_GLASS.layer1}]`}
+          x={0}
+          y={0}
+          width={groupGhost.w}
+          height={groupGhost.h} />
+      {/if}
+      <box
+        {@attach attachGhostFaceHost}
+        objectName="group-drag-live-host"
+        class="absolute overflow-hidden rounded-[9px]"
+        x={1}
+        y={1}
+        width={Math.max(0, groupGhost.w - 2)}
+        height={Math.max(0, groupGhost.h - 2)} />
+      <box
+        {@attach attachGhostViewHost}
+        objectName="group-drag-live-view-host"
+        class="absolute overflow-hidden rounded"
+        x={liveGhostWell.x}
+        y={liveGhostWell.y}
+        width={liveGhostWell.w}
+        height={liveGhostWell.h} />
+      {#if !liveGhostActive}
+        <text class="text-[11px] font-medium text-[var(--hl-fg)]">{groupGhost.label}</text>
+      {/if}
     </box>
   {/if}
   <box objectName="live-announcement" class="absolute w-px h-px opacity-0 overflow-hidden pointer-events-none" x={0} y={0}>
