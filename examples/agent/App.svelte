@@ -1,7 +1,7 @@
 <script>
-  import { setTheme } from '#platform'
+  import { copyText } from '#platform'
   import { Markdown } from '../../src/markdown/index.js'
-  import { Button, Input, Sidebar } from '../../src/ui/index.js'
+  import { Button, Sidebar } from '../../src/ui/index.js'
   import { Chat } from './chat.svelte.js'
   import { scriptedTransport } from './scripted.js'
   import { serverTransport } from './server.js'
@@ -9,41 +9,9 @@
   import { followEnd } from './follow.js'
   import Approval from './Approval.svelte'
   import ChatSidebar from './ChatSidebar.svelte'
+  import PromptInput from './PromptInput.svelte'
   import Thought from './Thought.svelte'
   import Tools from './Tools.svelte'
-
-  // The app has colors of its own, whatever the system's are.
-  setTheme({
-    system: false,
-    scheme: 'light',
-    colors: {
-      background: '#eceee6',
-      foreground: '#171a16',
-      card: '#f4f5ef',
-      'card-foreground': '#171a16',
-      popover: '#f4f5ef',
-      'popover-foreground': '#171a16',
-      muted: '#dcdfd5',
-      'muted-foreground': '#5b6357',
-      secondary: '#dcdfd5',
-      'secondary-foreground': '#171a16',
-      accent: '#d0d4c8',
-      'accent-foreground': '#171a16',
-      border: '#b9beaf',
-      input: '#b9beaf',
-      ring: '#171a16',
-      destructive: '#a3361a',
-      'destructive-foreground': '#f4f5ef',
-      primary: '#171a16',
-      'primary-foreground': '#f4f5ef',
-      sidebar: '#e4e7dd',
-      'sidebar-foreground': '#171a16',
-      'sidebar-accent': '#d5d9cc',
-      'sidebar-accent-foreground': '#171a16',
-      'sidebar-border': '#c2c7b8',
-      blue: '#1f5fae',
-    }
-  })
 
   // `--pair CODE` talks to a turtle-agent server; without it the demo plays.
   const args = typeof Qt === 'undefined' ? [] : [...Qt.application.arguments]
@@ -60,6 +28,18 @@
   let draft = $state('')
   let sidebarOpen = $state(true)
   let visibleCount = $state(12)
+  let copiedId = $state('')
+
+  const hour = new Date().getHours()
+  const greetingText =
+    hour >= 5 && hour < 12
+      ? 'Morning chat?'
+      : hour >= 12 && hour < 17
+        ? 'Afternoon chat?'
+        : hour >= 17 && hour < 21
+          ? 'Evening chat?'
+          : 'Moonlit chat?'
+  const greetingIcon = hour >= 5 && hour < 21 ? 'sun' : 'moon'
 
   $effect(() => {
     void chat.activeId
@@ -68,6 +48,31 @@
 
   function send() {
     if (chat.send(draft)) draft = ''
+  }
+
+  function copyReply(id, parts) {
+    const text = parts
+      .filter((p) => p.type === 'text' && p.text)
+      .map((p) => p.text)
+      .join('\n\n')
+    if (!text) return
+    copyText(text)
+    copiedId = id
+    setTimeout(() => {
+      if (copiedId === id) copiedId = ''
+    }, 1400)
+  }
+
+  function onGlobalKeyDown(e) {
+    if (!(e.ctrlKey || e.metaKey)) return
+    const key = String(e.key || '').toLowerCase()
+    if (key === 'b') {
+      e.preventDefault?.()
+      sidebarOpen = !sidebarOpen
+    } else if (key === 'n') {
+      e.preventDefault?.()
+      chat.create()
+    }
   }
 
   // A tool's answer arrives in a message of its own, or in the same one.
@@ -84,6 +89,7 @@
   let visibleOffset = $derived(Math.max(0, chat.messages.length - visibleCount))
   let visibleMessages = $derived(chat.messages.slice(visibleOffset))
   let activeTitle = $derived(chat.chats.find((c) => c.id === chat.activeId)?.title || 'New chat')
+  let recentChats = $derived(chat.chats.filter((c) => c.id !== chat.activeId && c.title && c.title !== 'New chat').slice(0, 3))
 
   function brief(part) {
     if (!part) return null
@@ -112,101 +118,155 @@
   let canSend = $derived(chat.status === 'ready' || (chat.status === 'error' && chat.messages.length > 0))
 </script>
 
-<Sidebar.Provider bind:open={sidebarOpen} mobileBelow={600} width={248}>
+<Sidebar.Provider bind:open={sidebarOpen} mobileBelow={600} width={248} onkeydown={onGlobalKeyDown}>
   <ChatSidebar {chat} />
 
-  <Sidebar.Inset class="bg-[#eceee6] px-safe">
+  <Sidebar.Inset class="bg-background px-safe">
     <box class="flex items-center justify-between gap-2 px-3 pt-safe pb-2 border-b border-border/60">
       <Sidebar.Trigger objectName="sidebar-trigger" />
       <text objectName="chat-title" class="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{activeTitle}</text>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        objectName="header-new-chat"
-        aria-label="New chat"
-        onclick={() => chat.create()}>
-        <icon name="plus" class="size-4" />
-      </Button>
+      {#if !sidebarOpen}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          objectName="header-new-chat"
+          aria-label="New chat"
+          class="motion-safe:transition-transform motion-safe:duration-150 motion-safe:active:scale-[0.95]"
+          onclick={() => chat.create()}>
+          <icon name="plus" class="size-4" />
+        </Button>
+      {/if}
     </box>
 
     {#if chat.messages.length === 0}
-      <box class="flex min-h-0 flex-1 flex-col justify-end gap-5 px-5 pb-5">
-        <text class="text-3xl leading-tight font-semibold text-[#171a16]">What’s going on?</text>
-        {#each suggestions as suggestion, i}
-          <Button
-            variant="secondary"
-            objectName={i === 0 ? 'opening' : `suggestion-${i}`}
-            class="h-auto w-full justify-between gap-3 rounded-2xl p-4 text-left"
-            onclick={() => chat.send(suggestion)}>
-            <text class="min-w-0 flex-1 text-base font-normal text-[#171a16]">{suggestion}</text>
-            <icon name="arrow-right" class="size-5 shrink-0 text-[#171a16]" />
-          </Button>
-        {/each}
+      <box class="flex min-h-0 flex-1 flex-col items-center justify-center px-5 pb-safe-offset-5">
+        <box class="flex w-full max-w-[600px] flex-col gap-5">
+          <box class="flex flex-col items-center gap-2.5 pb-1">
+            <icon name={greetingIcon} class="size-7 text-muted-foreground" />
+            <text objectName="landing-greeting" class="text-2xl leading-tight font-semibold text-foreground">{greetingText}</text>
+          </box>
+
+          <PromptInput
+            bind:value={draft}
+            placeholder={hints[chat.status] ?? 'On it…'}
+            busy={chat.busy}
+            {canSend}
+            onsend={send}
+            oncancel={() => chat.cancel()} />
+
+          <box class="flex flex-col gap-2">
+            {#each suggestions as suggestion, i}
+              <Button
+                variant="secondary"
+                objectName={i === 0 ? 'opening' : `suggestion-${i}`}
+                class="h-auto w-full justify-between gap-3 rounded-xl border border-border/60 px-4 py-3 text-left motion-safe:transition-transform motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+                onclick={() => chat.send(suggestion)}>
+                <text class="min-w-0 flex-1 text-sm font-normal text-secondary-foreground">{suggestion}</text>
+                <icon name="arrow-right" class="size-4 shrink-0 text-muted-foreground" />
+              </Button>
+            {/each}
+          </box>
+
+          {#if recentChats.length > 0}
+            <box class="flex flex-col gap-2 pt-2">
+              <box class="flex items-center justify-between">
+                <text class="text-xs font-medium text-muted-foreground">Recent chats</text>
+                <Button variant="ghost" size="sm" class="h-6 px-1.5" onclick={() => (sidebarOpen = true)}>
+                  <text class="text-xs text-muted-foreground">View all</text>
+                </Button>
+              </box>
+              <box class="flex flex-col gap-1.5">
+                {#each recentChats as item (item.id)}
+                  <Button
+                    variant="ghost"
+                    class="h-auto w-full justify-start gap-2.5 rounded-xl border border-border/50 bg-card/60 px-3 py-2.5 text-left"
+                    onclick={() => chat.open(item.id)}>
+                    <icon name="message-square" class="size-3.5 shrink-0 text-muted-foreground" />
+                    <text class="min-w-0 flex-1 truncate text-xs text-foreground">{item.title}</text>
+                  </Button>
+                {/each}
+              </box>
+            </box>
+          {/if}
+        </box>
       </box>
     {:else}
       {#key chat.activeId}
-        <scroll {@attach followEnd} class="flex min-h-0 flex-1 flex-col gap-5 px-5 pt-6 pb-6 select-text">
-          {#if visibleOffset > 0}
-            <Button
-              variant="ghost"
-              size="sm"
-              objectName="load-older"
-              class="self-center"
-              onclick={() => (visibleCount += 16)}>
-              <text class="text-xs text-muted-foreground">{`Show earlier messages (${visibleOffset} more)`}</text>
-            </Button>
-          {/if}
-          {#each visibleMessages as message, j (message.id)}
-            {@const i = visibleOffset + j}
-            {#if message.role === 'user'}
-              <box class="flex shrink-0 justify-end">
-                <box class="flex max-w-[270px] rounded-2xl rounded-br-md bg-[#171a16] px-4 py-3">
-                  <text class="text-base text-[#f4f5ef]">{message.parts[0].text}</text>
-                </box>
-              </box>
-            {:else if message.role === 'assistant'}
-              <box class="flex shrink-0 flex-col gap-4">
-                {#each blocks(message.parts, chat.busy && i > asked) as block (block.key)}
-                  {#if block.type === 'tools'}
-                    <Tools calls={block.calls} />
-                  {:else if block.type === 'reasoning'}
-                    <Thought text={block.part.text} live={block.live && chat.status === 'streaming'} />
-                  {:else}
-                    <Markdown text={block.part.text} breaks class="text-lg leading-normal text-foreground" />
-                  {/if}
-                {/each}
-              </box>
+        <scroll {@attach followEnd} class="flex min-h-0 flex-1 flex-col items-center px-4 pt-5 pb-6 select-text">
+          <box class="flex w-full max-w-[720px] flex-col gap-5">
+            {#if visibleOffset > 0}
+              <Button
+                variant="ghost"
+                size="sm"
+                objectName="load-older"
+                class="self-center"
+                onclick={() => (visibleCount += 16)}>
+                <text class="text-xs text-muted-foreground">{`Show earlier messages (${visibleOffset} more)`}</text>
+              </Button>
             {/if}
-          {/each}
+            {#each visibleMessages as message, j (message.id)}
+              {@const i = visibleOffset + j}
+              {#if message.role === 'user'}
+                <box class="flex w-full shrink-0 rounded-xl border border-border/60 bg-muted px-4 py-3">
+                  <text class="w-full text-sm leading-relaxed text-foreground">{message.parts[0].text}</text>
+                </box>
+              {:else if message.role === 'assistant'}
+                <box class="flex w-full shrink-0 flex-col gap-3">
+                  {#each blocks(message.parts, chat.busy && i > asked) as block (block.key)}
+                    {#if block.type === 'tools'}
+                      <Tools calls={block.calls} />
+                    {:else if block.type === 'reasoning'}
+                      <Thought text={block.part.text} live={block.live && chat.status === 'streaming'} />
+                    {:else}
+                      <Markdown text={block.part.text} breaks class="text-sm leading-relaxed text-foreground" />
+                    {/if}
+                  {/each}
+                  {#if !(chat.busy && i > asked) && message.parts.some((p) => p.type === 'text' && p.text?.trim())}
+                    <box class="flex items-center gap-1 pt-0.5 select-none">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        class="h-7 gap-1.5 px-2 text-muted-foreground"
+                        aria-label="Copy reply"
+                        onclick={() => copyReply(message.id, message.parts)}>
+                        <icon name={copiedId === message.id ? 'check' : 'copy'} class="size-3.5 text-muted-foreground" />
+                        <text class="text-xs text-muted-foreground">{copiedId === message.id ? 'Copied' : 'Copy'}</text>
+                      </Button>
+                    </box>
+                  {/if}
+                </box>
+              {/if}
+            {/each}
+          </box>
         </scroll>
       {/key}
-    {/if}
 
-    {#if chat.error}
-      <text class="px-5 py-2 text-sm text-[#a3361a]">{chat.error}</text>
-    {/if}
-    {#if chat.question}
-      {#key chat.question.id}
-        <Approval part={chat.question} onanswer={(answers) => chat.answer(chat.question.id, answers)} />
-      {/key}
-    {:else}
-      <box class="flex items-center gap-2 px-4 pt-2 pb-safe-offset-5">
-        <Input
-          bind:value={draft}
-          class="h-12 flex-1 rounded-2xl border-0 bg-[#ffffff] px-4 text-base text-[#171a16] placeholder-[#5b6357]"
-          placeholder={hints[chat.status] ?? 'On it…'}
-          aria-label="Message"
-          onkeydown={(e) => e.key === 'Enter' && send()} />
-        <Button
-          objectName="send"
-          size="icon"
-          class="size-12 rounded-2xl bg-[#171a16] disabled:opacity-30"
-          aria-label={chat.busy ? 'Stop' : 'Send'}
-          disabled={!chat.busy && (!draft.trim() || !canSend)}
-          onclick={() => (chat.busy ? chat.cancel() : send())}>
-          <icon name={chat.busy ? 'square' : 'arrow-up'} class="size-5 text-[#f4f5ef]" />
-        </Button>
-      </box>
+      {#if chat.error}
+        <box class="flex w-full justify-center px-4">
+          <text class="w-full max-w-[720px] py-1.5 text-xs text-destructive">{chat.error}</text>
+        </box>
+      {/if}
+      {#if chat.question}
+        {#key chat.question.id}
+          <box class="flex w-full justify-center px-4">
+            <box class="w-full max-w-[720px]">
+              <Approval part={chat.question} onanswer={(answers) => chat.answer(chat.question.id, answers)} />
+            </box>
+          </box>
+        {/key}
+      {:else}
+        <box class="flex w-full justify-center px-4 pt-2 pb-safe-offset-5">
+          <box class="w-full max-w-[720px]">
+            <PromptInput
+              bind:value={draft}
+              placeholder={hints[chat.status] ?? 'On it…'}
+              busy={chat.busy}
+              {canSend}
+              onsend={send}
+              oncancel={() => chat.cancel()} />
+          </box>
+        </box>
+      {/if}
     {/if}
   </Sidebar.Inset>
 </Sidebar.Provider>

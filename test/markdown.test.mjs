@@ -5,6 +5,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { MarkdownReader, parseMarkdown } from '../src/markdown/parse.js';
+import { highlightCode } from '../src/markdown/highlight.js';
+import { plainText, toQtText } from '../src/runs.js';
 import { SAMPLE } from './qml/markdown-sample.js';
 
 const run = promisify(execFile);
@@ -86,6 +88,27 @@ test('markdown: finished blocks stay the same objects', () => {
 	assert.equal(after[0], before[0]);
 	assert.equal(after[2].runs[0].text, 'three and more');
 	assert.equal(reader.read('Something else.').length, 1);
+});
+
+test('markdown: code syntax highlighting preserves plain text and stays on StyledText', () => {
+	assert.equal(highlightCode('plain', ''), null);
+	assert.equal(highlightCode('plain', 'unknownlang'), null);
+	const js = 'const a = 1 < 2 && "x"; // note';
+	const runs = highlightCode(js, 'js');
+	assert.equal(plainText(runs), js);
+	assert.equal(runs[0].color, 'magenta'); // const
+	assert.ok(runs.some((r) => r.text === '1' && r.color === 'orange'));
+	assert.ok(runs.some((r) => r.text === '"x"' && r.color === 'green'));
+	assert.ok(runs.some((r) => r.text === '// note' && r.color === 'muted-foreground' && r.italic));
+	const qt = toQtText(runs, { link: '#00f', codeBack: '#eee', size: 14, color: (name) => ({ magenta: '#a0f', orange: '#f80', green: '#0a0', 'muted-foreground': '#888' }[name]) });
+	assert.equal(qt.rich, false, 'highlighted code stays on fast Text.StyledText');
+	assert.match(qt.html, /<font color="#a0f">const<\/font>/);
+	const json = '{"name": "matter", "count": 42}';
+	const jsonRuns = highlightCode(json, 'json');
+	assert.equal(plainText(jsonRuns), json);
+	assert.ok(jsonRuns.some((r) => r.text === '"name"' && r.color === 'blue'));
+	assert.ok(jsonRuns.some((r) => r.text === '"matter"' && r.color === 'green'));
+	assert.ok(jsonRuns.some((r) => r.text === '42' && r.color === 'orange'));
 });
 
 test('markdown: drawn, selected, copied and grown in Qt', { skip: spawnSync('sh', ['-c', 'command -v qmltestrunner']).status !== 0 && 'qmltestrunner is not installed' }, async () => {

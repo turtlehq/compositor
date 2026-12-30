@@ -107,7 +107,7 @@ Item {
             openSidebar()
             click("new-chat")
             waitSidebarClosed()
-            tryVerify(() => text("What’s going on?") !== null, 2000, "new chat empty state")
+            tryVerify(() => named("landing-greeting") !== null, 2000, "new chat empty state")
 
             // Delete past-3
             openSidebar()

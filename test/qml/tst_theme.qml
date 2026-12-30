@@ -54,7 +54,7 @@ Item {
             compare(color("label"), "#ffffff")
         }
         function test_unknownSystemIsDark() {
-            open(undefined)
+            open({ scheme: null })
             compare(color("page"), "#0a0a0a")
             compare(color("half"), "#80e5e5e5")
             compare(color("scheme"), "#3b82f6")

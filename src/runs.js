@@ -1,7 +1,8 @@
 import { monoFamily } from './qt.js';
 
 // Formatted text inside one <text>: `<text runs={[{ text: 'a ' }, { text: 'b', bold: true }]} />`.
-// A run is { text, bold, italic, strike, code, href }.
+// A run is { text, bold, italic, strike, code, href, color }.
+// `color`, when set, names a theme token (such as 'blue', 'green', 'magenta', 'muted-foreground').
 
 /** Whether a link may be opened. The text may come from anywhere. */
 export const opens = (href) => /^(https?|mailto):/i.test(href ?? '');
@@ -31,6 +32,10 @@ export function toQtText(runs, look) {
 	for (const run of runs) {
 		let part = spaced(run.text);
 		if (run.code) part = `<span style="font-family:'${monoFamily()}';font-size:${Math.round(look.size * 0.9)}px;background-color:${look.codeBack}">${part}</span>`;
+		if (run.color) {
+			const hex = look.color?.(run.color);
+			if (hex) part = `<font color="${hex}">${part}</font>`;
+		}
 		if (run.strike) part = `<s>${part}</s>`;
 		if (run.italic) part = `<i>${part}</i>`;
 		if (run.bold) part = `<b>${part}</b>`;
@@ -54,6 +59,9 @@ export function toDom(runs) {
 		if (run.code) {
 			node = wrap('code', node);
 			node.style.cssText = 'font-family:ui-monospace,Menlo,Consolas,monospace;font-size:0.9em;background:var(--color-muted);';
+		}
+		if (run.color && /^[a-z-]+$/.test(run.color)) {
+			node.style.color = `var(--color-${run.color})`;
 		}
 		if (run.strike) node = wrap('s', node);
 		if (run.italic) node = wrap('em', node);

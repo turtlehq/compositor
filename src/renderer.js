@@ -113,6 +113,7 @@ function drawRuns(element) {
 	const { html, rich } = toQtText(element.runs, {
 		link: getThemeToken('--color-blue'),
 		codeBack: getThemeToken('--color-muted'),
+		color: (name) => getThemeToken(`--color-${name}`),
 		size: item.font.pixelSize
 	});
 	item.linkColor = getThemeToken('--color-blue');

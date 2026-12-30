@@ -7,11 +7,12 @@ import QtQuick.Window
 
 Window {
     id: win
-    width: 360
-    height: 640
+    readonly property bool mobile: Qt.application.arguments.indexOf("--mobile") >= 0
+    width: mobile ? 360 : 980
+    height: mobile ? 640 : 720
     visible: true
-    color: "#eceee6"
-    title: "Pocket agent"
+    color: palette.window
+    title: "Turtle Agent"
     // Draw behind the notch and home bar instead of leaving black bars there.
     flags: Qt.platform.os === "ios" ? Qt.Window | Qt.ExpandedClientAreaHint : Qt.Window
 

@@ -20,41 +20,35 @@
 </script>
 
 {#if item}
-  <box class="flex flex-col gap-4 rounded-t-3xl bg-[#171a16] px-5 pt-5 pb-safe-offset-6">
+  <box class="flex flex-col gap-4 rounded-2xl border border-border bg-popover px-5 py-4 mb-safe-offset-4 motion-safe:transition-opacity motion-safe:duration-200">
     <box class="flex flex-col gap-1">
-      <text class="text-xl font-semibold text-[#f4f5ef]">{item.prompt}</text>
+      <text class="text-base font-semibold text-popover-foreground">{item.prompt}</text>
       {#if item.description}
-        <text class="text-sm text-[#a9b0a2]">{item.description}</text>
+        <text class="text-xs text-muted-foreground">{item.description}</text>
       {/if}
     </box>
-    <box class={['flex gap-3', !approval && 'flex-col']}>
+    <box class={['flex gap-2.5', !approval && 'flex-col']}>
       {#each choices as choice (choice.value)}
         <Button
           objectName={choice.value}
           variant={choice.value === 'approve' ? 'default' : 'secondary'}
-          class={[
-            'h-14 rounded-2xl px-4',
-            approval && 'flex-1',
-            choice.value === 'approve'
-              ? 'bg-[#ff6a3d] hover:bg-[#ff8159] text-[#171a16]'
-              : 'bg-[#2c312a] hover:bg-[#3a4037] text-[#f4f5ef]',
-          ]}
+          class={['h-10 rounded-xl px-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:active:scale-[0.97]', approval && 'flex-1']}
           onclick={() => choose(choice.value)}>
-          <text class={['text-base font-medium', choice.value === 'approve' ? 'text-[#171a16]' : 'text-[#f4f5ef]']}>{choice.label}</text>
+          <text class={['text-sm font-medium', choice.value === 'approve' ? 'text-primary-foreground' : 'text-secondary-foreground']}>{choice.label}</text>
         </Button>
       {/each}
     </box>
     {#if item.input || !choices.length}
       <Input
         bind:value={typed}
-        class="h-12 rounded-2xl border-0 bg-[#f4f5ef] px-4 text-base text-[#171a16] placeholder-[#5b6357]"
+        class="h-10 rounded-xl bg-card px-3 text-sm text-foreground placeholder-muted-foreground"
         placeholder={item.input?.placeholder ?? item.input?.label ?? 'Type an answer'}
         aria-label={item.prompt}
         onkeydown={(e) => e.key === 'Enter' && typed.trim() && choose(typed.trim())} />
     {/if}
     {#if !approval}
-      <Button variant="ghost" class="h-11 hover:bg-[#2c312a]" onclick={() => onanswer(null)}>
-        <text class="text-sm text-[#a9b0a2]">Skip</text>
+      <Button variant="ghost" class="h-9" onclick={() => onanswer(null)}>
+        <text class="text-xs text-muted-foreground">Skip</text>
       </Button>
     {/if}
   </box>

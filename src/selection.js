@@ -514,8 +514,10 @@ function boxAt(start) {
 }
 
 /** Where a letter begins. A selection that starts after a text's last letter has no highlight there. */
-function spotAt(node, { edit, lines }, at) {
-	const { count, pitch, top } = drawn(node.item, { lines });
+function spotAt(node, helper, at) {
+	// Avoid destructuring parameters: Qt 6.12.0 QV4 binds destructured 2nd/3rd params to undefined.
+	const { edit, lines } = helper;
+	const { count, pitch, top } = drawn(node.item, helper);
 	let n = 0;
 	while (n + 1 < count && lines[n + 1].start <= at) n++;
 	return { x: node.item.leftPadding + edit.positionToRectangle(at).x, y: top + n * pitch, width: 0, height: pitch };
@@ -648,9 +650,12 @@ function paint() {
 	placeTools();
 }
 
-function boxesOf(node, { edit, lines }, { from, to }) {
+function boxesOf(node, helper, part) {
+	// Avoid destructuring parameters: Qt 6.12.0 QV4 binds destructured 2nd/3rd params to undefined.
+	const { edit, lines } = helper;
+	const { from, to } = part;
 	const { item } = node;
-	const { count, pitch, top } = drawn(item, { lines });
+	const { count, pitch, top } = drawn(item, helper);
 	const natural = lines[0].height;
 	const half = item.lineHeightMode === 1 ? (pitch - natural) / 2 : 0;
 	const boxes = [];

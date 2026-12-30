@@ -1,9 +1,11 @@
 <script>
   import { copyText } from '#platform'
+  import { highlightCode } from './highlight.js'
 
   let { lang, text } = $props()
   let copied = $state(false)
   let timer
+  let runs = $derived(highlightCode(text, lang))
 
   function copy() {
     copyText(text)
@@ -23,6 +25,10 @@
     </button>
   </box>
   <box class="w-full overflow-x-auto px-3 pb-3">
-    <text class="font-mono text-sm leading-relaxed whitespace-pre text-foreground">{text}</text>
+    {#if runs}
+      <text class="font-mono text-sm leading-relaxed whitespace-pre text-foreground" {runs} />
+    {:else}
+      <text class="font-mono text-sm leading-relaxed whitespace-pre text-foreground">{text}</text>
+    {/if}
   </box>
 </box>

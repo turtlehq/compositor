@@ -12,13 +12,13 @@
   <Button
     variant="ghost"
     size="sm"
-    class="h-9 self-start justify-start px-1 hover:bg-[#dcdfd5]"
+    class="h-8 self-start justify-start px-1.5 motion-safe:transition-transform motion-safe:duration-150 motion-safe:active:scale-[0.97]"
     aria-label={open ? 'Hide thinking' : 'Show thinking'}
     onclick={() => (opened = !open)}>
-    <icon name={open ? 'chevron-down' : 'chevron-right'} class="size-4 text-[#5b6357]" />
-    <text class="text-sm font-normal text-[#5b6357]">{live ? 'Thinking' : 'Thought it through'}</text>
+    <icon name={open ? 'chevron-down' : 'chevron-right'} class="size-3.5 text-muted-foreground" />
+    <text class="text-xs font-normal text-muted-foreground">{live ? 'Thinking' : 'Thought it through'}</text>
   </Button>
   {#if open}
-    <text class="text-sm leading-relaxed text-[#5b6357]">{live && opened == null ? tail(plain(text), 220) : plain(text)}</text>
+    <text class="pl-2 text-xs leading-relaxed text-muted-foreground motion-safe:transition-opacity motion-safe:duration-150">{live && opened == null ? tail(plain(text), 220) : plain(text)}</text>
   {/if}
 </box>
