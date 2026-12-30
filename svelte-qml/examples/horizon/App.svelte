@@ -2348,6 +2348,15 @@
     handleGroupConfigChange(groupId, next)
   }
 
+  function reloadHost() {
+    stageApi?.reloadHost?.()
+  }
+
+  function reloadMenuItem() {
+    if (!stageApi?.canReloadHost?.()) return null
+    return { id: 'ctx-reload', label: 'Reload', icon: 'refresh-cw', hint: 'Alt+R', onSelect: reloadHost }
+  }
+
   function contextWorkspaceMenu(ev) {
     const pt = contextPoint(ev)
     const wsName = wsLabel(activeDesk)
@@ -2368,6 +2377,7 @@
         }
       },
       { separator: true, id: 'sep-ws-1' },
+      reloadMenuItem(),
       { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
     ])
   }
@@ -2402,7 +2412,9 @@
           if (di !== activeDesk) switchDesk(di)
           reset()
         }
-      }
+      },
+      { separator: true, id: 'sep-ws-tab-reload' },
+      reloadMenuItem()
     ])
   }
 
@@ -2455,6 +2467,7 @@
           }
         },
         { separator: true, id: 'sep-top-2' },
+        reloadMenuItem(),
         { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
       ])
       return
@@ -2464,6 +2477,7 @@
       { id: 'ctx-bottom-icon', label: 'Choose Icon', icon: deskIcons[activeDesk], onSelect: () => { settingsOpen = true } },
       { id: 'ctx-bottom-reset', label: hasPanes ? 'Reset Workspace' : 'Open Default Layout', icon: 'maximize', onSelect: reset },
       { separator: true, id: 'sep-bottom' },
+      reloadMenuItem(),
       { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
     ])
   }

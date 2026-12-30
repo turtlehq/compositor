@@ -1440,6 +1440,15 @@ Component {
     activateTab(owner.pane.config, owner.tabIndex, 'pointer')
   }
 
+  function hostReloadItem() {
+    let item = stageNode?.item ?? null
+    while (item) {
+      if (typeof item.requestHostReload === 'function') return item
+      item = item.parent ?? null
+    }
+    return null
+  }
+
   // Expose mutation hook so App.svelte toolbar buttons trigger reflow & ghosts cleanly.
   $effect(() => {
     onStageReady?.({
@@ -1468,16 +1477,12 @@ Component {
         if (owner) return { x: sr.x + owner.pane.x, y: sr.y + owner.pane.y, w: owner.pane.w, h: owner.pane.h }
         return null
       },
+      canReloadHost: () => Boolean(hostReloadItem()),
       reloadHost: () => {
-        let item = stageNode?.item ?? null
-        while (item) {
-          if (typeof item.requestHostReload === 'function') {
-            item.requestHostReload()
-            return true
-          }
-          item = item.parent ?? null
-        }
-        return false
+        const item = hostReloadItem()
+        if (!item) return false
+        item.requestHostReload()
+        return true
       },
       switchFocusedTab,
       moveFocusedTab,

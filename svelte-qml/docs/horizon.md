@@ -61,7 +61,8 @@ From `svelte-qml/`:
 | `just horizon-web` | Browser only, same port 4175. |
 
 Use one of these per checkout: they share `dist/horizon`. Hot reload resets
-state; **Alt+R** forces a remount and shows a toast. The `svelte-qml-devtools`
+state; **Alt+R**, or **Reload** in the workspace/status context menus, forces a
+remount. The `svelte-qml-devtools`
 MCP server (`.mcp.json`, `devtools/mcp.mjs`) drives the live window: `tree` then
 `click`/`type` tells you which element really received the event, and
 `screenshot` is for appearance (offscreen Qt drops shadows/blur). `main.qml`

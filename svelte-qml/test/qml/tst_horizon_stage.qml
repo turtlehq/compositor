@@ -6,7 +6,12 @@ Item {
     id: root
     width: 1024
     height: 680
-    Item { id: stage; anchors.fill: parent }
+    Item {
+        id: stage
+        anchors.fill: parent
+        property int hostReloads: 0
+        function requestHostReload() { hostReloads += 1 }
+    }
     Item { id: parking; visible: false }
     Loader { id: host }
 
@@ -1168,6 +1173,7 @@ Item {
             verify(find("context-item-ctx-ws-rename") !== null, "workspace menu renames")
             verify(find("context-item-ctx-ws-icon") !== null, "workspace menu picks icon")
             verify(find("context-item-ctx-ws-reset") !== null, "workspace menu resets")
+            verify(find("context-item-ctx-reload") !== null, "workspace menu reloads")
             mouseClick(find("context-menu-catcher"), 4, 4)
             tryVerify(() => find("context-menu") === null, 800)
 
@@ -1177,6 +1183,7 @@ Item {
             compare(find("context-menu-title").text, "Workspace bar")
             verify(find("context-item-ctx-bottom-rename") !== null, "top bar menu renames workspace")
             verify(find("context-item-ctx-bottom-reset") !== null, "top bar menu resets workspace")
+            verify(find("context-item-ctx-reload") !== null, "top bar menu reloads")
             mouseClick(find("context-menu-catcher"), 4, 4)
             tryVerify(() => find("context-menu") === null, 800)
 
@@ -1186,7 +1193,9 @@ Item {
             compare(find("context-menu-title").text, "Status bar")
             verify(find("context-item-ctx-top-look") !== null, "bottom bar menu has look setting")
             verify(find("context-item-ctx-top-collapse") !== null, "bottom bar menu has tab setting")
-            mouseClick(find("context-menu-catcher"), 4, 4)
+            verify(find("context-item-ctx-reload") !== null, "bottom bar menu reloads")
+            click("context-item-ctx-reload")
+            tryVerify(() => stage.hostReloads === 1, 800, "reload menu asks host to reload")
             tryVerify(() => find("context-menu") === null, 800)
 
             // Navigator row right-click.
