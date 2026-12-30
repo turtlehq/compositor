@@ -106,23 +106,23 @@ its client. SvelteKit's own pages and router don't run in Qt.
 
 ### Order
 
-Tracked in Trellis under TRL-139. All of Bits UI comes first (Trent, 2026-12-26), because
+Tracked in Trellis under TRL-455 (re-numbered from Mac-local TRL-139 to avoid colliding with `turtleos` IDs). All of Bits UI comes first (Trent, 2026-12-26), because
 shadcn-svelte's components need it.
 
 1. Foundations: [`fetch`](../issues/sqml-fetch/proposal.md), safe areas, OS
    tokens, [text selection](../issues/sqml-text-selection/proposal.md), and the
    `$state` array bug. **Done 2026-12-26**
    ([log](../devlog/2026-12-26-foundations-and-motion.md)).
-2. All 43 Bits UI components, in its shape (TRL-140). **In progress**; what is done is
+2. All 43 Bits UI components, in its shape (TRL-456). **Done 2026-12-27** (`be299288`);
    listed in [ui.md](../ui.md#the-parts-in-srcbits).
-3. shadcn-svelte's components on top of them (TRL-141).
-4. Agent, as the first real app with remote data, starting with chat history (TRL-142).
-5. The Omarchy and Apple looks, starting with a mockup (TRL-143). Movement follows the
+3. shadcn-svelte's components on top of them (TRL-457). **Done 2026-12-27** (`5b1da8b4`, 56/56 catalog coverage).
+4. Agent, as the first real app with remote data, starting with chat history (TRL-458). **In progress.**
+5. The Omarchy and Apple looks, starting with a mockup (TRL-459). Movement follows the
    [motion guide](../motion.md) (draft). Glass, presses, popovers and closing are in.
-6. The rich text editor, on `prose-qml` (TRL-144).
+6. The rich text editor, on `prose-qml` (TRL-460).
 7. Music, then Today, then the compositor's bars.
 
-A public release as an experiment (TRL-145) waits for a license.
+A public release as an experiment (TRL-461) waits for a license.
 
 **Main risk:** every component times every platform look has to be checked. Do two
 looks first, and add Material and Windows only if the design holds.

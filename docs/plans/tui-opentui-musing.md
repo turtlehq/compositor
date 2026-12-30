@@ -1,7 +1,7 @@
 # Musing: Svelte → OpenTUI (terminal target)
 
 **Status:** Backlog musing — not scheduled, no AC, not on the wave-2 bits epic.  
-**Graph:** TRL-135 (backlog)  
+**Graph:** TRL-462 (backlog; re-numbered from Mac-local TRL-135)  
 **Captured:** 2026-12-25  
 **Related:** [product-direction.md](product-direction.md) (QML-first), custom renderer + `#platform` in [phase-1b-bits-foundation.md](phase-1b-bits-foundation.md)
 
