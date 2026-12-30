@@ -222,7 +222,7 @@ horizon *args:
     APP=examples/horizon/App.svelte OUT_DIR=dist/horizon node build.mjs
     QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} examples/horizon/main.qml -- {{args}}
 
-# Live interactive Horizon session: 1024x680 Qt window with 150ms hot-reload, Cmd+Shift+C picker,
+# Live interactive Horizon session: 1440x900 Qt window with 150ms hot-reload, Cmd+Shift+C picker,
 # devtools RPC hub (127.0.0.1:4320) so agents can drive tests live on screen, + web preview (:4175).
 horizon-dev:
     #!/usr/bin/env bash

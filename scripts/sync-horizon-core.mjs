@@ -15,9 +15,16 @@ export function resolveHorizonRoot() {
 	if (process.env.HORIZON_LAYOUT_DIR) {
 		return path.resolve(process.env.HORIZON_LAYOUT_DIR);
 	}
-	const sibling = path.resolve(Q_ROOT, '../../../../../lab/sandbox/horizon/horizon-layout');
-	if (existsSync(path.join(sibling, 'src/lib/core/index.ts'))) return sibling;
-	return path.join(homedir(), 'turtle/lab/sandbox/horizon/horizon-layout');
+	const candidates = [
+		// Shared layout core now lives in `compositor` (same parent repo dir as turtleos).
+		path.resolve(Q_ROOT, '../../../../../turtlehq/compositor'),
+		path.join(homedir(), 'repos/turtlehq/compositor'),
+		// Older `horizon-layout` checkouts (macOS dev machine / lab sandbox).
+		path.resolve(Q_ROOT, '../../../../../lab/sandbox/horizon/horizon-layout'),
+		path.join(homedir(), 'turtle/lab/sandbox/horizon/horizon-layout')
+	];
+	const found = candidates.find((dir) => existsSync(path.join(dir, 'src/lib/core/index.ts')));
+	return found ?? candidates[candidates.length - 1];
 }
 
 export async function bundleHorizonCore(hRoot = resolveHorizonRoot()) {

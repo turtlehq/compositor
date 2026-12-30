@@ -18,7 +18,7 @@ Visual web/QML parity (dialog chrome, shadows, blur): label **`cohesion`** and i
 Trellis-VCS for this lab repo is on the **parent desk** until this folder has its own `.trellis/`:
 
 ```bash
-trellis issue check <id> --path ~/turtle/os
+trellis issue check <id> --path ~/repos/turtlehq/turtleos
 ```
 
 Slice specs live under `docs/issues/sqml-parity-*/summary.md` with `test:*` AC mirrors.
@@ -39,7 +39,7 @@ When editing `src/bits/**`, trigger `*.svelte`, `spread-contract.js`, or `render
 ## Verification
 
 - pnpm check: exit 0
-- trellis issue check <slice-id> --path ~/turtle/os: pass
+- trellis issue check <slice-id> --path ~/repos/turtlehq/turtleos: pass
 - qml mounts: deferred to reviewer (`just test-qml-mounts`) 
 - e2e: deferred to reviewer (`pnpm test:e2e`)
 ```

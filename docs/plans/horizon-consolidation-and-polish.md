@@ -1,6 +1,7 @@
 # Horizon desktop — consolidation + UI polish backlog
 
 Tracking doc (2026-12-28). Target: bring the horizon work into the `svelte-qml` dir as prior art, keep one terminal implementation, and finish the desktop polish backlog.
+Orientation for the QML side: [`docs/horizon.md`](../horizon.md). `horizon-layout` is now `~/repos/turtlehq/compositor` on the Linux host.
 
 ## Consolidation
 

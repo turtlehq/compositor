@@ -3,7 +3,9 @@
 **Issue:** TRL-22 (spike/research) · **Parent:** TRL-5
 **Date:** 2026-12-28 · **Repo:** `svelte-qml` (+ local sources below)
 
-Sources examined on this machine:
+Sources examined on this machine (paths are the Mac checkouts as of 2026-12-28;
+on the Linux host `horizon-layout` now lives at `~/repos/turtlehq/compositor`,
+and `turtleos-hq` is `~/repos/turtlehq/turtleos`):
 
 | Topic | Source |
 | --- | --- |

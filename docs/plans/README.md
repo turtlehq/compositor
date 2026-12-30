@@ -18,3 +18,5 @@ Link plans from the issue description: `**Plan:** docs/plans/TRL-N-plan.md`.
 | [phase-2-style-ir-and-hmr.md](phase-2-style-ir-and-hmr.md) | Compile-time Tailwind / HMR |
 | [phase-3-compositor-preview.md](phase-3-compositor-preview.md) | turtle-comp slice |
 | [tui-opentui-musing.md](tui-opentui-musing.md) | **Backlog musing** — Svelte → OpenTUI terminal target |
+| [horizon-research-notes.md](horizon-research-notes.md) | Horizon scroll/group-tab research (TRL-22) → motion contract |
+| [horizon-consolidation-and-polish.md](horizon-consolidation-and-polish.md) | Horizon consolidation + UI polish backlog |

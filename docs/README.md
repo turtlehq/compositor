@@ -9,6 +9,7 @@ Scaffolding for this repository. **Active work** lives in Trellis-VCS (`trellis 
 | `docs/plans/` | Captured IDE plans (`trellis plan capture`) |
 | `docs/devlog/` | Shipped narrative and milestones |
 | `docs/artifacts/` | Design deliverables (`*_design.md`, mocks) |
+| [`docs/horizon.md`](horizon.md) | Horizon Stage map: file ownership, live commands, generated core, tests, contracts |
 | [`docs/motion.md`](motion.md) | Motion guide: when things move, how fast, and what differs in Qt (draft) |
 | [`docs/testing.md`](testing.md) | Test commands, QML mount matrix, spread-attribute integrity |
 | `rug/` | Scratch scripts and captures (gitignored) |
