@@ -1,5 +1,5 @@
 // generated, do not edit
-// Source: formula-motion @ bb1fe51595126e0d9e98badc1a8185569a8cb92f
+// Source: formula-motion @ 2ee0daec9c0484b1735fa68b1bcee3b2f479a88d
 // Command: node scripts/sync-formula-motion.mjs
 var __defProp = Object.defineProperty;
 var __defProps = Object.defineProperties;
@@ -724,6 +724,9 @@ function createExpressionCompiler(registry = MOTION_REGISTRY_V1) {
       return compiled;
     }
   };
+}
+function compileExpression(source, registry = MOTION_REGISTRY_V1) {
+  return createExpressionCompiler(registry).compile(source);
 }
 
 // src/motion/channels.ts
@@ -1477,7 +1480,9 @@ export {
   GHOST_LERP_SPEED,
   HORIZON_GEOMETRY_FORMULAS,
   HORIZON_MOTION_FORMULAS,
+  MOTION_REGISTRY_V2,
   TAB_FLIP_THRESHOLD_PX,
+  compileExpression,
   computeClippedReflowBox,
   computePaneEntryFromRect,
   computeReflowTransform,
@@ -1485,6 +1490,7 @@ export {
   computeTabFlipDeltas,
   contentRecord,
   contentRectForPane,
+  createExpressionCompiler,
   createHorizonGeometrySheet,
   createHorizonMotionSheet,
   createSpringRectState,
