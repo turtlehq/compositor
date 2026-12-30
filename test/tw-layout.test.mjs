@@ -227,6 +227,7 @@ const { registerElement, getAdapter, hasElement } = await import('../src/registr
 const { setOverlay, getOverlay, clearOverlay } = await import('../src/overlay.js');
 const { resolveIcon, registerIconPack } = await import('../src/icons/registry.js');
 const { fromQml } = await import('../src/from-qml.js');
+const { setThemeTokens, resetThemeTokens } = await import('../src/css-vars.js');
 
 function assign(element, key, value) {
 	const path = key.split('.');
@@ -288,6 +289,18 @@ test('tw: full 22-family color palette + alpha + arbitrary hex', () => {
 
 	const txt = makeEl('text', 'text-rose-400');
 	assert.equal(txt.item.color, '#fb7185');
+});
+
+test('tw: arbitrary var() tokens resolve live theme values and keep alpha', () => {
+	resetThemeTokens();
+	setThemeTokens({ '--hl-accent': '#d97757', '--hl-frame': '#5e5854' });
+	const el = makeEl('box', 'bg-[var(--hl-accent)] border-[var(--hl-frame)]/40 text-[var(--hl-accent)]');
+	assert.equal(el.item.color, '#d97757');
+	assert.equal(el.item.border.color, '#665e5854');
+	setThemeTokens({ '--hl-accent': '#2563eb' });
+	setClass(el, 'bg-[var(--hl-accent)] border-[var(--hl-frame)]/40 text-[var(--hl-accent)]');
+	assert.equal(el.item.color, '#2563eb');
+	resetThemeTokens();
 });
 
 test('tw: max-w-sm scale and button text-* color inherits to <text> labels', () => {

@@ -315,7 +315,7 @@ export { setBaseUrl } from './net/url.js';
 /** How a language writes dates: src/dates. */
 export { dateFormat } from './dates/format-qt.js';
 
-export { getTheme, onThemeChange, setTheme } from './theme/theme.js';
+export { getSystemTheme, getTheme, onThemeChange, setTheme } from './theme/theme.js';
 
 /** Put text on the clipboard. */
 export function copyText(text) {

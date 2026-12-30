@@ -337,16 +337,22 @@ function parseColor(raw) {
 	const [base, alpha] = raw.split('/');
 	let hex = null;
 
-	const arb = /^\[(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)\]$/.exec(base);
+	const varRef = /^\[var\((--[a-zA-Z0-9_-]+)\)\]$/.exec(base);
+	if (varRef) {
+		themeKeys.add(varRef[1]);
+		const value = getThemeToken(varRef[1]);
+		if (typeof value === 'string') hex = value;
+	}
+	const arb = !hex && /^\[(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)\]$/.exec(base);
 	if (arb) {
 		hex = arb[1];
-	} else if (typeof PALETTE[base] === 'string') {
+	} else if (!hex && typeof PALETTE[base] === 'string') {
 		hex = PALETTE[base];
-	} else if (COLOR_NAMES.includes(base)) {
+	} else if (!hex && COLOR_NAMES.includes(base)) {
 		const key = `--color-${base}`;
 		themeKeys.add(key);
 		hex = getThemeToken(key);
-	} else {
+	} else if (!hex) {
 		const dash = base.lastIndexOf('-');
 		if (dash > 0) {
 			const group = PALETTE[base.slice(0, dash)];

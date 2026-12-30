@@ -45,7 +45,7 @@ Item {
         function sectionFor(name) {
             if (name === "btn-ws-rename" || name === "btn-ws-icon") return "workspace"
             if (name === "btn-pin-toggle" || name === "btn-split-root" || name === "btn-move-pane" || name === "btn-close-neighbor" || name === "btn-7-panes" || name === "btn-reset") return "layout"
-            if (name === "btn-material" || name === "btn-rim") return "look"
+            if (name === "btn-material" || name === "btn-rim" || name === "btn-theme-preset" || name === "btn-wallpaper") return "look"
             if (name === "btn-motion-tier") return "motion"
             if (name === "btn-collapse-tabs") return "tabs"
             return ""
@@ -502,9 +502,12 @@ Item {
 
             click("btn-sidebar-left")
             tryVerify(() => find("sidebar-left") !== null && find("sidebar-left").width >= 219, 1200, "left navigator opens")
+            tryVerify(() => find("sidebar-left-slot") !== null && find("sidebar-left-slot").width >= 225, 1000, "left sidebar slot includes the gutter")
             verify(find("sidebar-left-blur") !== null, "left sidebar frosted backdrop mounted")
+            verify(find("sidebar-left").mapToItem(find("horizon-root"), 0, 0).x >= 6, "left sidebar keeps a left gutter")
             click("btn-sidebar-right")
             tryVerify(() => find("sidebar-right") !== null && find("sidebar-right").width >= 239, 1200, "right inspector opens")
+            tryVerify(() => find("sidebar-right-slot") !== null && find("sidebar-right-slot").width >= 245, 1000, "right sidebar slot includes the gutter")
             verify(find("sidebar-right-blur") !== null, "right sidebar frosted backdrop mounted")
 
             // Navigator rows activate tabs in the stage.
@@ -523,6 +526,18 @@ Item {
             verify(find("settings-nav-workspace") !== null && find("settings-nav-layout") !== null && find("settings-nav-tabs") !== null && find("settings-nav-look") !== null && find("settings-nav-motion") !== null, "settings dialog holds workspace, layout, tabs, look and motion sections")
             click("settings-nav-look")
             verify(find("btn-material") !== null && find("btn-rim") !== null, "look section holds material + rim")
+            verify(find("btn-theme-preset") !== null && find("btn-wallpaper") !== null, "look section holds theme preset + wallpaper")
+            verify(find("theme-label").text === "Follow desktop", "theme follows the desktop by default")
+            chooseStatus("btn-wallpaper", "turtle")
+            verify(find("wallpaper-label").text === "Turtle Logo", "wallpaper select updates its label")
+            tryVerify(() => String(find("wallpaper").source).indexOf("turtle-logo.png") !== -1, 800, "wallpaper image follows the selector")
+            chooseStatus("btn-wallpaper", "mountain")
+            verify(find("wallpaper-label").text === "Mountain Dusk", "wallpaper select returns to Mountain Dusk")
+            tryVerify(() => String(find("wallpaper").source).indexOf("mountain-dusk.jpg") !== -1, 800, "wallpaper image returns to Mountain Dusk")
+            chooseStatus("btn-theme-preset", "darkmatter")
+            verify(find("theme-label").text === "Horizon Dusk", "theme preset select updates its label")
+            chooseStatus("btn-theme-preset", "system")
+            verify(find("theme-label").text === "Follow desktop", "theme preset returns to desktop")
             click("settings-nav-tabs")
             verify(find("btn-collapse-tabs") !== null, "tabs section holds collapse inactive")
             click("settings-nav-motion")
@@ -676,7 +691,7 @@ Item {
             click("ws-btn-2")
             tryVerify(() => find("workspace-outgoing") !== null, 800, "first slide started")
             tryVerify(() => transformX("workspace-incoming") > 30 && transformX("workspace-incoming") < 1000, 1000, "first slide in flight")
-            compare(find("ws-btn-2").Accessible.name, "2")
+            compare(find("ws-btn-2").Accessible.name, "Workspace 2")
             verify(find("ws-btn-2").width > 28, "active workspace button updated at switch start")
             const btn3 = find("ws-btn-3")
             mouseClick(btn3, btn3.width / 2, btn3.height / 2)
@@ -1062,11 +1077,13 @@ Item {
             verify(top !== null && bottom !== null)
             compare(top.height, bottom.height, "top and bottom bars share the same height")
             compare(top.height, 28)
-            verify(hasAncestor(find("btn-sidebar-left"), top), "left sidebar toggle lives in top bar")
-            verify(hasAncestor(find("btn-sidebar-right"), top), "right sidebar toggle lives in top bar")
-            verify(!hasAncestor(find("btn-sidebar-left"), bottom), "left sidebar toggle removed from bottom bar")
-            verify(!hasAncestor(find("btn-sidebar-right"), bottom), "right sidebar toggle removed from bottom bar")
-            // Still functional from the top bar.
+            verify(hasAncestor(find("btn-sidebar-left"), bottom), "left sidebar toggle lives in bottom status bar")
+            verify(hasAncestor(find("btn-sidebar-right"), bottom), "right sidebar toggle lives in bottom status bar")
+            verify(!hasAncestor(find("btn-sidebar-left"), top), "left sidebar toggle removed from top workspace bar")
+            verify(!hasAncestor(find("btn-sidebar-right"), top), "right sidebar toggle removed from top workspace bar")
+            verify(hasAncestor(find("ws-btn-1"), top), "workspace tabs live in the top bar")
+            verify(hasAncestor(find("btn-settings"), top), "settings lives in the top bar")
+            // Still functional from the bottom bar.
             click("btn-sidebar-left")
             tryVerify(() => find("sidebar-left") !== null, 1000)
             click("btn-sidebar-left")
@@ -1112,18 +1129,28 @@ Item {
             mouseClick(find("context-menu-catcher"), 4, 4)
             tryVerify(() => find("context-menu") === null, 800)
 
-            // Top bar right-click: region settings menu.
-            rightClick("telemetry-bar")
+            // Top bar right-click: workspace region menu.
+            rightClick("top-bar-fill")
             tryVerify(() => find("context-menu") !== null, 1000, "top bar context menu opens")
+            compare(find("context-menu-title").text, "Workspace bar")
+            verify(find("context-item-ctx-bottom-rename") !== null, "top bar menu renames workspace")
+            verify(find("context-item-ctx-bottom-reset") !== null, "top bar menu resets workspace")
+            mouseClick(find("context-menu-catcher"), 4, 4)
+            tryVerify(() => find("context-menu") === null, 800)
+
+            // Bottom bar right-click: status region menu.
+            rightClick("status-bar")
+            tryVerify(() => find("context-menu") !== null, 1000, "bottom bar context menu opens")
             compare(find("context-menu-title").text, "Status bar")
-            verify(find("context-item-ctx-top-look") !== null, "top bar menu has look setting")
-            verify(find("context-item-ctx-top-collapse") !== null, "top bar menu has tab setting")
+            verify(find("context-item-ctx-top-look") !== null, "bottom bar menu has look setting")
+            verify(find("context-item-ctx-top-collapse") !== null, "bottom bar menu has tab setting")
             mouseClick(find("context-menu-catcher"), 4, 4)
             tryVerify(() => find("context-menu") === null, 800)
 
             // Navigator row right-click.
             click("btn-sidebar-left")
             tryVerify(() => find("sidebar-left") !== null, 1000)
+            tryVerify(() => find("sidebar-left-slot").width >= 225, 1000, "navigator settles open before interaction")
             rightClick("nav-view-v-main")
             tryVerify(() => find("context-menu") !== null, 1000, "navigator row context menu opens")
             verify(find("context-item-ctx-nav-open") !== null, "navigator menu opens view")
@@ -1152,7 +1179,7 @@ Item {
             // Workspace context menu restores a layout.
             rightClick("horizon-stage")
             tryVerify(() => find("context-menu") !== null, 1000, "empty workspace context menu opens")
-            compare(find("context-menu-title").text, "1")
+            compare(find("context-menu-title").text, "Workspace 1")
             verify(find("context-item-ctx-ws-reset") !== null, "empty workspace menu offers default layout")
             click("context-item-ctx-ws-reset")
             tryVerify(() => find("pane-count").text === "3 panes", 1500, "reset restores panes")
@@ -1265,6 +1292,7 @@ Item {
         function test_navigatorRowActionsAndIcons() {
             click("btn-sidebar-left")
             tryVerify(() => find("sidebar-left") !== null, 1000)
+            tryVerify(() => find("sidebar-left-slot").width >= 225, 1000, "navigator settles open before interaction")
             verify(find("nav-search-icon") !== null, "search icon in navigator search")
             compare(find("nav-search").height, 24, "search matches tab height")
             verify(find("nav-pinned-icon") !== null, "pin icon next to Pinned section header")
@@ -1407,8 +1435,7 @@ Item {
             wait(80)
             verify(Math.abs(find("workspace-card").width - wsBefore) < 1.5, "tablet drawer overlays workspace instead of shrinking it")
             keyClick(Qt.Key_Escape)
-            wait(100)
-            verify(find("sidebar-left") === null, "Escape closes tablet drawer")
+            tryVerify(() => find("sidebar-left") === null, 800, "Escape closes tablet drawer")
 
             // Mobile: telemetry collapses, panes stack vertically, toggles 32px, pin uses full inset.
             root.width = 390; root.height = 844
@@ -1418,8 +1445,7 @@ Item {
             click("btn-sidebar-left")
             tryVerify(() => find("sidebar-left") !== null, 800, "mobile drawer opens")
             keyClick(Qt.Key_Escape)
-            wait(100)
-            verify(find("sidebar-left") === null, "Escape closes mobile drawer")
+            tryVerify(() => find("sidebar-left") === null, 800, "Escape closes mobile drawer")
             tryVerify(() => find("btn-sidebar-left").activeFocus, 800, "drawer close returns focus to toggle")
             const mainPane = find("pane-p-main")
             const topPane = find("pane-p-top")

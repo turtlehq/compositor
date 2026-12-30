@@ -9,7 +9,9 @@ export function snapshotSettings(settings = {}) {
 		material: settings.material ?? 'glass',
 		rim: settings.rim ?? 'hairline',
 		motion: settings.motionTier ?? 'full',
-		collapseInactiveTabs: settings.collapseInactiveTabs ?? true
+		collapseInactiveTabs: settings.collapseInactiveTabs ?? true,
+		themePresetId: settings.themePresetId ?? 'system',
+		wallpaperId: settings.wallpaperId ?? 'mountain'
 	}
 	if (settings.collapseAllTabs !== undefined) payload.collapseAllTabs = settings.collapseAllTabs
 	return JSON.stringify(payload, null, 2)
@@ -46,6 +48,15 @@ export function applySettingsJson(text, current = {}, iconChoices = []) {
 		if (hasCollapseAll && typeof nextCollapseAll !== 'boolean') {
 			throw new Error('collapseAllTabs must be true or false')
 		}
+		const nextTheme = 'themePresetId' in parsed ? parsed.themePresetId : (current.themePresetId ?? 'system')
+		if (nextTheme !== 'system' && nextTheme !== 'darkmatter') {
+			throw new Error('themePresetId must be "system" or "darkmatter"')
+		}
+		const WALLPAPERS = ['mountain', 'turtle', 'vignette', 'osaka', 'system']
+		const nextWallpaper = 'wallpaperId' in parsed ? parsed.wallpaperId : (current.wallpaperId ?? 'mountain')
+		if (!WALLPAPERS.includes(nextWallpaper)) {
+			throw new Error('wallpaperId is not a known wallpaper')
+		}
 		let nextName = current.workspaceName ?? ''
 		let nextIcon = current.workspaceIcon ?? 'layers'
 		if (parsed.workspace !== undefined) {
@@ -72,7 +83,9 @@ export function applySettingsJson(text, current = {}, iconChoices = []) {
 			collapseInactiveTabs: nextCollapse,
 			collapseAllTabs: hasCollapseAll ? nextCollapseAll : current.collapseAllTabs,
 			workspaceName: nextName,
-			workspaceIcon: nextIcon
+			workspaceIcon: nextIcon,
+			themePresetId: nextTheme,
+			wallpaperId: nextWallpaper
 		}
 		return { ok: true, next }
 	} catch (err) {

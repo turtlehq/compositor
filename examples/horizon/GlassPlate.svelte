@@ -3,7 +3,7 @@
   // QML has no CSS backdrop-filter over arbitrary siblings, so the app's glass
   // recipe is used everywhere: a blurred copy of the L0 wallpaper aligned to
   // root coordinates, then an alpha tint and a hairline border.
-  import { HL_GLASS, WALLPAPER_SRC } from './tokens.js'
+  import { HL_GLASS, WALLPAPER_SRC } from './palette.js'
 
   let {
     x = 0,
@@ -13,7 +13,7 @@
     rootWidth = 1440,
     rootHeight = 900,
     radius = 'rounded-[8px]',
-    tint = 'bg-[#1f1d1c]/72',
+    tint = 'bg-[var(--hl-popover)]/72',
     border = HL_GLASS.borderHover,
     src = WALLPAPER_SRC,
     name = 'glass-plate-blur'

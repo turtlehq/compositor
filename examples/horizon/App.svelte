@@ -9,6 +9,9 @@
     pointOf,
     releasePointerCapture,
     setPointerCapture,
+    getSystemTheme,
+    getTheme,
+    onThemeChange,
     setTheme
   } from '#platform'
   import {
@@ -33,9 +36,16 @@
   import { Input } from '../../src/ui/index.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
   import { loadExtraSettings } from './settings-extra.js'
-  import { HL, HL_GLASS, HORIZON_METRICS, HORIZON_THEME, TURTLE_MARK_SRC, WALLPAPER_SRC } from './tokens.js'
-
-  setTheme(HORIZON_THEME)
+  import {
+    applyHorizonPalette,
+    horizonDuskPalette,
+    paletteFromSystem,
+    wallpaperSource,
+    HL,
+    HL_GLASS,
+    HORIZON_METRICS,
+    TURTLE_MARK_SRC
+  } from './palette.js'
 
   const INITIAL_TITLES = {
     'v-main': 'Editor',
@@ -90,10 +100,11 @@
   // Sidebar widths
   const LEFT_SIDEBAR_W = 220
   const RIGHT_SIDEBAR_W = 240
+  const SIDEBAR_GUTTER = 6
 
   // Status-bar mini-card control (mockup .ctrl-btn): 28px tall, radius 4, subtle plate.
   const STATUS_BTN_LABEL =
-    'text-[11px] font-medium text-[#9a918a] group-hover:text-[#ece7e2]'
+    'text-[11px] font-medium text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'
 
   function makeThreePaneConfig() {
     return {
@@ -157,6 +168,7 @@
   const startPinMode = args.includes('--pin-dock') ? 'dock' : args.includes('--pin') ? 'modal' : null
   const startSidebars = args.includes('--sidebars')
   const startGroup = args.includes('--group')
+  const startSettings = args.includes('--settings')
 
   const MOTION_TIERS = ['full', 'reduced', 'none']
 
@@ -274,6 +286,30 @@
   let viewIcons = $state(startOverflow ? { ...INITIAL_ICONS, ...OVERFLOW_ICONS } : { ...INITIAL_ICONS })
   let motionTier = $state('full')
   const bootExtra = loadExtraSettings()
+  let themePresetId = $state(bootExtra.themePresetId === 'darkmatter' ? 'darkmatter' : 'system')
+  let wallpaperId = $state(bootExtra.wallpaperId ?? 'mountain')
+  let wallpaperSrc = $state(wallpaperSource(wallpaperId, null))
+
+  function refreshThemePalette() {
+    if (themePresetId === 'darkmatter') {
+      applyHorizonPalette(horizonDuskPalette())
+      return
+    }
+    const current = getTheme()
+    applyHorizonPalette(paletteFromSystem(current.scheme, current.colors))
+  }
+
+  function refreshWallpaper() {
+    wallpaperSrc = wallpaperSource(wallpaperId, getSystemTheme().background || null)
+  }
+
+  setTheme({ system: true })
+  refreshThemePalette()
+  refreshWallpaper()
+  onThemeChange(() => {
+    refreshThemePalette()
+    refreshWallpaper()
+  })
   let motionOptions = $state({
     tabGeometryMs: bootExtra.tabGeometryMs,
     groupSwitchMs: bootExtra.groupSwitchMs,
@@ -288,16 +324,25 @@
       tabCurve: next.tabCurve,
       hoverMs: next.hoverMs
     }
+    const nextPreset = next.themePresetId === 'darkmatter' ? 'darkmatter' : 'system'
+    if (nextPreset !== themePresetId) {
+      themePresetId = nextPreset
+      refreshThemePalette()
+    }
+    if (next.wallpaperId && next.wallpaperId !== wallpaperId) {
+      wallpaperId = next.wallpaperId
+      refreshWallpaper()
+    }
   }
   let material = $state('glass')
   let rim = $state('hairline')
   let collapseInactiveTabs = $state(!startOverflow)
   let collapseAllTabs = $state(false)
-  let settingsOpen = $state(false)
+  let settingsOpen = $state(startSettings)
   let settingsSize = $state({ width: 960, height: 680 })
   let contextMenu = $state(null)
   let deskIcons = $state([...DESK_ICONS])
-  let deskNames = $state(['1', '2', '3', '4', '5'])
+  let deskNames = $state(['Workspace 1', 'Workspace 2', 'Workspace 3', 'Workspace 4', 'Workspace 5'])
   let wsRenaming = $state(null)
   let wsRenameDraft = $state('')
   let wsRenameInputEl = $state(null)
@@ -313,8 +358,8 @@
   let skipNextNavClick = false
   let leftOpen = $state(startSidebars)
   let rightOpen = $state(startSidebars)
-  let leftW = $state(startSidebars ? LEFT_SIDEBAR_W : 0)
-  let rightW = $state(startSidebars ? RIGHT_SIDEBAR_W : 0)
+  let leftW = $state(startSidebars ? LEFT_SIDEBAR_W + SIDEBAR_GUTTER : 0)
+  let rightW = $state(startSidebars ? RIGHT_SIDEBAR_W + SIDEBAR_GUTTER : 0)
   const sidebarAnims = { left: 0, right: 0 }
   let stageApi = null
   let pinStageApi = null
@@ -368,31 +413,31 @@
   const statusBtnClass = $derived(
     isGlass
       ? `group flex flex-row items-center gap-[5px] h-7 px-[7px] rounded border border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}] shrink-0`
-      : 'group flex flex-row items-center gap-[5px] h-7 px-[7px] rounded border border-[#5e5854]/35 bg-[#2e2b2a] hover:bg-[#3c3937] hover:border-[#5e5854]/65 shrink-0'
+      : 'group flex flex-row items-center gap-[5px] h-7 px-[7px] rounded border border-[var(--hl-frame)]/35 bg-[var(--hl-layer3muted)] hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65 shrink-0'
   )
   const cornerBtnClass = $derived(
     isGlass
       ? `flex items-center justify-center w-7 h-7 rounded border border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}] shrink-0`
-      : 'flex items-center justify-center w-7 h-7 rounded border border-[#5e5854]/35 bg-[#2e2b2a] hover:bg-[#3c3937] hover:border-[#5e5854]/65 shrink-0'
+      : 'flex items-center justify-center w-7 h-7 rounded border border-[var(--hl-frame)]/35 bg-[var(--hl-layer3muted)] hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65 shrink-0'
   )
   // Top bar sidebar toggles are ghost buttons: no plate or border at rest.
   const ghostToggleClass = $derived(
     isGlass
       ? `flex items-center justify-center ${mobileShell ? 'w-8 h-8' : 'w-7 h-7'} rounded bg-transparent hover:bg-[${HL_GLASS.layer3hover}] shrink-0`
-      : `flex items-center justify-center ${mobileShell ? 'w-8 h-8' : 'w-7 h-7'} rounded bg-transparent hover:bg-[#3c3937] shrink-0`
+      : `flex items-center justify-center ${mobileShell ? 'w-8 h-8' : 'w-7 h-7'} rounded bg-transparent hover:bg-[var(--hl-layer3hover)] shrink-0`
   )
   const sidebarLook = $derived(
     isGlass
-      ? 'relative border border-transparent'
-      : `border border-[#5e5854]/45 bg-[${HL.layer1}]`
+      ? 'relative'
+      : `border border-[var(--hl-frame)]/45 bg-[${HL.layer1}]`
   )
   const sideBtnLook = $derived(
     isGlass
       ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-      : 'border-[#5e5854]/35 bg-[#2e2b2a] hover:bg-[#3c3937] hover:border-[#5e5854]/65'
+      : 'border-[var(--hl-frame)]/35 bg-[var(--hl-layer3muted)] hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'
   )
   const sideHoverLook = $derived(
-    isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'
+    isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'
   )
   const pinTabCount = $derived(pinConfig?.root ? (findFirstTabGroup(pinConfig.root)?.tabs?.length ?? 0) : 0)
   const pinDockInset = $derived(
@@ -530,13 +575,10 @@
 
   function toggleSidebar(side) {
     const willOpen = side === 'left' ? !leftOpen : !rightOpen
-    if (side === 'left') {
-      leftOpen = willOpen
-      leftW = leftOpen ? LEFT_SIDEBAR_W : 0
-    } else {
-      rightOpen = willOpen
-      rightW = rightOpen ? RIGHT_SIDEBAR_W : 0
-    }
+    if (side === 'left') leftOpen = willOpen
+    else rightOpen = willOpen
+    const panelW = side === 'left' ? LEFT_SIDEBAR_W : RIGHT_SIDEBAR_W
+    animateSidebar(side, willOpen ? panelW + SIDEBAR_GUTTER : 0)
     if (compactShell) {
       if (willOpen) queueMicrotask(() => { const n = sidebarNodes[side]; if (n) focus(n) })
       else { const t = sidebarToggleNodes[side]; if (t) focus(t) }
@@ -627,20 +669,20 @@
 
   function setWorkspaceName(name) {
     const next = [...deskNames]
-    next[activeDesk] = name && name.trim().length > 0 ? name.trim() : String(activeDesk + 1)
+    next[activeDesk] = name && name.trim().length > 0 ? name.trim() : `Workspace ${activeDesk + 1}`
     deskNames = next
   }
 
   function wsLabel(index) {
     const name = deskNames[index]
-    return name && name.length > 0 ? name : String(index + 1)
+    return name && name.length > 0 ? name : `Workspace ${index + 1}`
   }
 
   function beginRenameDesk(index) {
     const di = index ?? activeDesk
     if (di !== activeDesk) switchDesk(di)
     const cur = deskNames[di]
-    wsRenameDraft = cur && cur !== String(di + 1) ? cur : ''
+    wsRenameDraft = cur && cur !== `Workspace ${di + 1}` ? cur : ''
     wsRenaming = di
     settingsOpen = false
     focusRenameInput()
@@ -651,7 +693,7 @@
     const i = wsRenaming
     const next = [...deskNames]
     const v = wsRenameDraft.trim()
-    next[i] = v.length > 0 ? v : String(i + 1)
+    next[i] = v.length > 0 ? v : `Workspace ${i + 1}`
     deskNames = next
     wsRenaming = null
     wsRenameInputEl = null
@@ -1061,7 +1103,8 @@
       if (k === 'Escape' && compactShell && (leftOpen || rightOpen)) {
         ev.preventDefault?.()
         const side = leftOpen ? 'left' : 'right'
-        leftOpen = false; rightOpen = false; leftW = 0; rightW = 0
+        leftOpen = false; rightOpen = false
+        animateSidebar('left', 0); animateSidebar('right', 0)
         const t = sidebarToggleNodes[side]
         if (t) focus(t)
         return
@@ -1186,7 +1229,7 @@
               viewId: vid,
               label: viewTitles[vid] ?? vid,
               icon: isGroup ? 'layers' : viewIcons[vid] ?? 'file',
-              color: isGroup ? '#56c271' : '#5ab6f8',
+              color: isGroup ? 'var(--hl-tone-success)' : 'var(--hl-accent)',
               depth: depth + 1,
               children: isGroup ? walkConfig(groupLayouts[vid], `${paneKey}-${vid}`, depth + 2) : []
             }
@@ -2454,7 +2497,7 @@
   {#if isGlass}
     <image
       objectName="wallpaper"
-      src={WALLPAPER_SRC}
+      src={wallpaperSrc}
       x={0}
       y={0}
       width={rootSize.width}
@@ -2462,54 +2505,76 @@
       class="absolute object-cover pointer-events-none" />
   {/if}
 
-  <!-- Top status strip + sidebar toggles (same 28px height as bottom actions bar) -->
+  <!-- Top workspace bar (logo, workspace tabs left, settings) -->
   <box
     objectName="telemetry-bar"
-    class="relative flex flex-row items-center justify-between gap-1 h-7 min-h-[28px] shrink-0 px-1 min-w-0"
-    oncontextmenu={(ev) => contextRegionMenu(ev, 'top')}>
-    <button
-      {@attach attachSidebarToggle('left')}
-      objectName="btn-sidebar-left"
-      aria-label="Toggle navigator sidebar"
-      class={`${ghostToggleClass} ${leftOpen ? (isGlass ? 'bg-[#ece7e2]/10' : 'bg-[#3c3937]') : ''}`}
-      onclick={() => toggleSidebar('left')}>
-      <icon name="panel-left" class={`w-3 h-3 ${leftOpen ? 'text-[#5ab6f8]' : 'text-[#9a918a]'}`} />
-    </button>
-    <box class="flex-1 min-w-0 h-7" />
-    <box objectName="top-stats" class="flex flex-row items-center gap-3 shrink-0" visible={!mobileShell}>
-      {#if !mobileShell}
-        <text class="text-[11px] text-[#9a918a]">{`Leaf views: ${summary.tabs} · Max mount: 1`}</text>
-        <text class="text-[11px] text-[#9a918a]" objectName="pane-count">{`${summary.count} panes`}</text>
-        <text class="text-[11px] text-[#9a918a]" objectName="tab-count">{`${summary.tabs} tabs`}</text>
-        <text class="text-[11px] text-[#9a918a]" objectName="root-split-ratio">{`${summary.rootRatio}`}</text>
-      {/if}
+    class="relative flex flex-row items-center gap-1 h-7 min-h-[28px] shrink-0 px-1 min-w-0"
+    oncontextmenu={(ev) => contextRegionMenu(ev, 'bottom')}>
+    <box objectName="turtle-logo" aria-label="Turtle Labs" class="flex items-center justify-center w-7 h-7 shrink-0">
+      <image objectName="turtle-logo-image" src={TURTLE_MARK_SRC} class="w-4 h-4 shrink-0" />
     </box>
-    <box class="flex-1 min-w-0 h-7" />
+    <box objectName="workspace-strip" class="flex flex-row items-center gap-1 h-7 shrink min-w-0 overflow-x-auto scrollbar-none">
+      {#each [0, 1, 2, 3, 4] as di (di)}
+        {@const activeWs = activeDesk === di}
+        {@const renaming = wsRenaming === di}
+        {@const wsCollapsed = collapseInactiveTabs && !activeWs && !renaming}
+        <button
+          {@attach attachWorkspaceButton(di)}
+          objectName={`ws-btn-${di + 1}`}
+          aria-label={wsLabel(di)}
+          aria-pressed={activeWs}
+          class={`group flex flex-row items-center ${mobileShell ? 'h-8 min-w-8' : 'h-6'} shrink-0 rounded border ${wsCollapsed ? 'justify-center gap-0 px-0 w-6' : 'gap-[6px] px-2 max-w-[168px]'} ${activeWs ? `border-[${isGlass ? HL_GLASS.borderSubtle : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `bg-transparent border-[${isGlass ? HL_GLASS.borderSubtle : 'var(--hl-frame)'}] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}`}`}
+          onclick={() => { if (!renaming) switchDesk(di) }}
+          ondblclick={() => beginRenameDesk(di)}
+          oncontextmenu={(ev) => contextWorkspaceTabMenu(ev, di)}>
+          <icon name={deskIcons[di]} class="w-3 h-3 shrink-0 text-[var(--hl-accent)]" />
+          {#if renaming}
+            <Input
+              bind:ref={wsRenameInputEl}
+              objectName="ws-rename-input"
+              bind:value={wsRenameDraft}
+              placeholder={`Workspace ${di + 1}`}
+              onblur={() => commitRenameDesk()}
+              onkeydown={(ev) => {
+                if (ev.key === 'Enter') {
+                  ev.preventDefault?.()
+                  commitRenameDesk()
+                } else if (ev.key === 'Escape') {
+                  ev.preventDefault?.()
+                  cancelRenameDesk()
+                }
+              }}
+              class={`h-6 w-[88px] text-[11px] px-1.5 rounded text-[var(--hl-fg)] placeholder-[var(--hl-muted)] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-layer3muted)] border-[var(--hl-frame)]/35'}`} />
+          {:else if !wsCollapsed}
+            <text class={`text-[11px] font-medium ${activeWs ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'}`}>{wsLabel(di)}</text>
+          {/if}
+        </button>
+      {/each}
+    </box>
+    <box objectName="top-bar-fill" class="flex-1 min-w-0 h-7" />
     <button
-      {@attach attachSidebarToggle('right')}
-      objectName="btn-sidebar-right"
-      aria-label="Toggle inspector sidebar"
-      class={`${ghostToggleClass} ${rightOpen ? (isGlass ? 'bg-[#ece7e2]/10' : 'bg-[#3c3937]') : ''}`}
-      onclick={() => toggleSidebar('right')}>
-      <icon name="panel-right" class={`w-3 h-3 ${rightOpen ? 'text-[#5ab6f8]' : 'text-[#9a918a]'}`} />
+      objectName="btn-settings"
+      aria-label="Settings"
+      class={`${ghostToggleClass} ${settingsOpen ? (isGlass ? 'bg-[var(--hl-fg)]/10' : 'bg-[var(--hl-layer3hover)]') : ''}`}
+      onclick={() => (settingsOpen = !settingsOpen)}>
+      <icon name="settings" class={`w-3 h-3 ${settingsOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
     </button>
   </box>
-
   <!-- Middle shell row: [Navigator sidebar] [L1 workspace card] [Inspector sidebar] -->
   <box class="relative flex flex-row flex-1 min-h-0 min-w-0 w-full">
     {#if leftOpen || leftW > 0.5}
-      <box class="relative shrink-0 h-full" width={compactShell ? 0 : leftW}>
+      <box objectName="sidebar-left-slot" class="relative shrink-0 h-full overflow-hidden" width={compactShell ? 0 : leftW}>
       <box
         {@attach attachSidebar('left')}
         objectName="sidebar-left"
         tabindex={0}
         width={LEFT_SIDEBAR_W}
-        class={`absolute left-0 top-0 h-full flex flex-col rounded-[16px] overflow-hidden z-40 ${sidebarLook} ${leftOpen && !compactShell ? 'mr-[6px]' : ''}`}
+        class={`absolute left-0 top-0 h-full flex flex-col rounded-[16px] overflow-hidden z-40 ${sidebarLook}`}
         oncontextmenu={(ev) => contextRegionMenu(ev, 'navigator')}>
         {#if isGlass}
           <image
             objectName="sidebar-left-blur"
-            src={WALLPAPER_SRC}
+            src={wallpaperSrc}
             x={-leftRect.x}
             y={-leftRect.y}
             width={rootSize.width}
@@ -2522,31 +2587,31 @@
           <!-- Search is the top of the pane: no Navigator header above it; matches tab-row inset and height. -->
           <box class="flex flex-row items-center px-[6px] h-9 shrink-0">
             <box class="relative flex flex-row flex-1 min-w-0">
-              <icon objectName="nav-search-icon" name="search" class="absolute left-2 top-[6px] w-3 h-3 text-[#9a918a] pointer-events-none" />
+              <icon objectName="nav-search-icon" name="search" class="absolute left-2 top-[6px] w-3 h-3 text-[var(--hl-muted)] pointer-events-none" />
               <Input
                 objectName="nav-search"
                 bind:value={navSearch}
                 placeholder="Search navigator..."
-                class={`h-6 w-full text-xs rounded-[10px] pl-7 pr-2 text-[#ece7e2] placeholder-[#9a918a] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[#2e2b2a] border-[#5e5854]/35'}`} />
+                class={`h-6 w-full text-xs rounded-[10px] pl-7 pr-2 text-[var(--hl-fg)] placeholder-[var(--hl-muted)] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-layer3muted)] border-[var(--hl-frame)]/35'}`} />
             </box>
           </box>
           <scroll class="flex flex-col flex-1 min-h-0 px-[6px] pb-2 scrollbar-none">
             <box objectName="nav-pinned-section" class="flex flex-col">
               <box class="flex flex-row items-center justify-between px-1 h-5 shrink-0">
                 <box class="flex flex-row items-center gap-1.5 min-w-0">
-                  <icon objectName="nav-pinned-icon" name="pin" class="w-3 h-3 shrink-0 text-[#9a918a]" />
-                  <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Pinned</text>
+                  <icon objectName="nav-pinned-icon" name="pin" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
+                  <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Pinned</text>
                 </box>
-                <text class="text-[10px] text-[#9a918a]">{`${pinnedNavRows.length}`}</text>
+                <text class="text-[10px] text-[var(--hl-muted)]">{`${pinnedNavRows.length}`}</text>
               </box>
               {#if pinnedNavRows.length === 0}
-                <text class="px-2 text-[11px] text-[#9a918a]">Nothing pinned</text>
+                <text class="px-2 text-[11px] text-[var(--hl-muted)]">Nothing pinned</text>
               {:else}
                 {#each pinnedNavRows as row (row.viewId)}
                   {@const navActive = navSelectedId === row.viewId}
                   <box
                     objectName={`nav-row-${row.viewId}`}
-                    class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : '#5e5854'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
+                    class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
                     <button
                       objectName={`nav-pin-view-${row.viewId}`}
                       aria-label={row.label}
@@ -2560,8 +2625,8 @@
                       onpointerup={onNavRowUp}
                       onpointercancel={onNavRowCancel}
                       oncontextmenu={(ev) => contextPinnedNavMenu(ev, row.viewId)}>
-                      <icon name="pin" class="w-3 h-3 shrink-0 text-[#9a918a]" />
-                      <text class={`text-xs truncate ${navActive ? 'text-[#ece7e2] font-medium' : 'text-[#9a918a]'}`}>{row.label}</text>
+                      <icon name="pin" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
+                      <text class={`text-xs truncate ${navActive ? 'text-[var(--hl-fg)] font-medium' : 'text-[var(--hl-muted)]'}`}>{row.label}</text>
                     </button>
                     <button
                       objectName={`nav-more-${row.viewId}`}
@@ -2570,23 +2635,23 @@
                       onfocus={() => navReveal(row.viewId)}
                       onblur={() => navHideReveal(row.viewId)}
                       onclick={(ev) => contextPinnedNavMenu(ev, row.viewId)}>
-                      <icon name="more-horizontal" class="w-3 h-3 text-[#9a918a]" />
+                      <icon name="more-horizontal" class="w-3 h-3 text-[var(--hl-muted)]" />
                     </button>
                   </box>
                 {/each}
               {/if}
             </box>
-            <box class={`h-px mx-1 my-1 shrink-0 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[#5e5854]/35'}`} />
+            <box class={`h-px mx-1 my-1 shrink-0 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
             {#each navRows as node (node.id)}
               {#if node.kind === 'pane'}
                 <box class="flex flex-col">
                   <box class="flex flex-row items-center justify-between px-1 h-5 shrink-0">
                     <button objectName={`nav-toggle-${node.id}`} class="flex flex-row items-center gap-1" onclick={() => toggleNav(node.id)}>
-                      <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-2.5 h-2.5 text-[#9a918a]" />
-                      <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">{node.label}</text>
+                      <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-2.5 h-2.5 text-[var(--hl-muted)]" />
+                      <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">{node.label}</text>
                     </button>
                     {#if node.collapsed}
-                      <text class="text-[10px] text-[#9a918a]">{`${node.tabs}`}</text>
+                      <text class="text-[10px] text-[var(--hl-muted)]">{`${node.tabs}`}</text>
                     {/if}
                   </box>
                 </box>
@@ -2594,7 +2659,7 @@
                 {@const navActive = navSelectedId === node.viewId}
                 <box
                   objectName={`nav-row-${node.viewId}`}
-                  class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : '#5e5854'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
+                  class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
                   <button
                     objectName={node.kind === 'group' ? `nav-group-${node.viewId}` : `nav-view-${node.viewId}`}
                     aria-label={node.label}
@@ -2611,10 +2676,10 @@
                     oncontextmenu={(ev) => navRowMenu(ev, node)}>
                     <box class="shrink-0" width={Math.max(0, (node.depth ?? 1) - 1) * 13} height={1} />
                     {#if node.hasChildren}
-                      <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-3 h-3 shrink-0 text-[#9a918a]" />
+                      <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
                     {/if}
                     <icon name={node.icon} class={`w-3 h-3 shrink-0 text-[${node.color}]`} />
-                    <text class={`text-xs truncate ${navActive ? 'text-[#ece7e2] font-medium' : 'text-[#9a918a]'}`}>{node.label}</text>
+                    <text class={`text-xs truncate ${navActive ? 'text-[var(--hl-fg)] font-medium' : 'text-[var(--hl-muted)]'}`}>{node.label}</text>
                   </button>
                   <button
                     objectName={`nav-pin-${node.viewId}`}
@@ -2626,7 +2691,7 @@
                       ev.stopPropagation?.()
                       pinNavView(node.viewId)
                     }}>
-                    <icon name="pin" class="w-3 h-3 text-[#9a918a]" />
+                    <icon name="pin" class="w-3 h-3 text-[var(--hl-muted)]" />
                   </button>
                   <button
                     objectName={`nav-more-${node.viewId}`}
@@ -2635,7 +2700,7 @@
                     onfocus={() => navReveal(node.viewId)}
                     onblur={() => navHideReveal(node.viewId)}
                     onclick={(ev) => navRowMenu(ev, node)}>
-                    <icon name="more-horizontal" class="w-3 h-3 text-[#9a918a]" />
+                    <icon name="more-horizontal" class="w-3 h-3 text-[var(--hl-muted)]" />
                   </button>
                 </box>
               {/if}
@@ -2654,13 +2719,13 @@
     class={!hasPanes
       ? 'relative flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden bg-transparent'
       : isGlass
-        ? 'relative flex flex-col flex-1 min-h-0 min-w-0 rounded-[16px] border border-transparent overflow-hidden'
-        : `relative flex flex-col flex-1 min-h-0 min-w-0 rounded-[16px] border border-[#5e5854]/45 bg-[${HL.layer1}] overflow-hidden`}>
+        ? 'relative flex flex-col flex-1 min-h-0 min-w-0 rounded-[16px] overflow-hidden'
+        : `relative flex flex-col flex-1 min-h-0 min-w-0 rounded-[16px] border border-[var(--hl-frame)]/45 bg-[${HL.layer1}] overflow-hidden`}>
     {#if isGlass && hasPanes}
       <!-- Frosted backdrop: blurred, saturated Mountain Dusk aligned with the sharp L0 bed -->
       <image
         objectName="wallpaper-blur"
-        src={WALLPAPER_SRC}
+        src={wallpaperSrc}
         x={-wsRect.x}
         y={-wsRect.y}
         width={rootSize.width}
@@ -2753,7 +2818,8 @@
             rootWidth={rootSize.width}
             rootHeight={rootSize.height}
             radius="rounded-[10px]"
-            tint={`bg-[#141313]/${Math.round(58 + pinTintMix * 12)}`}
+            tint={`bg-[var(--hl-layer1)]/${Math.round(58 + pinTintMix * 12)}`}
+            src={wallpaperSrc}
             name="pin-chassis-blur" />
         {/if}
         <Stage
@@ -2800,7 +2866,7 @@
             onpointermove={onPinResizeMove}
             onpointerup={onPinResizeUp}
             onpointercancel={onPinResizeUp}>
-            <box class={`w-0.5 h-8 rounded-full bg-[#5ab6f8] transition-opacity duration-100 ${pinResize ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+            <box class={`w-0.5 h-8 rounded-full bg-[var(--hl-accent)] transition-opacity duration-100 ${pinResize ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
           </box>
         {/if}
       </box>
@@ -2809,18 +2875,18 @@
   </box>
 
   {#if rightOpen || rightW > 0.5}
-    <box class="relative shrink-0 h-full" width={compactShell ? 0 : rightW}>
+    <box objectName="sidebar-right-slot" class="relative shrink-0 h-full overflow-hidden" width={compactShell ? 0 : rightW}>
     <box
       {@attach attachSidebar('right')}
       objectName="sidebar-right"
       tabindex={0}
       width={RIGHT_SIDEBAR_W}
-      class={`absolute right-0 top-0 h-full flex flex-col rounded-[16px] overflow-hidden z-40 ${sidebarLook} ${rightOpen && !compactShell ? 'ml-[6px]' : ''}`}
+      class={`absolute right-0 top-0 h-full flex flex-col rounded-[16px] overflow-hidden z-40 ${sidebarLook}`}
       oncontextmenu={(ev) => contextRegionMenu(ev, 'inspector')}>
       {#if isGlass}
         <image
           objectName="sidebar-right-blur"
-          src={WALLPAPER_SRC}
+          src={wallpaperSrc}
           x={-rightRect.x}
           y={-rightRect.y}
           width={rootSize.width}
@@ -2831,60 +2897,60 @@
       {/if}
       <box class="relative flex flex-col w-[240px] h-full overflow-hidden">
         <box class="flex flex-row items-center justify-between gap-2 px-3 h-9 shrink-0">
-          <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Inspector</text>
-          <text class="text-[10px] text-[#9a918a]">{`${pinTabCount} pinned`}</text>
+          <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Inspector</text>
+          <text class="text-[10px] text-[var(--hl-muted)]">{`${pinTabCount} pinned`}</text>
         </box>
         <scroll class="flex flex-col flex-1 min-h-0 gap-4 px-3 pb-3 scrollbar-none">
           <box class="flex flex-col gap-1">
-            <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Stage</text>
+            <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Stage</text>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[#9a918a]">Panes</text>
-              <text class="text-[11px] text-[#ece7e2]">{summary.count}</text>
+              <text class="text-[11px] text-[var(--hl-muted)]">Panes</text>
+              <text class="text-[11px] text-[var(--hl-fg)]">{summary.count}</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[#9a918a]">Tabs</text>
-              <text class="text-[11px] text-[#ece7e2]">{summary.tabs}</text>
+              <text class="text-[11px] text-[var(--hl-muted)]">Tabs</text>
+              <text class="text-[11px] text-[var(--hl-fg)]">{summary.tabs}</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[#9a918a]">Root split</text>
-              <text class="text-[11px] text-[#ece7e2]">{summary.rootRatio}</text>
+              <text class="text-[11px] text-[var(--hl-muted)]">Root split</text>
+              <text class="text-[11px] text-[var(--hl-fg)]">{summary.rootRatio}</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[#9a918a]">Pinned</text>
-              <text class="text-[11px] text-[#ece7e2]">{pinTabCount}</text>
+              <text class="text-[11px] text-[var(--hl-muted)]">Pinned</text>
+              <text class="text-[11px] text-[var(--hl-fg)]">{pinTabCount}</text>
             </box>
           </box>
 
           <box class="flex flex-col gap-1">
-            <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Settings</text>
-            <text class="text-[11px] px-1 text-[#9a918a]">Appearance, motion and stage actions live in Settings.</text>
+            <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Settings</text>
+            <text class="text-[11px] px-1 text-[var(--hl-muted)]">Appearance, motion and stage actions live in Settings.</text>
           </box>
 
           <box class="flex flex-col gap-1">
-            <text class="text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">Shortcuts</text>
+            <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Shortcuts</text>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[#9a918a]">Switch tabs</text>
-              <text class="text-[10px] font-mono text-[#ece7e2]">⌘,  ⌘.</text>
+              <text class="text-[11px] text-[var(--hl-muted)]">Switch tabs</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌘,  ⌘.</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[#9a918a]">Reorder tab</text>
-              <text class="text-[10px] font-mono text-[#ece7e2]">⌥,  ⌥.</text>
+              <text class="text-[11px] text-[var(--hl-muted)]">Reorder tab</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌥,  ⌥.</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[#9a918a]">Pin dialog</text>
-              <text class="text-[10px] font-mono text-[#ece7e2]">⌘/</text>
+              <text class="text-[11px] text-[var(--hl-muted)]">Pin dialog</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌘/</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[#9a918a]">New tab</text>
-              <text class="text-[10px] font-mono text-[#ece7e2]">⌘Space</text>
+              <text class="text-[11px] text-[var(--hl-muted)]">New tab</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌘Space</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[#9a918a]">Pin active tab</text>
-              <text class="text-[10px] font-mono text-[#ece7e2]">⌥⇧P</text>
+              <text class="text-[11px] text-[var(--hl-muted)]">Pin active tab</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌥⇧P</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[#9a918a]">Split pane</text>
-              <text class="text-[10px] font-mono text-[#ece7e2]">⌥←↑↓→</text>
+              <text class="text-[11px] text-[var(--hl-muted)]">Split pane</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌥←↑↓→</text>
             </box>
           </box>
         </scroll>
@@ -2894,62 +2960,39 @@
   {/if}
   </box>
 
-  <!-- Bottom docks & actions bar (workspace tabs, settings, sidebars) -->
+  <!-- Bottom status strip + sidebar toggles (same 28px height as top workspace bar) -->
   <box
     objectName="status-bar"
-    class="relative flex flex-row items-center gap-1 h-7 min-h-[28px] shrink-0 min-w-0"
-    oncontextmenu={(ev) => contextRegionMenu(ev, 'bottom')}>
-    <box objectName="turtle-logo" aria-label="Turtle Labs" class="flex items-center justify-center w-7 h-7 shrink-0">
-      <image objectName="turtle-logo-image" src={TURTLE_MARK_SRC} class="w-4 h-4 shrink-0" />
-    </box>
+    class="relative flex flex-row items-center justify-between gap-1 h-7 min-h-[28px] shrink-0 px-1 min-w-0"
+    oncontextmenu={(ev) => contextRegionMenu(ev, 'top')}>
+    <button
+      {@attach attachSidebarToggle('left')}
+      objectName="btn-sidebar-left"
+      aria-label="Toggle navigator sidebar"
+      class={`${ghostToggleClass} ${leftOpen ? (isGlass ? 'bg-[var(--hl-fg)]/10' : 'bg-[var(--hl-layer3hover)]') : ''}`}
+      onclick={() => toggleSidebar('left')}>
+      <icon name="panel-left" class={`w-3 h-3 ${leftOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
+    </button>
     <box class="flex-1 min-w-0 h-7" />
-    <box objectName="workspace-strip" class="flex flex-row items-center gap-1 h-7 shrink min-w-0 overflow-x-auto scrollbar-none">
-      {#each [0, 1, 2, 3, 4] as di (di)}
-        {@const activeWs = activeDesk === di}
-        {@const renaming = wsRenaming === di}
-        {@const wsCollapsed = collapseInactiveTabs && !activeWs && !renaming}
-        <button
-          {@attach attachWorkspaceButton(di)}
-          objectName={`ws-btn-${di + 1}`}
-          aria-label={wsLabel(di)}
-          aria-pressed={activeWs}
-          class={`group flex flex-row items-center ${mobileShell ? 'h-8 min-w-8' : 'h-6'} shrink-0 rounded border ${wsCollapsed ? 'justify-center gap-0 px-0 w-6' : 'gap-[6px] px-2 max-w-[168px]'} ${activeWs ? `border-[${isGlass ? HL_GLASS.borderSubtle : '#5e5854'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `bg-transparent border-[${isGlass ? HL_GLASS.borderSubtle : '#5e5854'}] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[#3c3937] hover:border-[#5e5854]/65'}`}`}
-          onclick={() => { if (!renaming) switchDesk(di) }}
-          ondblclick={() => beginRenameDesk(di)}
-          oncontextmenu={(ev) => contextWorkspaceTabMenu(ev, di)}>
-          <icon name={deskIcons[di]} class="w-3 h-3 shrink-0 text-[#5ab6f8]" />
-          {#if renaming}
-            <Input
-              bind:ref={wsRenameInputEl}
-              objectName="ws-rename-input"
-              bind:value={wsRenameDraft}
-              placeholder={`Workspace ${di + 1}`}
-              onblur={() => commitRenameDesk()}
-              onkeydown={(ev) => {
-                if (ev.key === 'Enter') {
-                  ev.preventDefault?.()
-                  commitRenameDesk()
-                } else if (ev.key === 'Escape') {
-                  ev.preventDefault?.()
-                  cancelRenameDesk()
-                }
-              }}
-              class={`h-6 w-[88px] text-[11px] px-1.5 rounded text-[#ece7e2] placeholder-[#9a918a] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[#2e2b2a] border-[#5e5854]/35'}`} />
-          {:else if !wsCollapsed}
-            <text class={`text-[11px] font-medium ${activeWs ? 'text-[#ece7e2]' : 'text-[#9a918a] group-hover:text-[#ece7e2]'}`}>{wsLabel(di)}</text>
-          {/if}
-        </button>
-      {/each}
+    <box objectName="top-stats" class="flex flex-row items-center gap-3 shrink-0" visible={!mobileShell}>
+      {#if !mobileShell}
+        <text class="text-[11px] text-[var(--hl-muted)]">{`Leaf views: ${summary.tabs} · Max mount: 1`}</text>
+        <text class="text-[11px] text-[var(--hl-muted)]" objectName="pane-count">{`${summary.count} panes`}</text>
+        <text class="text-[11px] text-[var(--hl-muted)]" objectName="tab-count">{`${summary.tabs} tabs`}</text>
+        <text class="text-[11px] text-[var(--hl-muted)]" objectName="root-split-ratio">{`${summary.rootRatio}`}</text>
+      {/if}
     </box>
     <box class="flex-1 min-w-0 h-7" />
     <button
-      objectName="btn-settings"
-      aria-label="Settings"
-      class={`${cornerBtnClass} ${settingsOpen ? 'border-[#5ab6f8]/50 bg-[#464341]' : ''}`}
-      onclick={() => (settingsOpen = !settingsOpen)}>
-      <icon name="settings" class={`w-3 h-3 ${settingsOpen ? 'text-[#5ab6f8]' : 'text-[#9a918a]'}`} />
+      {@attach attachSidebarToggle('right')}
+      objectName="btn-sidebar-right"
+      aria-label="Toggle inspector sidebar"
+      class={`${ghostToggleClass} ${rightOpen ? (isGlass ? 'bg-[var(--hl-fg)]/10' : 'bg-[var(--hl-layer3hover)]') : ''}`}
+      onclick={() => toggleSidebar('right')}>
+      <icon name="panel-right" class={`w-3 h-3 ${rightOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
     </button>
   </box>
+
 
 
   {#if navDrag && navDrag.active}
@@ -2957,8 +3000,8 @@
       objectName="nav-drag-chip"
       x={Math.max(4, Math.min(rootSize.width - 160, navDrag.x + 10))}
       y={Math.max(4, Math.min(rootSize.height - 32, navDrag.y + 10))}
-      class={`absolute z-50 pointer-events-none flex flex-row items-center px-2 py-1 rounded border ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[#1f1d1c]/82` : 'border-[#5e5854]/65 bg-[#1f1d1c]'}`}>
-      <text class="text-xs font-medium text-[#ece7e2]">{viewTitles[navDrag.viewId] ?? navDrag.viewId}</text>
+      class={`absolute z-50 pointer-events-none flex flex-row items-center px-2 py-1 rounded border ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[var(--hl-popover)]/82` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}>
+      <text class="text-xs font-medium text-[var(--hl-fg)]">{viewTitles[navDrag.viewId] ?? navDrag.viewId}</text>
     </box>
   {/if}
 
@@ -2978,7 +3021,7 @@
         y={contextMenu.y}
         width={contextMenu.width}
         height={contextMenu.height}
-        class={`absolute z-20 flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-transparent` : 'border-[#5e5854]/65 bg-[#1f1d1c]'}`}>
+        class={`absolute z-20 flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-transparent` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}>
         {#if isGlass}
           <GlassPlate
             x={contextMenu.x}
@@ -2988,29 +3031,30 @@
             rootWidth={rootSize.width}
             rootHeight={rootSize.height}
             radius="rounded-lg"
-            tint="bg-[#1f1d1c]/82"
+            tint="bg-[var(--hl-popover)]/82"
+            src={wallpaperSrc}
             name="context-menu-blur" />
         {/if}
         {#if contextMenu.title}
-          <text objectName="context-menu-title" class="px-2 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#9a918a]">{contextMenu.title}</text>
+          <text objectName="context-menu-title" class="px-2 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">{contextMenu.title}</text>
         {/if}
         {#each contextMenu.items as item, idx (item.id || `sep-${idx}`)}
           {#if item.separator}
-            <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[#5e5854]/35'}`} />
+            <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
           {:else}
             <button
               objectName={`context-item-${item.id}`}
               disabled={item.disabled}
-              class={`group flex flex-row items-center justify-between gap-2 w-full h-7 px-2 rounded-[5px] shrink-0 ${item.disabled ? 'opacity-40' : isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+              class={`group flex flex-row items-center justify-between gap-2 w-full h-7 px-2 rounded-[5px] shrink-0 ${item.disabled ? 'opacity-40' : isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
               onclick={() => runContextMenuItem(item)}>
               <box class="flex flex-row items-center gap-2 min-w-0">
                 {#if item.icon}
-                  <icon name={item.icon} class={`w-3 h-3 shrink-0 ${item.danger ? 'text-[#f06a62]' : item.icon === 'check' ? 'text-[#5ab6f8]' : 'text-[#9a918a]'}`} />
+                  <icon name={item.icon} class={`w-3 h-3 shrink-0 ${item.danger ? 'text-[var(--hl-tone-danger)]' : item.icon === 'check' ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
                 {/if}
-                <text class={`text-xs truncate ${item.danger ? 'text-[#f06a62]' : 'text-[#ece7e2]'}`}>{item.label}</text>
+                <text class={`text-xs truncate ${item.danger ? 'text-[var(--hl-tone-danger)]' : 'text-[var(--hl-fg)]'}`}>{item.label}</text>
               </box>
               {#if item.hint}
-                <text class="text-[10px] font-mono text-[#9a918a]">{item.hint}</text>
+                <text class="text-[10px] font-mono text-[var(--hl-muted)]">{item.hint}</text>
               {:else if item.icon === 'check'}
                 <box class="w-3 h-3 shrink-0" />
               {/if}
@@ -3039,6 +3083,7 @@
       onSetWorkspaceName={setWorkspaceName}
       onChooseIcon={chooseDeskIcon}
       onExtraChange={handleExtraChange}
+      wallpaperSrc={wallpaperSrc}
       onTogglePin={togglePinOpen}
       onSplitRoot={splitRoot}
       onMoveMain={moveMainPane}

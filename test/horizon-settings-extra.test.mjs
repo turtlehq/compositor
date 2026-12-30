@@ -18,6 +18,9 @@ test('horizon settings extra: defaults, legacy migration, persistence, reset', (
   assert.equal(d.groupSwitchMs, 450);
   assert.equal(d.tabCurve, 'softEaseOut');
   assert.equal(d.hoverMs, 140);
+  assert.equal(d.themePresetId, 'system');
+  assert.equal(d.wallpaperId, 'mountain');
+  assert.equal(d.shortcutFilter, '');
   const legacy = memStorage({ 'horizon:extra-settings': JSON.stringify({ clockPos: 'center', showLogo: true, barStyle: 'dots', shortcuts: { 'tab.new': { modifier: 'alt', key: ' ' } } }) });
   const loaded = loadExtraSettings(legacy);
   assert.equal(loaded.clockPosition, 'center');
@@ -32,6 +35,8 @@ test('horizon settings extra: defaults, legacy migration, persistence, reset', (
   const obj = { ...changed };
   resetExtraSettings(obj);
   assert.equal(obj.showLeftSidebar, false);
+  assert.equal(obj.themePresetId, 'system');
+  assert.equal(obj.shortcutFilter, '');
 });
 
 test('horizon settings schema mirror stays in sync with horizon-layout', () => {

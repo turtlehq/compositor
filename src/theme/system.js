@@ -22,6 +22,8 @@ Item {
 	readonly property bool reducedMotion: pretend ? Boolean(pretend.reducedMotion) : Application.styleHints.accessibility?.motionPreference === 1
 	readonly property string omarchy: pretend ? (pretend.omarchy ?? "") : Qt.platform.os === "linux"
 		? StandardPaths.writableLocation(StandardPaths.HomeLocation) + "/.local/state/omarchy/current/theme/colors.toml" : ""
+	readonly property string background: pretend ? (pretend.background ?? "") : Qt.platform.os === "linux"
+		? "file://" + StandardPaths.writableLocation(StandardPaths.HomeLocation) + "/.local/state/omarchy/current/background" : ""
 	property alias watching: timer.running
 	signal tick()
 	function has(file) {
@@ -58,7 +60,7 @@ export function watchSystem(stage) {
 		const found = parseOmarchy(text);
 		if (!found) return;
 		lastText = text;
-		setSystemTheme(found);
+		setSystemTheme({ ...found, background: probe.background || null });
 	};
 	const readQt = () => {
 		const { pretend } = probe;

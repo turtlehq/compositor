@@ -4,7 +4,7 @@
   // interactive controls, no objectNames, no accessibility roles.
   import { getSize, onMoved } from '#platform'
   import { computeLayoutRects, ensureTabGroupIds } from '../../src/vendor/horizon-core.js'
-  import { HL, HL_GLASS, HORIZON_METRICS } from './tokens.js'
+  import { HL, HL_GLASS, HORIZON_METRICS } from './palette.js'
 
   let { config = null, viewTitles = {}, material = 'glass', rim = 'lit' } = $props()
 
@@ -54,7 +54,7 @@
   {#each solved.paneList as pane (pane.id)}
     {@const activeId = pane.config.tabs[pane.config.activeTabIndex] ?? pane.config.tabs[0] ?? ''}
     <box
-      class={`absolute rounded-[10px] border ${isGlass ? `border-[${HL_GLASS.borderLayer2}] bg-[${HL_GLASS.layer2}]` : 'border-[#5e5854]/40 bg-[#242120]'}`}
+      class={`absolute rounded-[10px] border ${isGlass ? `border-[${HL_GLASS.borderLayer2}] bg-[${HL_GLASS.layer2}]` : 'border-[var(--hl-frame)]/40 bg-[var(--hl-layer2)]'}`}
       x={pane.x}
       y={pane.y}
       width={pane.w}
@@ -63,16 +63,16 @@
         <box class={`absolute top-0 left-2 right-2 h-px pointer-events-none bg-[${HL_GLASS.rimTop}]`} />
       {/if}
       <box class="absolute flex flex-row items-center gap-1 px-2" x={inset} y={inset} width={Math.max(0, pane.w - inset * 2)} height={HORIZON_METRICS.tabBarHeight}>
-        <text class={`text-[11px] truncate ${isGlass ? 'text-[#ece7e2]' : 'text-[#ece7e2]'}`}>{viewTitles[activeId] ?? activeId}</text>
+        <text class={`text-[11px] truncate ${isGlass ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-fg)]'}`}>{viewTitles[activeId] ?? activeId}</text>
       </box>
       <box
-        class={`absolute rounded-[4px] border ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}]` : `border-[#5e5854]/35 bg-[${HL.layer3muted}]`}`}
+        class={`absolute rounded-[4px] border ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}]` : `border-[var(--hl-frame)]/35 bg-[${HL.layer3muted}]`}`}
         x={inset}
         y={wellTop}
         width={Math.max(0, pane.w - inset * 2)}
         height={Math.max(0, pane.h - wellTop - inset)}>
         <box class="flex flex-col px-2 py-2 gap-1">
-          <text class="text-[11px] text-[#9a918a] truncate">{viewTitles[activeId] ?? ''}</text>
+          <text class="text-[11px] text-[var(--hl-muted)] truncate">{viewTitles[activeId] ?? ''}</text>
         </box>
       </box>
     </box>

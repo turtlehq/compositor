@@ -11,7 +11,7 @@
   import { SETTINGS_BRAND, SETTINGS_SECTIONS, sectionGroups } from './settings-schema.js'
   import { loadExtraSettings, saveExtraSettings, normalizeExtraSettings } from './settings-extra.js'
   import { untrack } from 'svelte'
-  import { HL } from './tokens.js'
+  import { HL, WALLPAPER_OPTIONS } from './palette.js'
 
   const DEFAULT_DIALOG_WIDTH = 960
   const DEFAULT_DIALOG_HEIGHT = 680
@@ -22,6 +22,10 @@
   const MATERIAL_OPTIONS = [
     { value: 'glass', label: 'Glass' },
     { value: 'solid', label: 'Solid' }
+  ]
+  const THEME_OPTIONS = [
+    { value: 'system', label: 'Follow desktop' },
+    { value: 'darkmatter', label: 'Horizon Dusk' }
   ]
   const RIM_OPTIONS = [
     { value: 'lit', label: 'Lit' },
@@ -51,6 +55,7 @@
     motionTier = $bindable('full'),
     collapseInactiveTabs = $bindable(true),
     collapseAllTabs = $bindable(false),
+    wallpaperSrc = '',
     wsName = '',
     wsIcon = 'layers',
     wsIconChoices = [],
@@ -154,6 +159,8 @@
   const sidebarWidth = $derived(narrow ? 152 : 200)
   const materialLabel = $derived(labelOf(MATERIAL_OPTIONS, material))
   const rimLabel = $derived(labelOf(RIM_OPTIONS, rim))
+  const themeLabel = $derived(labelOf(THEME_OPTIONS, extra.themePresetId))
+  const wallpaperLabel = $derived(WALLPAPER_OPTIONS.find((option) => option.id === extra.wallpaperId)?.label ?? WALLPAPER_OPTIONS[0].label)
   const motionLabel = $derived(labelOf(MOTION_OPTIONS, motionTier))
   const tabCurveLabel = $derived(labelOf(TAB_CURVE_OPTIONS, extra.tabCurve))
   const activeMeta = $derived(SECTIONS.find((section) => section.id === activeSection) ?? SECTIONS[0])
@@ -173,7 +180,9 @@
       rim,
       motionTier,
       collapseInactiveTabs,
-      collapseAllTabs
+      collapseAllTabs,
+      themePresetId: extra.themePresetId,
+      wallpaperId: extra.wallpaperId
     })
   }
 
@@ -211,7 +220,9 @@
         rim,
         motionTier,
         collapseInactiveTabs,
-        collapseAllTabs
+        collapseAllTabs,
+        themePresetId: extra.themePresetId,
+        wallpaperId: extra.wallpaperId
       },
       wsIconChoices
     )
@@ -225,6 +236,8 @@
     motionTier = next.motionTier
     collapseInactiveTabs = next.collapseInactiveTabs
     collapseAllTabs = next.collapseAllTabs
+    if (next.themePresetId !== undefined) extra.themePresetId = next.themePresetId
+    if (next.wallpaperId !== undefined) extra.wallpaperId = next.wallpaperId
     if (next.workspaceIcon !== prevIcon) onChooseIcon(next.workspaceIcon)
     if (next.workspaceName !== prevName) onSetWorkspaceName(next.workspaceName)
     jsonError = ''
@@ -284,6 +297,7 @@
           rootHeight={bounds?.height || 900}
           radius="rounded-[16px]"
           tint="bg-popover/76"
+          src={wallpaperSrc}
           name="settings-blur" />
         <Dialog.Title objectName="settings-title" class="absolute w-px h-px opacity-0 overflow-hidden pointer-events-none">
           <text>Settings</text>
@@ -497,6 +511,84 @@
                       </box>
                     </box>
                   {:else if activeSection === 'look'}
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Theme</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Follow desktop derives the surface ladder and accent from the OS theme.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <Select.Root type="single" value={extra.themePresetId} onValueChange={(value) => { if (value) extra.themePresetId = value }}>
+                          <Select.Trigger
+                            objectName="btn-theme-preset"
+                            aria-label="Theme"
+                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
+                            <text objectName="theme-label" class="text-[13px] text-foreground">{themeLabel}</text>
+                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
+                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
+                            </box>
+                          </Select.Trigger>
+                          <Select.Portal>
+                            <Select.Content
+                              align="end"
+                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
+                              <Select.Viewport class="flex flex-col gap-0.5">
+                                {#each THEME_OPTIONS as option (option.value)}
+                                  <Select.Item
+                                    objectName={`btn-theme-preset-opt-${option.value}`}
+                                    value={option.value}
+                                    label={option.label}
+                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
+                                    {#snippet children({ selected })}
+                                      <text objectName={`btn-theme-preset-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
+                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
+                                    {/snippet}
+                                  </Select.Item>
+                                {/each}
+                              </Select.Viewport>
+                            </Select.Content>
+                          </Select.Portal>
+                        </Select.Root>
+                      </box>
+                    </box>
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Wallpaper</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">The L0 bed behind the glass stage and frosted overlays.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <Select.Root type="single" value={extra.wallpaperId} onValueChange={(value) => { if (value) extra.wallpaperId = value }}>
+                          <Select.Trigger
+                            objectName="btn-wallpaper"
+                            aria-label="Wallpaper"
+                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
+                            <text objectName="wallpaper-label" class="text-[13px] text-foreground">{wallpaperLabel}</text>
+                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
+                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
+                            </box>
+                          </Select.Trigger>
+                          <Select.Portal>
+                            <Select.Content
+                              align="end"
+                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
+                              <Select.Viewport class="flex flex-col gap-0.5">
+                                {#each WALLPAPER_OPTIONS as option (option.id)}
+                                  <Select.Item
+                                    objectName={`btn-wallpaper-opt-${option.id}`}
+                                    value={option.id}
+                                    label={option.label}
+                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
+                                    {#snippet children({ selected })}
+                                      <text objectName={`btn-wallpaper-opt-${option.id}-label`} class="text-[12px] text-foreground">{option.label}</text>
+                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
+                                    {/snippet}
+                                  </Select.Item>
+                                {/each}
+                              </Select.Viewport>
+                            </Select.Content>
+                          </Select.Portal>
+                        </Select.Root>
+                      </box>
+                    </box>
                     <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
                       <box class="flex flex-col min-w-0 flex-1">
                         <text class="text-[13px] font-medium leading-[18px] text-foreground">Material</text>

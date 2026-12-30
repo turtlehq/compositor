@@ -49,7 +49,7 @@
   import ViewCard from './ViewCard.svelte'
   import { groupDragPayload, isInvalidGroupTarget, moveGroupInConfig } from './group-drag.js'
   import GroupContent from './GroupContent.svelte'
-  import { HL, HL_GLASS, HORIZON_METRICS, MOTION } from './tokens.js'
+  import { HL, HL_GLASS, HORIZON_METRICS, MOTION } from './palette.js'
   import {
     applyJunctionResize,
     computeResizeJunctions,
@@ -151,7 +151,7 @@
   const glassLayer3Hover = HL_GLASS.layer3hover
   const glassTabActive = HL_GLASS.tabActiveBg
   // Active tabs and the L3 content well beneath them share one hairline border.
-  const wellBorder = $derived(isGlass ? `border-[${HL_GLASS.borderSubtle}]` : 'border-[#5e5854]/35')
+  const wellBorder = $derived(isGlass ? `border-[${HL_GLASS.borderSubtle}]` : 'border-[var(--hl-frame)]/35')
   // Tab chrome follows the tab-bar height (24px by default, 28px in contract fixtures).
   const tabHClass = $derived(`h-[${tabBarHeight}px]`)
   const tabWClass = $derived(`w-[${tabBarHeight}px]`)
@@ -2376,9 +2376,9 @@ Component {
       y={g.y}
       width={g.w}
       height={g.h}
-      class={`absolute pointer-events-none rounded-[10px] border overflow-hidden transition duration-150 ease-out ${isGlass ? `border-[${HL_GLASS.borderLayer2}] bg-[${HL_GLASS.layer2}]` : 'border-[#5e5854]/40 bg-[#242120]'} ${g.exiting ? 'opacity-0 scale-95' : 'opacity-100 scale-100'}`}>
+      class={`absolute pointer-events-none rounded-[10px] border overflow-hidden transition duration-150 ease-out ${isGlass ? `border-[${HL_GLASS.borderLayer2}] bg-[${HL_GLASS.layer2}]` : 'border-[var(--hl-frame)]/40 bg-[var(--hl-layer2)]'} ${g.exiting ? 'opacity-0 scale-95' : 'opacity-100 scale-100'}`}>
       <box class="px-2 py-2">
-        <text class="text-xs text-[#9a918a]">{g.title}</text>
+        <text class="text-xs text-[var(--hl-muted)]">{g.title}</text>
       </box>
     </box>
   {/each}
@@ -2403,16 +2403,16 @@ Component {
     {@const well = contentRect(pane)}
     {@const faceBg = isGlass ? HL_GLASS.layer2 : HL.layer2}
     {@const faceBorder = isShaking
-      ? 'border-[#f06a62]'
+      ? 'border-[var(--hl-tone-danger)]'
       : paneFocused
-        ? 'border-[#5ab6f8]'
+        ? 'border-[var(--hl-accent)]'
         : isGlass
           ? isLitRim
             ? `border-[${HL_GLASS.rim}]`
             : `border-[${HL_GLASS.borderLayer2}]`
           : isLitRim
             ? `border-[${HL_GLASS.solidRim}]`
-            : 'border-[#5e5854]/40'}
+            : 'border-[var(--hl-frame)]/40'}
     {@const rimTopColor = isGlass
       ? paneFocused
         ? HL_GLASS.rimTopFocused
@@ -2422,10 +2422,10 @@ Component {
         : HL_GLASS.solidRimTop}
     {@const wellClass = `absolute rounded border ${wellBorder} ${isGlass
       ? paneFocused ? `bg-[${HL_GLASS.layer3}]` : `bg-[${HL_GLASS.layer3Dim}]`
-      : paneFocused ? 'bg-[#363331]' : 'bg-[#302d2b]'}`}
+      : paneFocused ? 'bg-[var(--hl-layer3)]' : 'bg-[var(--hl-well-dim)]'}`}
     {@const barHover = isGlass
       ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-      : 'hover:bg-[#3c3937] hover:border-[#5e5854]/65'}
+      : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}
     {@const ov = overflowByPane.get(pane.id)}
     {@const scrollX = ov ? ov.scrollX : 0}
     {@const compactHeader = pane.w < 360}
@@ -2483,7 +2483,7 @@ Component {
                 y={pill.y}
                 width={pill.w}
                 height={pill.h}
-                class={`absolute z-0 pointer-events-none rounded border ${wellBorder} transition-opacity duration-100 ${isGlass ? `bg-[${HL_GLASS.tabActiveBg}]` : 'bg-[#464341]'} ${activeIsDragging ? 'opacity-40' : 'opacity-100'}`} />
+                class={`absolute z-0 pointer-events-none rounded border ${wellBorder} transition-opacity duration-100 ${isGlass ? `bg-[${HL_GLASS.tabActiveBg}]` : 'bg-[var(--hl-tab-active-bg)]'} ${activeIsDragging ? 'opacity-40' : 'opacity-100'}`} />
             {/if}
             <box
               {@attach attachTabStrip(pane.id)}
@@ -2500,7 +2500,7 @@ Component {
                 {@const flipDx = tabFlipDx.get(pane.id + ':' + tabId) ?? 0}
                 {@const tabRest = isGlass
                   ? `bg-transparent border-[${HL_GLASS.borderSubtle}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-                  : 'bg-transparent border-[#5e5854]/35 hover:bg-[#3c3937] hover:border-[#5e5854]/65'}
+                  : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}
                 {@const isGroupTab = Boolean(groupLayouts[tabId])}
                 {@const fadePct = isEntering ? 0 : isDraggingThis ? 30 : 100}
                 <box
@@ -2509,29 +2509,29 @@ Component {
                   role="tab"
                   aria-selected={isActive}
                   tabindex={isActive ? 0 : -1}
-                  class={`group relative z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? `justify-center gap-0 px-[7px] ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? 'bg-transparent border-transparent' : tabRest} ${isDraggingThis ? 'border-dashed border-[#5ab6f8]' : flipDx !== 0 ? `translate-x-[${flipDx}px]` : `transition duration-${effectiveHoverMs} ease-out`} ${isEntering ? 'scale-90 -translate-x-1.5' : 'scale-100'} opacity-${fadePct}`}
+                  class={`group relative z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? `justify-center gap-0 px-0 ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? 'bg-transparent border-transparent' : tabRest} ${isDraggingThis ? 'border-dashed border-[var(--hl-accent)]' : flipDx !== 0 ? `translate-x-[${flipDx}px]` : `transition duration-${effectiveHoverMs} ease-out`} ${isEntering ? 'scale-90 -translate-x-1.5' : 'scale-100'} opacity-${fadePct}`}
                   onpointerdown={(ev) => onTabPointerDown(ev, pane, tabId)}
                   onpointermove={onTabPointerMove}
                   onpointerup={onTabPointerUp}
                   onpointercancel={cancelTabDrag}
                   onkeydown={(ev) => onTabKeyDown(ev, pane, idx, tabId)}
                   oncontextmenu={(ev) => emitContextMenu(ev, { region: 'tab', paneId: pane.id, tabId })}>
-                  <icon name={viewIcon(tabId)} class={`w-3 h-3 shrink-0 text-[${isGroupTab ? '#56c271' : '#5ab6f8'}]`} />
+                  <icon name={viewIcon(tabId)} class={`w-3 h-3 shrink-0 text-[${isGroupTab ? 'var(--hl-tone-success)' : 'var(--hl-accent)'}]`} />
                   {#if !isCollapsed}
                     <text
                       objectName={`tab-label-${tabId}`}
-                      class={`text-xs font-medium ${longTitle ? 'truncate max-w-[112px]' : ''} ${isActive ? 'text-[#ece7e2]' : 'text-[#9a918a] group-hover:text-[#ece7e2]'}`}>
+                      class={`text-xs font-medium ${longTitle ? 'truncate max-w-[112px]' : ''} ${isActive ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'}`}>
                       {tabTitle}
                     </text>
                     <button
                       objectName={`tab-close-${tabId}`}
-                      class={`flex items-center justify-center w-4 h-4 rounded-[3px] shrink-0 ${isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'} hover:bg-[#ece7e2]/14`}
+                      class={`flex items-center justify-center w-4 h-4 rounded-[3px] shrink-0 ${isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'} hover:bg-[var(--hl-fg)]/14`}
                       onpointerdown={(ev) => ev.stopPropagation?.()}
                       onclick={(ev) => {
                         ev.stopPropagation?.()
                         handleCloseTabClick(tabId, 'pointer')
                       }}>
-                      <icon name="x" class="w-3 h-3 text-[#9a918a]" />
+                      <icon name="x" class="w-3 h-3 text-[var(--hl-muted)]" />
                     </button>
                   {/if}
                 </box>
@@ -2543,28 +2543,28 @@ Component {
               aria-label="Scroll tabs left"
               class={`group absolute z-2 left-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${ov && ov.leftCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
               onclick={() => scrollTabsStep(pane, -1)}>
-              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[#ece7e2]/35 group-hover:bg-[#ece7e2]/75' : 'bg-[#5e5854] group-hover:bg-[#ece7e2]/60'}`} />
+              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`} />
             </button>
             <button
               objectName={`tab-scroll-right-${pane.id}`}
               aria-label="Scroll tabs right"
               class={`group absolute z-2 right-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${ov && ov.rightCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
               onclick={() => scrollTabsStep(pane, 1)}>
-              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[#ece7e2]/35 group-hover:bg-[#ece7e2]/75' : 'bg-[#5e5854] group-hover:bg-[#ece7e2]/60'}`} />
+              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`} />
             </button>
           </box>
           {#if !minimalHeader}
             <button
               objectName={`tab-add-${pane.id}`}
-              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${PRESS_ICON_MOTION} ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'border-[#5e5854]/35 bg-[#2e2b2a] hover:bg-[#3c3937] hover:border-[#5e5854]/65'}`}
+              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${PRESS_ICON_MOTION} ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'border-[var(--hl-frame)]/35 bg-[var(--hl-layer3muted)] hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}`}
               onclick={() => handleAddTabClick(pane.config)}>
-              <icon name="plus" class="w-3 h-3 text-[#9a918a]" />
+              <icon name="plus" class="w-3 h-3 text-[var(--hl-muted)]" />
             </button>
           {/if}
           <box
             objectName={`group-grip-${pane.id}`}
             aria-label="Drag group"
-            class={`flex-1 min-w-0 ${tabHClass} rounded cursor-grab hover:bg-[#ece7e2]/8`}
+            class={`flex-1 min-w-0 ${tabHClass} rounded cursor-grab hover:bg-[var(--hl-fg)]/8`}
             onpointerdown={(ev) => onGroupGripPointerDown(ev, pane)}
             onpointermove={onTabPointerMove}
             onpointerup={onTabPointerUp}
@@ -2572,9 +2572,9 @@ Component {
           <button
             objectName={`pane-menu-${pane.id}`}
             aria-expanded={menuPaneId === pane.id}
-            class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${menuPaneId === pane.id ? `bg-[${isGlass ? HL_GLASS.layer3hover : HL.layer3hover}] border-[${isGlass ? HL_GLASS.borderHover : '#a65e5854'}]` : `border-transparent ${barHover}`}`}
+            class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${menuPaneId === pane.id ? `bg-[${isGlass ? HL_GLASS.layer3hover : HL.layer3hover}] border-[${isGlass ? HL_GLASS.borderHover : HL.frame}]/65` : `border-transparent ${barHover}`}`}
             onclick={() => togglePaneMenu(pane.id)}>
-            <icon name="more-horizontal" class={`w-3 h-3 ${menuPaneId === pane.id ? 'text-[#ece7e2]' : 'text-[#9a918a]'}`} />
+            <icon name="more-horizontal" class={`w-3 h-3 ${menuPaneId === pane.id ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
           </button>
           {#if !compactHeader}
             {#if !isPinOverlay}
@@ -2583,7 +2583,7 @@ Component {
                 aria-label="Pin active tab"
                 class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border border-transparent shrink-0 ${barHover}`}
                 onclick={() => onPinActiveTab?.(pane.id, activeTabId)}>
-                <icon name="pin" class="w-3 h-3 text-[#9a918a]" />
+                <icon name="pin" class="w-3 h-3 text-[var(--hl-muted)]" />
               </button>
             {:else}
               <button
@@ -2591,16 +2591,16 @@ Component {
                 aria-label="Unpin active tab"
                 class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border border-transparent shrink-0 ${barHover}`}
                 onclick={() => onUnpinActive?.(pane.id, activeTabId)}>
-                <icon name="pin-off" class="w-3 h-3 text-[#9a918a]" />
+                <icon name="pin-off" class="w-3 h-3 text-[var(--hl-muted)]" />
               </button>
             {/if}
           {/if}
           {#if !compactHeader}
             <button
               objectName={`pane-close-${pane.id}`}
-              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border border-transparent shrink-0 ${PRESS_ICON_MOTION} hover:bg-[#f06a62]/18 hover:border-[#f06a62]/55`}
+              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border border-transparent shrink-0 ${PRESS_ICON_MOTION} hover:bg-[var(--hl-tone-danger)]/18 hover:border-[var(--hl-tone-danger)]/55`}
               onclick={() => handleClosePaneClick(pane)}>
-              <icon name="x" class="w-3 h-3 text-[#9a918a]" />
+              <icon name="x" class="w-3 h-3 text-[var(--hl-muted)]" />
             </button>
           {/if}
         </box>
@@ -2689,12 +2689,12 @@ Component {
       y={groupGhost.y}
       width={groupGhost.w}
       height={groupGhost.h}
-      class={`absolute z-[8000] pointer-events-none rounded-[10px] border px-2 py-1 ${isGlass ? 'border-[#5ab6f8] bg-[#464341]/88' : 'border-[#5ab6f8] bg-[#464341]'}`}>
-      <text class="text-[11px] font-medium text-[#ece7e2]">{groupGhost.label}</text>
+      class={`absolute z-[8000] pointer-events-none rounded-[10px] border px-2 py-1 ${isGlass ? 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]/88' : 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]'}`}>
+      <text class="text-[11px] font-medium text-[var(--hl-fg)]">{groupGhost.label}</text>
     </box>
   {/if}
   <box objectName="live-announcement" class="absolute w-px h-px opacity-0 overflow-hidden pointer-events-none" x={0} y={0}>
-    <text class="text-[10px] text-[#ece7e2]">{liveAnnouncement}</text>
+    <text class="text-[10px] text-[var(--hl-fg)]">{liveAnnouncement}</text>
   </box>
 
   <!-- Layer 3: Flat keyed resizers -->
@@ -2721,7 +2721,7 @@ Component {
       onpointercancel={onResizerPointerUp}
       ondblclick={() => onResizerDoubleClick(rz)}
       onkeydown={(ev) => onResizerKeyDown(ev, rz)}>
-      <box class={`rounded-full bg-[#5ab6f8] ${isHoriz ? `w-0.5 ${tabHClass}` : `h-0.5 ${tabWClass}`} ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+      <box class={`rounded-full bg-[var(--hl-accent)] ${isHoriz ? `w-0.5 ${tabHClass}` : `h-0.5 ${tabWClass}`} ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
     </box>
   {/each}
 
@@ -2744,7 +2744,7 @@ Component {
       onpointercancel={onJunctionUp}
       ondblclick={() => onJunctionDoubleClick(j)}
       onkeydown={(ev) => onJunctionKeyDown(ev, j)}>
-      <box class={`w-1.5 h-1.5 rounded-full bg-[#5ab6f8] ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+      <box class={`w-1.5 h-1.5 rounded-full bg-[var(--hl-accent)] ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
     </box>
   {/each}
 
@@ -2761,88 +2761,88 @@ Component {
       x={menuX}
       y={menuY}
       width={184}
-      class={`absolute z-[9000] flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[#1f1d1c]/82 backdrop-blur-[12px]` : 'border-[#5e5854]/65 bg-[#1f1d1c]'}`}>
+      class={`absolute z-[9000] flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[var(--hl-popover)]/82 backdrop-blur-[12px]` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}>
       <!-- H / V split actions moved here from the view cards. -->
       <button
         objectName="pane-menu-split-right"
-        class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+        class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
         onclick={() => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'right') }}>
-        <text class="text-xs text-[#ece7e2]">Split H</text>
-        <text class={`text-[10px] font-mono ${canH ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canH ? 'right' : 'min'}</text>
+        <text class="text-xs text-[var(--hl-fg)]">Split H</text>
+        <text class={`text-[10px] font-mono ${canH ? 'text-[var(--hl-muted)]' : 'text-[var(--hl-tone-danger)]'}`}>{canH ? 'right' : 'min'}</text>
       </button>
       <button
         objectName="pane-menu-split-down"
-        class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+        class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
         onclick={() => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'down') }}>
-        <text class="text-xs text-[#ece7e2]">Split V</text>
-        <text class={`text-[10px] font-mono ${canV ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canV ? 'down' : 'min'}</text>
+        <text class="text-xs text-[var(--hl-fg)]">Split V</text>
+        <text class={`text-[10px] font-mono ${canV ? 'text-[var(--hl-muted)]' : 'text-[var(--hl-tone-danger)]'}`}>{canV ? 'down' : 'min'}</text>
       </button>
       {#if onUngroupTabs && mp && mp.config.tabs.length > 1}
         {@const canUngroup = canH || canV}
         <button
           objectName="pane-menu-ungroup"
-          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
           onclick={() => { const pid = mp.id; menuPaneId = null; onUngroupTabs(pid) }}>
-          <text class={`text-xs ${canUngroup ? 'text-[#ece7e2]' : 'text-[#9a918a]'}`}>Ungroup Tabs</text>
-          <text class={`text-[10px] font-mono ${canUngroup ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canUngroup ? `${mp.config.tabs.length} tabs` : 'min'}</text>
+          <text class={`text-xs ${canUngroup ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`}>Ungroup Tabs</text>
+          <text class={`text-[10px] font-mono ${canUngroup ? 'text-[var(--hl-muted)]' : 'text-[var(--hl-tone-danger)]'}`}>{canUngroup ? `${mp.config.tabs.length} tabs` : 'min'}</text>
         </button>
       {/if}
-      <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[#5e5854]/35'}`} />
+      <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
       {#if mp}
         <button
           objectName="pane-menu-move-left"
-          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
           onclick={() => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, -1) }}>
-          <text class="text-xs text-[#ece7e2]">Move Group Left</text>
-          <text class="text-[10px] font-mono text-[#9a918a]">alt+shift+←</text>
+          <text class="text-xs text-[var(--hl-fg)]">Move Group Left</text>
+          <text class="text-[10px] font-mono text-[var(--hl-muted)]">alt+shift+←</text>
         </button>
         <button
           objectName="pane-menu-move-right"
-          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
           onclick={() => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, 1) }}>
-          <text class="text-xs text-[#ece7e2]">Move Group Right</text>
-          <text class="text-[10px] font-mono text-[#9a918a]">alt+shift+→</text>
+          <text class="text-xs text-[var(--hl-fg)]">Move Group Right</text>
+          <text class="text-[10px] font-mono text-[var(--hl-muted)]">alt+shift+→</text>
         </button>
         <button
           objectName="pane-menu-new-tab"
-          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
           onclick={() => { const pc = mp.config; menuPaneId = null; handleAddTabClick(pc) }}>
-          <text class="text-xs text-[#ece7e2]">New Tab</text>
-          <text class="text-[10px] font-mono text-[#9a918a]">+</text>
+          <text class="text-xs text-[var(--hl-fg)]">New Tab</text>
+          <text class="text-[10px] font-mono text-[var(--hl-muted)]">+</text>
         </button>
         {#if !isPinOverlay && onPinActiveTab}
           <button
             objectName="pane-menu-pin"
-            class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+            class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
             onclick={() => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; onPinActiveTab(pid, vid) }}>
-            <text class="text-xs text-[#ece7e2]">Pin Active Tab</text>
-            <text class="text-[10px] font-mono text-[#9a918a]">⌥⇧P</text>
+            <text class="text-xs text-[var(--hl-fg)]">Pin Active Tab</text>
+            <text class="text-[10px] font-mono text-[var(--hl-muted)]">⌥⇧P</text>
           </button>
         {/if}
         {#if isPinOverlay && onUnpinActive}
           <button
             objectName="pane-menu-unpin"
-            class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+            class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
             onclick={() => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; onUnpinActive(pid, vid) }}>
-            <text class="text-xs text-[#ece7e2]">Unpin Active Tab</text>
+            <text class="text-xs text-[var(--hl-fg)]">Unpin Active Tab</text>
           </button>
         {/if}
       {/if}
       {#if onNewGroupTab}
         <button
           objectName="pane-menu-new-group"
-          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
           onclick={() => handleNewGroupTabClick(mp)}>
-          <text class="text-xs text-[#ece7e2]">New Group Tab</text>
-          <text class="text-[10px] font-mono text-[#9a918a]">nested</text>
+          <text class="text-xs text-[var(--hl-fg)]">New Group Tab</text>
+          <text class="text-[10px] font-mono text-[var(--hl-muted)]">nested</text>
         </button>
       {/if}
-      <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[#5e5854]/35'}`} />
+      <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
       <button
         objectName="pane-menu-close"
-        class="flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] hover:bg-[#f06a62]/18"
+        class="flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] hover:bg-[var(--hl-tone-danger)]/18"
         onclick={() => handleClosePaneClick(mp)}>
-        <text class="text-xs text-[#f06a62]">Close Pane</text>
+        <text class="text-xs text-[var(--hl-tone-danger)]">Close Pane</text>
       </button>
     </box>
   {/if}
@@ -2855,8 +2855,8 @@ Component {
       y={c.y}
       width={c.w}
       height={c.h}
-      class={`absolute pointer-events-none flex flex-row items-center px-2 rounded border transition duration-150 ease-out ${isGlass ? (c.wasActive ? `bg-[${HL_GLASS.tabActiveBg}] ${wellBorder}` : `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]`) : (c.wasActive ? `bg-[#464341] ${wellBorder}` : 'bg-[#2e2b2a] border-[#5e5854]/35')} ${c.exiting ? 'opacity-0 scale-90' : 'opacity-100 scale-100'}`}>
-      <text class={`text-xs font-medium ${c.wasActive ? 'text-[#ece7e2]' : 'text-[#9a918a]'}`}>{c.title}</text>
+      class={`absolute pointer-events-none flex flex-row items-center px-2 rounded border transition duration-150 ease-out ${isGlass ? (c.wasActive ? `bg-[${HL_GLASS.tabActiveBg}] ${wellBorder}` : `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]`) : (c.wasActive ? `bg-[var(--hl-tab-active-bg)] ${wellBorder}` : 'bg-[var(--hl-layer3muted)] border-[var(--hl-frame)]/35')} ${c.exiting ? 'opacity-0 scale-90' : 'opacity-100 scale-100'}`}>
+      <text class={`text-xs font-medium ${c.wasActive ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`}>{c.title}</text>
     </box>
   {/each}
 
@@ -2869,14 +2869,14 @@ Component {
         y={ghostPos.y}
         width={ghostPos.w}
         height={ghostPos.h}
-        class={`absolute pointer-events-none ${h.kind === 'tabbar' ? 'bg-[#5ab6f8] rounded-sm' : h.blocked ? 'rounded border border-[#f06a62] bg-[#f06a62]/16' : 'rounded border border-[#5ab6f8] bg-[#5ab6f8]/16'}`} />
+        class={`absolute pointer-events-none ${h.kind === 'tabbar' ? 'bg-[var(--hl-accent)] rounded-sm' : h.blocked ? 'rounded border border-[var(--hl-tone-danger)] bg-[var(--hl-tone-danger)]/16' : 'rounded border border-[var(--hl-accent)] bg-[var(--hl-accent)]/16'}`} />
     {/if}
     <box
       objectName="drag-chip"
       x={dragState.px - dragState.grabOffsetX}
       y={dragState.py - dragState.grabOffsetY}
-      class={`absolute pointer-events-none rounded border px-2 py-1 opacity-95 ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[${HL_GLASS.tabActiveBg}]` : 'border-[#5e5854]/65 bg-[#464341]'}`}>
-      <text class="text-xs font-medium text-[#ece7e2]">{viewTitle(dragState.activeTabId)}</text>
+      class={`absolute pointer-events-none rounded border px-2 py-1 opacity-95 ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[${HL_GLASS.tabActiveBg}]` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-tab-active-bg)]'}`}>
+      <text class="text-xs font-medium text-[var(--hl-fg)]">{viewTitle(dragState.activeTabId)}</text>
     </box>
   {/if}
 
@@ -2889,7 +2889,7 @@ Component {
       y={eg.y}
       width={eg.w}
       height={eg.h}
-      class={`absolute pointer-events-none ${eh.kind === 'tabbar' ? 'bg-[#5ab6f8] rounded-sm' : eh.blocked ? 'rounded border border-[#f06a62] bg-[#f06a62]/16' : 'rounded border border-[#5ab6f8] bg-[#5ab6f8]/16'}`} />
+      class={`absolute pointer-events-none ${eh.kind === 'tabbar' ? 'bg-[var(--hl-accent)] rounded-sm' : eh.blocked ? 'rounded border border-[var(--hl-tone-danger)] bg-[var(--hl-tone-danger)]/16' : 'rounded border border-[var(--hl-accent)] bg-[var(--hl-accent)]/16'}`} />
   {/if}
 
   {#if benchMode}

@@ -22,6 +22,9 @@ export function defaultExtraSettings() {
     groupSwitchMs: d.groupSwitchMs,
     tabCurve: d.tabCurve,
     hoverMs: d.hoverMs,
+    themePresetId: 'system',
+    wallpaperId: 'mountain',
+    shortcutFilter: '',
     shortcutOverrides: {}
   }
 }

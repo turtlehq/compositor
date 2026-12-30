@@ -14,7 +14,9 @@ const CURRENT = {
 	rim: 'hairline',
 	motionTier: 'full',
 	collapseInactiveTabs: true,
-	collapseAllTabs: false
+	collapseAllTabs: false,
+	themePresetId: 'system',
+	wallpaperId: 'mountain'
 };
 
 test('snapshotSettings writes the documented JSON shape', () => {
@@ -24,14 +26,18 @@ test('snapshotSettings writes the documented JSON shape', () => {
 		material: 'solid',
 		rim: 'lit',
 		motionTier: 'reduced',
-		collapseInactiveTabs: false
+		collapseInactiveTabs: false,
+		themePresetId: 'darkmatter',
+		wallpaperId: 'turtle'
 	});
 	assert.deepEqual(JSON.parse(out), {
 		workspace: { name: 'design', icon: 'terminal' },
 		material: 'solid',
 		rim: 'lit',
 		motion: 'reduced',
-		collapseInactiveTabs: false
+		collapseInactiveTabs: false,
+		themePresetId: 'darkmatter',
+		wallpaperId: 'turtle'
 	});
 	assert.ok(out.includes('\n  "workspace"'), 'snapshot is pretty printed');
 	const withAll = snapshotSettings({ ...CURRENT, collapseAllTabs: true });
@@ -46,7 +52,9 @@ test('applySettingsJson merges valid overrides without mutating current', () => 
 			material: 'solid',
 			rim: 'lit',
 			motion: 'reduced',
-			collapseInactiveTabs: false
+			collapseInactiveTabs: false,
+			themePresetId: 'darkmatter',
+			wallpaperId: 'osaka'
 		}),
 		CURRENT,
 		ICONS
@@ -59,7 +67,9 @@ test('applySettingsJson merges valid overrides without mutating current', () => 
 		material: 'solid',
 		rim: 'lit',
 		motionTier: 'reduced',
-		collapseInactiveTabs: false
+		collapseInactiveTabs: false,
+		themePresetId: 'darkmatter',
+		wallpaperId: 'osaka'
 	});
 	assert.equal(JSON.stringify(CURRENT), before, 'current is not mutated');
 });
@@ -89,6 +99,8 @@ test('applySettingsJson validates every field before returning next', () => {
 		[{ motion: 'bouncy' }, 'motion must be "full", "reduced", or "none"'],
 		[{ collapseInactiveTabs: 'yes' }, 'collapseInactiveTabs must be true or false'],
 		[{ collapseAllTabs: 1 }, 'collapseAllTabs must be true or false'],
+		[{ themePresetId: 'neon' }, 'themePresetId must be "system" or "darkmatter"'],
+		[{ wallpaperId: 'nebula' }, 'wallpaperId is not a known wallpaper'],
 		[{ workspace: [] }, 'workspace must be an object'],
 		[{ workspace: null }, 'workspace must be an object'],
 		[{ workspace: { name: 42 } }, 'workspace.name must be a string'],

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { buildColors, COLOR_NAMES, contrast, parseOmarchy, selectionColor } from '../src/theme/colors.js';
-import { getTheme, onThemeChange, setSystemTheme, setTheme } from '../src/theme/theme.js';
+import { getSystemTheme, getTheme, onThemeChange, setSystemTheme, setTheme } from '../src/theme/theme.js';
 
 const run = promisify(execFile);
 const cwd = fileURLToPath(new URL('..', import.meta.url));
@@ -49,6 +49,21 @@ test('theme: every Omarchy theme in the fixtures is read, and its text can be re
 	assert.equal(parseOmarchy('background = "#ffffff"\nforeground = "#111111" # ink').scheme, 'light');
 	assert.equal(parseOmarchy(''), null);
 	assert.equal(parseOmarchy('accent = "#ffffff"'), null);
+});
+
+test('theme: system background is exposed and notifies when it changes', () => {
+	const seen = [];
+	const stop = onThemeChange(() => seen.push(getTheme()));
+	setSystemTheme({ scheme: 'dark', background: 'file:///tmp/a.png' });
+	assert.equal(getSystemTheme().background, 'file:///tmp/a.png');
+	const afterFirst = seen.length;
+	setSystemTheme({ scheme: 'dark', background: 'file:///tmp/a.png' });
+	assert.equal(seen.length, afterFirst, 'same background is no change');
+	setSystemTheme({ scheme: 'dark', background: 'file:///tmp/b.png' });
+	assert.equal(getSystemTheme().background, 'file:///tmp/b.png');
+	assert.equal(seen.length, afterFirst + 1, 'a new background notifies listeners');
+	stop();
+	setSystemTheme({});
 });
 
 test('theme: selected text is never highlighted in black, white or grey', () => {

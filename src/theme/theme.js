@@ -6,31 +6,44 @@ const SCHEMES = ['light', 'dark'];
 
 // What a reader (system.js, system-web.js) last found. `base` holds a whole
 // desktop theme and only fits its own scheme; `accent` fits both.
-let system = { scheme: null, accent: null, base: null };
+let system = { scheme: null, accent: null, base: null, background: null };
 let app = { scheme: 'system', colors: {}, system: true };
 
 let theme = { scheme: 'dark', colors: buildColors('dark') };
+let lastBackground = null;
 const listeners = new Set();
 
 function update() {
-	const from = app.system ? system : { scheme: null, accent: null, base: null };
+	const from = app.system ? system : { scheme: null, accent: null, base: null, background: null };
 	const scheme = app.scheme === 'system' ? from.scheme ?? 'dark' : app.scheme;
 	const accent = from.accent ?? from.base?.accent;
 	const base = from.base && from.scheme === scheme ? from.base : accent ? { accent } : {};
 	const { light, dark, ...both } = app.colors;
 	const colors = buildColors(scheme, base, { ...both, ...{ light, dark }[scheme] });
+	const background = from.background ?? null;
 
-	const same = scheme === theme.scheme && COLOR_NAMES.every((name) => colors[name] === theme.colors[name]);
+	const same = scheme === theme.scheme && background === lastBackground && COLOR_NAMES.every((name) => colors[name] === theme.colors[name]);
 	if (same) return;
+	lastBackground = background;
 	theme = { scheme, colors };
 	// Elements using a color name follow this; see applyClasses in tw.js.
 	setThemeTokens(toVars(colors));
 	for (const fn of [...listeners]) fn(theme);
 }
 
-export function setSystemTheme({ scheme = null, accent = null, base = null }) {
-	system = { scheme, accent, base };
+export function setSystemTheme({ scheme = null, accent = null, base = null, background = null }) {
+	system = { scheme, accent, base, background };
 	update();
+}
+
+/** The desktop's own colors and wallpaper, before the app's overrides. */
+export function getSystemTheme() {
+	return {
+		scheme: system.scheme,
+		accent: system.accent,
+		base: system.base ? { ...system.base } : null,
+		background: system.background
+	};
 }
 
 function checkColors(colors) {

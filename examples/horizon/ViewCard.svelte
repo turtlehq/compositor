@@ -48,13 +48,13 @@
     y={0}
     width={frameW}
     height={frameH}>
-    <text class="text-[13px] font-medium text-[#9a918a]">{`${Math.round(labelW)} × ${Math.round(labelH)}`}</text>
-    <text class="text-[11px] font-medium text-[#9a918a] opacity-80">{`depth ${depth}`}</text>
+    <text class="text-[13px] font-medium text-[var(--hl-muted)]">{`${Math.round(labelW)} × ${Math.round(labelH)}`}</text>
+    <text class="text-[11px] font-medium text-[var(--hl-muted)] opacity-80">{`depth ${depth}`}</text>
   </box>
 
   <!-- Harness chrome: view title + mount counter (split actions live in the ⋯ menu). -->
   <box class="absolute left-3 right-3 top-3 z-10 flex flex-row items-center gap-2 min-w-0">
-    <text class="text-xs font-semibold text-[#ece7e2]" objectName={`view-title-${viewId}`}>{title}</text>
-    <text class="text-[11px] text-[#9a918a]" objectName={`mount-${viewId}`}>{`m:${mounts}`}</text>
+    <text class="text-xs font-semibold text-[var(--hl-fg)]" objectName={`view-title-${viewId}`}>{title}</text>
+    <text class="text-[11px] text-[var(--hl-muted)]" objectName={`mount-${viewId}`}>{`m:${mounts}`}</text>
   </box>
 </box>

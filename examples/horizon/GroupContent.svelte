@@ -18,7 +18,7 @@
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from './scroll-motion.js'
   import { curveByName, groupSlidePlan, sampleGroupSlide } from './group-motion.js'
-  import { HL_GLASS, HL_NESTED, HORIZON_METRICS, MOTION } from './tokens.js'
+  import { HL_GLASS, HL_NESTED, HORIZON_METRICS, MOTION } from './palette.js'
   import GroupContentRecursive from './GroupContent.svelte'
   import {
     applyJunctionResize,
@@ -101,7 +101,7 @@
   const isGlass = $derived(material === 'glass')
   const isLitRim = $derived(rim === 'lit')
   // Active nested tabs and the L3 well beneath them share one hairline border.
-  const wellBorder = $derived(isGlass ? `border-[${HL_GLASS.borderSubtle}]` : 'border-[#5e5854]/35')
+  const wellBorder = $derived(isGlass ? `border-[${HL_GLASS.borderSubtle}]` : 'border-[var(--hl-frame)]/35')
   const tabHClass = `h-[${HORIZON_METRICS.tabBarHeight}px]`
   const tabWClass = `w-[${HORIZON_METRICS.tabBarHeight}px]`
   const nestedLayer2 = $derived(isGlass ? HL_NESTED.glass.layer2 : HL_NESTED.solid.layer2)
@@ -111,12 +111,12 @@
   const barHover = $derived(
     isGlass
       ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-      : 'hover:bg-[#3c3937] hover:border-[#5e5854]/65'
+      : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'
   )
   const menuOpenLook = $derived(
     isGlass
       ? `bg-[${HL_GLASS.layer3hover}] border-[${HL_GLASS.borderHover}]`
-      : 'bg-[#3c3937] border-[#5e5854]/65'
+      : 'bg-[var(--hl-layer3hover)] border-[var(--hl-frame)]/65'
   )
 
   const solved = $derived.by(() => {
@@ -933,8 +933,8 @@ Component {
           ? `border-[${HL_GLASS.solidRimFocused}]`
           : `border-[${HL_GLASS.solidRim}]`
         : paneFocused
-          ? 'border-[#5e5854]/75'
-          : 'border-[#5e5854]/40'}
+          ? 'border-[var(--hl-frame)]/75'
+          : 'border-[var(--hl-frame)]/40'}
     {@const rimTopColor = isGlass
       ? paneFocused
         ? HL_GLASS.rimTopFocused
@@ -963,8 +963,8 @@ Component {
         class={`absolute rounded-[10px] border bg-[${nestedLayer2}] overflow-hidden ${faceBorder}`}
         x={0}
         y={0}
-        width={Math.max(0, pane.w - 1)}
-        height={Math.max(0, pane.h - 1)}>
+        width={Math.max(0, pane.w)}
+        height={Math.max(0, pane.h)}>
         {#if !activeIsGroup}
           <box
             objectName={`group-pane-well-${pane.id}`}
@@ -1004,35 +1004,35 @@ Component {
                   {@const longTitle = title.length > 16}
                   {@const tabRest = isGlass
                     ? `bg-transparent border-[${HL_GLASS.borderSubtle}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-                    : 'bg-transparent border-[#5e5854]/35 hover:bg-[#3c3937] hover:border-[#5e5854]/65'}
+                    : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}
                   <box
                     {@attach attachTab(pane.id, tabId)}
                     objectName={`group-tab-${tabId}`}
                     role="tab"
                     aria-selected={isActive}
                     tabindex={isActive ? 0 : -1}
-                    class={`group relative flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden transition duration-${effectiveHoverMs} ease-out ${isCollapsed ? `justify-center gap-0 px-[7px] ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? `${wellBorder} bg-[${nestedTabActive}]` : tabRest}`}
+                    class={`group relative flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden transition duration-${effectiveHoverMs} ease-out ${isCollapsed ? `justify-center gap-0 px-0 ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? `${wellBorder} bg-[${nestedTabActive}]` : tabRest}`}
                     onpointerdown={(ev) => handleTabPointerDown(ev, pane, idx, tabId)}
                     onkeydown={(ev) => onNestedTabKeyDown(ev, pane, idx, tabId)}
                     onpointermove={onTabDragMove}
                     onpointerup={onTabDragUp}
                     onpointercancel={onTabDragCancel}
                     oncontextmenu={(ev) => emitGroupContextMenu(ev, { region: 'tab', paneId: pane.id, tabId })}>
-                    <icon name={viewIcon(tabId)} class={`w-3 h-3 shrink-0 text-[${groupLayouts[tabId] ? '#56c271' : '#5ab6f8'}]`} />
+                    <icon name={viewIcon(tabId)} class={`w-3 h-3 shrink-0 text-[${groupLayouts[tabId] ? 'var(--hl-tone-success)' : 'var(--hl-accent)'}]`} />
                     {#if !isCollapsed}
                       <text
-                        class={`text-xs font-medium ${longTitle ? 'truncate max-w-[112px]' : ''} ${isActive ? 'text-[#ece7e2]' : 'text-[#9a918a] group-hover:text-[#ece7e2]'}`}>
+                        class={`text-xs font-medium ${longTitle ? 'truncate max-w-[112px]' : ''} ${isActive ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'}`}>
                         {title}
                       </text>
                       <button
                         objectName={`group-tab-close-${tabId}`}
-                        class={`flex items-center justify-center w-4 h-4 rounded-[3px] shrink-0 ${isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'} hover:bg-[#ece7e2]/14`}
+                        class={`flex items-center justify-center w-4 h-4 rounded-[3px] shrink-0 ${isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'} hover:bg-[var(--hl-fg)]/14`}
                         onpointerdown={(ev) => ev.stopPropagation?.()}
                         onclick={(ev) => {
                           ev.stopPropagation?.()
                           handleCloseTab(pane, tabId)
                         }}>
-                        <icon name="x" class="w-3 h-3 text-[#9a918a]" />
+                        <icon name="x" class="w-3 h-3 text-[var(--hl-muted)]" />
                       </button>
                     {/if}
                   </box>
@@ -1043,22 +1043,22 @@ Component {
               aria-label="Scroll nested tabs left"
               class={`group absolute z-2 left-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${nov && nov.leftCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
               onclick={() => scrollTabsStep(pane, -1)}>
-              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[#ece7e2]/35 group-hover:bg-[#ece7e2]/75' : 'bg-[#5e5854] group-hover:bg-[#ece7e2]/60'}`} />
+              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`} />
             </button>
             <button
               objectName={`group-scroll-right-${pane.id}`}
               aria-label="Scroll nested tabs right"
               class={`group absolute z-2 right-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${nov && nov.rightCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
               onclick={() => scrollTabsStep(pane, 1)}>
-              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[#ece7e2]/35 group-hover:bg-[#ece7e2]/75' : 'bg-[#5e5854] group-hover:bg-[#ece7e2]/60'}`} />
+              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`} />
             </button>
           </box>
           {#if !minimalHeader}
             <button
               objectName={`group-add-${pane.id}`}
-              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'border-[#5e5854]/35 bg-[#2e2b2a] hover:bg-[#3c3937] hover:border-[#5e5854]/65'}`}
+              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'border-[var(--hl-frame)]/35 bg-[var(--hl-layer3muted)] hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}`}
               onclick={() => handleAddTab(pane)}>
-              <icon name="plus" class="w-3 h-3 text-[#9a918a]" />
+              <icon name="plus" class="w-3 h-3 text-[var(--hl-muted)]" />
             </button>
           {/if}
           <box class={`flex-1 min-w-0 ${tabHClass}`} />
@@ -1067,7 +1067,7 @@ Component {
             aria-expanded={menuPaneId === pane.id}
             class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${menuPaneId === pane.id ? menuOpenLook : `border-transparent ${barHover}`}`}
             onclick={() => { menuPaneId = menuPaneId === pane.id ? null : pane.id }}>
-            <icon name="more-horizontal" class="w-3 h-3 text-[#9a918a]" />
+            <icon name="more-horizontal" class="w-3 h-3 text-[var(--hl-muted)]" />
           </button>
           {#if !compactHeader}
             <button
@@ -1079,14 +1079,14 @@ Component {
                 const activeId = pane.config.tabs[pane.config.activeTabIndex]
                 if (activeId) onGroupPinView?.(groupId, pane.id, activeId)
               }}>
-              <icon name="pin" class="w-3 h-3 text-[#9a918a]" />
+              <icon name="pin" class="w-3 h-3 text-[var(--hl-muted)]" />
             </button>
             <button
               objectName={`group-close-pane-${pane.id}`}
               aria-label="Close pane"
-              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border border-transparent shrink-0 hover:bg-[#f06a62]/18 hover:border-[#f06a62]/55`}
+              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border border-transparent shrink-0 hover:bg-[var(--hl-tone-danger)]/18 hover:border-[var(--hl-tone-danger)]/55`}
               onclick={() => handleClosePane(pane)}>
-              <icon name="x" class="w-3 h-3 text-[#9a918a]" />
+              <icon name="x" class="w-3 h-3 text-[var(--hl-muted)]" />
             </button>
           {/if}
         </box>
@@ -1162,7 +1162,7 @@ Component {
       onpointercancel={onResizerUp}
       ondblclick={() => onResizerDoubleClick(rz)}
       onkeydown={(ev) => onResizerKeyDown(ev, rz)}>
-      <box class={`rounded-full bg-[#5ab6f8] ${isHoriz ? `w-0.5 ${tabHClass}` : `h-0.5 ${tabWClass}`} ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+      <box class={`rounded-full bg-[var(--hl-accent)] ${isHoriz ? `w-0.5 ${tabHClass}` : `h-0.5 ${tabWClass}`} ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
     </box>
   {/each}
 
@@ -1185,7 +1185,7 @@ Component {
       onpointercancel={onJunctionUp}
       ondblclick={() => onJunctionDoubleClick(j)}
       onkeydown={(ev) => onJunctionKeyDown(ev, j)}>
-      <box class={`w-1.5 h-1.5 rounded-full bg-[#5ab6f8] ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+      <box class={`w-1.5 h-1.5 rounded-full bg-[var(--hl-accent)] ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
     </box>
   {/each}
 
@@ -1204,52 +1204,52 @@ Component {
         x={rootRect.x + menuX}
         y={rootRect.y + menuY}
         width={184}
-        class={`flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[#1f1d1c]/82 backdrop-blur-[12px]` : 'border-[#5e5854]/65 bg-[#1f1d1c]'}`}>
+        class={`flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[var(--hl-popover)]/82 backdrop-blur-[12px]` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}>
       <!-- H / V split actions moved here from the view cards. -->
       <button
         objectName="group-menu-split-right"
-        class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+        class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
         onclick={() => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'right') }}>
-        <text class="text-xs text-[#ece7e2]">Split H</text>
-        <text class={`text-[10px] font-mono ${canH ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canH ? 'right' : 'min'}</text>
+        <text class="text-xs text-[var(--hl-fg)]">Split H</text>
+        <text class={`text-[10px] font-mono ${canH ? 'text-[var(--hl-muted)]' : 'text-[var(--hl-tone-danger)]'}`}>{canH ? 'right' : 'min'}</text>
       </button>
       <button
         objectName="group-menu-split-down"
-        class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+        class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
         onclick={() => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'down') }}>
-        <text class="text-xs text-[#ece7e2]">Split V</text>
-        <text class={`text-[10px] font-mono ${canV ? 'text-[#9a918a]' : 'text-[#f06a62]'}`}>{canV ? 'down' : 'min'}</text>
+        <text class="text-xs text-[var(--hl-fg)]">Split V</text>
+        <text class={`text-[10px] font-mono ${canV ? 'text-[var(--hl-muted)]' : 'text-[var(--hl-tone-danger)]'}`}>{canV ? 'down' : 'min'}</text>
       </button>
       {#if mp}
         <button
           objectName="group-menu-new-tab"
-          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
           onclick={() => { const p = mp; menuPaneId = null; handleAddTab(p) }}>
-          <text class="text-xs text-[#ece7e2]">New Tab</text>
-          <text class="text-[10px] font-mono text-[#9a918a]">+</text>
+          <text class="text-xs text-[var(--hl-fg)]">New Tab</text>
+          <text class="text-[10px] font-mono text-[var(--hl-muted)]">+</text>
         </button>
         <button
           objectName="group-menu-pin"
-          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
           onclick={() => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; if (vid) onGroupPinView?.(groupId, pid, vid) }}>
-          <text class="text-xs text-[#ece7e2]">Pin Active Tab</text>
+          <text class="text-xs text-[var(--hl-fg)]">Pin Active Tab</text>
         </button>
       {/if}
-      <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[#5e5854]/35'}`} />
+      <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
       {#if onNewGroupTab && mp}
         <button
           objectName="group-menu-new-group"
-          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[#3c3937]'}`}
+          class={`flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
           onclick={() => handleNewGroupTab(mp)}>
-          <text class="text-xs text-[#ece7e2]">New Group Tab</text>
-          <text class="text-[10px] font-mono text-[#9a918a]">nested</text>
+          <text class="text-xs text-[var(--hl-fg)]">New Group Tab</text>
+          <text class="text-[10px] font-mono text-[var(--hl-muted)]">nested</text>
         </button>
       {/if}
       <button
         objectName="group-menu-close"
-        class="flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] hover:bg-[#f06a62]/18"
+        class="flex flex-row items-center justify-between w-full px-2 py-1.5 rounded-[5px] hover:bg-[var(--hl-tone-danger)]/18"
         onclick={() => handleClosePane(mp)}>
-        <text class="text-xs text-[#f06a62]">Close Pane</text>
+        <text class="text-xs text-[var(--hl-tone-danger)]">Close Pane</text>
       </button>
       </box>
     </portal>

@@ -352,6 +352,8 @@ export default createRenderer({
 					property real vbW: 24
 					property real vbH: 24
 					anchors.fill: parent
+					preferredRendererType: Shape.CurveRenderer
+					antialiasing: true
 					transform: Scale {
 						xScale: root.width / Math.max(1, root.vbW)
 						yScale: root.height / Math.max(1, root.vbH)
@@ -428,6 +430,8 @@ export default createRenderer({
 					property real vbW: 24
 					property real vbH: 24
 					anchors.fill: parent
+					preferredRendererType: Shape.CurveRenderer
+					antialiasing: true
 					transform: Scale {
 						xScale: root.width / Math.max(1, root.vbW)
 						yScale: root.height / Math.max(1, root.vbH)
