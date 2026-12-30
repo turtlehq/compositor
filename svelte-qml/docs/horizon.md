@@ -42,11 +42,14 @@ All paths are under `examples/horizon/` unless noted.
   The vendored snapshot is stamped `d1882ec`, which is not in the current
   `compositor` history, so a sync will pull newer core — run the Horizon tests
   before committing that update.
-- `formula-motion.js`: bundled from the separate `formula-motion` repo
-  (`src/horizon/index.ts`) by `node scripts/sync-formula-motion.mjs` (override
-  with `FORMULA_MOTION_DIR`). Neither the legacy sibling path nor the
-  `~/turtle/lab/sandbox/formula-motion` fallback exists on this host today;
-  set `FORMULA_MOTION_DIR` to an explicit checkout if you need to sync it.
+- `formula-motion.js`: bundled from the in-repo canonical source at
+  `formula-motion/` (`src/horizon/index.ts`) by
+  `node scripts/sync-formula-motion.mjs` (override with `FORMULA_MOTION_DIR`).
+  The header records the committed source-tree hash, so run its `bun test`
+  gates in `formula-motion/`, commit source changes there, then sync and commit
+  the vendor refresh. Use `node scripts/sync-formula-motion.mjs --check` to
+  fail clearly when the vendored bundle is stale; both dirty source and stale
+  bundles are rejected with an explicit message.
 
 Stage comments and the `justfile` cite ADR-0012; the ADR lives upstream in
 `compositor/docs/adr/0012-shared-layout-core-and-pane-vantage.md`, not in this

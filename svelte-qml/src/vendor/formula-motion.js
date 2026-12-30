@@ -1,5 +1,5 @@
 // generated, do not edit
-// Source: formula-motion @ a7e8272af080862a2fe14bd9a7cc29224d364708
+// Source: formula-motion @ 567ca6509d831bb1502cbbd58e2954b391e103b4
 // Command: node scripts/sync-formula-motion.mjs
 var __defProp = Object.defineProperty;
 var __defProps = Object.defineProperties;
@@ -21,7 +21,7 @@ var __spreadValues = (a, b) => {
 };
 var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/horizon/formulas.ts
+// src/horizon/formulas.ts
 function buildReflow() {
   const rem = "$sub(1, $clamp($eased, 0, 1))";
   const active = `$gt(${rem}, 0.0005)`;
@@ -97,7 +97,7 @@ var HORIZON_MOTION_FORMULAS = {
   }
 };
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/formula-core/parse.ts
+// src/formula-core/parse.ts
 var ParseError = class extends Error {
   constructor(message) {
     super(message);
@@ -265,7 +265,7 @@ function parse(expr, dialect) {
   return parseInfixTokens(tokens);
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/formula-core/registry.ts
+// src/formula-core/registry.ts
 var builtins = {
   $add: (args) => args.reduce((s, a) => s + Number(a), 0),
   $sub: (args) => Number(args[0]) - Number(args[1]),
@@ -291,7 +291,7 @@ function callBuiltin(name, argNodes, ctx, evalChild) {
 }
 var V1_BUILTIN_NAMES = Object.keys(builtins);
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/formula-core/context.ts
+// src/formula-core/context.ts
 function normalizeValue(value) {
   if (value === void 0) {
     return null;
@@ -315,7 +315,7 @@ function resolveField(ctx, path, scope) {
   return normalizeValue(cur);
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/motion/spring.ts
+// src/motion/spring.ts
 function springFromResponse(responseSec, dampingRatio, mass = 1) {
   const safeResp = Math.max(0.02, responseSec);
   const safeMass = Math.max(0.01, mass);
@@ -382,7 +382,7 @@ function stepSpring1D(current, velocity, target, dtSec, params, posEpsilon = 0.3
   return { value: nextVal, velocity: dy, settled: false };
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/motion/registry.ts
+// src/motion/registry.ts
 function num(value) {
   return Number(value);
 }
@@ -554,7 +554,7 @@ function assertAdditiveRegistry(registry) {
   }
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/motion/compile.ts
+// src/motion/compile.ts
 var FROZEN_BUILTINS = new Set(V1_BUILTIN_NAMES);
 function arityLabel(minArgs, maxArgs) {
   return maxArgs === Infinity ? `at least ${minArgs}` : `${minArgs}..${maxArgs}`;
@@ -699,7 +699,7 @@ function compileAst(node, registry) {
   return { evaluate: compiled.fn, deps: depsList };
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/motion/evaluate.ts
+// src/motion/evaluate.ts
 var validated = /* @__PURE__ */ new WeakSet();
 function ensureRegistry(registry) {
   if (validated.has(registry)) return;
@@ -733,7 +733,7 @@ function createExpressionCompiler(registry = MOTION_REGISTRY_V1) {
   };
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/motion/channels.ts
+// src/motion/channels.ts
 function compileChannelGroup(compiler, expressions) {
   const compiled = {};
   const deps = {};
@@ -760,7 +760,7 @@ function compileChannelGroup(compiler, expressions) {
   };
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/horizon/sheet.ts
+// src/horizon/sheet.ts
 function createHorizonMotionSheet(registry = MOTION_REGISTRY_V2) {
   const compiler = createExpressionCompiler(registry);
   const curves = compileChannelGroup(compiler, HORIZON_MOTION_FORMULAS.curves);
@@ -897,7 +897,7 @@ function sampleTabFlip(sheet, prevLeft, nextLeft, threshold = 1) {
   return { delta: Number(out.delta), include: Boolean(out.include) };
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/horizon/geometry.ts
+// src/horizon/geometry.ts
 var HORIZON_GEOMETRY_FORMULAS = {
   tokens: {
     paneInset: "$add($borderWidth, $panePadding)",
@@ -971,7 +971,7 @@ function sampleDerivedTokens(sheet, inputs = {}) {
   };
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/motion/types.ts
+// src/motion/types.ts
 function formula(expr) {
   return { expr };
 }
@@ -979,7 +979,7 @@ function isFormula(value) {
   return typeof value === "object" && value !== null && typeof value.expr === "string";
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/motion/tree.ts
+// src/motion/tree.ts
 var FIELD_KEYS = [
   "enabled",
   "durationMs",
@@ -1174,7 +1174,7 @@ function createMotionTree(definition, registry = MOTION_REGISTRY_V1) {
   };
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/horizon/tree.ts
+// src/horizon/tree.ts
 var horizonAnimationTree = createMotionTree({
   global: {
     enabled: true,
@@ -1284,7 +1284,7 @@ function resolveHorizonAnimationLeaf(leaf, motion, cause = "pointer", overrides)
   };
 }
 
-// ../../../../turtle/lab/sandbox/formula-motion/src/horizon/adapter.ts
+// src/horizon/adapter.ts
 var GHOST_LERP_SPEED = 24;
 var TAB_FLIP_THRESHOLD_PX = 1;
 var horizonMotionSheet = createHorizonMotionSheet();

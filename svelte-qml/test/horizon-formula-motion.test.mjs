@@ -6,7 +6,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { runFormulaMotionParitySuite } from './qml/formula-motion-fixtures.js'
-import { bundleFormulaMotion, OUT_FILE, resolveFormulaMotionRoot } from '../scripts/sync-formula-motion.mjs'
+import {
+	bundleFormulaMotion,
+	DEFAULT_FORMULA_MOTION_ROOT,
+	formulaMotionDirty,
+	OUT_FILE,
+	resolveFormulaMotionRoot
+} from '../scripts/sync-formula-motion.mjs'
 
 const run = promisify(execFile)
 const cwd = fileURLToPath(new URL('..', import.meta.url))
@@ -48,10 +54,7 @@ test(
 
 const fRoot = resolveFormulaMotionRoot()
 const fExists = existsSync(path.join(fRoot, 'src/horizon/index.ts'))
-const fDirty =
-	fExists &&
-	(spawnSync('git', ['-C', fRoot, 'status', '--porcelain'], { encoding: 'utf8' }).stdout || '').trim().length >
-		0
+const fDirty = fExists && formulaMotionDirty(fRoot).length > 0
 
 test(
 	'vendored formula-motion.js matches fresh bundle from formula-motion',
@@ -63,6 +66,22 @@ test(
 	async () => {
 		const expected = (await bundleFormulaMotion(fRoot)).code
 		const actual = readFileSync(OUT_FILE, 'utf8')
-		assert.equal(actual, expected, 'src/vendor/formula-motion.js is stale — run node scripts/sync-formula-motion.mjs')
+		assert.equal(
+			actual,
+			expected,
+			'src/vendor/formula-motion.js is stale — run node scripts/sync-formula-motion.mjs'
+		)
 	}
 )
+
+test('formula-motion resolves to the in-repo canonical source by default', () => {
+	assert.equal(path.basename(DEFAULT_FORMULA_MOTION_ROOT), 'formula-motion')
+	assert.equal(
+		existsSync(path.join(DEFAULT_FORMULA_MOTION_ROOT, 'src/horizon/index.ts')),
+		true,
+		`canonical formula-motion source missing at ${DEFAULT_FORMULA_MOTION_ROOT}`
+	)
+	if (!process.env.FORMULA_MOTION_DIR) {
+		assert.equal(fRoot, DEFAULT_FORMULA_MOTION_ROOT)
+	}
+})

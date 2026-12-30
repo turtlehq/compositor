@@ -343,6 +343,18 @@ test:
 check:
     npm run check
 
+# Canonical formula-motion source gates (bun unit tests + typecheck).
+formula-motion-test:
+    cd formula-motion && bun test && bun run typecheck
+
+# Re-bundle src/vendor/formula-motion.js from the in-repo canonical source.
+sync-formula-motion:
+    node scripts/sync-formula-motion.mjs
+
+# Fail if the vendored formula-motion bundle is stale or the source is dirty.
+check-formula-motion:
+    node scripts/sync-formula-motion.mjs --check
+
 # All tests on Linux, in the VM. `just test-vm menus` runs only those; `--repeat=3`, `--from=DIR`.
 test-vm *args:
     zx scripts/test-vm.mjs {{args}}
