@@ -198,7 +198,7 @@ export async function call(method, params, port = hubPort()) {
 	try {
 		response = await fetch(`http://127.0.0.1:${port}/call`, { method: 'POST', body: JSON.stringify({ method, params }) });
 	} catch {
-		throw new Error('The svelte-qml devtools are not running. Start them with `pnpm devtools` in lab/sandbox/svelte-qml.');
+		throw new Error('The svelte-qml devtools are not running. Start them with `pnpm devtools` in svelte-qml/.');
 	}
 	const body = await response.json();
 	if (!response.ok) throw new Error(body.error);

@@ -32,11 +32,11 @@ All paths are under `examples/horizon/` unless noted.
 `// generated, do not edit`. Horizon-local pure helpers above are editable.
 
 - `horizon-core.js`: bundled from the shared layout core
-  (`horizon-layout/src/lib/core/index.ts`) by
+  (`src/lib/core/index.ts`) by
   `node scripts/sync-horizon-core.mjs` (set `HORIZON_LAYOUT_DIR` to override;
-  refuses a dirty upstream `src/lib/core`). On this Linux host that repo is now
-  **`~/repos/turtlehq/compositor`** (`src/lib/core/`, exported as
-  `@turtle.tech/compositor/core`; see its `docs/adr/0012-shared-layout-core-and-pane-vantage.md`).
+  refuses a dirty upstream `src/lib/core`). The core lives at the root of this
+  repo (`../src/lib/core/`, exported as `@turtle.tech/compositor/core`; see
+  `docs/adr/0012-shared-layout-core-and-pane-vantage.md`).
   The vendored snapshot is stamped `d1882ec`, which is not in the current
   `compositor` history, so a sync will pull newer core — run the Horizon tests
   before committing that update.
@@ -52,7 +52,7 @@ repo's `docs/adr/`.
 
 ## Run and inspect
 
-From `lab/sandbox/svelte-qml`:
+From `svelte-qml/`:
 
 | Command | What it opens |
 | --- | --- |

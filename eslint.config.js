@@ -11,14 +11,16 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
-	// Electrobun wrapper build output (kept out of the root .gitignore).
+	// Electrobun wrapper build output (kept out of the root .gitignore), and the
+	// nested svelte-qml project which is linted by its own tooling.
 	{
 		ignores: [
 			'desktop/dist/**',
 			'desktop/build/**',
 			'desktop/artifacts/**',
 			'desktop/.hutch/**',
-			'desktop/node_modules/**'
+			'desktop/node_modules/**',
+			'svelte-qml/**'
 		]
 	},
 	js.configs.recommended,

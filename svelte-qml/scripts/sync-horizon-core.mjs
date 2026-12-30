@@ -16,7 +16,9 @@ export function resolveHorizonRoot() {
 		return path.resolve(process.env.HORIZON_LAYOUT_DIR);
 	}
 	const candidates = [
-		// Shared layout core now lives in `compositor` (same parent repo dir as turtleos).
+		// svelte-qml lives inside the compositor repo; core is its parent's src/lib/core.
+		path.resolve(Q_ROOT, '..'),
+		// Older checkouts where compositor sat beside turtleos.
 		path.resolve(Q_ROOT, '../../../../../turtlehq/compositor'),
 		path.join(homedir(), 'repos/turtlehq/compositor'),
 		// Older `horizon-layout` checkouts (macOS dev machine / lab sandbox).
