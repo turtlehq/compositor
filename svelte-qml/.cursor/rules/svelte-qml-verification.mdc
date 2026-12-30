@@ -1,0 +1,82 @@
+---
+description: Dual-renderer (Web + QML) verification ladder for Trellis pipeline and misc agents
+alwaysApply: true
+---
+
+# svelte-qml — dual-renderer verification
+
+Web e2e and `pnpm check` alone **do not** prove QML mount safety. See `docs/testing.md` and ADR-0002 (`docs/adr/0002-spread-attribute-integrity.md`).
+
+## Coordination
+
+**One pipeline tab per parity slice.** Do not refactor `src/bits/**`, `examples/Bits.svelte`, or shared `tw.js` / `renderer*.js` in parallel misc tabs on the same checkout. Peer roster: `node ~/.cursor/hooks/trellis-peers.mjs --workspace .`
+
+Visual web/QML parity (dialog chrome, shadows, blur): label **`cohesion`** and invoke **synthesist** before architect spec when the wedge is appearance, not solver-only.
+
+## Issue checks
+
+Trellis-VCS for this lab repo is on the **parent desk** until this folder has its own `.trellis/`:
+
+```bash
+trellis issue check <id> --path ~/repos/turtlehq/turtleos
+```
+
+Slice specs live under `docs/issues/sqml-parity-*/summary.md` with `test:*` AC mirrors.
+
+## Spread / bits touches
+
+When editing `src/bits/**`, trigger `*.svelte`, `spread-contract.js`, or `renderer-qml-passthrough.js`:
+
+1. Register spreads in `src/bits/spread-contract.js` + `TRIGGER_SPREAD_BUILDERS`.
+2. Run `just test` (includes `bits-spread-contract`).
+3. Run `just test-qml-mounts` when `qmltestrunner` is on PATH.
+
+## Pipeline `## Verification`
+
+### Executor → reviewer
+
+```markdown
+## Verification
+
+- pnpm check: exit 0
+- trellis issue check <slice-id> --path ~/repos/turtlehq/turtleos: pass
+- qml mounts: deferred to reviewer (`just test-qml-mounts`) 
+- e2e: deferred to reviewer (`pnpm test:e2e`)
+```
+
+Run `just test-qml-mounts` yourself when Qt is available before deferring. After `src/renderer*.js` or showcase changes, cite `just local-selftest` or `bun run agent:smoke` if you ran it.
+
+### Reviewer → strategist (PASS)
+
+```markdown
+## Verification
+
+- pnpm check: exit 0
+- just test-qml-mounts: exit 0
+- pnpm test:e2e: exit 0
+- REVIEW: PASS on <impl-id>
+```
+
+**Invalid PASS:** Playwright green without a green QML mount line when the wedge touched bits, layout, or either renderer.
+
+If `qmltestrunner` or Qt is missing on the reviewer host, document waiver explicitly, e.g. `qml mounts: waived — no qmltestrunner on host; verified on <machine>` and keep impl in queue until a Qt host confirms.
+
+## Looking at the running app
+
+The mount tests call `clicked()` on items directly, so they pass even when something covers the button. When a change touches dialogs, menus, popovers, focus, shadows, blur or transitions, the reviewer also checks it with the `svelte-qml-devtools` MCP tools:
+
+1. Run `pnpm devtools` if no devtools window is open. It opens a window, so not on a machine without a display.
+2. Use `tree` to find ids, then `click` and `type`. The answer to `click` says which element really got it.
+3. Take a `screenshot` for appearance. Offscreen Qt leaves out elements with shadows or blur, so use a real window.
+
+Add what you saw to `## Verification`, e.g. `- devtools: clicked Dialog, backdrop closes it, shadow shows`. It does not replace the QML mount line.
+
+## Agent smoke (stop hook)
+
+`.agent/verify.json` runs the smoke on stop when UI globs match: unit tests, `just test-qml-mounts` and `just local-selftest`. It does not run Playwright.
+
+```bash
+pnpm run agent:smoke
+```
+
+Exit **0** pass · **1** failure · **2** `just` or Qt not installed

@@ -17,3 +17,6 @@ desktop/build/
 desktop/artifacts/
 desktop/.hutch/
 desktop/node_modules/
+
+# Nested svelte-qml project (own justfile/tooling/formatting)
+svelte-qml/

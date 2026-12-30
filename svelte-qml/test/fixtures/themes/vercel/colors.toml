@@ -1,0 +1,32 @@
+# Generated from shell-builder-prototype preset "vercel" (dark mode)
+mode = "dark"
+
+accent = "#ffffff"
+selection = "#333333"
+muted = "#a4a4a4"
+
+background = "#000000"
+dark_background = "#000000"
+darker_background = "#000000"
+lighter_background = "#090909"
+
+foreground = "#ffffff"
+dark_foreground = "#7d7d7d"
+light_foreground = "#e8e8e8"
+bright_foreground = "#ffffff"
+
+red = "#ff5b5b"
+yellow = "#ffaf0b"
+orange = "#f88a3d"
+green = "#58c66e"
+cyan = "#00c3c5"
+blue = "#2671f4"
+magenta = "#d488ec"
+brown = "#884c22"
+
+bright_red = "#ff7979"
+bright_yellow = "#ffbd37"
+bright_green = "#76d088"
+bright_cyan = "#2ececf"
+bright_blue = "#4d8bf6"
+bright_magenta = "#dc9def"

@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dashboard-01 · design mockup</title>
+<meta name="doc-source" content="./dashboard-01_design.md@ad0e25a42c07565e3c85efafd29ce14c5996779b">
+<style>
+:root {
+  color-scheme: dark;
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #111111;
+  --card-foreground: #fafafa;
+  --popover: #090909;
+  --popover-foreground: #fafafa;
+  --primary: #e5e5e5;
+  --primary-foreground: #000000;
+  --secondary: #262626;
+  --secondary-foreground: #fafafa;
+  --muted: #1b1b1b;
+  --muted-foreground: #a1a1a1;
+  --accent: #171717;
+  --accent-foreground: #fafafa;
+  --destructive: #ff6467;
+  --border: #3f3f3f;
+  --input: #3f3f3f;
+  --ring: #737373;
+  --sidebar: #111111;
+  --sidebar-foreground: #fafafa;
+  --sidebar-accent: #282828;
+  --sidebar-border: #3f3f3f;
+  --chart-desktop: #80aee7;
+  --chart-mobile: #80bc88;
+
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-xl: 12px;
+  --r-pill: 9999px;
+  --s-xs: 4px;
+  --s-sm: 8px;
+  --s-md: 12px;
+  --s-lg: 16px;
+  --s-xl: 24px;
+  --d-fast: 150ms;
+  --d-drawer: 300ms;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "JetBrains Mono", monospace;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #000000;
+  --card: #f7f7f7;
+  --card-foreground: #000000;
+  --popover: #ffffff;
+  --popover-foreground: #000000;
+  --primary: #000000;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #000000;
+  --muted: #ededed;
+  --muted-foreground: #686868;
+  --accent: #f5f5f5;
+  --accent-foreground: #000000;
+  --destructive: #db000a;
+  --border: #c0c0c0;
+  --input: #c0c0c0;
+  --ring: #a1a1a1;
+  --sidebar: #f7f7f7;
+  --sidebar-foreground: #000000;
+  --sidebar-accent: #dedede;
+  --sidebar-border: #c0c0c0;
+  --chart-desktop: #0066cc;
+  --chart-mobile: #008000;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+:root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #050505;
+  color: var(--foreground);
+  font: 14px/1.45 var(--sans);
+}
+:root[data-theme="light"] body { background: #e5e5e5; }
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.bench {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.harness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  padding: 10px 14px;
+}
+.harness h1 {
+  margin: 0;
+  font: 600 14px/1.2 var(--mono);
+}
+.harness .sub {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--d-fast);
+}
+.btn:hover { background: var(--accent); }
+.btn[aria-pressed="true"], .btn.primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.stage-wrap {
+  display: flex;
+  justify-content: center;
+}
+.stage {
+  position: relative;
+  width: 1200px;
+  max-width: 100%;
+  min-height: 760px;
+  display: flex;
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+  transition: width var(--d-fast);
+}
+.stage[data-vp="tablet"] { width: 820px; }
+.stage[data-vp="mobile"] { width: 420px; }
+.sidebar {
+  width: 248px;
+  flex: none;
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+  border-right: 1px solid var(--sidebar-border);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stage[data-collapsed="true"] .sidebar { width: 56px; padding: 12px 8px; }
+.stage[data-vp="mobile"] .sidebar { display: none; }
+.stage[data-vp="mobile"][data-mobile-nav="true"] .sidebar {
+  display: flex;
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 30;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.45);
+}
+.nav-group { display: flex; flex-direction: column; gap: 3px; }
+.nav-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  padding: 4px 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.stage[data-collapsed="true"] .hide-collapsed { display: none; }
+.nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--sidebar-foreground);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.nav-btn:hover, .nav-btn[aria-current="page"] { background: var(--sidebar-accent); }
+.inp {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--input);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+  width: 100%;
+}
+.inset {
+  flex: 1;
+  min-width: 0;
+  background: var(--background);
+  display: flex;
+  flex-direction: column;
+}
+.site-header {
+  height: 56px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.content {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.stage[data-vp="tablet"] .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stage[data-vp="mobile"] .cards { grid-template-columns: minmax(0, 1fr); }
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.metric {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.badge.done {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+.badge.secondary {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  border-color: transparent;
+}
+.chart-wrap {
+  position: relative;
+  height: 210px;
+  border-bottom: 1px solid var(--border);
+}
+.chart-wrap svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.chart-hits {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.chart-hit {
+  flex: 1;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: crosshair;
+}
+.chart-hit:hover, .chart-hit:focus-visible {
+  background: rgba(128, 174, 231, 0.14);
+}
+.tooltip {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  z-index: 10;
+  pointer-events: none;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 6px 10px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  padding: 4px 2px 0;
+}
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--r-lg);
+  background: var(--muted);
+  border: 1px solid var(--border);
+}
+.tab {
+  border: 0;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: var(--r-md);
+  font-size: 12px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.tab[aria-selected="true"] {
+  background: var(--background);
+  color: var(--foreground);
+  font-weight: 600;
+}
+.table-box {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+.tr {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  min-height: 38px;
+  font-size: 13px;
+}
+.tr.head {
+  background: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.tr:last-child { border-bottom: 0; }
+.tr[data-selected="true"] { background: var(--muted); }
+.td {
+  padding: 6px 8px;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+.c-chk { width: 36px; flex: none; justify-content: center; }
+.c-hdr { flex: 2; min-width: 140px; }
+.c-typ { width: 152px; flex: none; }
+.c-sts { width: 108px; flex: none; }
+.c-num { width: 64px; flex: none; justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.c-rev { width: 132px; flex: none; }
+.c-act { width: 44px; flex: none; justify-content: flex-end; }
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--muted);
+  font-size: 12px;
+}
+.drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 40;
+  display: flex;
+  justify-content: flex-end;
+}
+.drawer {
+  width: 288px;
+  max-width: 100%;
+  height: 100%;
+  background: var(--background);
+  border-left: 1px solid var(--border);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.col-popover {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--popover);
+}
+.log-panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  padding: 10px 14px;
+  font: 12px/1.45 var(--mono);
+  color: var(--muted-foreground);
+}
+.log-panel ol {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  max-height: 96px;
+  overflow: auto;
+}
+</style>
+</head>
+<body>
+<div class="bench">
+  <header class="harness">
+    <div>
+      <h1>dashboard-01 · Design Studio Mockup (TRL-468)</h1>
+      <div class="sub">Normative token &amp; interaction reference for <a href="./dashboard-01_design.md" style="color:var(--chart-desktop)">dashboard-01_design.md</a> · Sample data labeled (shadcn-svelte upstream rows)</div>
+    </div>
+    <div class="toolbar" role="toolbar" aria-label="Mockup simulation controls">
+      <button class="btn" id="ctl-theme" type="button" aria-pressed="false">Light theme</button>
+      <button class="btn" data-vp-btn="desktop" type="button" aria-pressed="true">Desktop 1200</button>
+      <button class="btn" data-vp-btn="tablet" type="button" aria-pressed="false">Tablet 820</button>
+      <button class="btn" data-vp-btn="mobile" type="button" aria-pressed="false">Mobile 420</button>
+      <button class="btn" id="ctl-motion" type="button" aria-pressed="false">Reduced motion</button>
+    </div>
+  </header>
+
+  <div class="stage-wrap">
+    <div class="stage" id="stage" data-vp="desktop" data-collapsed="false" data-mobile-nav="false">
+      <aside class="sidebar" aria-label="Application">
+        <button class="nav-btn" id="brand-btn" type="button" style="font-weight:600">
+          <span>▣</span><span class="hide-collapsed">Acme Inc.</span>
+        </button>
+        <div class="nav-group" id="nav-main"></div>
+        <div class="nav-group">
+          <div class="nav-label hide-collapsed">Documents (sample)</div>
+          <input class="inp hide-collapsed" id="doc-search" type="search" placeholder="Search docs..." aria-label="Search documents">
+          <div id="nav-docs"></div>
+        </div>
+        <div class="nav-group" style="margin-top:auto" id="nav-sec"></div>
+      </aside>
+
+      <div class="inset">
+        <header class="site-header">
+          <button class="btn" id="sidebar-toggle" type="button" aria-label="Toggle sidebar">☰</button>
+          <strong id="active-title" style="font-size:15px">Documents</strong>
+          <span class="badge secondary" id="row-count-badge">8 sample sections</span>
+          <span style="margin-left:auto"></span>
+          <button class="btn" id="github-btn" type="button">GitHub</button>
+        </header>
+
+        <div class="content">
+          <section class="cards" aria-label="Key metrics">
+            <div class="card"><span class="sub" style="color:var(--muted-foreground);font-size:12px">Total Revenue</span><div style="display:flex;justify-content:space-between;align-items:center"><span class="metric">$1,250.00</span><span class="badge">↑ +12.5%</span></div><span style="font-size:12px">Trending up this month</span></div>
+            <div class="card"><span class="sub" style="color:var(--muted-foreground);font-size:12px">New Customers</span><div style="display:flex;justify-content:space-between;align-items:center"><span class="metric">1,234</span><span class="badge">↓ -20%</span></div><span style="font-size:12px">Down 20% this period</span></div>
+            <div class="card"><span class="sub" style="color:var(--muted-foreground);font-size:12px">Active Accounts</span><div style="display:flex;justify-content:space-between;align-items:center"><span class="metric">45,678</span><span class="badge">↑ +12.5%</span></div><span style="font-size:12px">Engagement exceeds targets</span></div>
+            <div class="card"><span class="sub" style="color:var(--muted-foreground);font-size:12px">Growth Rate</span><div style="display:flex;justify-content:space-between;align-items:center"><span class="metric">4.5%</span><span class="badge">↑ +4.5%</span></div><span style="font-size:12px">Meets growth projections</span></div>
+          </section>
+
+          <section class="card" aria-label="Total Visitors">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+              <div>
+                <strong>Total Visitors</strong>
+                <div id="period-caption" style="font-size:12px;color:var(--muted-foreground)">For the last 30 days</div>
+              </div>
+              <div class="toolbar">
+                <button class="btn" id="tog-desktop" type="button" aria-pressed="true">Desktop</button>
+                <button class="btn" id="tog-mobile" type="button" aria-pressed="true">Mobile</button>
+                <select class="btn" id="period-select" aria-label="Select period">
+                  <option value="7d">Last 7 days</option>
+                  <option value="30d" selected>Last 30 days</option>
+                  <option value="90d">Last 90 days</option>
+                </select>
+              </div>
+            </div>
+            <div id="chart-host"></div>
+          </section>
+
+          <section style="display:flex;flex-direction:column;gap:10px" aria-label="Sections table">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+              <div class="tabs" role="tablist" aria-label="Filter sections by status" id="tabs-host"></div>
+              <div class="toolbar">
+                <input class="inp" id="table-filter" type="search" placeholder="Filter sections..." aria-label="Filter sections..." style="width:200px">
+                <button class="btn" id="cols-toggle" type="button" aria-expanded="false">Customize Columns</button>
+              </div>
+            </div>
+            <div id="cols-bar" class="col-popover" hidden></div>
+            <div id="bulk-host"></div>
+            <div class="table-box" id="table-host"></div>
+          </section>
+        </div>
+      </div>
+
+      <div class="drawer-backdrop" id="drawer-host" hidden></div>
+    </div>
+  </div>
+
+  <section class="log-panel" aria-label="Interaction state log">
+    <strong>Interaction state log</strong>
+    <ol id="log" aria-live="polite"></ol>
+  </section>
+</div>
+
+<script id="logic">
+function thinTicks(rows, maxTicks) {
+  var n = rows.length;
+  if (n <= maxTicks) return rows;
+  var cap = Math.max(2, maxTicks), out = [];
+  for (var t = 0; t < cap; t++) {
+    var idx = Math.round((t * (n - 1)) / (cap - 1));
+    if (out[out.length - 1] !== rows[idx]) out.push(rows[idx]);
+  }
+  return out;
+}
+
+function nextColumns(shown, key, allKeys) {
+  if (shown.indexOf(key) >= 0) {
+    if (shown.length <= 1) return { shown: shown, blocked: true };
+    return { shown: shown.filter(function (k) { return k !== key; }), blocked: false };
+  }
+  return {
+    shown: allKeys.filter(function (k) { return shown.indexOf(k) >= 0 || k === key; }),
+    blocked: false
+  };
+}
+</script>
+
+<script>
+(function () {
+  var SERIES_POINTS = {
+    "7d": [
+      { label: "Jun 23", desktop: 480, mobile: 520 },
+      { label: "Jun 24", desktop: 132, mobile: 180 },
+      { label: "Jun 25", desktop: 141, mobile: 190 },
+      { label: "Jun 26", desktop: 434, mobile: 380 },
+      { label: "Jun 27", desktop: 448, mobile: 490 },
+      { label: "Jun 28", desktop: 149, mobile: 200 },
+      { label: "Jun 29", desktop: 103, mobile: 160 }
+    ],
+    "30d": [
+      { label: "May 31", desktop: 178, mobile: 230 },
+      { label: "Jun 3", desktop: 429, mobile: 380 },
+      { label: "Jun 6", desktop: 294, mobile: 250 },
+      { label: "Jun 9", desktop: 438, mobile: 480 },
+      { label: "Jun 12", desktop: 492, mobile: 420 },
+      { label: "Jun 15", desktop: 307, mobile: 350 },
+      { label: "Jun 18", desktop: 341, mobile: 290 },
+      { label: "Jun 21", desktop: 169, mobile: 210 },
+      { label: "Jun 24", desktop: 132, mobile: 180 },
+      { label: "Jun 27", desktop: 448, mobile: 490 },
+      { label: "Jun 29", desktop: 103, mobile: 160 }
+    ],
+    "90d": [
+      { label: "Apr 2", desktop: 222, mobile: 150 },
+      { label: "Apr 14", desktop: 137, mobile: 200 },
+      { label: "Apr 26", desktop: 215, mobile: 170 },
+      { label: "May 8", desktop: 473, mobile: 380 },
+      { label: "May 20", desktop: 177, mobile: 230 },
+      { label: "Jun 1", desktop: 178, mobile: 200 },
+      { label: "Jun 13", desktop: 81, mobile: 130 },
+      { label: "Jun 21", desktop: 169, mobile: 210 },
+      { label: "Jun 29", desktop: 103, mobile: 160 }
+    ]
+  };
+
+  var ALL_COLS = [
+    { key: "header", label: "Header", cls: "c-hdr" },
+    { key: "type", label: "Section Type", cls: "c-typ" },
+    { key: "status", label: "Status", cls: "c-sts" },
+    { key: "target", label: "Target", cls: "c-num" },
+    { key: "limit", label: "Limit", cls: "c-num" },
+    { key: "reviewer", label: "Reviewer", cls: "c-rev" }
+  ];
+
+  var state = {
+    active: "Documents",
+    docQuery: "",
+    period: "30d",
+    desktop: true,
+    mobile: true,
+    hoveredIdx: 6,
+    tab: "Outline",
+    filter: "",
+    colsOpen: false,
+    shown: ALL_COLS.map(function (c) { return c.key; }),
+    selected: [],
+    drawerId: null,
+    rows: [
+      { id: 1, header: "Cover page", type: "Cover page", status: "In Process", target: "18", limit: "5", reviewer: "Eddie Lake" },
+      { id: 2, header: "Table of contents", type: "Table of contents", status: "Done", target: "29", limit: "24", reviewer: "Eddie Lake" },
+      { id: 3, header: "Executive summary", type: "Narrative", status: "Done", target: "10", limit: "13", reviewer: "Eddie Lake" },
+      { id: 4, header: "Technical approach", type: "Narrative", status: "Done", target: "27", limit: "23", reviewer: "Jamik Tashpulatov" },
+      { id: 5, header: "Design", type: "Narrative", status: "In Process", target: "2", limit: "16", reviewer: "Jamik Tashpulatov" },
+      { id: 6, header: "Capabilities", type: "Narrative", status: "In Process", target: "20", limit: "8", reviewer: "Jamik Tashpulatov" },
+      { id: 7, header: "Integration with existing systems", type: "Narrative", status: "In Process", target: "19", limit: "21", reviewer: "Jamik Tashpulatov" },
+      { id: 8, header: "Innovation and Advantages", type: "Narrative", status: "Done", target: "25", limit: "26", reviewer: "Assign reviewer" }
+    ]
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  function log(msg) {
+    var li = document.createElement("li");
+    li.textContent = msg;
+    $("log").prepend(li);
+  }
+
+  function renderNav() {
+    var main = ["Dashboard", "Analytics", "Projects", "Team"];
+    $("nav-main").innerHTML = "";
+    main.forEach(function (name) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "nav-btn";
+      if (state.active === name) b.setAttribute("aria-current", "page");
+      b.innerHTML = '<span>•</span><span class="hide-collapsed">' + name + '</span>';
+      b.onclick = function () { state.active = name; log("Nav → " + name + " (synced SiteHeader title)."); render(); };
+      $("nav-main").appendChild(b);
+    });
+
+    var docs = ["Data Library", "Reports", "Word Assistant"].filter(function (d) {
+      return d.toLowerCase().indexOf(state.docQuery.trim().toLowerCase()) >= 0;
+    });
+    $("nav-docs").innerHTML = "";
+    if (docs.length === 0) {
+      var empty = document.createElement("div");
+      empty.className = "hide-collapsed";
+      empty.style.cssText = "font-size:12px;color:var(--muted-foreground);padding:4px 8px";
+      empty.textContent = 'No docs matching "' + state.docQuery.trim() + '"';
+      $("nav-docs").appendChild(empty);
+    } else {
+      docs.forEach(function (d) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "nav-btn";
+        if (state.active === d) b.setAttribute("aria-current", "page");
+        b.innerHTML = '<span>📄</span><span class="hide-collapsed truncate">' + d + '</span>';
+        b.onclick = function () { state.active = d; log("Opened document workspace: " + d + "."); render(); };
+        $("nav-docs").appendChild(b);
+      });
+    }
+
+    $("nav-sec").innerHTML = "";
+    ["Settings", "Get Help", "Search"].forEach(function (name) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "nav-btn";
+      b.innerHTML = '<span>⚙</span><span class="hide-collapsed">' + name + '</span>';
+      b.onclick = function () {
+        if (name === "Search") {
+          $("doc-search").focus();
+          log("Search action focused sidebar document filter.");
+        } else {
+          state.active = name;
+          log("Activated secondary view: " + name + ".");
+          render();
+        }
+      };
+      $("nav-sec").appendChild(b);
+    });
+  }
+
+  function polyPath(pts, key, maxVal, w, h, closeArea) {
+    var pad = 8, uw = w - pad * 2, uh = h - pad * 2;
+    var coords = pts.map(function (r, i) {
+      var x = pts.length <= 1 ? w / 2 : pad + (i / (pts.length - 1)) * uw;
+      var y = h - pad - (r[key] / maxVal) * uh;
+      return x.toFixed(1) + " " + y.toFixed(1);
+    });
+    var line = coords.map(function (c, i) { return (i === 0 ? "M " : "L ") + c; }).join(" ");
+    if (!closeArea) return line;
+    var firstX = coords[0].split(" ")[0], lastX = coords[coords.length - 1].split(" ")[0];
+    return line + " L " + lastX + " " + (h - pad) + " L " + firstX + " " + (h - pad) + " Z";
+  }
+
+  function renderChart() {
+    $("period-caption").textContent = "For the last " + (state.period === "7d" ? "7" : state.period === "30d" ? "30" : "90") + " days";
+    $("tog-desktop").setAttribute("aria-pressed", String(state.desktop));
+    $("tog-mobile").setAttribute("aria-pressed", String(state.mobile));
+    var host = $("chart-host");
+    if (!state.desktop && !state.mobile) {
+      host.innerHTML = '<div role="status" id="chart-empty" style="padding:36px 16px;text-align:center;border:1px solid var(--border);border-radius:var(--r-md);display:flex;flex-direction:column;gap:8px;align-items:center"><strong>No visitor series selected</strong><span style="font-size:12px;color:var(--muted-foreground)">Enable Desktop or Mobile above to plot visitor counts.</span><button class="btn" id="reset-series" type="button">Show both series</button></div>';
+      $("reset-series").onclick = function () {
+        state.desktop = true; state.mobile = true;
+        log("Restored Desktop and Mobile chart series.");
+        renderChart();
+      };
+      return;
+    }
+    var pts = SERIES_POINTS[state.period];
+    var maxVal = 1;
+    pts.forEach(function (r) {
+      if (state.desktop && r.desktop > maxVal) maxVal = r.desktop;
+      if (state.mobile && r.mobile > maxVal) maxVal = r.mobile;
+    });
+    var idx = Math.min(pts.length - 1, Math.max(0, state.hoveredIdx));
+    var cur = pts[idx];
+    var svg = '';
+    if (state.desktop) {
+      svg += '<svg viewBox="0 0 640 200"><path d="' + polyPath(pts, "desktop", maxVal, 640, 200, true) + '" fill="var(--chart-desktop)" opacity="0.2"></path><path d="' + polyPath(pts, "desktop", maxVal, 640, 200, false) + '" fill="none" stroke="var(--chart-desktop)" stroke-width="2"></path></svg>';
+    }
+    if (state.mobile) {
+      svg += '<svg viewBox="0 0 640 200"><path d="' + polyPath(pts, "mobile", maxVal, 640, 200, true) + '" fill="var(--chart-mobile)" opacity="0.2"></path><path d="' + polyPath(pts, "mobile", maxVal, 640, 200, false) + '" fill="none" stroke="var(--chart-mobile)" stroke-width="2"></path></svg>';
+    }
+    var tip = '<div class="tooltip" role="status"><strong>' + cur.label + '</strong>' +
+      (state.desktop ? '<div><span style="color:var(--chart-desktop)">■</span> Desktop: ' + cur.desktop + '</div>' : '') +
+      (state.mobile ? '<div><span style="color:var(--chart-mobile)">■</span> Mobile: ' + cur.mobile + '</div>' : '') +
+      '</div>';
+
+    host.innerHTML = '<div class="chart-wrap" role="img" aria-label="Total Visitors chart, ' + pts.length + ' points">' + svg + tip + '<div class="chart-hits" id="chart-hits"></div></div><div class="ticks" id="chart-ticks"></div>';
+    var hits = $("chart-hits");
+    pts.forEach(function (r, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "chart-hit";
+      b.tabIndex = i === idx ? 0 : -1;
+      b.setAttribute("aria-label", r.label + ": Desktop " + r.desktop + ", Mobile " + r.mobile);
+      b.onmouseenter = function () { state.hoveredIdx = i; renderChart(); };
+      b.onfocus = function () { state.hoveredIdx = i; };
+      b.onkeydown = function (ev) {
+        var next = -1;
+        if (ev.key === "ArrowRight") next = Math.min(pts.length - 1, i + 1);
+        else if (ev.key === "ArrowLeft") next = Math.max(0, i - 1);
+        if (next >= 0 && next !== i) {
+          ev.preventDefault();
+          state.hoveredIdx = next;
+          log("Keyboard chart focus → " + pts[next].label);
+          renderChart();
+          $("chart-hits").children[next].focus();
+        }
+      };
+      hits.appendChild(b);
+    });
+    var ticksHost = $("chart-ticks");
+    thinTicks(pts, 7).forEach(function (r) {
+      var s = document.createElement("span");
+      s.textContent = r.label;
+      ticksHost.appendChild(s);
+    });
+  }
+
+  function filteredRows() {
+    var byTab = state.tab === "Outline" ? state.rows : state.rows.filter(function (r) { return r.status === state.tab; });
+    var q = state.filter.trim().toLowerCase();
+    if (!q) return byTab;
+    return byTab.filter(function (r) {
+      return (r.header + " " + r.type + " " + r.status + " " + r.reviewer).toLowerCase().indexOf(q) >= 0;
+    });
+  }
+
+  function renderTable() {
+    var tabsHost = $("tabs-host");
+    tabsHost.innerHTML = "";
+    ["Outline", "In Process", "Done"].forEach(function (t) {
+      var count = t === "Outline" ? state.rows.length : state.rows.filter(function (r) { return r.status === t; }).length;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.role = "tab";
+      b.className = "tab";
+      b.setAttribute("aria-selected", String(state.tab === t));
+      b.textContent = t + " " + count;
+      b.onclick = function () {
+        state.tab = t;
+        state.selected = [];
+        log("Tab → " + t + " (cleared selection & reset page).");
+        renderTable();
+      };
+      tabsHost.appendChild(b);
+    });
+
+    var colsBar = $("cols-bar");
+    colsBar.hidden = !state.colsOpen;
+    $("cols-toggle").setAttribute("aria-expanded", String(state.colsOpen));
+    colsBar.innerHTML = "";
+    var allKeys = ALL_COLS.map(function (c) { return c.key; });
+    ALL_COLS.forEach(function (c) {
+      var on = state.shown.indexOf(c.key) >= 0;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn";
+      b.setAttribute("aria-pressed", String(on));
+      b.disabled = on && state.shown.length <= 1;
+      b.textContent = (on ? "✓ " : "") + c.label;
+      b.onclick = function () {
+        var res = nextColumns(state.shown, c.key, allKeys);
+        state.shown = res.shown;
+        log(res.blocked ? "Blocked hiding last visible column." : "Toggled column: " + c.label);
+        renderTable();
+      };
+      colsBar.appendChild(b);
+    });
+
+    var rows = filteredRows();
+    var bulkHost = $("bulk-host");
+    if (state.selected.length > 0) {
+      bulkHost.innerHTML = '<div class="bulk-bar" role="region" aria-label="Selected section actions"><span>' + state.selected.length + ' of ' + rows.length + ' selected</span><div class="toolbar"><button class="btn primary" id="bulk-done" type="button">Mark Done</button><button class="btn" id="bulk-clear" type="button">Clear</button></div></div>';
+      $("bulk-done").onclick = function () {
+        state.rows.forEach(function (r) { if (state.selected.indexOf(r.id) >= 0) r.status = "Done"; });
+        log("Marked " + state.selected.length + " selected row(s) Done.");
+        state.selected = [];
+        renderTable();
+      };
+      $("bulk-clear").onclick = function () { state.selected = []; log("Cleared row selection."); renderTable(); };
+    } else {
+      bulkHost.innerHTML = "";
+    }
+
+    var visCols = ALL_COLS.filter(function (c) { return state.shown.indexOf(c.key) >= 0; });
+    var th = '<div class="tr head"><div class="td c-chk"><input type="checkbox" id="chk-all" aria-label="Select all"></div>';
+    visCols.forEach(function (c) { th += '<div class="td ' + c.cls + '"><span class="truncate">' + c.label + '</span></div>'; });
+    th += '<div class="td c-act"></div></div>';
+
+    var body = "";
+    if (rows.length === 0) {
+      body = '<div class="tr"><div class="td" style="justify-content:center;width:100%;padding:18px;color:var(--muted-foreground)">No sections match your current filter.</div></div>';
+    } else {
+      rows.forEach(function (r) {
+        var sel = state.selected.indexOf(r.id) >= 0;
+        body += '<div class="tr" data-selected="' + sel + '"><div class="td c-chk"><input type="checkbox" data-row-chk="' + r.id + '" aria-label="Select row ' + r.id + '"' + (sel ? " checked" : "") + '></div>';
+        visCols.forEach(function (c) {
+          if (c.key === "type") body += '<div class="td ' + c.cls + '"><span class="badge">' + r.type + '</span></div>';
+          else if (c.key === "status") body += '<div class="td ' + c.cls + '"><span class="badge ' + (r.status === "Done" ? "done" : "secondary") + '">' + r.status + '</span></div>';
+          else if (c.key === "header") body += '<div class="td ' + c.cls + '"><button class="btn" type="button" data-open-drawer="' + r.id + '" style="border:0;padding:0;height:auto;background:none;font-weight:600"><span class="truncate">' + r.header + '</span></button></div>';
+          else body += '<div class="td ' + c.cls + '"><span class="truncate">' + r[c.key] + '</span></div>';
+        });
+        body += '<div class="td c-act"><button class="btn" type="button" data-open-drawer="' + r.id + '" aria-label="Edit ' + r.header + '" style="padding:0 8px">⋯</button></div></div>';
+      });
+    }
+    $("table-host").innerHTML = th + body;
+
+    var chkAll = $("chk-all");
+    chkAll.checked = rows.length > 0 && rows.every(function (r) { return state.selected.indexOf(r.id) >= 0; });
+    chkAll.onchange = function () {
+      state.selected = chkAll.checked ? rows.map(function (r) { return r.id; }) : [];
+      log(chkAll.checked ? "Selected all visible rows." : "Cleared row selection.");
+      renderTable();
+    };
+    document.querySelectorAll("[data-row-chk]").forEach(function (el) {
+      el.onchange = function () {
+        var id = Number(el.getAttribute("data-row-chk"));
+        state.selected = el.checked ? state.selected.concat([id]) : state.selected.filter(function (x) { return x !== id; });
+        renderTable();
+      };
+    });
+    document.querySelectorAll("[data-open-drawer]").forEach(function (el) {
+      el.onclick = function () {
+        state.drawerId = Number(el.getAttribute("data-open-drawer"));
+        log("Opened detail drawer for row #" + state.drawerId + ".");
+        renderDrawer();
+      };
+    });
+  }
+
+  function renderDrawer() {
+    var host = $("drawer-host");
+    if (!state.drawerId) { host.hidden = true; host.innerHTML = ""; return; }
+    var row = state.rows.find(function (r) { return r.id === state.drawerId; });
+    if (!row) { host.hidden = true; return; }
+    host.hidden = false;
+    host.innerHTML = '<div class="drawer" role="dialog" aria-modal="true" aria-label="Edit ' + row.header + '">' +
+      '<strong>' + row.header + '</strong>' +
+      '<span style="font-size:12px;color:var(--muted-foreground)">' + row.type + ' · ' + row.status + '</span>' +
+      '<label style="font-size:12px">Target<input class="inp" id="dr-target" value="' + row.target + '"></label>' +
+      '<label style="font-size:12px">Limit<input class="inp" id="dr-limit" value="' + row.limit + '"></label>' +
+      '<label style="font-size:12px">Reviewer<input class="inp" id="dr-reviewer" value="' + row.reviewer + '"></label>' +
+      '<div class="toolbar" style="margin-top:auto"><button class="btn primary" id="dr-save" type="button">Save changes</button><button class="btn" id="dr-close" type="button">Close</button></div>' +
+      '</div>';
+    $("dr-save").onclick = function () {
+      row.target = $("dr-target").value.trim() || row.target;
+      row.limit = $("dr-limit").value.trim() || row.limit;
+      row.reviewer = $("dr-reviewer").value.trim() || row.reviewer;
+      log("Saved drawer edits for " + row.header + ".");
+      state.drawerId = null;
+      renderDrawer();
+      renderTable();
+    };
+    $("dr-close").onclick = function () { state.drawerId = null; renderDrawer(); };
+  }
+
+  function render() {
+    $("active-title").textContent = state.active;
+    $("row-count-badge").textContent = state.rows.length + " sample sections";
+    renderNav();
+    renderChart();
+    renderTable();
+    renderDrawer();
+  }
+
+  $("ctl-theme").onclick = function () {
+    var root = document.documentElement;
+    var light = root.getAttribute("data-theme") !== "light";
+    if (light) root.setAttribute("data-theme", "light"); else root.removeAttribute("data-theme");
+    $("ctl-theme").setAttribute("aria-pressed", String(light));
+    log("Switched mockup theme to " + (light ? "light" : "dark") + " tokens.");
+  };
+  document.querySelectorAll("[data-vp-btn]").forEach(function (b) {
+    b.onclick = function () {
+      var vp = b.getAttribute("data-vp-btn");
+      $("stage").setAttribute("data-vp", vp);
+      $("stage").setAttribute("data-mobile-nav", "false");
+      document.querySelectorAll("[data-vp-btn]").forEach(function (x) {
+        x.setAttribute("aria-pressed", String(x === b));
+      });
+      log("Viewport preset → " + vp + ".");
+    };
+  });
+  $("ctl-motion").onclick = function () {
+    var root = document.documentElement;
+    var red = root.getAttribute("data-motion") !== "reduced";
+    if (red) root.setAttribute("data-motion", "reduced"); else root.removeAttribute("data-motion");
+    $("ctl-motion").setAttribute("aria-pressed", String(red));
+    log("Reduced motion " + (red ? "enabled" : "disabled") + ".");
+  };
+  $("sidebar-toggle").onclick = function () {
+    var st = $("stage");
+    if (st.getAttribute("data-vp") === "mobile") {
+      var open = st.getAttribute("data-mobile-nav") !== "true";
+      st.setAttribute("data-mobile-nav", String(open));
+      log("Mobile sidebar drawer " + (open ? "opened" : "closed") + ".");
+    } else {
+      var col = st.getAttribute("data-collapsed") !== "true";
+      st.setAttribute("data-collapsed", String(col));
+      log("Desktop sidebar " + (col ? "collapsed to icon rail" : "expanded") + ".");
+    }
+  };
+  $("doc-search").oninput = function (e) { state.docQuery = e.target.value; renderNav(); };
+  $("tog-desktop").onclick = function () { state.desktop = !state.desktop; log("Desktop series " + (state.desktop ? "on" : "off")); renderChart(); };
+  $("tog-mobile").onclick = function () { state.mobile = !state.mobile; log("Mobile series " + (state.mobile ? "on" : "off")); renderChart(); };
+  $("period-select").onchange = function (e) { state.period = e.target.value; state.hoveredIdx = 0; log("Chart period → " + state.period); renderChart(); };
+  $("table-filter").oninput = function (e) { state.filter = e.target.value; renderTable(); };
+  $("cols-toggle").onclick = function () { state.colsOpen = !state.colsOpen; renderTable(); };
+  $("github-btn").onclick = function () { log("Upstream reference: shadcn-svelte dashboard-01 block."); };
+
+  log("Loaded normative dark tokens from dashboard-01_design.md.");
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+# Generated from shell-builder-prototype preset "t3-chat" (dark mode)
+mode = "dark"
+
+accent = "#db2777"
+selection = "#463753"
+muted = "#9f94aa"
+
+background = "#221d27"
+dark_background = "#100a0e"
+darker_background = "#090608"
+lighter_background = "#2c2632"
+
+foreground = "#d2c4de"
+dark_foreground = "#81778b"
+light_foreground = "#cec1da"
+bright_foreground = "#f8f1f5"
+
+red = "#a57b7f"
+yellow = "#cda600"
+orange = "#e88c30"
+green = "#58c66e"
+cyan = "#00c3c5"
+blue = "#6aaeff"
+magenta = "#b65fe3"
+brown = "#8f5a2c"
+
+bright_red = "#b59396"
+bright_yellow = "#d6b62e"
+bright_green = "#76d088"
+bright_cyan = "#2ececf"
+bright_blue = "#85bdff"
+bright_magenta = "#c37ce8"

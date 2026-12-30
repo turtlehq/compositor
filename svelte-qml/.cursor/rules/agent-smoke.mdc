@@ -1,0 +1,22 @@
+---
+description: Agent UI smoke gate — unit tests and headless QML checks on stop when UI files are edited
+globs:
+  - src/**
+  - examples/**
+  - main.qml
+alwaysApply: false
+---
+
+# Agent UI smoke (svelte-qml)
+
+The smoke runs on **every agent stop** when you edited UI paths this session (pipeline or misc): the unit tests, `just test-qml-mounts` and `just local-selftest`. It builds in a temporary folder, so it does not reload an open `just local-dev` window and several can run at once.
+
+## Before you stop
+
+1. Run `pnpm run agent:smoke` after renderer or Bits changes (about 5 seconds).
+2. Requires `just` and **Qt 6** (`qml6` or `qml`, and `qmltestrunner`) on PATH.
+3. Do not claim the task done until smoke exits **0** (hook re-prompts on failure).
+
+Exit **0** = pass · **1** = a check failed · **2** = `just` or Qt not installed (not a product regression)
+
+Full dual-renderer ladder: rule **`svelte-qml-verification`**.

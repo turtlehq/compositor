@@ -1,0 +1,6 @@
+node_modules/
+dist/
+rug/
+test-results/
+.trellis/worktrees/
+.trellis/

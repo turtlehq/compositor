@@ -181,6 +181,17 @@ function approx(actual: number, expected: number, eps = 1e-6, msg?: string) {
 		contentInsetBottom: 6
 	});
 	assert.deepEqual(cardInset, { x: 17, y: 49, w: 386, h: 264 });
+
+	// Toolbar on the opposite edge (ADR 0048 §1) reserves the bottom inset instead.
+	const toolbarBottom = contentRectForPane(pane, {
+		panePadding: 6,
+		borderWidth: 1,
+		tabBarHeight: 28,
+		headerGap: 6,
+		toolbarHeight: 24,
+		toolbarSide: 'bottom'
+	});
+	assert.deepEqual(toolbarBottom, { x: 17, y: 61, w: 386, h: 228 });
 }
 
 // ── 5. hitTestLayout ──
@@ -191,10 +202,13 @@ function approx(actual: number, expected: number, eps = 1e-6, msg?: string) {
 
 	assert.equal(hitTestLayout(panes, { x: 200, y: 15 }, opts)?.kind, 'tabbar');
 	const left = hitTestLayout(panes, { x: 20, y: 160 }, opts);
-	assert.deepEqual(left && { kind: left.kind, side: left.kind === 'edge' ? left.side : undefined }, {
-		kind: 'edge',
-		side: 'left'
-	});
+	assert.deepEqual(
+		left && { kind: left.kind, side: left.kind === 'edge' ? left.side : undefined },
+		{
+			kind: 'edge',
+			side: 'left'
+		}
+	);
 	const right = hitTestLayout(panes, { x: 380, y: 160 }, opts);
 	assert.deepEqual(
 		right && { kind: right.kind, side: right.kind === 'edge' ? right.side : undefined },
@@ -213,6 +227,35 @@ function approx(actual: number, expected: number, eps = 1e-6, msg?: string) {
 	assert.equal(hitTestLayout(panes, { x: 200, y: 160 }, opts)?.kind, 'center');
 	assert.equal(hitTestLayout(panes, { x: -5, y: 160 }, opts), null);
 	assert.equal(hitTestLayout(panes, { x: 500, y: 160 }, opts), null);
+
+	// Toolbar band: under the tabs on top, or on the opposite edge at the bottom.
+	const topToolbarOpts = { ...opts, headerGap: 6, toolbarHeight: 24 };
+	const topToolbarHit = hitTestLayout(panes, { x: 200, y: 50 }, topToolbarOpts);
+	assert.equal(topToolbarHit?.kind, 'toolbar');
+	assert.equal(topToolbarHit?.paneId, 'p1');
+	assert.equal(hitTestLayout(panes, { x: 200, y: 100 }, topToolbarOpts)?.kind, 'edge');
+
+	const bottomToolbarOpts = { ...topToolbarOpts, toolbarSide: 'bottom' as const };
+	assert.equal(hitTestLayout(panes, { x: 200, y: 280 }, bottomToolbarOpts)?.kind, 'toolbar');
+	assert.equal(hitTestLayout(panes, { x: 200, y: 160 }, bottomToolbarOpts)?.kind, 'center');
+
+	// Per-pane height: only the pane whose active tab has a toolbar gets the band.
+	const splitRoot: SplitConfig = {
+		direction: 'horizontal',
+		views: [
+			{ id: 'left', tabs: ['a'], activeTabIndex: 0 },
+			{ id: 'right', tabs: ['b'], activeTabIndex: 0 }
+		],
+		splitPoints: [0.5]
+	};
+	const split = computeLayoutRects(splitRoot, { width: 800, height: 300 }, { gap: 6 });
+	const perPaneOpts = {
+		...opts,
+		headerGap: 6,
+		toolbarHeight: (pane: { id: string }) => (pane.id === 'left' ? 24 : 0)
+	};
+	assert.equal(hitTestLayout(split.panes, { x: 200, y: 50 }, perPaneOpts)?.kind, 'toolbar');
+	assert.notEqual(hitTestLayout(split.panes, { x: 600, y: 50 }, perPaneOpts)?.kind, 'toolbar');
 }
 
 // ── 6. TabGroupConfig.id preservation, equivalence & Trellis projection ──

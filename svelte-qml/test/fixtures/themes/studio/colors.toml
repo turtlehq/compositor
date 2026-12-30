@@ -1,0 +1,32 @@
+# Generated from shell-builder-prototype preset "studio" (dark mode)
+mode = "dark"
+
+accent = "#e5e5e5"
+selection = "#262626"
+muted = "#a1a1a1"
+
+background = "#0a0a0a"
+dark_background = "#080808"
+darker_background = "#040404"
+lighter_background = "#171717"
+
+foreground = "#fafafa"
+dark_foreground = "#7d7d7d"
+light_foreground = "#e4e4e4"
+bright_foreground = "#fafafa"
+
+red = "#ff6568"
+yellow = "#fabc00"
+orange = "#ec5600"
+green = "#60c473"
+cyan = "#009488"
+blue = "#478097"
+magenta = "#d28ae8"
+brown = "#863405"
+
+bright_red = "#ff8183"
+bright_yellow = "#fbc82e"
+bright_green = "#7dcf8c"
+bright_cyan = "#2ea79d"
+bright_blue = "#6897aa"
+bright_magenta = "#da9fec"

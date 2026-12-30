@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Rest
+    Rest --> Sliding: switchDesk(target, pointer) full motion
+    Rest --> Rest: switchDesk(target, keyboard/reduced/none) instant
+    Sliding --> Retargeting: new switch during slide
+    Retargeting --> Sliding: promote in-flight incoming to outgoing at current x; new incoming adjacent
+    Sliding --> Settling: t >= 400ms
+    Retargeting --> Settling: reduced motion / system pref change
+    Settling --> Rest: remove outgoing layer; x=0; one live Stage

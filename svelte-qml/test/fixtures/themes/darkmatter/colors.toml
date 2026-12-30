@@ -1,0 +1,32 @@
+# Generated from shell-builder-prototype preset "darkmatter" (dark mode)
+mode = "dark"
+
+accent = "#e78a53"
+selection = "#333333"
+muted = "#888888"
+
+background = "#121113"
+dark_background = "#0e0d0e"
+darker_background = "#080708"
+lighter_background = "#222222"
+
+foreground = "#c1c1c1"
+dark_foreground = "#6c6b6c"
+light_foreground = "#b3b3b3"
+bright_foreground = "#cacaca"
+
+red = "#e1938c"
+yellow = "#fbcb97"
+orange = "#e78a53"
+green = "#80bc88"
+cyan = "#5f8787"
+blue = "#80aee7"
+magenta = "#c498d2"
+brown = "#875436"
+
+bright_red = "#e6a6a1"
+bright_yellow = "#fcd4aa"
+bright_green = "#97c89d"
+bright_cyan = "#7c9d9d"
+bright_blue = "#97bdeb"
+bright_magenta = "#cfabda"

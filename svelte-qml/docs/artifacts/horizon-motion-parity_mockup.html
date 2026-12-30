@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Horizon — Scroll &amp; Group-Tab Motion (TRL-26 design mock)</title>
+<style>
+:root{
+  --l0:#0a0909; --l1:#161414; --l2:#242120; --l3:#363331; --tab-active:#464341;
+  --border:#5e5854; --fg:#ece7e2; --muted:#9a918a; --accent:#5ab6f8;
+  --r-card:10px; --r-tab:4px; --inset:6px; --tab-gap:4px; --tab-h:24px; --fade:28px;
+  --soft-ease:cubic-bezier(0.25,1,0.5,1);
+  --tab-ease:cubic-bezier(0.65,0.05,0.36,1);
+  --wheel-ease:cubic-bezier(0.42,0,0.58,1);
+  --hover-ms:140ms;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--l0);color:var(--fg);font:12px/1.35 system-ui,-apple-system,sans-serif}
+.stage{height:100%;padding:var(--inset);display:flex;flex-direction:column;gap:8px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--muted);font-size:11px}
+.toolbar b{color:var(--fg);font-size:12px}
+.toolbar button{background:var(--l2);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:5px 9px;cursor:pointer}
+.toolbar button:hover{background:var(--l3)}
+.toolbar button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.readout{margin-left:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--muted)}
+.workspace{flex:1;min-height:0;position:relative;background:var(--l1);border:1px solid #4a4542;border-radius:16px;padding:var(--inset);display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.pane{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--l2);border:1px solid var(--border);border-radius:var(--r-card);overflow:hidden;position:relative}
+.pane-head{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid rgba(94,88,84,.5);color:var(--muted)}
+.strip-wrap{position:relative;flex:1;min-width:0;height:var(--tab-h)}
+.strip{display:flex;gap:var(--tab-gap);height:var(--tab-h);overflow:hidden;position:relative;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.tab{height:var(--tab-h);flex:0 0 auto;display:flex;align-items:center;gap:5px;padding:0 8px;border-radius:var(--r-tab);border:1px solid rgba(94,88,84,.35);background:var(--l3);color:var(--muted);cursor:pointer;white-space:nowrap;transition:background var(--hover-ms) ease,color var(--hover-ms) ease}
+.tab:hover{background:#3c3937;color:var(--fg)}
+.tab.active{background:var(--tab-active);color:var(--fg);border-color:rgba(236,231,226,.22)}
+.tab .dot{width:7px;height:7px;border-radius:2px;background:var(--accent);opacity:.55}
+.tab.active .dot{opacity:1}
+.fade{position:absolute;top:0;bottom:0;width:var(--fade);pointer-events:none;opacity:0;transition:opacity 150ms ease;z-index:2}
+.fade.left{left:0;background:linear-gradient(90deg,var(--l2),transparent)}
+.fade.right{right:0;background:linear-gradient(270deg,var(--l2),transparent)}
+.arrow{position:absolute;top:0;height:var(--tab-h);display:flex;align-items:center;color:var(--muted);font-size:10px;pointer-events:none;z-index:3;opacity:0;transition:opacity 150ms ease}
+.arrow.left{left:4px}.arrow.right{right:4px}
+.body{flex:1;min-height:0;position:relative;overflow:hidden;background:var(--l2)}
+.surface{position:absolute;inset:0;padding:14px;display:flex;flex-direction:column;gap:6px;background:var(--l2);border-top:1px solid rgba(94,88,84,.35)}
+.surface h3{margin:0;font-size:13px;font-weight:600;color:var(--fg)}
+.surface p{margin:0;color:var(--muted);font-size:12px}
+.surface .chip{display:inline-block;align-self:flex-start;padding:2px 7px;border:1px solid var(--border);border-radius:4px;font-family:ui-monospace,monospace;font-size:10px;color:var(--muted)}
+.legend{padding:0 2px;color:var(--muted);font-size:11px;display:flex;gap:14px;flex-wrap:wrap}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="toolbar">
+    <b>Motion parity mock</b>
+    <button id="notch" type="button">Wheel notch → (112px)</button>
+    <button id="back" type="button">← Wheel notch</button>
+    <button id="trackpad" type="button">Touchpad 40px (1:1)</button>
+    <button id="narrow" type="button">Toggle row width</button>
+    <button id="reduced" type="button" aria-pressed="false">Reduced motion</button>
+    <span class="readout" id="readout"></span>
+  </div>
+  <div class="workspace" id="workspace">
+    <div class="pane" id="pane">
+      <div class="pane-head">
+        <div class="strip-wrap" id="stripWrap">
+          <div class="fade left" id="fadeL"></div>
+          <div class="fade right" id="fadeR"></div>
+          <div class="arrow left" id="arrowL">‹</div>
+          <div class="arrow right" id="arrowR">›</div>
+          <div class="strip" id="strip" role="tablist" aria-label="Group tabs"></div>
+        </div>
+      </div>
+      <div class="body" id="body" role="tabpanel"></div>
+    </div>
+  </div>
+  <div class="legend">
+    <span><b style="color:var(--fg)">Wheel:</b> overflow scrolls strip, never switches tabs · discrete notch 112px animated 100–200ms · touchpad 1:1 · pending destination retarget</span>
+    <span><b style="color:var(--fg)">Click tab:</b> reveal-underneath outgoing slide 450ms softEaseOut · incoming at rest</span>
+    <span><b style="color:var(--fg)">Resize:</b> row width delta &gt; 0.5px snaps layout</span>
+  </div>
+</div>
+<script>
+const TABS = Array.from({length: 12}, (_, i) => ({
+  id: 'tab-' + (i + 1),
+  label: (i === 0 ? 'Overview' : i === 1 ? 'Terminal — zsh' : i === 2 ? 'Settings parity' : i === 3 ? 'Pinned note' : i === 4 ? 'Ladybird research' : 'Tab ' + (i + 1)),
+  width: i === 0 ? 96 : i === 1 ? 132 : i === 2 ? 128 : i === 3 ? 104 : i === 4 ? 140 : 82
+}));
+const MOTION = { tabGeometryMs: 300, groupSwitchMs: 450, hoverMs: 140, softEase: [0.25, 1, 0.5, 1], tabEase: [0.65, 0.05, 0.36, 1], wheelEase: [0.42, 0, 0.58, 1] };
+const strip = document.getElementById('strip'), stripWrap = document.getElementById('stripWrap');
+const body = document.getElementById('body');
+const fadeL = document.getElementById('fadeL'), fadeR = document.getElementById('fadeR');
+const arrowL = document.getElementById('arrowL'), arrowR = document.getElementById('arrowR');
+const readout = document.getElementById('readout');
+let activeId = TABS[0].id;
+let scrollX = 0, pendingDest = 0, wheelRaf = 0, wheelAnim = null;
+let narrow = false, reduced = false;
+let slideRaf = 0, outgoingSurface = null;
+
+function cubicBezier(x1, y1, x2, y2) {
+  const bx = s => ((1 - 3*x2 + 3*x1)*s + (3*x2 - 6*x1))*s*s + 3*x1*s;
+  const by = s => ((1 - 3*y2 + 3*y1)*s + (3*y2 - 6*y1))*s*s + 3*y1*s;
+  const dbx = s => 3*(1 - 3*x2 + 3*x1)*s*s + 2*(3*x2 - 6*x1)*s + 3*x1;
+  return t => {
+    if (t <= 0) return 0; if (t >= 1) return 1;
+    let s = t;
+    for (let i = 0; i < 8; i++) { const e = bx(s) - t, d = dbx(s); if (Math.abs(e) < 1e-5) return by(s); if (Math.abs(d) < 1e-6) break; s -= e / d; }
+    let lo = 0, hi = 1; s = t;
+    for (let i = 0; i < 30; i++) { const x = bx(s); if (Math.abs(x - t) < 1e-5) break; if (x < t) lo = s; else hi = s; s = (lo + hi) / 2; }
+    return by(s);
+  };
+}
+const softEase = cubicBezier(...MOTION.softEase);
+const tabEase = cubicBezier(...MOTION.tabEase);
+const wheelEase = cubicBezier(...MOTION.wheelEase);
+
+const tabEls = new Map();
+for (const t of TABS) {
+  const el = document.createElement('button');
+  el.type = 'button'; el.className = 'tab'; el.setAttribute('role', 'tab'); el.dataset.id = t.id;
+  el.innerHTML = '<span class="dot"></span><span>' + t.label + '</span>';
+  el.style.width = t.width + 'px';
+  el.addEventListener('click', () => activate(t.id));
+  el.addEventListener('keydown', (e) => {
+    const idx = TABS.findIndex(x => x.id === activeId);
+    if (e.key === 'ArrowRight') { e.preventDefault(); activate(TABS[Math.min(TABS.length - 1, idx + 1)].id); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); activate(TABS[Math.max(0, idx - 1)].id); }
+  });
+  strip.appendChild(el); tabEls.set(t.id, el);
+}
+
+function stripMetrics() {
+  const viewportW = stripWrap.clientWidth;
+  const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tab-gap')) || 4;
+  let x = 0; const rects = [];
+  for (const t of TABS) { rects.push({ id: t.id, left: x, right: x + t.width, w: t.width }); x += t.width + gap; }
+  const contentW = rects.length ? rects[rects.length - 1].right : 0;
+  return { viewportW, contentW, maxScroll: Math.max(0, contentW - viewportW), rects };
+}
+function countsAt(m, x) {
+  let l = 0, r = 0;
+  for (const rct of m.rects) { if (rct.left < x - 1) l++; if (rct.right > x + m.viewportW + 1) r++; }
+  return { l, r };
+}
+function paintStrip(instant) {
+  const m = stripMetrics();
+  scrollX = Math.max(0, Math.min(m.maxScroll, scrollX));
+  pendingDest = Math.max(0, Math.min(m.maxScroll, pendingDest));
+  strip.style.transform = 'translateX(' + (-scrollX) + 'px)';
+  const c = countsAt(m, scrollX);
+  const showL = c.l > 0, showR = c.r > 0;
+  fadeL.style.opacity = showL ? 1 : 0; fadeR.style.opacity = showR ? 1 : 0;
+  arrowL.style.opacity = showL ? 1 : 0; arrowR.style.opacity = showR ? 1 : 0;
+  for (const t of TABS) tabEls.get(t.id).classList.toggle('active', t.id === activeId);
+  readout.textContent = 'scrollX=' + Math.round(scrollX) + '/' + Math.round(m.maxScroll) + ' pending=' + Math.round(pendingDest) + ' overflow=' + (m.maxScroll > 0.5) + (reduced ? ' motion=reduced' : '');
+  return m;
+}
+function wheelDurationMs(distance) {
+  const d = Math.abs(distance);
+  return Math.max(100, Math.min(200, 200 - (d - 120) / 3600 * 1000));
+}
+function sampleWheel(from, to, elapsed, dur) {
+  const raw = dur <= 0 ? 1 : Math.min(1, Math.max(0, elapsed / dur));
+  return from + (to - from) * wheelEase(raw);
+}
+function cancelWheel() { if (wheelRaf) cancelAnimationFrame(wheelRaf); wheelRaf = 0; wheelAnim = null; }
+function scrollByNotch(deltaPx, instant) {
+  const m = stripMetrics();
+  if (m.maxScroll <= 0.5) return false;
+  pendingDest = Math.max(0, Math.min(m.maxScroll, pendingDest + deltaPx));
+  if (instant || reduced) { cancelWheel(); scrollX = pendingDest; paintStrip(true); return true; }
+  const from = scrollX;
+  const to = pendingDest;
+  const dist = Math.abs(to - from);
+  if (dist < 0.5) return true;
+  const dur = wheelDurationMs(dist);
+  const start = performance.now();
+  cancelWheel();
+  wheelAnim = { from, to, dur };
+  const step = (now) => {
+    const e = now - start;
+    scrollX = sampleWheel(from, to, e, dur);
+    paintStrip();
+    if (e < dur) wheelRaf = requestAnimationFrame(step);
+    else { scrollX = to; wheelRaf = 0; wheelAnim = null; paintStrip(); }
+  };
+  wheelRaf = requestAnimationFrame(step);
+  return true;
+}
+function activate(id) {
+  if (id === activeId) return;
+  const oldId = activeId;
+  const i0 = TABS.findIndex(t => t.id === oldId), i1 = TABS.findIndex(t => t.id === id);
+  activeId = id;
+  revealActive();
+  paintStrip();
+  if (slideRaf) { cancelAnimationFrame(slideRaf); slideRaf = 0; }
+  if (outgoingSurface) { outgoingSurface.remove(); outgoingSurface = null; }
+  const incoming = document.createElement('div');
+  incoming.className = 'surface';
+  incoming.innerHTML = '<h3>' + TABS[i1].label + '</h3><p>Incoming content is already at rest in the viewport (x = 0) while the outgoing surface slides away.</p><span class="chip">reveal-underneath · ' + (reduced ? 'instant' : MOTION.groupSwitchMs + 'ms softEaseOut') + '</span>';
+  body.appendChild(incoming);
+  if (reduced) { incoming.querySelector('.chip').textContent = 'reveal-underneath · instant (reduced)'; paintStrip(); return; }
+  const old = document.createElement('div');
+  old.className = 'surface';
+  old.style.zIndex = 2;
+  old.innerHTML = '<h3>' + TABS[i0].label + '</h3><p>Outgoing surface slides out over the group body width, drawing above the incoming surface.</p>';
+  body.appendChild(old); outgoingSurface = old;
+  const dir = i1 > i0 ? 1 : -1;
+  const travel = body.clientWidth;
+  const start = performance.now();
+  const step = (now) => {
+    const raw = Math.min(1, (now - start) / MOTION.groupSwitchMs);
+    old.style.transform = 'translateX(' + (-dir * travel * softEase(raw)) + 'px)';
+    if (raw < 1) slideRaf = requestAnimationFrame(step);
+    else { slideRaf = 0; old.remove(); if (outgoingSurface === old) outgoingSurface = null; }
+  };
+  slideRaf = requestAnimationFrame(step);
+}
+function revealActive() {
+  const m = stripMetrics();
+  const r = m.rects.find(x => x.id === activeId); if (!r) return;
+  const pad = 42;
+  let target = pendingDest;
+  if (r.left < target + pad) target = r.left - pad;
+  else if (r.right > target + m.viewportW - pad) target = r.right - m.viewportW + pad;
+  pendingDest = Math.max(0, Math.min(m.maxScroll, target));
+  if (reduced) { cancelWheel(); scrollX = pendingDest; }
+  else if (Math.abs(pendingDest - scrollX) > 0.5) scrollByNotch(0, false);
+}
+// Real pointer wheel: overflow-gated; continuous pixel gestures go 1:1; discrete wheel notches 112px.
+stripWrap.addEventListener('wheel', (e) => {
+  const m = stripMetrics();
+  if (m.maxScroll <= 0.5) return;
+  let dx = e.deltaX || 0, dy = e.deltaY || 0;
+  if (e.shiftKey && Math.abs(dx) < 0.01) { dx = dy; dy = 0; }
+  if (Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); return; }
+  e.preventDefault();
+  const continuous = e.deltaMode === 0 && Math.abs(dy) < 50 && !Number.isInteger(dy);
+  if (continuous) {
+    cancelWheel();
+    scrollX = Math.max(0, Math.min(m.maxScroll, scrollX + dy));
+    pendingDest = scrollX;
+    paintStrip();
+    return;
+  }
+  const notch = e.deltaMode === 0 ? Math.sign(dy) * (Math.abs(dy) >= 50 ? 112 : dy) : Math.sign(dy) * 112;
+  scrollByNotch(notch, false);
+}, { passive: false });
+document.getElementById('notch').onclick = () => scrollByNotch(112, false);
+document.getElementById('back').onclick = () => scrollByNotch(-112, false);
+document.getElementById('trackpad').onclick = () => {
+  const m = stripMetrics(); if (m.maxScroll <= 0.5) return;
+  cancelWheel(); scrollX = Math.max(0, Math.min(m.maxScroll, scrollX + 40)); pendingDest = scrollX; paintStrip();
+};
+document.getElementById('narrow').onclick = () => {
+  narrow = !narrow;
+  document.getElementById('workspace').style.paddingLeft = narrow ? '120px' : '';
+  document.getElementById('workspace').style.paddingRight = narrow ? '120px' : '';
+  // Row width changed > 0.5px: snap layout (no per-tab animation) and clamp scroll.
+  cancelWheel(); const m = stripMetrics(); scrollX = Math.max(0, Math.min(m.maxScroll, scrollX)); pendingDest = scrollX; paintStrip(true);
+};
+document.getElementById('reduced').onclick = (e) => {
+  reduced = !reduced;
+  e.currentTarget.setAttribute('aria-pressed', String(reduced));
+  if (reduced) { cancelWheel(); scrollX = pendingDest; if (slideRaf) { cancelAnimationFrame(slideRaf); slideRaf = 0; if (outgoingSurface) { outgoingSurface.remove(); outgoingSurface = null; } } }
+  paintStrip(true);
+};
+window.addEventListener('resize', () => { cancelWheel(); const m = stripMetrics(); scrollX = Math.max(0, Math.min(m.maxScroll, scrollX)); pendingDest = scrollX; paintStrip(true); });
+paintStrip(true);
+activate(TABS[0].id);
+</script>
+</body>
+</html>

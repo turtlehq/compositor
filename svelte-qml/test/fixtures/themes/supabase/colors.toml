@@ -1,0 +1,32 @@
+# Generated from shell-builder-prototype preset "supabase" (dark mode)
+mode = "dark"
+
+accent = "#4ade80"
+selection = "#313131"
+muted = "#a2a2a2"
+
+background = "#121212"
+dark_background = "#0e0e0e"
+darker_background = "#080808"
+lighter_background = "#171717"
+
+foreground = "#e2e8f0"
+dark_foreground = "#7f7f7f"
+light_foreground = "#d2d7dd"
+bright_foreground = "#fafafa"
+
+red = "#ac6c61"
+yellow = "#fbbf24"
+orange = "#f18e4d"
+green = "#4ade80"
+cyan = "#2dd4bf"
+blue = "#60a5fa"
+magenta = "#a78bfa"
+brown = "#8d5632"
+
+bright_red = "#bb867d"
+bright_yellow = "#fccb4b"
+bright_green = "#6be497"
+bright_cyan = "#53dccb"
+bright_blue = "#7db5fb"
+bright_magenta = "#b7a0fb"

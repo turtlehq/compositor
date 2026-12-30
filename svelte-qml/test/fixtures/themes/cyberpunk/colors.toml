@@ -1,0 +1,32 @@
+# Generated from shell-builder-prototype preset "cyberpunk" (dark mode)
+mode = "dark"
+
+accent = "#ff00c8"
+selection = "#1e1e3f"
+muted = "#8085a6"
+
+background = "#0c0c1d"
+dark_background = "#090916"
+darker_background = "#05050c"
+lighter_background = "#1e1e3f"
+
+foreground = "#eceff4"
+dark_foreground = "#646885"
+light_foreground = "#d1d5e1"
+bright_foreground = "#eceff4"
+
+red = "#ff3d00"
+yellow = "#ffe601"
+orange = "#f88a3d"
+green = "#00ffcc"
+cyan = "#01e5ff"
+blue = "#6aaeff"
+magenta = "#9c4cff"
+brown = "#8e512f"
+
+bright_red = "#ff602e"
+bright_yellow = "#ffeb2f"
+bright_green = "#2effd5"
+bright_cyan = "#2feaff"
+bright_blue = "#85bdff"
+bright_magenta = "#ae6cff"
