@@ -1,11 +1,14 @@
 <script>
   // Spike: Ladybird's page area as a Horizon layout driven by Svelte, rendered through
   // svelte-qml into a QQuickWidget. `bridge` is the host's HorizonStage QObject:
-  //   state: { views: [{ id, title }], currentViewId }
-  //   createTab(), selectView(id), closeTab(id), closePane(ids), setContentRects(rects)
-  // The native side owns the tabs and pages; this component owns the pane layout.
+  //   state: { views: [{ id, title, url, canGoBack, canGoForward, isLoading, favicon? }], currentViewId }
+  //   titlebarMetrics(), startWindowDrag(), toggleWindowZoom(), showWindowContextMenu(x, y),
+  //   createTab(), selectView(id), closeTab(id), closePane(ids), setContentRects(rects),
+  //   setOccluderRects(rects), performToolbarAction(viewId, actionId), navigate(viewId, input)
+  // The native side owns the tabs and pages; this component owns the pane layout and per-pane toolbars.
   import { untrack } from 'svelte'
   import { fromQml } from '../../src/from-qml.js'
+  import { pointOf, releasePointerCapture, setPointerCapture } from '#platform'
   import Stage from '../horizon/Stage.svelte'
   import { applyHorizonPalette, turtlePalette } from '../horizon/palette.js'
   import {
@@ -25,12 +28,81 @@
 
   let config = $state({ root: null })
   let viewTitles = $state({})
+  let viewFavicons = $state({})
   // The Stage's ready effect runs inside its own tracking scope; keeping the api non-reactive means
   // reading it in handleStageReady (or assigning it there) never makes Stage's effect re-run itself.
   let stageApi = null
 
   let lastFocusView = null
   let lastNativeCurrent = null
+
+  // Native titlebar strip over the stage: room for the traffic lights and for dragging the window.
+  const titlebar = bridge?.titlebarMetrics?.() ?? { height: 35, leadingInset: 82 }
+  const titlebarHeight = Number(titlebar.height ?? 0)
+  const titlebarLeadingInset = Number(titlebar.leadingInset ?? 0)
+
+  const TITLEBAR_DRAG_THRESHOLD = 4
+  let titlebarDrag = null
+
+  function titlebarPointerDown(ev) {
+    if (ev.button !== 0) return
+    const pt = pointOf(ev)
+    titlebarDrag = { x: pt.x, y: pt.y, target: ev.currentTarget }
+    setPointerCapture(ev.currentTarget, ev.pointerId)
+  }
+
+  function titlebarPointerMove(ev) {
+    if (!titlebarDrag) return
+    const pt = pointOf(ev)
+    const dx = pt.x - titlebarDrag.x
+    const dy = pt.y - titlebarDrag.y
+    if (dx * dx + dy * dy < TITLEBAR_DRAG_THRESHOLD * TITLEBAR_DRAG_THRESHOLD) return
+    const target = titlebarDrag.target
+    titlebarDrag = null
+    releasePointerCapture(target)
+    bridge?.startWindowDrag?.()
+  }
+
+  function titlebarPointerUp() {
+    if (!titlebarDrag) return
+    releasePointerCapture(titlebarDrag.target)
+    titlebarDrag = null
+  }
+
+  function titlebarDoubleClick(ev) {
+    ev?.preventDefault?.()
+    bridge?.toggleWindowZoom?.()
+  }
+
+  function showWindowMenu(ev) {
+    ev?.preventDefault?.()
+    ev?.stopPropagation?.()
+    const pt = pointOf(ev)
+    bridge?.showWindowContextMenu?.(pt.x, pt.y)
+  }
+
+  function buildViewToolbars(views) {
+    const toolbars = {}
+    for (let i = 0; i < views.length; i++) {
+      const view = views[i]
+      if (!view?.id) continue
+      toolbars[view.id] = {
+        label: 'Browser toolbar',
+        controls: [
+          { id: 'back', icon: 'arrow-left', label: 'Back', disabled: !view.canGoBack },
+          { id: 'forward', icon: 'arrow-right', label: 'Forward', disabled: !view.canGoForward },
+          { id: 'reload', icon: 'refresh-cw', label: view.isLoading ? 'Stop loading' : 'Reload' },
+        ],
+        field: {
+          icon: 'globe',
+          text: view.url || view.title || 'New Tab',
+        },
+      }
+    }
+    return toolbars
+  }
+
+  const viewToolbars = $derived(buildViewToolbars($bridgeState?.views ?? []))
 
   function walkPanes(node, fn) {
     if (!node) return
@@ -115,8 +187,13 @@
     config = next
 
     const titles = {}
-    for (const view of views) titles[view.id] = view.title ?? view.id
+    const favicons = {}
+    for (const view of views) {
+      titles[view.id] = view.title ?? view.id
+      if (view.favicon) favicons[view.id] = view.favicon
+    }
     viewTitles = titles
+    viewFavicons = favicons
   }
 
   // Apply native tab state (adds, closes, titles, external selection) to the pane layout.
@@ -187,12 +264,37 @@
     }
   }
 
+  function offsetStageRects(rects) {
+    if (!rects || !titlebarHeight) return rects
+    const offset = []
+    for (let i = 0; i < rects.length; i++) {
+      const rect = rects[i]
+      offset.push({ ...rect, y: (rect.y ?? 0) + titlebarHeight })
+    }
+    return offset
+  }
+
   function handleContentRects(rects) {
-    bridge?.setContentRects?.(rects)
+    bridge?.setContentRects?.(offsetStageRects(rects))
   }
 
   function handleOccluderRects(rects) {
-    bridge?.setOccluderRects?.(rects)
+    bridge?.setOccluderRects?.(offsetStageRects(rects))
+  }
+
+  function handleStageContextMenu(info) {
+    if (!info || info.region !== 'workspace') return
+    bridge?.showWindowContextMenu?.(info.x ?? 0, info.y ?? 0)
+  }
+
+  function handleToolbarAction(viewId, actionId) {
+    if (!viewId || !actionId) return
+    bridge?.performToolbarAction?.(viewId, actionId)
+  }
+
+  function handleToolbarNavigate(viewId, url) {
+    if (!viewId || !url) return
+    bridge?.navigate?.(viewId, url)
   }
 
   function handleStageReady(api) {
@@ -207,19 +309,40 @@
 </script>
 
 <box class="flex flex-col w-full h-full min-h-0 bg-[#16161a]">
-  <Stage
-    bind:config
-    motion="none"
-    material="solid"
-    outerPadding={0}
-    plainViews={true}
-    {viewTitles}
-    onStageReady={handleStageReady}
-    onFocusView={handleFocusView}
-    onContentRects={handleContentRects}
-    onOccluderRects={handleOccluderRects}
-    onSplitPane={handleSplitPane}
-    onAddTab={handleAddTab}
-    onCloseTab={handleCloseTab}
-    onClosePane={handleClosePane} />
+  {#if titlebarHeight > 0}
+    <box
+      objectName="horizon-titlebar"
+      height={titlebarHeight}
+      class="relative flex flex-row items-center shrink-0 w-full"
+      onpointerdown={titlebarPointerDown}
+      onpointermove={titlebarPointerMove}
+      onpointerup={titlebarPointerUp}
+      onpointercancel={titlebarPointerUp}
+      ondblclick={titlebarDoubleClick}
+      oncontextmenu={showWindowMenu}>
+      <box width={titlebarLeadingInset} height={1} class="shrink-0" />
+    </box>
+  {/if}
+  <box class="relative flex-1 min-h-0 min-w-0 w-full">
+    <Stage
+      bind:config
+      motion="none"
+      material="solid"
+      outerPadding={0}
+      plainViews={true}
+      {viewTitles}
+      {viewFavicons}
+      {viewToolbars}
+      onToolbarAction={handleToolbarAction}
+      onToolbarNavigate={handleToolbarNavigate}
+      onStageReady={handleStageReady}
+      onFocusView={handleFocusView}
+      onContentRects={handleContentRects}
+      onOccluderRects={handleOccluderRects}
+      onContextMenu={handleStageContextMenu}
+      onSplitPane={handleSplitPane}
+      onAddTab={handleAddTab}
+      onCloseTab={handleCloseTab}
+      onClosePane={handleClosePane} />
+  </box>
 </box>
