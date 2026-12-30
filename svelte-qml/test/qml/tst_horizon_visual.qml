@@ -70,6 +70,7 @@ Item {
             click(find("pane-menu-p-main"))
             tryVerify(function() { return find("pane-menu") !== null }, 1000, "pane menu opens")
             const menu = find("pane-menu")
+            compare(menu.width, 232, "pane menu is wide enough for single-line rows")
             const effects = []
             collect("glass-plate-blur", effects, menu)
             verify(effects.length === 0, "pane menu adds no square blur layer")

@@ -361,7 +361,7 @@ Toolbar mount/unmount (switching to/from a view with chrome, toggling chrome in
 settings, or a sidebar-only view) animates rather than snapping:
 
 - Height eases from 0 to `toolbarHeight` on mount and back to 0 on unmount over
-  `tabGeometryMs` (default 400 ms) using `tabCurve` (default `softEaseOut`).
+  `tabGeometryMs` (default 170 ms) using `tabCurve` (default `snappy`).
 - The toolbar row also fades in/out and translates up to 4 px while animating.
 - The content well's top follows the animated height, so content glides with the
   row; the resting layout matches `contentRectForPane` exactly.

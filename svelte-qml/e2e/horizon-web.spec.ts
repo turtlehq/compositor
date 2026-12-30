@@ -1,0 +1,1171 @@
+import { execFileSync } from 'node:child_process';
+import { test, expect, type Page } from '@playwright/test';
+
+test.describe.configure({ timeout: 40_000 });
+test.use({ actionTimeout: 8_000 });
+
+test.beforeAll(() => {
+	execFileSync(process.execPath, ['build.mjs', '--web'], {
+		env: { ...process.env, APP: 'examples/horizon/App.svelte', OUT_DIR: 'dist/horizon-e2e' }
+	});
+});
+
+test.beforeEach(async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.route('**/dist/horizon/web.mjs*', (route) =>
+		route.fulfill({ path: 'dist/horizon-e2e/web.mjs', contentType: 'text/javascript' })
+	);
+	await page.goto('/examples/horizon/web.html');
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+});
+
+const at = (page: Page, name: string) => page.locator(`[data-name="${name}"]`);
+const widthOf = async (page: Page, name: string) =>
+	(await at(page, name).boundingBox())?.width ?? 0;
+const countPrefix = (page: Page, prefix: string) =>
+	page.locator(`[data-name^="${prefix}"]`).count();
+
+test('pane fullscreen works from menu, context menu, shortcut, and Escape on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	// Pane ellipsis menu enters fullscreen, keeping tab-bar chrome.
+	await at(page, 'pane-menu-p-main').click();
+	await expect(at(page, 'pane-menu-fullscreen')).toBeVisible();
+	await at(page, 'pane-menu-fullscreen').click();
+	await expect(at(page, 'pane-p-top')).toHaveCount(0);
+	await expect(at(page, 'pane-p-bot')).toHaveCount(0);
+	await expect(at(page, 'tabbar-p-main')).toBeVisible();
+	await expect(at(page, 'tab-v-main')).toBeVisible();
+	await expect.poll(() => widthOf(page, 'pane-p-main')).toBeGreaterThan(900);
+
+	// The menu row flips to exit and restores the split.
+	await at(page, 'pane-menu-p-main').click();
+	await expect(at(page, 'pane-menu-fullscreen')).toContainText('Exit pane fullscreen');
+	await at(page, 'pane-menu-fullscreen').click();
+	await expect(at(page, 'pane-p-top')).toBeVisible();
+	await expect(at(page, 'pane-p-bot')).toBeVisible();
+	await expect.poll(() => widthOf(page, 'pane-p-main')).toBeLessThan(700);
+
+	// The pane header button toggles fullscreen between the pin and close buttons.
+	const headerFullscreen = at(page, 'pane-fullscreen-p-main');
+	await expect(headerFullscreen).toBeVisible();
+	await expect(headerFullscreen).toHaveAttribute('aria-label', 'Pane fullscreen');
+	await headerFullscreen.click();
+	await expect(at(page, 'pane-p-top')).toHaveCount(0);
+	await expect.poll(() => widthOf(page, 'pane-p-main')).toBeGreaterThan(900);
+	await expect(headerFullscreen).toHaveAttribute('aria-label', 'Exit pane fullscreen');
+	await headerFullscreen.click();
+	await expect(at(page, 'pane-p-top')).toBeVisible();
+	await expect.poll(() => widthOf(page, 'pane-p-main')).toBeLessThan(700);
+
+	// Right-clicking a tab offers pane fullscreen; Escape exits.
+	await at(page, 'tab-v-main').click({ button: 'right' });
+	await expect(at(page, 'context-item-ctx-pane-fullscreen')).toContainText('Pane fullscreen');
+	await at(page, 'context-item-ctx-pane-fullscreen').click();
+	await expect(at(page, 'pane-p-top')).toHaveCount(0);
+	await expect(at(page, 'tabbar-p-main')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(at(page, 'pane-p-top')).toBeVisible();
+
+	// Alt+Shift+F toggles the focused pane.
+	await page.keyboard.press('Alt+Shift+F');
+	await expect(at(page, 'pane-p-top')).toHaveCount(0);
+	await expect.poll(() => widthOf(page, 'pane-p-main')).toBeGreaterThan(900);
+	await page.keyboard.press('Escape');
+	await expect(at(page, 'pane-p-top')).toBeVisible();
+
+	expect(errors).toEqual([]);
+});
+
+test('nested group pane fullscreen fills the group and exits with Escape on the web target', async ({
+	page
+}) => {
+	await at(page, 'pane-menu-p-main').click();
+	await expect(at(page, 'pane-menu-new-group')).toBeVisible();
+	await at(page, 'pane-menu-new-group').click();
+	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(2);
+
+	await page.locator('[data-name^="group-menu-gp-"]').first().click();
+	await expect(at(page, 'group-pane-menu')).toBeVisible();
+	await expect(at(page, 'group-menu-fullscreen')).toBeVisible();
+	await at(page, 'group-menu-fullscreen').click();
+	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(1);
+	await expect(at(page, 'pane-p-top')).toBeVisible();
+
+	const pane = await page.locator('[data-name^="group-pane-gp-"]').first().boundingBox();
+	const group = await page.locator('[data-name^="group-content-"]').first().boundingBox();
+	expect(pane && group ? pane.width / group.width : 0).toBeGreaterThan(0.85);
+
+	await page.keyboard.press('Escape');
+	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(2);
+
+	// Nested pane header icon toggles fullscreen too.
+	const nestedFullscreen = page.locator('[data-name^="group-fullscreen-"]').first();
+	await expect(nestedFullscreen).toBeVisible();
+	await nestedFullscreen.click();
+	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(1);
+	await expect(page.locator('[data-name^="group-fullscreen-"]').first()).toHaveAttribute(
+		'aria-label',
+		'Exit pane fullscreen'
+	);
+	await page.locator('[data-name^="group-fullscreen-"]').first().click();
+	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(2);
+});
+
+test('tab bars share workspace sizing and toolbar fields are borderless on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const heightOf = async (name: string) => (await at(page, name).boundingBox())?.height ?? 0;
+	const boxOf = async (name: string) => (await at(page, name).boundingBox()) ?? null;
+	const fontSizeOf = (name: string) =>
+		at(page, name).evaluate((el) => getComputedStyle(el).fontSize);
+
+	expect(await heightOf('ws-btn-1')).toBe(24);
+	expect(await heightOf('tabbar-p-main')).toBe(24);
+	expect(await heightOf('tab-v-main')).toBe(24);
+	expect(await heightOf('telemetry-bar')).toBe(24);
+	await expect(at(page, 'status-bar')).toHaveCount(0);
+	expect(await at(page, 'telemetry-bar').locator('[data-name="btn-sidebar-left"]').count()).toBe(1);
+	expect(await at(page, 'telemetry-bar').locator('[data-name="btn-sidebar-right"]').count()).toBe(1);
+	expect(await at(page, 'telemetry-bar').locator('[data-name="top-stats"]').count()).toBe(1);
+	const topBar = await boxOf('telemetry-bar');
+	const workspace = await boxOf('workspace-area');
+	const root = await boxOf('horizon-root');
+	expect(topBar).not.toBeNull();
+	expect(workspace).not.toBeNull();
+	expect(root).not.toBeNull();
+	expect(workspace!.y - (topBar!.y + topBar!.height)).toBeCloseTo(6, 1);
+	expect(root!.y + root!.height - (workspace!.y + workspace!.height)).toBeCloseTo(6, 1);
+	const rightToggle = await boxOf('btn-sidebar-right');
+	expect(rightToggle).not.toBeNull();
+	expect(topBar!.x + topBar!.width - (rightToggle!.x + rightToggle!.width)).toBeCloseTo(6, 0);
+	for (const name of [
+		'stat-fps-icon',
+		'stat-frame-ms-icon',
+		'stat-leaf-views-icon',
+		'stat-panes-icon',
+		'stat-tabs-icon',
+		'stat-root-ratio-icon'
+	]) {
+		const icon = at(page, name);
+		await expect(icon).toHaveCount(1);
+		expect(await icon.evaluate((el) => el.tagName.toLowerCase())).toBe('svg');
+	}
+	const workspaceBlur = await at(page, 'wallpaper-blur').evaluate((el) => getComputedStyle(el).filter);
+	expect(workspaceBlur).toContain('blur(');
+	await expect.poll(() => fontSizeOf('tab-label-v-main')).toBe('11px');
+	const workspaceFont = await at(page, 'ws-btn-1')
+		.locator('span')
+		.first()
+		.evaluate((el) => getComputedStyle(el).fontSize);
+	expect(workspaceFont).toBe('11px');
+
+	const field = at(page, 'pane-toolbar-p-main-field');
+	await expect(field).toBeVisible();
+	const border = await field.evaluate((el) => {
+		const s = getComputedStyle(el);
+		return [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
+	});
+	expect(border).toEqual(['0px', '0px', '0px', '0px']);
+
+	expect(errors).toEqual([]);
+});
+
+test('window tab motion follows the reveal-underneath contract on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const slideX = async (name: string) =>
+		at(page, name).evaluate((el) => {
+			const transform = getComputedStyle(el).transform;
+			if (!transform || transform === 'none') return 0;
+			return new DOMMatrixReadOnly(transform).m41;
+		});
+	const tabShiftX = async (name: string) =>
+		at(page, name).evaluate((el) => {
+			const transform = getComputedStyle(el).transform;
+			if (!transform || transform === 'none') return 0;
+			return new DOMMatrixReadOnly(transform).m41;
+		});
+	const setTabGeometry = async (ms: number) => {
+		await at(page, 'btn-settings').click();
+		await expect(at(page, 'settings-dialog')).toBeVisible();
+		await at(page, 'settings-nav-motion').click();
+		await at(page, 'input-tab-geometry-ms').fill(String(ms));
+		await at(page, 'settings-close').click();
+		await expect(at(page, 'settings-dialog')).toHaveCount(0);
+	};
+	const setMotion = async (tier: 'full' | 'reduced' | 'none') => {
+		await at(page, 'btn-settings').click();
+		await expect(at(page, 'settings-dialog')).toBeVisible();
+		await at(page, 'settings-nav-motion').click();
+		await at(page, 'btn-motion-tier').click();
+		await at(page, `btn-motion-tier-opt-${tier}`).click();
+		await at(page, 'settings-close').click();
+		await expect(at(page, 'settings-dialog')).toHaveCount(0);
+	};
+	const pillMidFlight = (fromName: string, toName: string) =>
+		page.evaluate(
+			([fromName, toName]) => {
+				const pill = document.querySelector('[data-name="active-pill-p-main"]');
+				const from = document.querySelector(`[data-name="${fromName}"]`);
+				const to = document.querySelector(`[data-name="${toName}"]`);
+				const viewport = document.querySelector('[data-name="tabviewport-p-main"]');
+				if (!pill || !from || !to || !viewport) return false;
+				const base = viewport.getBoundingClientRect().x;
+				const x = pill.getBoundingClientRect().x - base;
+				const a = from.getBoundingClientRect().x - base;
+				const b = to.getBoundingClientRect().x - base;
+				const lo = Math.min(a, b);
+				const hi = Math.max(a, b);
+				return x > lo + 0.5 && x < hi - 0.5;
+			},
+			[fromName, toName]
+		);
+
+	// Slow the shared tab clock so in-flight assertions are deterministic.
+	await setTabGeometry(800);
+	expect(await slideX('view-slide-v-main')).toBeCloseTo(0, 1);
+	await at(page, 'tab-v-notes').click();
+	// The active tab pill glides between tabs; it must hit an in-between x.
+	await expect.poll(() => pillMidFlight('tab-v-main', 'tab-v-notes')).toBe(true);
+	// Contract §2 reveal-underneath: only the outgoing host slides, incoming stays at rest.
+	await expect.poll(() => slideX('view-slide-v-main')).toBeLessThan(-20);
+	expect(await slideX('view-slide-v-notes')).toBeCloseTo(0, 1);
+	await expect.poll(() => at(page, 'pane-well-p-main').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+	await expect(at(page, 'view-v-main')).toBeHidden({ timeout: 2000 });
+	await expect(at(page, 'view-v-notes')).toBeVisible();
+
+	// Rapid switch: each click starts a fresh reveal-underneath slide in the new direction.
+	await at(page, 'tab-v-main').click();
+	await expect.poll(() => slideX('view-slide-v-notes')).toBeGreaterThan(20);
+	await at(page, 'tab-v-notes').click();
+	await expect.poll(() => slideX('view-slide-v-main')).toBeLessThan(-20);
+	expect(await slideX('view-slide-v-notes')).toBeCloseTo(0, 1);
+	await expect(at(page, 'view-v-main')).toBeHidden({ timeout: 2000 });
+	await expect(at(page, 'view-v-notes')).toBeVisible();
+
+	// New tab creation: leaving tab slides out, new host stays at rest.
+	await at(page, 'tab-add-p-main').click();
+	await expect(at(page, 'tabs-p-main').locator('[data-name^="tab-v-"]')).toHaveCount(3);
+	const addedId = await at(page, 'tabs-p-main')
+		.locator('[data-name^="tab-v-"]')
+		.last()
+		.getAttribute('data-name')
+		.then((name) => (name ?? '').slice(4));
+	await expect.poll(() => slideX('view-slide-v-notes')).toBeLessThan(-20);
+	expect(await slideX(`view-slide-${addedId}`)).toBeCloseTo(0, 1);
+	await expect(at(page, `view-${addedId}`)).toBeVisible();
+	await expect(at(page, 'view-v-notes')).toBeHidden({ timeout: 2000 });
+
+	// Switch to v-main, then close it: exit clone spawns for the shared close
+	// duration (0.8 * tabGeometryMs), remaining tabs FLIP left, clone cleans up.
+	await at(page, 'tab-v-main').click();
+	await expect.poll(() => slideX(`view-slide-${addedId}`)).toBeGreaterThan(20);
+	await expect(at(page, `view-${addedId}`)).toBeHidden({ timeout: 2000 });
+	await at(page, 'tab-close-v-main').click();
+	await expect(at(page, 'tab-exit-clone-v-main')).toBeVisible();
+	await expect.poll(() => tabShiftX('tab-v-notes')).toBeGreaterThan(0.5);
+	await expect(at(page, 'tab-exit-clone-v-main')).toHaveCount(0, { timeout: 1600 });
+	await expect(at(page, 'tab-v-main')).toHaveCount(0);
+
+	// Reduced: tab-local slide still runs but clamps to 80ms; exit clones are skipped.
+	await setMotion('reduced');
+	await at(page, `tab-${addedId}`).click();
+	await expect(at(page, 'view-v-notes')).toBeHidden({ timeout: 900 });
+	await expect(at(page, `view-${addedId}`)).toBeVisible();
+	await at(page, `tab-close-${addedId}`).click();
+	await expect(at(page, `tab-exit-clone-${addedId}`)).toHaveCount(0);
+	await expect(at(page, `tab-${addedId}`)).toHaveCount(0);
+
+	// None: instant create and switch have no outgoing layer and no clones.
+	await setMotion('none');
+	await at(page, 'tab-add-p-main').click();
+	await expect(at(page, 'tabs-p-main').locator('[data-name^="tab-v-"]')).toHaveCount(2);
+	const instantId = await at(page, 'tabs-p-main')
+		.locator('[data-name^="tab-v-"]')
+		.last()
+		.getAttribute('data-name')
+		.then((name) => (name ?? '').slice(4));
+	await expect(at(page, `view-${instantId}`)).toBeVisible();
+	await expect(at(page, 'view-v-notes')).toBeHidden();
+	expect(await slideX(`view-slide-${instantId}`)).toBeCloseTo(0, 1);
+	await at(page, 'tab-v-notes').click();
+	await expect(at(page, 'view-v-notes')).toBeVisible();
+	await expect(at(page, `view-${instantId}`)).toBeHidden();
+	expect(await slideX('view-slide-v-notes')).toBeCloseTo(0, 1);
+
+	expect(errors).toEqual([]);
+});
+
+test('workspace tabs share the resolved motion clock on the web target', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const slideX = async (name: string) =>
+		at(page, name).evaluate((el) => {
+			const transform = getComputedStyle(el).transform;
+			if (!transform || transform === 'none') return 0;
+			return new DOMMatrixReadOnly(transform).m41;
+		});
+	const setTabGeometry = async (ms: number) => {
+		await at(page, 'btn-settings').click();
+		await expect(at(page, 'settings-dialog')).toBeVisible();
+		await at(page, 'settings-nav-motion').click();
+		await at(page, 'input-tab-geometry-ms').fill(String(ms));
+		await at(page, 'settings-close').click();
+		await expect(at(page, 'settings-dialog')).toHaveCount(0);
+	};
+	const setMotion = async (tier: 'full' | 'reduced' | 'none') => {
+		await at(page, 'btn-settings').click();
+		await expect(at(page, 'settings-dialog')).toBeVisible();
+		await at(page, 'settings-nav-motion').click();
+		await at(page, 'btn-motion-tier').click();
+		await at(page, `btn-motion-tier-opt-${tier}`).click();
+		await at(page, 'settings-close').click();
+		await expect(at(page, 'settings-dialog')).toHaveCount(0);
+	};
+
+	await setTabGeometry(800);
+	await at(page, 'ws-btn-2').click();
+	// Workspace switch: incoming slides in, outgoing snapshot slides out, pill glides.
+	await expect.poll(() => slideX('workspace-incoming')).toBeGreaterThan(20);
+	await expect.poll(() => slideX('workspace-outgoing')).toBeLessThan(-20);
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const pill = document.querySelector('[data-name="workspace-active-pill"]');
+				const from = document.querySelector('[data-name="ws-btn-1"]');
+				const to = document.querySelector('[data-name="ws-btn-2"]');
+				if (!pill || !from || !to) return false;
+				const strip = document.querySelector('[data-name="workspace-strip"]');
+				if (!strip) return false;
+				const base = strip.getBoundingClientRect().x;
+				const x = pill.getBoundingClientRect().x - base;
+				const a = from.getBoundingClientRect().x - base;
+				const b = to.getBoundingClientRect().x - base;
+				return x > Math.min(a, b) + 0.5 && x < Math.max(a, b) - 0.5;
+			})
+		)
+		.toBe(true);
+	await expect.poll(() => slideX('workspace-incoming')).toBeCloseTo(0, 1);
+	await expect(at(page, 'workspace-outgoing')).toHaveCount(0, { timeout: 2000 });
+	await expect(at(page, 'tab-d2-scratch')).toBeVisible();
+
+	// Add workspace: enters with scale/fade, switches, settles pill on the new button.
+	await at(page, 'ws-add').click();
+	await expect(at(page, 'ws-btn-6')).toBeVisible();
+	await expect(at(page, 'workspace-outgoing')).toHaveCount(0, { timeout: 2500 });
+	await expect
+		.poll(async () => {
+			const pill = await at(page, 'workspace-active-pill').boundingBox();
+			const btn = await at(page, 'ws-btn-6').boundingBox();
+			return pill && btn ? Math.max(Math.abs(pill.x - btn.x), Math.abs(pill.width - btn.width)) : 999;
+		})
+		.toBeLessThan(2);
+
+	// Reduced clamps the workspace slide to 80ms; none jumps with no outgoing snapshot.
+	await setMotion('reduced');
+	await at(page, 'ws-btn-2').click();
+	await expect(at(page, 'workspace-outgoing')).toHaveCount(0, { timeout: 700 });
+	await expect.poll(() => slideX('workspace-incoming')).toBeCloseTo(0, 1);
+	await expect(at(page, 'tab-d2-scratch')).toBeVisible();
+	await setMotion('none');
+	await at(page, 'ws-btn-1').click();
+	await expect(at(page, 'workspace-outgoing')).toHaveCount(0);
+	await expect.poll(() => slideX('workspace-incoming')).toBeCloseTo(0, 1);
+	await expect(at(page, 'tab-v-main')).toBeVisible();
+
+	expect(errors).toEqual([]);
+});
+
+test('hiding the tab bar and toolbar from settings reclaims their space on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const boxOf = async (name: string) => (await at(page, name).boundingBox()) ?? { y: 0, height: 0 };
+	const wellY = async () => (await boxOf('pane-well-p-main')).y;
+	const initialWell = await wellY();
+	const tabH = (await boxOf('tabbar-p-main')).height;
+	const toolbarH = (await boxOf('pane-toolbar-p-main')).height;
+	const gap = 6;
+	expect(tabH).toBe(24);
+	expect(toolbarH).toBe(28);
+
+	await at(page, 'btn-settings').click();
+	await expect(at(page, 'settings-dialog')).toBeVisible();
+	await at(page, 'settings-nav-tabs').click();
+	const hideTabBar = at(page, 'btn-hide-tabbar');
+	const hideToolbar = at(page, 'btn-hide-toolbar');
+	await expect(hideTabBar).toHaveAttribute('aria-checked', 'false');
+	await expect(hideToolbar).toHaveAttribute('aria-checked', 'false');
+
+	// Hide toolbar only: its height is reclaimed, tab strip stays.
+	await hideToolbar.click();
+	await expect(hideToolbar).toHaveAttribute('aria-checked', 'true');
+	await at(page, 'settings-close').click();
+	await expect(at(page, 'settings-dialog')).toHaveCount(0);
+	await expect(at(page, 'pane-toolbar-p-main')).toHaveCount(0);
+	await expect(at(page, 'tabbar-p-main')).toBeVisible();
+	await expect.poll(wellY).toBeCloseTo(initialWell - toolbarH - gap, 1);
+
+	// Hide the tab bar too: the tab strip disappears and its height is reclaimed.
+	await at(page, 'btn-settings').click();
+	await expect(at(page, 'settings-dialog')).toBeVisible();
+	await at(page, 'settings-nav-tabs').click();
+	await at(page, 'btn-hide-tabbar').click();
+	await expect(at(page, 'btn-hide-tabbar')).toHaveAttribute('aria-checked', 'true');
+	await at(page, 'settings-close').click();
+	await expect(at(page, 'tabbar-p-main')).toHaveCount(0);
+	await expect(at(page, 'tab-v-main')).toHaveCount(0);
+	await expect.poll(wellY).toBeCloseTo(initialWell - toolbarH - gap - tabH - gap, 1);
+
+	// Both settings persist across reload and can be switched back off.
+	const stored = await page.evaluate(() => localStorage.getItem('horizon-settings-extra:v1'));
+	expect(stored).toContain('"hideTabBar":true');
+	expect(stored).toContain('"hideToolbar":true');
+	await page.reload();
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+	await expect(at(page, 'tabbar-p-main')).toHaveCount(0);
+	await expect(at(page, 'pane-toolbar-p-main')).toHaveCount(0);
+	await expect.poll(wellY).toBeCloseTo(initialWell - toolbarH - gap - tabH - gap, 1);
+
+	await at(page, 'btn-settings').click();
+	await expect(at(page, 'settings-dialog')).toBeVisible();
+	await at(page, 'settings-nav-tabs').click();
+	await at(page, 'btn-hide-tabbar').click();
+	await at(page, 'btn-hide-toolbar').click();
+	await at(page, 'settings-close').click();
+	await expect(at(page, 'tabbar-p-main')).toBeVisible();
+	await expect(at(page, 'pane-toolbar-p-main')).toBeVisible();
+	await expect.poll(wellY).toBeCloseTo(initialWell, 1);
+
+	expect(errors).toEqual([]);
+});
+
+test('pane toolbars animate presence when hiding and showing from settings on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const startSampling = () =>
+		page.evaluate(() => {
+			const w = window as unknown as { __tbHeights?: number[]; __tbSampling?: boolean };
+			w.__tbHeights = [];
+			w.__tbSampling = true;
+			const sample = () => {
+				const el = document.querySelector('[data-name="pane-toolbar-p-main"]');
+				if (el) w.__tbHeights!.push(parseFloat(getComputedStyle(el).height));
+				if (w.__tbSampling) requestAnimationFrame(sample);
+			};
+			requestAnimationFrame(sample);
+		});
+	const stopSampling = () =>
+		page.evaluate(() => {
+			const w = window as unknown as { __tbHeights?: number[]; __tbSampling?: boolean };
+			w.__tbSampling = false;
+			return w.__tbHeights ?? [];
+		});
+
+	await at(page, 'btn-settings').click();
+	await at(page, 'settings-nav-tabs').click();
+	await startSampling();
+	await at(page, 'btn-hide-toolbar').click();
+	await at(page, 'settings-close').click();
+	await expect(at(page, 'pane-toolbar-p-main')).toHaveCount(0);
+	const closing = await stopSampling();
+	expect(closing.some((h) => h > 0.5 && h < 27.5)).toBe(true);
+
+	await at(page, 'btn-settings').click();
+	await at(page, 'settings-nav-tabs').click();
+	await startSampling();
+	await at(page, 'btn-hide-toolbar').click();
+	await at(page, 'settings-close').click();
+	await expect(at(page, 'pane-toolbar-p-main')).toBeVisible();
+	await expect.poll(async () => (await at(page, 'pane-toolbar-p-main').boundingBox())?.height ?? 0).toBe(28);
+	const opening = await stopSampling();
+	expect(opening.some((h) => h > 0.5 && h < 27.5)).toBe(true);
+
+	expect(errors).toEqual([]);
+});
+
+test('pane-level app sidebars toggle from the toolbar and sit beside content with a gap on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const boxOf = async (name: string) => (await at(page, name).boundingBox()) ?? null;
+	const gap = 6;
+	const base = await boxOf('pane-well-p-main');
+	expect(base).not.toBeNull();
+	if (!base) return;
+	await expect(at(page, 'pane-sidebar-left-p-main')).toHaveCount(0);
+
+	const startSampling = (name: string) =>
+		page.evaluate((name) => {
+			const w = window as unknown as {
+				__sbSamples?: Array<{ width: number; opacity: number }>;
+				__sbSampling?: boolean;
+				__sbName?: string;
+			};
+			w.__sbSamples = [];
+			w.__sbSampling = true;
+			w.__sbName = name;
+			const sample = () => {
+				const el = document.querySelector(`[data-name="${w.__sbName}"]`);
+				if (el) {
+					const cs = getComputedStyle(el);
+					w.__sbSamples!.push({ width: parseFloat(cs.width), opacity: parseFloat(cs.opacity) });
+				}
+				if (w.__sbSampling) requestAnimationFrame(sample);
+			};
+			requestAnimationFrame(sample);
+		}, name);
+	const stopSampling = () =>
+		page.evaluate(() => {
+			const w = window as unknown as {
+				__sbSamples?: Array<{ width: number; opacity: number }>;
+				__sbSampling?: boolean;
+			};
+			w.__sbSampling = false;
+			return w.__sbSamples ?? [];
+		});
+
+	await startSampling('pane-sidebar-left-p-main');
+	await at(page, 'pane-toolbar-p-main-sidebar-toggle-left').click();
+	await expect(at(page, 'pane-sidebar-left-p-main')).toBeVisible();
+	await expect(at(page, 'pane-sidebar-left-p-main-label')).toHaveText('Explorer');
+	await expect(at(page, 'pane-sidebar-left-p-main-item-files')).toBeVisible();
+	await expect
+		.poll(async () => {
+			const box = await boxOf('pane-sidebar-left-p-main');
+			return box ? Math.abs(box.width - 176) : 999;
+		})
+		.toBeLessThan(1);
+	const leftOpening = await stopSampling();
+	expect(leftOpening.some((s) => s.width > 0.5 && s.width < 175.5)).toBe(true);
+	expect(leftOpening.some((s) => s.opacity > 0.01 && s.opacity < 0.99)).toBe(true);
+	const left = await boxOf('pane-sidebar-left-p-main');
+	const wellLeft = await boxOf('pane-well-p-main');
+	expect(left).not.toBeNull();
+	expect(wellLeft).not.toBeNull();
+	if (!left || !wellLeft) return;
+	expect(left.y).toBeCloseTo(wellLeft.y, 0);
+	expect(left.height).toBeCloseTo(wellLeft.height, 0);
+	expect(wellLeft.x - (left.x + left.width)).toBeCloseTo(gap, 0);
+	expect(wellLeft.width).toBeLessThan(base.width - 100);
+
+	await startSampling('pane-sidebar-right-p-main');
+	await at(page, 'pane-toolbar-p-main-sidebar-toggle-right').click();
+	await expect(at(page, 'pane-sidebar-right-p-main')).toBeVisible();
+	await expect(at(page, 'pane-sidebar-right-p-main-label')).toHaveText('Outline');
+	await expect
+		.poll(async () => {
+			const box = await boxOf('pane-sidebar-right-p-main');
+			return box ? Math.abs(box.width - 164) : 999;
+		})
+		.toBeLessThan(1);
+	const rightOpening = await stopSampling();
+	expect(rightOpening.some((s) => s.width > 0.5 && s.width < 163.5)).toBe(true);
+	const right = await boxOf('pane-sidebar-right-p-main');
+	const wellRight = await boxOf('pane-well-p-main');
+	expect(right).not.toBeNull();
+	expect(wellRight).not.toBeNull();
+	if (!right || !wellRight) return;
+	expect(right.y).toBeCloseTo(wellRight.y, 0);
+	expect(wellRight.x + wellRight.width + gap).toBeCloseTo(right.x, 0);
+	expect(wellRight.width).toBeLessThan(wellLeft.width - 100);
+
+	await startSampling('pane-sidebar-left-p-main');
+	await at(page, 'pane-toolbar-p-main-sidebar-toggle-left').click();
+	await expect(at(page, 'pane-sidebar-left-p-main')).toHaveCount(0);
+	const leftClosing = await stopSampling();
+	expect(leftClosing.some((s) => s.width > 0.5 && s.width < 175.5)).toBe(true);
+	expect(leftClosing.some((s) => s.opacity > 0.01 && s.opacity < 0.99)).toBe(true);
+	await expect(at(page, 'pane-sidebar-right-p-main')).toBeVisible();
+	await startSampling('pane-sidebar-right-p-main');
+	await at(page, 'pane-toolbar-p-main-sidebar-toggle-right').click();
+	await expect(at(page, 'pane-sidebar-right-p-main')).toHaveCount(0);
+	const rightClosing = await stopSampling();
+	expect(rightClosing.some((s) => s.width > 0.5 && s.width < 163.5)).toBe(true);
+	await expect
+		.poll(async () => {
+			const box = await boxOf('pane-well-p-main');
+			return box ? Math.max(Math.abs(box.x - base.x), Math.abs(box.width - base.width)) : 999;
+		})
+		.toBeLessThan(1);
+
+	expect(errors).toEqual([]);
+});
+
+test('workspace plus and top-right debug stats work on the web target', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	// FPS sampler fills the top-right debug readout after its 500ms window.
+	await expect(at(page, 'fps-stats')).toBeVisible();
+	await expect
+		.poll(async () => parseInt((await at(page, 'fps-value').textContent()) ?? '0', 10))
+		.toBeGreaterThan(0);
+	await expect(at(page, 'fps-value')).toHaveText(/^\d+ fps$/);
+	await expect(at(page, 'frame-ms')).toHaveText(/^\d+\.\d ms$/);
+
+	// Plus button appends and activates workspace 6 with its generated layout.
+	await expect(at(page, 'ws-btn-6')).toHaveCount(0);
+	await at(page, 'ws-add').click();
+	await expect(at(page, 'ws-btn-6')).toBeVisible();
+	await expect(at(page, 'ws-btn-6')).toHaveAttribute('aria-label', 'Workspace 6');
+	await expect(at(page, 'tab-label-w6-editor')).toBeVisible();
+	await expect(at(page, 'pane-count')).toHaveText('2 panes');
+	await expect(at(page, 'tab-count')).toHaveText('2 tabs');
+	await expect(at(page, 'workspace-outgoing')).toHaveCount(0, { timeout: 2000 });
+	await expect
+		.poll(async () => {
+			const pill = await at(page, 'workspace-active-pill').boundingBox();
+			const btn = await at(page, 'ws-btn-6').boundingBox();
+			return pill && btn ? Math.max(Math.abs(pill.x - btn.x), Math.abs(pill.width - btn.width)) : 999;
+		})
+		.toBeLessThan(2);
+
+	expect(errors).toEqual([]);
+});
+
+test('sidebars resize by dragging and persist widths across reload on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	// Open the left navigator and drag its inner handle wider.
+	await at(page, 'btn-sidebar-left').click();
+	await expect(at(page, 'sidebar-left')).toBeVisible();
+	await expect.poll(() => widthOf(page, 'sidebar-left')).toBeGreaterThan(200);
+	await page.waitForTimeout(320);
+	const leftSlotBox = await at(page, 'sidebar-left-slot').boundingBox();
+	const leftBox = await at(page, 'sidebar-left').boundingBox();
+	expect(leftSlotBox).not.toBeNull();
+	expect(leftBox).not.toBeNull();
+	expect(leftSlotBox!.x + leftSlotBox!.width - (leftBox!.x + leftBox!.width)).toBeCloseTo(6, 0);
+	const leftStart = await widthOf(page, 'sidebar-left');
+	const leftHandle = await at(page, 'sidebar-resize-left').boundingBox();
+	expect(leftHandle).not.toBeNull();
+	if (!leftHandle) return;
+	const lx = leftHandle.x + leftHandle.width / 2;
+	const ly = leftHandle.y + leftHandle.height / 2;
+	await page.mouse.move(lx, ly);
+	await page.mouse.down();
+	await page.mouse.move(lx + 90, ly, { steps: 5 });
+	await page.mouse.up();
+	await expect.poll(() => widthOf(page, 'sidebar-left')).toBeGreaterThan(leftStart + 80);
+	const leftW = Math.round(await widthOf(page, 'sidebar-left'));
+	expect(await widthOf(page, 'sidebar-left-slot')).toBeCloseTo(await widthOf(page, 'sidebar-left') + 6, 0);
+
+	// Open the right inspector and drag its inner handle inward (left).
+	await at(page, 'btn-sidebar-right').click();
+	await expect(at(page, 'sidebar-right')).toBeVisible();
+	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeGreaterThan(200);
+	await page.waitForTimeout(320);
+	const rightSlotBox = await at(page, 'sidebar-right-slot').boundingBox();
+	const rightBox = await at(page, 'sidebar-right').boundingBox();
+	expect(rightSlotBox).not.toBeNull();
+	expect(rightBox).not.toBeNull();
+	expect(rightBox!.x - rightSlotBox!.x).toBeCloseTo(6, 0);
+	expect(rightSlotBox!.x + rightSlotBox!.width - (rightBox!.x + rightBox!.width)).toBeCloseTo(0, 0);
+	const rightStart = await widthOf(page, 'sidebar-right');
+	const rightHandle = await at(page, 'sidebar-resize-right').boundingBox();
+	expect(rightHandle).not.toBeNull();
+	if (!rightHandle) return;
+	const rx = rightHandle.x + rightHandle.width / 2;
+	const ry = rightHandle.y + rightHandle.height / 2;
+	await page.mouse.move(rx, ry);
+	await page.mouse.down();
+	await page.mouse.move(rx - 80, ry, { steps: 5 });
+	await page.mouse.up();
+	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeGreaterThan(rightStart + 70);
+	expect(await widthOf(page, 'sidebar-right-slot')).toBeCloseTo(await widthOf(page, 'sidebar-right') + 6, 0);
+
+	// Widths survived into settings-extra storage, and reload restores them when reopened.
+	const stored = await page.evaluate(() => localStorage.getItem('horizon-settings-extra:v1'));
+	const parsed = JSON.parse(stored ?? '{}');
+	expect(parsed.leftSidebarWidth).toBeGreaterThan(leftStart + 80);
+	expect(parsed.rightSidebarWidth).toBeGreaterThan(rightStart + 70);
+	expect(Math.abs(parsed.leftSidebarWidth - leftW)).toBeLessThanOrEqual(1);
+
+	await page.reload();
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+	await expect(at(page, 'sidebar-left')).toHaveCount(0);
+	await at(page, 'btn-sidebar-left').click();
+	await expect
+		.poll(async () => Math.round(await widthOf(page, 'sidebar-left')))
+		.toBe(parsed.leftSidebarWidth);
+	await at(page, 'btn-sidebar-right').click();
+	await expect
+		.poll(async () => Math.round(await widthOf(page, 'sidebar-right')))
+		.toBe(parsed.rightSidebarWidth);
+
+	expect(errors).toEqual([]);
+});
+
+test('tablet sidebars open as visible overlay drawers on the web target', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	await page.setViewportSize({ width: 800, height: 700 });
+	await expect.poll(() => widthOf(page, 'workspace-area')).toBeGreaterThan(700);
+	const wsBefore = await widthOf(page, 'workspace-area');
+
+	await at(page, 'btn-sidebar-left').click();
+	await expect(at(page, 'sidebar-left')).toBeVisible();
+	await expect.poll(() => widthOf(page, 'sidebar-left')).toBeGreaterThan(200);
+	await expect
+		.poll(async () => {
+			const box = await at(page, 'sidebar-left').boundingBox();
+			return box ? box.x + box.width <= 800 && box.width > 200 : false;
+		})
+		.toBe(true);
+	expect(await widthOf(page, 'workspace-area')).toBeCloseTo(wsBefore, 0);
+	await page.keyboard.press('Escape');
+	await expect(at(page, 'sidebar-left')).toHaveCount(0);
+
+	await at(page, 'btn-sidebar-right').click();
+	await expect(at(page, 'sidebar-right')).toBeVisible();
+	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeGreaterThan(200);
+	await expect
+		.poll(async () => {
+			const box = await at(page, 'sidebar-right').boundingBox();
+			return box ? box.x >= 0 && box.x + box.width <= 800 && box.width > 200 : false;
+		})
+		.toBe(true);
+	expect(await widthOf(page, 'workspace-area')).toBeCloseTo(wsBefore, 0);
+	await page.keyboard.press('Escape');
+	await expect(at(page, 'sidebar-right')).toHaveCount(0);
+
+	expect(errors).toEqual([]);
+});
+
+test('new keyboard shortcuts work across the workspace and pinned dialog on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const wellColor = (name: string) =>
+		at(page, name).evaluate((el) => getComputedStyle(el).backgroundColor);
+	const focusedWell = await wellColor('pane-well-p-main');
+	const unfocusedWell = await wellColor('pane-well-p-top');
+	expect(focusedWell).not.toBe(unfocusedWell);
+
+	// Super+arrows activate panes by direction.
+	await page.keyboard.press('Meta+ArrowRight');
+	await expect.poll(() => wellColor('pane-well-p-main')).toBe(unfocusedWell);
+	expect([await wellColor('pane-well-p-top'), await wellColor('pane-well-p-bot')]).toContain(focusedWell);
+	await page.keyboard.press('Meta+ArrowLeft');
+	await expect.poll(() => wellColor('pane-well-p-main')).toBe(focusedWell);
+
+	// Super+[ / Super+] toggle the navigator and inspector.
+	await expect(at(page, 'sidebar-left')).toHaveCount(0);
+	await page.keyboard.press('Meta+BracketLeft');
+	await expect(at(page, 'sidebar-left')).toBeVisible();
+	await page.keyboard.press('Meta+BracketLeft');
+	await expect(at(page, 'sidebar-left')).toHaveCount(0);
+	await page.keyboard.press('Meta+BracketRight');
+	await expect(at(page, 'sidebar-right')).toBeVisible();
+	await page.keyboard.press('Meta+BracketRight');
+	await expect(at(page, 'sidebar-right')).toHaveCount(0);
+
+	// Super+Alt+arrows switch workspaces.
+	await page.keyboard.press('Meta+Alt+ArrowRight');
+	await expect(at(page, 'tab-d2-scratch')).toBeVisible();
+	await expect(at(page, 'workspace-outgoing')).toHaveCount(0, { timeout: 2000 });
+	await page.keyboard.press('Meta+Alt+ArrowLeft');
+	await expect(at(page, 'tab-v-main')).toBeVisible();
+	await expect(at(page, 'workspace-outgoing')).toHaveCount(0, { timeout: 2000 });
+
+	// Alt+X closes the focused tab.
+	await at(page, 'tab-v-main').click();
+	await expect(at(page, 'tab-count')).toHaveText('4 tabs');
+	await page.keyboard.press('Alt+x');
+	await expect(at(page, 'tab-v-main')).toHaveCount(0, { timeout: 2000 });
+	await expect(at(page, 'tab-count')).toHaveText('3 tabs');
+
+	// Super+P pins the active workspace tab and opens the pinned dialog.
+	await page.keyboard.press('Meta+p');
+	await expect(at(page, 'pin-chassis')).toBeVisible();
+	await expect(at(page, 'tab-v-notes')).toBeVisible();
+	await expect(at(page, 'tab-count')).toHaveText('2 tabs');
+
+	// Alt+X inside the pinned dialog closes its focused tab, not the workspace's.
+	await page.keyboard.press('Alt+x');
+	await expect(at(page, 'tab-v-notes')).toHaveCount(0, { timeout: 2000 });
+	await expect(at(page, 'pin-chassis')).toBeVisible();
+	await expect(at(page, 'tab-count')).toHaveText('2 tabs');
+
+	// Super+P inside the pinned dialog unpins its active tab back to the workspace.
+	await at(page, 'tab-v-pin-note').click();
+	await page.keyboard.press('Meta+p');
+	await expect(at(page, 'pin-chassis')).toHaveCount(0, { timeout: 2500 });
+	await expect(at(page, 'tab-v-pin-note')).toBeVisible();
+	await expect(at(page, 'tab-count')).toHaveText('3 tabs');
+
+	// Reopen the pinned dialog, split it, and verify Super+Arrow moves its pane focus.
+	await page.keyboard.press('Meta+/');
+	await expect(at(page, 'pin-chassis')).toBeVisible();
+	await at(page, 'pane-menu-p-pin').click();
+	await expect(at(page, 'pane-menu-split-down')).toBeVisible();
+	await at(page, 'pane-menu-split-down').click();
+	await expect.poll(() => at(page, 'pin-chassis').locator('[data-name^="pane-well-"]').count()).toBe(2);
+	const pinWells = at(page, 'pin-chassis').locator('[data-name^="pane-well-"]');
+	const boxes = await pinWells.evaluateAll((els) =>
+		els.map((el) => ({
+			name: el.getAttribute('data-name') ?? '',
+			y: el.getBoundingClientRect().y,
+			color: getComputedStyle(el).backgroundColor
+		}))
+	);
+	boxes.sort((a, b) => a.y - b.y);
+	expect(boxes[0].color).not.toBe(boxes[1].color);
+	const topWell = at(page, boxes[0].name);
+	const bottomWell = at(page, boxes[1].name);
+	if (boxes[0].color === focusedWell) {
+		await page.keyboard.press('Meta+ArrowDown');
+		await expect.poll(() => bottomWell.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(focusedWell);
+		await expect.poll(() => topWell.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(unfocusedWell);
+	} else {
+		await page.keyboard.press('Meta+ArrowUp');
+		await expect.poll(() => topWell.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(focusedWell);
+		await expect.poll(() => bottomWell.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(unfocusedWell);
+	}
+
+	expect(errors).toEqual([]);
+});
+
+test('Option chords trigger from the physical key when macOS changes event.key on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	await at(page, 'tab-v-main').click();
+	await expect(at(page, 'tab-count')).toHaveText('4 tabs');
+	await page.evaluate(() => {
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', {
+				key: '≈',
+				code: 'KeyX',
+				altKey: true,
+				bubbles: true,
+				cancelable: true
+			})
+		);
+	});
+	await expect(at(page, 'tab-v-main')).toHaveCount(0);
+	await expect(at(page, 'tab-count')).toHaveText('3 tabs');
+
+	expect(errors).toEqual([]);
+});
+
+test('multi-tab pane close asks for confirmation on the web target', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	// Single-tab pane closes immediately without a dialog.
+	await at(page, 'pane-close-p-top').click();
+	await expect(at(page, 'pane-p-top')).toHaveCount(0);
+	await expect(at(page, 'confirm-close-dialog')).toHaveCount(0);
+
+	// Multi-tab header close asks first; Cancel keeps the pane and all tabs.
+	await at(page, 'pane-close-p-main').click();
+	await expect(at(page, 'confirm-close-dialog')).toBeVisible();
+	await expect(at(page, 'confirm-close-title')).toContainText('Close 2 tabs in this pane?');
+	await at(page, 'confirm-close-cancel').click();
+	await expect(at(page, 'confirm-close-dialog')).toHaveCount(0);
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+	await expect(at(page, 'tab-v-main')).toBeVisible();
+	await expect(at(page, 'tab-v-notes')).toBeVisible();
+
+	// Escape cancels too.
+	await at(page, 'pane-close-p-main').click();
+	await expect(at(page, 'confirm-close-dialog')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(at(page, 'confirm-close-dialog')).toHaveCount(0);
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+
+	// The tab-bar context menu routes through the same confirmation.
+	await at(page, 'tabbar-p-main').click({ button: 'right' });
+	await expect(at(page, 'context-item-ctx-close-pane')).toBeVisible();
+	await at(page, 'context-item-ctx-close-pane').click();
+	await expect(at(page, 'confirm-close-dialog')).toBeVisible();
+	await at(page, 'confirm-close-action').click();
+	await expect(at(page, 'confirm-close-dialog')).toHaveCount(0);
+	await expect(at(page, 'pane-p-main')).toHaveCount(0);
+
+	// The pinned dialog routes through the same confirmation, and Escape cancels
+	// only the dialog without closing the modal pin overlay behind it.
+	await page.keyboard.press('Meta+/');
+	await expect(at(page, 'pin-chassis')).toBeVisible();
+	await at(page, 'tabbar-p-pin').click({ button: 'right' });
+	await expect(at(page, 'context-item-ctx-pin-new-tab')).toBeVisible();
+	await at(page, 'context-item-ctx-pin-new-tab').click();
+	await expect(at(page, 'tab-v-pin-note')).toBeVisible();
+	await expect.poll(() => at(page, 'pin-chassis').locator('[role="tab"]').count()).toBe(2);
+	await at(page, 'tabbar-p-pin').click({ button: 'right' });
+	await expect(at(page, 'context-item-ctx-pin-close-pane')).toBeVisible();
+	await at(page, 'context-item-ctx-pin-close-pane').click();
+	await expect(at(page, 'confirm-close-dialog')).toBeVisible();
+	await expect(at(page, 'confirm-close-title')).toContainText('Close 2 tabs in this pane?');
+	await page.keyboard.press('Escape');
+	await expect(at(page, 'confirm-close-dialog')).toHaveCount(0);
+	await expect(at(page, 'pin-chassis')).toBeVisible();
+	await at(page, 'tabbar-p-pin').click({ button: 'right' });
+	await expect(at(page, 'context-item-ctx-pin-close-pane')).toBeVisible();
+	await at(page, 'context-item-ctx-pin-close-pane').click();
+	await expect(at(page, 'confirm-close-dialog')).toBeVisible();
+	await at(page, 'confirm-close-action').click();
+	await expect(at(page, 'confirm-close-dialog')).toHaveCount(0);
+	await expect(at(page, 'pin-chassis')).toHaveCount(0, { timeout: 2500 });
+
+	expect(errors).toEqual([]);
+});
+
+test('glass dialog plates keep an unclipped blur and tint and stay centered on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const plateOf = (blurName: string) =>
+		at(page, blurName).evaluate((img) => {
+			const tint = img.parentElement?.nextElementSibling;
+			const ib = img.getBoundingClientRect();
+			const tb = tint?.getBoundingClientRect();
+			const bg = tint ? getComputedStyle(tint).backgroundColor : '';
+			const alphaMatch = /\/\s*([0-9.]+)\)/.exec(bg) ?? /rgba\([^)]*,\s*([0-9.]+)\)/.exec(bg);
+			return {
+				img: { x: ib.x, y: ib.y, width: ib.width, height: ib.height },
+				tint: { width: tb?.width ?? 0, height: tb?.height ?? 0 },
+				tintAlpha: alphaMatch ? Number(alphaMatch[1]) : bg.startsWith('rgb(') ? 1 : 0
+			};
+		});
+
+	const expectPlate = async (blurName: string, box: { width: number; height: number }) => {
+		await expect
+			.poll(async () => (await plateOf(blurName)).tintAlpha, { timeout: 4_000 })
+			.toBeGreaterThan(0.5);
+		const plate = await plateOf(blurName);
+		// The blurred wallpaper is a root-aligned copy, not shrunk to the dialog.
+		expect(plate.img.x).toBeLessThanOrEqual(2);
+		expect(plate.img.y).toBeLessThanOrEqual(2);
+		expect(Math.round(plate.img.width)).toBe(1440);
+		expect(Math.round(plate.img.height)).toBe(900);
+		expect(plate.tint.width).toBeGreaterThanOrEqual(box.width - 2);
+		expect(plate.tint.height).toBeGreaterThanOrEqual(box.height - 2);
+	};
+
+	await at(page, 'btn-settings').click();
+	await expect(at(page, 'settings-dialog')).toBeVisible();
+	const settingsBox = (await at(page, 'settings-dialog').boundingBox())!;
+	expect(Math.round(settingsBox.width)).toBe(960);
+	expect(Math.round(settingsBox.height)).toBe(680);
+	expect(Math.round(settingsBox.x)).toBe(240);
+	expect(Math.round(settingsBox.y)).toBe(110);
+	await expectPlate('settings-blur', settingsBox);
+	await at(page, 'settings-close').click();
+	await expect(at(page, 'settings-dialog')).toHaveCount(0);
+
+	await at(page, 'pane-close-p-main').click();
+	await expect(at(page, 'confirm-close-dialog')).toBeVisible();
+	const confirmBox = (await at(page, 'confirm-close-dialog').boundingBox())!;
+	expect(Math.round(confirmBox.width)).toBe(368);
+	expect(Math.round(confirmBox.height)).toBe(176);
+	expect(Math.round(confirmBox.x)).toBe(536);
+	expect(Math.round(confirmBox.y)).toBe(362);
+	await expectPlate('confirm-close-blur', confirmBox);
+	for (const name of ['confirm-close-title', 'confirm-close-description', 'confirm-close-cancel', 'confirm-close-action']) {
+		const box = (await at(page, name).boundingBox())!;
+		expect(box.x).toBeGreaterThanOrEqual(confirmBox.x);
+		expect(box.y).toBeGreaterThanOrEqual(confirmBox.y);
+		expect(box.x + box.width).toBeLessThanOrEqual(confirmBox.x + confirmBox.width + 1);
+		expect(box.y + box.height).toBeLessThanOrEqual(confirmBox.y + confirmBox.height + 1);
+	}
+	await at(page, 'confirm-close-cancel').click();
+
+	expect(errors).toEqual([]);
+});
+
+test('pane tab bars animate presence when hiding and showing from settings on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const startSampling = (name: string) =>
+		page.evaluate((name) => {
+			const w = window as unknown as { __heights?: number[]; __sampling?: boolean };
+			w.__heights = [];
+			w.__sampling = true;
+			const sample = () => {
+				const el = document.querySelector(`[data-name="${name}"]`);
+				if (el) w.__heights!.push(parseFloat(getComputedStyle(el).height));
+				if (w.__sampling) requestAnimationFrame(sample);
+			};
+			requestAnimationFrame(sample);
+		}, name);
+	const stopSampling = () =>
+		page.evaluate(() => {
+			const w = window as unknown as { __heights?: number[]; __sampling?: boolean };
+			w.__sampling = false;
+			return w.__heights ?? [];
+		});
+
+	await at(page, 'btn-settings').click();
+	await at(page, 'settings-nav-tabs').click();
+	await startSampling('tabbar-p-main');
+	await at(page, 'btn-hide-tabbar').click();
+	await at(page, 'settings-close').click();
+	await expect(at(page, 'tabbar-p-main')).toHaveCount(0);
+	const closing = await stopSampling();
+	expect(closing.some((h) => h > 0.5 && h < 23.5)).toBe(true);
+
+	await at(page, 'btn-settings').click();
+	await at(page, 'settings-nav-tabs').click();
+	await startSampling('tabbar-p-main');
+	await at(page, 'btn-hide-tabbar').click();
+	await at(page, 'settings-close').click();
+	await expect(at(page, 'tabbar-p-main')).toBeVisible();
+	await expect.poll(async () => (await at(page, 'tabbar-p-main').boundingBox())?.height ?? 0).toBe(24);
+	const opening = await stopSampling();
+	expect(opening.some((h) => h > 0.5 && h < 23.5)).toBe(true);
+
+	expect(errors).toEqual([]);
+});
+
+
+test('hover dwell shows insert affordances for pane gutters and tab gaps on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const paneWellCount = () => countPrefix(page, 'pane-well-');
+	expect(await paneWellCount()).toBe(3);
+
+	// Pane gutter: movement beyond the dwell slop restarts the 3s timer.
+	// Use a point away from the junction handle where the split meets the right column.
+	const gutter = await at(page, 'resizer-rz:r:0').boundingBox();
+	expect(gutter).not.toBeNull();
+	if (!gutter) return;
+	const gx = gutter.x + gutter.width / 2;
+	const gy = gutter.y + gutter.height * 0.72;
+	await page.mouse.move(gx, gy);
+	await page.waitForTimeout(700);
+	await expect(at(page, 'pane-gap-add-rz:r:0')).toHaveCount(0);
+	await page.mouse.move(gx, gy + 30);
+	await page.waitForTimeout(1200);
+	await expect(at(page, 'pane-gap-add-rz:r:0')).toHaveCount(0);
+	await expect(at(page, 'pane-gap-add-rz:r:0')).toBeVisible({ timeout: 2600 });
+
+	// Leaving the gutter cancels the affordance, and returning re-arms it.
+	await page.mouse.move(gx - 80, gy + 30);
+	await expect(at(page, 'pane-gap-add-rz:r:0')).toHaveCount(0);
+	await page.mouse.move(gx, gy + 30);
+	await expect(at(page, 'pane-gap-add-rz:r:0')).toBeVisible({ timeout: 3600 });
+
+	// Losing window focus cancels it; a fresh pointer move re-arms the dwell.
+	await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+	await expect(at(page, 'pane-gap-add-rz:r:0')).toHaveCount(0);
+	await page.mouse.move(gx + 1, gy + 30);
+	await expect(at(page, 'pane-gap-add-rz:r:0')).toBeVisible({ timeout: 3600 });
+
+	// Escape cancels it, and the click still works once the plus is armed again.
+	await page.keyboard.press('Escape');
+	await expect(at(page, 'pane-gap-add-rz:r:0')).toHaveCount(0);
+	await page.mouse.move(gx - 1, gy + 30);
+	await expect(at(page, 'pane-gap-add-rz:r:0')).toBeVisible({ timeout: 3600 });
+
+	await at(page, 'pane-gap-add-rz:r:0').click();
+	await expect.poll(paneWellCount).toBe(4);
+
+	// Tab gap: the inserted tab lands between the two existing tabs and activates.
+	const mainTab = await at(page, 'tab-v-main').boundingBox();
+	const notesTab = await at(page, 'tab-v-notes').boundingBox();
+	expect(mainTab && notesTab).toBeTruthy();
+	if (!mainTab || !notesTab) return;
+	const tx = (mainTab.x + mainTab.width + notesTab.x) / 2;
+	const ty = mainTab.y + mainTab.height / 2;
+	await page.mouse.move(tx, ty);
+	await page.waitForTimeout(700);
+	await expect(at(page, 'tab-gap-add-p-main-1')).toHaveCount(0);
+	await expect(at(page, 'tab-gap-add-p-main-1')).toBeVisible({ timeout: 3000 });
+	await at(page, 'tab-gap-add-p-main-1').click();
+
+	const tabs = at(page, 'tabs-p-main').locator('[role="tab"]');
+	await expect(tabs).toHaveCount(3);
+	const order = await tabs.evaluateAll((els) => els.map((el) => el.getAttribute('data-name') ?? ''));
+	expect(order[0]).toBe('tab-v-main');
+	expect(order[2]).toBe('tab-v-notes');
+	expect(order[1]).toMatch(/^tab-v-\d+$/);
+	await expect(at(page, `tab-${order[1].slice(4)}`)).toHaveAttribute('aria-selected', 'true');
+	await expect(at(page, 'tab-v-main')).toHaveAttribute('aria-selected', 'false');
+
+	expect(errors).toEqual([]);
+});

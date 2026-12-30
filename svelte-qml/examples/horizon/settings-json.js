@@ -10,8 +10,11 @@ export function snapshotSettings(settings = {}) {
 		rim: settings.rim ?? 'hairline',
 		motion: settings.motionTier ?? 'full',
 		collapseInactiveTabs: settings.collapseInactiveTabs ?? true,
-		themePresetId: settings.themePresetId ?? 'system',
-		wallpaperId: settings.wallpaperId ?? 'mountain'
+		hideTabBar: settings.hideTabBar ?? false,
+		hideToolbar: settings.hideToolbar ?? false,
+		hideStats: settings.hideStats ?? false,
+		themePresetId: settings.themePresetId ?? 'turtle',
+		wallpaperId: settings.wallpaperId ?? 'black'
 	}
 	if (settings.collapseAllTabs !== undefined) payload.collapseAllTabs = settings.collapseAllTabs
 	if (settings.cssVars !== undefined) payload.cssVars = settings.cssVars
@@ -49,12 +52,27 @@ export function applySettingsJson(text, current = {}, iconChoices = []) {
 		if (hasCollapseAll && typeof nextCollapseAll !== 'boolean') {
 			throw new Error('collapseAllTabs must be true or false')
 		}
-		const nextTheme = 'themePresetId' in parsed ? parsed.themePresetId : (current.themePresetId ?? 'system')
-		if (nextTheme !== 'system' && nextTheme !== 'darkmatter') {
-			throw new Error('themePresetId must be "system" or "darkmatter"')
+		const hasHideTabBar = 'hideTabBar' in parsed || current.hideTabBar !== undefined
+		const nextHideTabBar = 'hideTabBar' in parsed ? parsed.hideTabBar : (current.hideTabBar ?? false)
+		if (hasHideTabBar && typeof nextHideTabBar !== 'boolean') {
+			throw new Error('hideTabBar must be true or false')
 		}
-		const WALLPAPERS = ['mountain', 'turtle', 'vignette', 'osaka', 'system']
-		const nextWallpaper = 'wallpaperId' in parsed ? parsed.wallpaperId : (current.wallpaperId ?? 'mountain')
+		const hasHideToolbar = 'hideToolbar' in parsed || current.hideToolbar !== undefined
+		const nextHideToolbar = 'hideToolbar' in parsed ? parsed.hideToolbar : (current.hideToolbar ?? false)
+		if (hasHideToolbar && typeof nextHideToolbar !== 'boolean') {
+			throw new Error('hideToolbar must be true or false')
+		}
+		const hasHideStats = 'hideStats' in parsed || current.hideStats !== undefined
+		const nextHideStats = 'hideStats' in parsed ? parsed.hideStats : (current.hideStats ?? false)
+		if (hasHideStats && typeof nextHideStats !== 'boolean') {
+			throw new Error('hideStats must be true or false')
+		}
+		const nextTheme = 'themePresetId' in parsed ? parsed.themePresetId : (current.themePresetId ?? 'turtle')
+		if (nextTheme !== 'turtle' && nextTheme !== 'system' && nextTheme !== 'darkmatter') {
+			throw new Error('themePresetId must be "turtle", "system", or "darkmatter"')
+		}
+		const WALLPAPERS = ['black', 'mountain', 'turtle', 'vignette', 'osaka', 'system']
+		const nextWallpaper = 'wallpaperId' in parsed ? parsed.wallpaperId : (current.wallpaperId ?? 'black')
 		if (!WALLPAPERS.includes(nextWallpaper)) {
 			throw new Error('wallpaperId is not a known wallpaper')
 		}
@@ -109,6 +127,9 @@ export function applySettingsJson(text, current = {}, iconChoices = []) {
 			themePresetId: nextTheme,
 			wallpaperId: nextWallpaper
 		}
+		if (hasHideTabBar) next.hideTabBar = nextHideTabBar
+		if (hasHideToolbar) next.hideToolbar = nextHideToolbar
+		if (hasHideStats) next.hideStats = nextHideStats
 		if (parsed.cssVars !== undefined || current.cssVars !== undefined) next.cssVars = nextCssVars
 		return { ok: true, next }
 	} catch (err) {

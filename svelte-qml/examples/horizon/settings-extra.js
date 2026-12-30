@@ -15,17 +15,22 @@ export function defaultExtraSettings() {
     showTopBarLogo: d.showTopBarLogo,
     showLeftSidebar: d.showLeftSidebar,
     showRightSidebar: d.showRightSidebar,
+    leftSidebarWidth: d.leftSidebarWidth,
+    rightSidebarWidth: d.rightSidebarWidth,
+    hideTabBar: d.hideTabBar,
+    hideToolbar: d.hideToolbar,
+    hideStats: d.hideStats,
     workspaceBarStyle: d.workspaceBarStyle,
     workspaceDotShape: d.workspaceDotShape,
     workspaceDotSize: d.workspaceDotSize,
     workspaceDotGap: d.workspaceDotGap,
     tabGeometryMs: d.tabGeometryMs,
-    groupSwitchMs: d.groupSwitchMs,
     tabCurve: d.tabCurve,
+    slideCurve: d.slideCurve,
     toolbarH: d.toolbarH,
     hoverMs: d.hoverMs,
-    themePresetId: 'system',
-    wallpaperId: 'mountain',
+    themePresetId: d.themePresetId,
+    wallpaperId: 'black',
     shortcutFilter: '',
     shortcutOverrides: {},
     cssVars: {}
@@ -40,11 +45,20 @@ export function normalizeExtraSettings(raw) {
     if (raw[key] !== undefined) out[key] = raw[key]
   }
   // Coerce motion numerics/curve from legacy strings safely.
-  for (const [key, min, max] of [['tabGeometryMs', 0, 600], ['groupSwitchMs', 0, 900], ['hoverMs', 0, 300], ['toolbarH', 22, 36]]) {
+  for (const [key, min, max] of [['tabGeometryMs', 0, 900], ['hoverMs', 0, 300], ['toolbarH', 22, 36], ['leftSidebarWidth', 180, 560], ['rightSidebarWidth', 180, 560]]) {
     const n = Number(out[key])
     out[key] = Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : base[key]
   }
-  if (!['softEaseOut', 'easeOutQuint', 'easeInOutCubic', 'quick'].includes(out.tabCurve)) out.tabCurve = base.tabCurve
+  const curves = ['snappy', 'outExpo', 'easeOutCirc', 'softEaseOut', 'easeOutQuint', 'easeInOutCubic', 'quick']
+  const aliases = { tab: 'snappy', easeTab: 'snappy', layout: 'outExpo', easeLayout: 'outExpo', expo: 'outExpo' }
+  out.tabCurve = aliases[out.tabCurve] ?? out.tabCurve
+  out.slideCurve = aliases[out.slideCurve] ?? out.slideCurve
+  if (!curves.includes(out.tabCurve)) out.tabCurve = base.tabCurve
+  if (!curves.includes(out.slideCurve)) out.slideCurve = base.slideCurve
+  if (!['turtle', 'system', 'darkmatter'].includes(out.themePresetId)) out.themePresetId = base.themePresetId
+  out.hideTabBar = Boolean(out.hideTabBar)
+  out.hideToolbar = Boolean(out.hideToolbar)
+  out.hideStats = Boolean(out.hideStats)
   // Legacy/migrated keys rename to canonical schema keys.
   if (raw.clockPosition === undefined && raw.clockPos !== undefined) out.clockPosition = raw.clockPos
   if (raw.showLogo !== undefined && raw.showTopBarLogo === undefined) out.showTopBarLogo = Boolean(raw.showLogo)

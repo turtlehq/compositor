@@ -51,8 +51,8 @@ Item {
             if (name === "btn-ws-rename" || name === "btn-ws-icon") return "workspace"
             if (name === "btn-pin-toggle" || name === "btn-split-root" || name === "btn-move-pane" || name === "btn-close-neighbor" || name === "btn-7-panes" || name === "btn-reset") return "layout"
             if (name === "btn-material" || name === "btn-rim" || name === "btn-theme-preset" || name === "btn-wallpaper") return "look"
-            if (name === "btn-motion-tier") return "motion"
-            if (name === "btn-collapse-tabs") return "tabs"
+            if (name === "btn-motion-tier" || name === "input-tab-geometry-ms" || name === "input-hover-ms" || name.indexOf("btn-") === 0 && name.indexOf("-curve") !== -1) return "motion"
+            if (name === "btn-collapse-tabs" || name === "btn-hide-tabbar" || name === "btn-hide-toolbar") return "tabs"
             return ""
         }
 
@@ -97,6 +97,27 @@ Item {
             tryVerify(() => item.width > 0 && item.height > 0, 1000, name + " has size")
             mouseClick(item, item.width / 2, item.height / 2)
             wait(40)
+        }
+
+        // Lengthen the shared tab/content slide duration so offscreen rAF latency
+        // cannot finish the slide before assertions sample it.
+        function setTabGeometryMs(ms) {
+            openSettingsFor("input-tab-geometry-ms")
+            const field = find("input-tab-geometry-ms")
+            verify(field !== null, "tab geometry input exists")
+            tryVerify(() => field.width > 0 && field.height > 0, 1000, "tab geometry input has size")
+            mouseClick(field, field.width / 2, field.height / 2)
+            wait(40)
+            const ti = findTextInput(field)
+            verify(ti !== null, "tab geometry input has text input")
+            ti.forceActiveFocus()
+            wait(20)
+            ti.selectAll()
+            wait(10)
+            for (const ch of String(ms)) keyClick(ch)
+            wait(60)
+            compare(String(ti.text), String(ms), "tab geometry duration set to " + ms)
+            closeSettings()
         }
 
         // H/V split actions now live in the ⋯ pane menu (outer and nested).
@@ -283,6 +304,7 @@ Item {
         }
 
         function test_tabDragReorderMergeSplitAndEscapeCancel() {
+            wait(220)
             // 1. Escape cancels active drag with zero change
             const dragTab = find("tab-v-main")
             const targetPane = find("pane-p-top")
@@ -290,8 +312,7 @@ Item {
             const topCenter = targetPane.mapToItem(stage, targetPane.width / 2, targetPane.height / 2 + 20)
             mousePress(dragTab, dragTab.width / 2, dragTab.height / 2)
             mouseMove(stage, topCenter.x, topCenter.y)
-            wait(30)
-            verify(find("drop-ghost") !== null, "expected drop-ghost during drag")
+            tryVerify(() => find("drop-ghost") !== null, 800, "expected drop-ghost during drag")
             keyClick(Qt.Key_Escape)
             wait(30)
             mouseRelease(stage, topCenter.x, topCenter.y)
@@ -387,8 +408,326 @@ Item {
             click("tab-v-notes")
             tryVerify(() => {
                 const p = find("active-pill-p-main")
+                return p !== null && p.x > mainTab.x + 2 && p.x < notesTab.x - 2
+            }, 500, "pill glides between tabs instead of jumping")
+            tryVerify(() => {
+                const p = find("active-pill-p-main")
                 return p !== null && Math.abs(p.x - notesTab.x) <= 2
             }, 1000, "pill slid to v-notes")
+        }
+
+        function test_windowTabSlideMatchesWorkspace() {
+            compare(transformX("view-slide-v-main"), 0)
+            setTabGeometryMs(800)
+            click("tab-v-notes")
+            // Contract §2 reveal-underneath: outgoing moves left, incoming stays at rest.
+            tryVerify(() => transformX("view-slide-v-main") < 0, 1200, "outgoing window tab leaves to the left: " + transformX("view-slide-v-main"))
+            compare(transformX("view-slide-v-notes"), 0, "incoming window tab stays at rest underneath")
+            verify(find("view-v-main").visible, "outgoing tab stays mounted while sliding")
+            compare(find("pane-well-p-main").opacity, 1, "body well stays visible during reveal-underneath slide")
+            tryVerify(() => !find("view-v-main").visible, 1500, "outgoing tab hidden after slide")
+            verify(find("view-v-notes").visible, "incoming tab visible after slide")
+
+            // Interruption immediately finishes the in-flight slide and starts the new one.
+            click("tab-v-main")
+            wait(80)
+            click("tab-v-notes")
+            tryVerify(() => transformX("view-slide-v-main") < 0, 1200, "retargeted outgoing leaves to the left: " + transformX("view-slide-v-main"))
+            compare(transformX("view-slide-v-notes"), 0, "retargeted incoming stays at rest underneath")
+            tryVerify(() => !find("view-v-main").visible, 1500, "retargeted outgoing tab hidden")
+
+            chooseStatus("btn-motion-tier", "reduced")
+            closeSettings()
+            click("tab-v-main")
+            // Reduced clamps the tab-local slide to 80ms (structural reflow stays off).
+            tryVerify(() => {
+                const n = find("view-v-notes")
+                return !n.visible && Math.abs(transformX("view-slide-v-main")) < 0.5
+            }, 1200, "reduced motion settles the tab-local slide and hides outgoing")
+            verify(find("view-v-main").visible, "reduced motion shows incoming tab")
+            chooseStatus("btn-motion-tier", "full")
+            closeSettings()
+        }
+
+        function test_tabSlideRevealsUnderneathAndNewTabUsesIt() {
+            const well = find("pane-well-p-main")
+            verify(well !== null, "resting body well mounted")
+            compare(well.opacity, 1)
+            setTabGeometryMs(800)
+            click("tab-v-notes")
+            tryVerify(() => transformX("view-slide-v-main") < 0, 1200, "tab switch slides outgoing left")
+            compare(transformX("view-slide-v-notes"), 0, "incoming host stays at rest underneath")
+            compare(find("pane-well-p-main").opacity, 1, "body well stays visible during slide")
+            verify(find("view-v-main").visible, "outgoing host visible during slide")
+            verify(find("view-v-notes").visible, "incoming host visible during slide")
+            tryVerify(() => !find("view-v-main").visible, 1500, "outgoing host hidden after slide cleanup")
+
+            // New tab enters: previous active leaves left, new host stays at rest.
+            click("tab-add-p-main")
+            tryVerify(() => find("tab-count").text === "5 tabs", 1200, "new tab appended")
+            const order = tabOrderIn("p-main")
+            const addedId = order[order.length - 1]
+            verify(addedId !== "v-notes" && addedId !== "v-main", "new tab has fresh id")
+            tryVerify(() => transformX("view-slide-v-notes") < 0, 1200,
+                        "previous active tab leaves to the left: " + transformX("view-slide-v-notes"))
+            compare(transformX("view-slide-" + addedId), 0, "new tab host stays at rest underneath")
+            verify(find("view-" + addedId).visible, "new tab view visible during slide")
+            compare(find("pane-well-p-main").opacity, 1, "well stays visible during new-tab slide")
+            tryVerify(() => !find("view-v-notes").visible, 1500, "previous active tab hidden after slide")
+            tryVerify(() => Math.abs(transformX("view-slide-" + addedId)) < 0.5, 800, "new tab settles at x=0")
+        }
+
+        function test_stageTabEnterFlipPillAndCloseDuration() {
+            setTabGeometryMs(900)
+            click("tab-add-p-main")
+            tryVerify(() => find("tab-count").text === "5 tabs", 1200, "new tab appended")
+            const order = tabOrderIn("p-main")
+            const addedId = order[order.length - 1]
+            verify(addedId !== "v-notes" && addedId !== "v-main", "new tab has fresh id")
+            // Entering tab fades from 0, scales from 0.88, and offsets left 6px.
+            tryVerify(() => {
+                const t = find("tab-" + addedId)
+                return t !== null && t.opacity < 1 && t.scale < 1 && transformX("tab-" + addedId) < -0.5
+            }, 700, "entering tab fades, scales, and slides in")
+            tryVerify(() => {
+                const t = find("tab-" + addedId)
+                return t !== null && t.opacity > 0.99 && Math.abs(t.scale - 1) < 0.01 && Math.abs(transformX("tab-" + addedId)) < 0.2
+            }, 1500, "entering tab settles at rest")
+
+            // Pill glides between tabs on the same 900ms clock.
+            const mainTab = find("tab-v-main")
+            const addedTab = find("tab-" + addedId)
+            click("tab-v-main")
+            tryVerify(() => {
+                const p = find("active-pill-p-main")
+                return p !== null && p.x > mainTab.x + 2 && p.x < addedTab.x - 2
+            }, 700, "pill glides between tabs")
+
+            // Dragging the active tab dims its pill to 35%, then restores on cancel.
+            const activeTab = find("tab-v-main")
+            const startPt = activeTab.mapToItem(stage, activeTab.width / 2, activeTab.height / 2)
+            mousePress(activeTab, activeTab.width / 2, activeTab.height / 2)
+            mouseMove(stage, startPt.x + 14, startPt.y + 2)
+            tryVerify(() => {
+                const p = find("active-pill-p-main")
+                return p !== null && Math.abs(p.opacity - 0.35) < 0.01
+            }, 600, "dragging tab dims active pill")
+            keyClick(Qt.Key_Escape)
+            wait(40)
+            mouseRelease(stage, startPt.x + 14, startPt.y + 2)
+            tryVerify(() => {
+                const p = find("active-pill-p-main")
+                return p !== null && p.opacity > 0.99
+            }, 600, "releasing drag restores pill opacity")
+
+            // Close: exit clone runs on the shared clock; sibling FLIPs left; both settle.
+            const notesX = find("tab-v-notes").x
+            click("tab-close-v-main")
+            verify(find("tab-exit-clone-v-main") !== null, "stage exit clone spawned")
+            tryVerify(() => transformX("tab-v-notes") > 0.5, 700, "sibling tab FLIPs toward its new slot")
+            wait(260)
+            verify(find("tab-exit-clone-v-main") !== null, "exit clone persists past a default-length close")
+            tryVerify(() => find("tab-exit-clone-v-main") === null, 1200, "exit clone cleaned up after closeMs")
+            tryVerify(() => Math.abs(transformX("tab-v-notes")) < 0.2, 1200, "sibling tab settles after FLIP")
+            verify(find("tab-v-notes").x < notesX, "remaining tab moved left into the freed slot")
+            setTabGeometryMs(170)
+        }
+
+        function test_nestedGroupTabEnterFlipPillAndLeafSlide() {
+            setTabGeometryMs(900)
+            click("pane-menu-p-main")
+            tryVerify(() => find("pane-menu-new-group") !== null, 800)
+            click("pane-menu-new-group")
+            tryVerify(() => countPrefix("group-content-") === 1, 1500, "outer group mounted")
+            const addBtn = firstPrefix("group-add-")
+            verify(addBtn !== null, "nested add-tab button exists")
+            const paneId = addBtn.objectName.slice("group-add-".length)
+            const strip = find("group-tabs-" + paneId)
+            verify(strip !== null, "nested strip exists")
+            const leafTabs0 = nestedTabsIn(strip)
+            compare(leafTabs0.length, 1)
+            const leafId = leafTabs0[0].objectName.slice("group-tab-".length)
+
+            click("group-add-" + paneId)
+            tryVerify(() => nestedTabsIn(find("group-tabs-" + paneId)).length === 2, 1200, "nested tab added")
+            const tabs1 = nestedTabsIn(find("group-tabs-" + paneId))
+            let addedId = ""
+            for (let i = 0; i < tabs1.length; i++) {
+                const id = tabs1[i].objectName.slice("group-tab-".length)
+                if (id !== leafId) addedId = id
+            }
+            verify(addedId !== "", "nested added tab id")
+
+            // Entering nested tab and its pill glide share the resolved tab clock.
+            tryVerify(() => {
+                const t = find("group-tab-" + addedId)
+                return t !== null && t.opacity < 1 && t.scale < 1 &&
+                    transformX("group-tab-" + addedId) < -0.5
+            }, 700, "nested entering tab fades/scales in")
+            tryVerify(() => {
+                const t = find("group-tab-" + addedId)
+                const leafTab = find("group-tab-" + leafId)
+                const pill = find("group-active-pill-" + paneId)
+                return t !== null && leafTab !== null && pill !== null &&
+                    pill.x > leafTab.x + 2 && pill.x < t.x - 2
+            }, 700, "nested active pill glides between tabs")
+            tryVerify(() => {
+                const t = find("group-tab-" + addedId)
+                return t !== null && t.opacity > 0.99 && Math.abs(t.scale - 1) < 0.01
+            }, 1500, "nested entering tab settles")
+
+            // Leaf reveal-underneath switch back to the original leaf.
+            click("group-tab-" + leafId)
+            tryVerify(() => transformX("view-slide-" + addedId) > 2, 700,
+                        "outgoing nested leaf slides right when switching to lower index")
+            compare(transformX("view-slide-" + leafId), 0, "incoming nested leaf stays at rest")
+            compare(find("group-pane-well-" + paneId).opacity, 1, "nested well stays visible during slide")
+            tryVerify(() => {
+                const out = find("group-view-" + addedId)
+                return out === null || !out.visible
+            }, 1500, "outgoing nested leaf hidden after slide")
+
+            // Switch back to the added leaf: outgoing leaf slides left.
+            click("group-tab-" + addedId)
+            tryVerify(() => transformX("view-slide-" + leafId) < -2, 700,
+                        "outgoing nested leaf slides left when switching to higher index")
+            compare(transformX("view-slide-" + addedId), 0, "incoming nested leaf stays at rest on reverse switch")
+            tryVerify(() => {
+                const out = find("group-view-" + leafId)
+                return out === null || !out.visible
+            }, 1500, "first nested leaf hidden after reverse slide")
+
+            // Switch back to the first leaf, then close it while active: the right
+            // sibling shifts left (FLIP), and the exit clone runs on the shared clock.
+            click("group-tab-" + leafId)
+            tryVerify(() => {
+                const out = find("group-view-" + addedId)
+                return out === null || !out.visible
+            }, 1500, "reverse slide settles before close")
+            click("group-tab-close-" + leafId)
+            verify(find("group-exit-clone-" + leafId) !== null, "nested exit clone spawned")
+            tryVerify(() => transformX("group-tab-" + addedId) > 0.5, 700, "nested sibling FLIPs left")
+            wait(260)
+            verify(find("group-exit-clone-" + leafId) !== null, "nested exit clone persists past a default close")
+            tryVerify(() => find("group-exit-clone-" + leafId) === null, 1200, "nested exit clone cleaned up")
+            tryVerify(() => Math.abs(transformX("group-tab-" + addedId)) < 0.2, 1200, "nested sibling settles")
+
+            // Closing the single-tab nested pane removes it and spawns an exit clone for its tab.
+            click("group-close-pane-" + paneId)
+            verify(find("group-exit-clone-" + addedId) !== null, "nested pane close spawns exit clone")
+            tryVerify(() => find("group-pane-" + paneId) === null, 1200, "nested pane removed")
+            tryVerify(() => find("group-exit-clone-" + addedId) === null, 1500, "nested pane exit clone cleaned up")
+            setTabGeometryMs(170)
+        }
+
+        function test_nestedGroupReducedAndNoneMotion() {
+            click("pane-menu-p-main")
+            tryVerify(() => find("pane-menu-new-group") !== null, 800)
+            click("pane-menu-new-group")
+            tryVerify(() => countPrefix("group-content-") === 1, 1500, "outer group mounted")
+            const addBtn = firstPrefix("group-add-")
+            verify(addBtn !== null, "nested add-tab button exists")
+            const paneId = addBtn.objectName.slice("group-add-".length)
+            const leafId = nestedTabsIn(find("group-tabs-" + paneId))[0].objectName.slice("group-tab-".length)
+
+            // Reduced: entering/FLIP/clones are skipped; the leaf slide clamps to 80ms.
+            chooseStatus("btn-motion-tier", "reduced")
+            closeSettings()
+            click("group-add-" + paneId)
+            tryVerify(() => nestedTabsIn(find("group-tabs-" + paneId)).length === 2, 1200, "nested tab added (reduced)")
+            let addedId = ""
+            const tabsReduced = nestedTabsIn(find("group-tabs-" + paneId))
+            for (let i = 0; i < tabsReduced.length; i++) {
+                const id = tabsReduced[i].objectName.slice("group-tab-".length)
+                if (id !== leafId) addedId = id
+            }
+            const enteredReduced = find("group-tab-" + addedId)
+            compare(enteredReduced.opacity, 1, "reduced skips entering fade")
+            compare(Math.abs(transformX("group-tab-" + addedId)), 0, "reduced skips entering offset")
+            click("group-tab-" + leafId)
+            wait(160)
+            verify(find("group-view-" + leafId).visible, "reduced leaf slide settles on incoming")
+            click("group-tab-" + addedId)
+            wait(160)
+            click("group-tab-close-" + addedId)
+            compare(find("group-exit-clone-" + addedId), null, "reduced skips exit clone")
+
+            // None: all tab motion snaps with no entering/outgoing/clones.
+            chooseStatus("btn-motion-tier", "none")
+            closeSettings()
+            wait(30)
+            click("group-add-" + paneId)
+            tryVerify(() => nestedTabsIn(find("group-tabs-" + paneId)).length === 2, 1200, "nested tab added (none)")
+            const tabsNone = nestedTabsIn(find("group-tabs-" + paneId))
+            let instantId = ""
+            for (let i = 0; i < tabsNone.length; i++) {
+                const id = tabsNone[i].objectName.slice("group-tab-".length)
+                if (id !== leafId) instantId = id
+            }
+            compare(find("group-tab-" + instantId).opacity, 1, "none skips entering fade")
+            compare(transformX("view-slide-" + instantId), 0, "none has no outgoing slide offset")
+            click("group-tab-close-" + instantId)
+            compare(find("group-exit-clone-" + instantId), null, "none skips exit clone")
+            chooseStatus("btn-motion-tier", "full")
+            closeSettings()
+        }
+
+        function test_nestedGroupTabSwitchRaisesHostAndSlides() {
+            setTabGeometryMs(800)
+            click("pane-menu-p-main")
+            tryVerify(() => find("pane-menu-new-group") !== null, 800)
+            click("pane-menu-new-group")
+            tryVerify(() => countPrefix("group-content-") === 1, 1500, "outer group mounted")
+            const outerGroupId = firstPrefix("group-content-").objectName.slice("group-content-".length)
+            const paneEl = firstPrefix("group-pane-gp-")
+            verify(paneEl !== null, "nested pane exists")
+            const paneId = paneEl.objectName.slice("group-pane-".length)
+            const strip = find("group-tabs-" + paneId)
+            verify(strip !== null, "nested strip exists")
+            const tabs0 = nestedTabsIn(strip)
+            compare(tabs0.length, 1)
+            const leafId = tabs0[0].objectName.slice("group-tab-".length)
+
+            // Add a nested group tab into this pane, then switch back to the leaf.
+            click("group-menu-" + paneId)
+            tryVerify(() => find("group-pane-menu") !== null, 800)
+            click("group-menu-new-group")
+            tryVerify(() => countPrefix("group-content-") === 2, 1500, "nested group mounted")
+            const tabs1 = nestedTabsIn(find("group-tabs-" + paneId))
+            compare(tabs1.length, 2)
+            let nestedGroupId = ""
+            for (let i = 0; i < tabs1.length; i++) {
+                const id = tabs1[i].objectName.slice("group-tab-".length)
+                if (id !== leafId) nestedGroupId = id
+            }
+            verify(nestedGroupId.indexOf("g-") === 0, "nested group tab id: " + nestedGroupId)
+            const outgoingView = find("group-view-" + nestedGroupId)
+            verify(outgoingView !== null && outgoingView.visible, "nested group view active before switch")
+            const restX = outgoingView.x
+
+            click("group-tab-" + leafId)
+            // Outgoing nested group slides away inside the outer group host; incoming leaf sits in Stage layer.
+            // Switching to a lower-index tab moves the outgoing view toward the right (contract §2).
+            tryVerify(() => {
+                const out = find("group-view-" + nestedGroupId)
+                return out !== null && out.visible && out.x > restX + 1
+            }, 1200, "nested group view slides right: " + (find("group-view-" + nestedGroupId)?.x ?? "missing"))
+            const incomingLeaf = find("group-view-" + leafId)
+            verify(incomingLeaf !== null && incomingLeaf.visible, "incoming leaf view visible")
+            // Child z cannot escape the outer group host, so Stage must raise that host above the leaf host.
+            const outerHost = find("view-" + outerGroupId)
+            verify(outerHost !== null && outerHost.visible, "outer group host mounted")
+            const hostIdx = siblingIndexInParent(outerHost)
+            const leafIdx = siblingIndexInParent(incomingLeaf)
+            verify(leafIdx >= 0 && hostIdx >= 0 && hostIdx > leafIdx,
+                   "outer group host raised above incoming leaf: host=" + hostIdx + " leaf=" + leafIdx)
+            tryVerify(() => {
+                const out = find("group-view-" + nestedGroupId)
+                return out === null || !out.visible
+            }, 1800, "outgoing nested group hidden after slide cleanup")
+            verify(find("group-view-" + leafId).visible, "incoming leaf stays visible after cleanup")
+            // Restore the default duration for following tests.
+            setTabGeometryMs(170)
         }
 
         function test_retiringGhostAndTabExitCloneSpawnAndCleanUp() {
@@ -453,7 +792,7 @@ Item {
             compare(find("tab-label-v-notes"), null)
             compare(find("tab-v-notes").width, 24)
 
-            // Switching makes v-notes the labelled tab and collapses v-main to the 24px icon card.
+            // Switching makes v-notes the labelled tab and collapses v-main to the 28px icon card.
             click("tab-v-notes")
             tryVerify(() => find("tab-label-v-notes") !== null, 1000)
             compare(find("tab-label-v-main"), null)
@@ -479,13 +818,208 @@ Item {
             // Pane close × closes the whole tab group (all tabs in p-main), not just the active tab.
             compare(find("tab-count").text, "5 tabs")
             click("pane-close-p-main")
+            tryVerify(() => find("confirm-close-dialog") !== null, 800, "multi-tab close asks to confirm")
+            verify(textIn(find("confirm-close-title")).indexOf("2 tabs") !== -1, "confirmation names the tab count")
+            click("confirm-close-action")
             tryVerify(() => find("pane-p-main") === null, 1200)
             tryVerify(() => find("pane-count").text === "3 panes", 1200)
         }
 
+        function test_multiTabPaneCloseAsksForConfirmation() {
+            compare(tabOrderIn("p-main").length, 2, "p-main starts with two tabs")
+
+            // A single-tab pane closes immediately with no dialog.
+            click("pane-close-p-top")
+            tryVerify(() => find("pane-p-top") === null, 1200, "single-tab pane closes immediately")
+            verify(find("confirm-close-dialog") === null, "no confirmation for a single-tab pane")
+
+            // Multi-tab header close asks first; Cancel keeps the pane intact.
+            click("pane-close-p-main")
+            tryVerify(() => find("confirm-close-dialog") !== null, 800, "multi-tab close asks for confirmation")
+            verify(textIn(find("confirm-close-title")).indexOf("2 tabs") !== -1, "confirmation names the tab count")
+            click("confirm-close-cancel")
+            tryVerify(() => find("confirm-close-dialog") === null, 1000, "cancel dismisses confirmation")
+            verify(find("pane-p-main") !== null, "pane remains after cancel")
+            compare(tabOrderIn("p-main").length, 2, "tabs remain after cancel")
+
+            // Escape cancels the pending close too.
+            click("pane-close-p-main")
+            tryVerify(() => find("confirm-close-dialog") !== null, 800)
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => find("confirm-close-dialog") === null, 1200, "escape dismisses confirmation")
+            verify(find("pane-p-main") !== null, "pane remains after escape")
+
+            // The context menu route goes through the same confirmation.
+            rightClick("tabbar-p-main")
+            tryVerify(() => find("context-item-ctx-close-pane") !== null, 800)
+            click("context-item-ctx-close-pane")
+            tryVerify(() => find("confirm-close-dialog") !== null, 800, "context close pane asks to confirm")
+            click("confirm-close-action")
+            tryVerify(() => find("pane-p-main") === null, 1200, "confirmed close removes pane")
+        }
+
+        function test_nestedGroupCloseAsksForConfirmation() {
+            click("pane-menu-p-main")
+            tryVerify(() => find("pane-menu-new-group") !== null, 800)
+            click("pane-menu-new-group")
+            tryVerify(() => countPrefix("group-tabbar-") === 2, 1200, "group mounted")
+
+            // Give the first nested pane a second tab so closing it is a multi-tab close.
+            const addBtn = firstPrefix("group-add-")
+            verify(addBtn !== null, "nested add-tab button exists")
+            const paneId = addBtn.objectName.slice("group-add-".length)
+            const beforeTabs = countPrefix("group-tab-")
+            mouseClick(addBtn, addBtn.width / 2, addBtn.height / 2)
+            tryVerify(() => countPrefix("group-tab-") === beforeTabs + 1, 1200, "nested tab added")
+            wait(80)
+
+            click("group-close-pane-" + paneId)
+            tryVerify(() => find("confirm-close-dialog") !== null, 800, "nested header close asks to confirm")
+            click("confirm-close-cancel")
+            tryVerify(() => find("confirm-close-dialog") === null, 1000, "nested cancel dismisses")
+            compare(countPrefix("group-tabbar-"), 2, "nested pane stays after cancel")
+
+            // Nested pane menu close routes through the same confirmation.
+            const menuBtn = find("group-menu-" + paneId)
+            verify(menuBtn !== null, "nested menu button exists")
+            mouseClick(menuBtn, menuBtn.width / 2, menuBtn.height / 2)
+            tryVerify(() => find("group-menu-close") !== null, 1000)
+            click("group-menu-close")
+            tryVerify(() => find("confirm-close-dialog") !== null, 800, "nested menu close asks to confirm")
+            click("confirm-close-action")
+            tryVerify(() => countPrefix("group-tabbar-") === 1, 1500, "confirmed close removes nested pane")
+        }
+
+        function test_pinOverlayClosePaneAsksForConfirmation() {
+            keyClick(Qt.Key_Slash, Qt.MetaModifier)
+            tryVerify(() => find("pin-chassis") !== null, 1500, "pin dialog opens")
+
+            // Add a second pin tab from the tab-bar context menu.
+            rightClick("tabbar-p-pin")
+            tryVerify(() => find("context-item-ctx-pin-new-tab") !== null, 800)
+            click("context-item-ctx-pin-new-tab")
+            tryVerify(() => tabOrderIn("p-pin").length === 2, 1200, "pin pane now holds two tabs")
+
+            // Closing the pinned pane routes through the same multi-tab confirmation.
+            rightClick("tabbar-p-pin")
+            tryVerify(() => find("context-item-ctx-pin-close-pane") !== null, 800)
+            click("context-item-ctx-pin-close-pane")
+            tryVerify(() => find("confirm-close-dialog") !== null, 800, "pin pane close asks to confirm")
+            verify(textIn(find("confirm-close-title")).indexOf("2 tabs") !== -1, "confirmation names the pin tab count")
+            click("confirm-close-cancel")
+            tryVerify(() => find("confirm-close-dialog") === null, 1000, "cancel dismisses pin confirmation")
+            verify(find("pin-chassis") !== null, "pin overlay stays open after cancel")
+            compare(tabOrderIn("p-pin").length, 2)
+
+            // Escape cancels only the dialog, not the modal pin overlay behind it.
+            rightClick("tabbar-p-pin")
+            tryVerify(() => find("context-item-ctx-pin-close-pane") !== null, 800)
+            click("context-item-ctx-pin-close-pane")
+            tryVerify(() => find("confirm-close-dialog") !== null, 800)
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => find("confirm-close-dialog") === null, 1200, "escape dismisses pin confirmation")
+            verify(find("pin-chassis") !== null, "pin overlay stays open after escape")
+            compare(tabOrderIn("p-pin").length, 2)
+
+            rightClick("tabbar-p-pin")
+            tryVerify(() => find("context-item-ctx-pin-close-pane") !== null, 800)
+            click("context-item-ctx-pin-close-pane")
+            tryVerify(() => find("confirm-close-dialog") !== null, 800)
+            click("confirm-close-action")
+            tryVerify(() => find("confirm-close-dialog") === null, 1000)
+            tryVerify(() => find("pin-chassis") === null, 1500, "confirmed close empties the pin overlay")
+        }
+
+        function test_paneFullscreenFromMenuContextAndEscape() {
+            // Enter via the pane ellipsis menu: focused pane fills the stage, chrome stays.
+            click("pane-menu-p-main")
+            tryVerify(() => find("pane-menu") !== null, 800, "pane menu opens")
+            verify(find("pane-menu-fullscreen") !== null, "pane menu offers pane fullscreen")
+            click("pane-menu-fullscreen")
+            tryVerify(() => find("pane-p-top") === null && find("pane-p-bot") === null, 1200, "other outer panes leave the layout")
+            tryVerify(() => find("pane-p-main").width > 900, 1200, "fullscreen pane fills the stage")
+            verify(find("tabbar-p-main") !== null && find("tab-v-main") !== null, "tab bar chrome stays visible")
+            wait(380)
+
+            // Menu label flips to exit; clicking it restores the split layout.
+            click("pane-menu-p-main")
+            tryVerify(() => find("pane-menu-fullscreen") !== null, 800, "pane menu opens in fullscreen")
+            verify(textIn(find("pane-menu-fullscreen")).indexOf("Exit pane fullscreen") !== -1, "menu label flips to exit")
+            click("pane-menu-fullscreen")
+            tryVerify(() => find("pane-p-top") !== null && find("pane-p-bot") !== null, 1200, "other panes return")
+            tryVerify(() => find("pane-p-main").width < 700, 1200, "pane width restores")
+            wait(380)
+
+            // Enter via the tab context menu and leave with Escape.
+            rightClick("tab-v-main")
+            tryVerify(() => find("context-menu") !== null, 1000, "tab context menu opens")
+            verify(find("context-item-ctx-pane-fullscreen") !== null, "tab context menu offers pane fullscreen")
+            click("context-item-ctx-pane-fullscreen")
+            tryVerify(() => find("pane-p-top") === null && find("pane-p-bot") === null, 1200, "context action enters fullscreen")
+            verify(textIn(find("pane-p-main")).indexOf("Editor") !== -1, "focused view still shows")
+            wait(380)
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => find("pane-p-top") !== null && find("pane-p-bot") !== null, 1200, "Escape exits fullscreen")
+
+            // ⌥⇧F toggles the focused pane fullscreen as well.
+            keyUntil(Qt.Key_F, Qt.AltModifier | Qt.ShiftModifier, () => find("pane-p-top") === null)
+            tryVerify(() => find("pane-p-top") === null, 3000, "Alt+Shift+F enters pane fullscreen")
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => find("pane-p-top") !== null, 1200, "Escape exits keyboard fullscreen")
+
+            // Pane header fullscreen icon (between pin and close) toggles directly.
+            verify(find("pane-fullscreen-p-main") !== null, "pane header has fullscreen button")
+            click("pane-fullscreen-p-main")
+            tryVerify(() => find("pane-p-top") === null && find("pane-p-bot") === null, 1200, "header icon enters pane fullscreen")
+            tryVerify(() => find("pane-p-main").width > 900, 1200, "header icon fills the stage")
+            verify(find("pane-fullscreen-p-main") !== null, "header icon stays available in fullscreen")
+            wait(380)
+            click("pane-fullscreen-p-main")
+            tryVerify(() => find("pane-p-top") !== null && find("pane-p-bot") !== null, 1200, "header icon exits pane fullscreen")
+            tryVerify(() => find("pane-p-main").width < 700, 1200, "pane width restores from header icon")
+            wait(380)
+        }
+
+        function test_nestedGroupPaneFullscreenAndEscape() {
+            click("pane-menu-p-main")
+            tryVerify(() => find("pane-menu-new-group") !== null, 800)
+            click("pane-menu-new-group")
+            tryVerify(() => countPrefix("group-pane-gp-") === 2, 1500, "group starts with two panes")
+            const outerTop = find("pane-p-top")
+            verify(outerTop !== null, "outer sibling pane exists")
+
+            const groupMenu = firstPrefix("group-menu-gp-")
+            verify(groupMenu !== null, "nested pane menu button exists")
+            mouseClick(groupMenu, groupMenu.width / 2, groupMenu.height / 2)
+            tryVerify(() => find("group-pane-menu") !== null, 1000, "nested pane menu opens")
+            verify(find("group-menu-fullscreen") !== null, "nested pane menu offers fullscreen")
+            click("group-menu-fullscreen")
+            tryVerify(() => countPrefix("group-pane-gp-") === 1, 1200, "other nested panes leave the nested layout")
+            verify(find("pane-p-top") !== null && find("pane-p-top") === outerTop, "outer sibling pane stays mounted")
+            verify(countPrefix("group-pane-gp-") === 1, "nested group shows one fullscreen pane")
+
+            const nestedPane = firstPrefix("group-pane-gp-")
+            const groupRoot = firstPrefix("group-content-")
+            verify(nestedPane !== null && groupRoot !== null, "nested pane and group root exist")
+            verify(nestedPane.width > groupRoot.width * 0.85, "nested pane fills the group width")
+
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => countPrefix("group-pane-gp-") === 2, 1500, "Escape exits nested group fullscreen")
+
+            const nestedFs = firstPrefix("group-fullscreen-gp-")
+            verify(nestedFs !== null, "nested pane header has fullscreen button")
+            mouseClick(nestedFs, nestedFs.width / 2, nestedFs.height / 2)
+            tryVerify(() => countPrefix("group-pane-gp-") === 1, 1200, "nested header icon enters fullscreen")
+            const fullNestedFs = firstPrefix("group-fullscreen-gp-")
+            verify(fullNestedFs !== null, "nested fullscreen icon stays available")
+            mouseClick(fullNestedFs, fullNestedFs.width / 2, fullNestedFs.height / 2)
+            tryVerify(() => countPrefix("group-pane-gp-") === 2, 1200, "nested header icon exits fullscreen")
+        }
+
         function test_glassDefaultsAndLookToggles() {
-            // Default look (DEFAULT_APP_SETTINGS): glass over Mountain Dusk + hairline rim.
+            // Default look (DEFAULT_APP_SETTINGS): glass over solid black + hairline rim.
             verify(find("wallpaper") !== null, "sharp L0 wallpaper mounted")
+            verify(String(find("wallpaper").source).indexOf("solid-black.png") !== -1, "solid black is the default wallpaper")
             verify(find("wallpaper-blur") !== null, "blurred workspace backdrop mounted")
             compare(find("pane-rim-p-main"), null, "hairline rim has no lit highlight by default")
 
@@ -509,11 +1043,26 @@ Item {
             tryVerify(() => find("sidebar-left") !== null && find("sidebar-left").width >= 219, 1200, "left navigator opens")
             tryVerify(() => find("sidebar-left-slot") !== null && find("sidebar-left-slot").width >= 225, 1000, "left sidebar slot includes the gutter")
             verify(find("sidebar-left-blur") !== null, "left sidebar frosted backdrop mounted")
-            verify(find("sidebar-left").mapToItem(find("horizon-root"), 0, 0).x >= 6, "left sidebar keeps a left gutter")
+            verify(find("sidebar-left").mapToItem(find("horizon-root"), 0, 0).x >= 0, "left sidebar anchors at the root edge")
+            const leftSlot = find("sidebar-left-slot")
+            const leftSidebar = find("sidebar-left")
+            tryVerify(() => {
+                const slotPt = leftSlot.mapToItem(stage, 0, 0)
+                const sidebarPt = leftSidebar.mapToItem(stage, 0, 0)
+                return Math.abs((slotPt.x + leftSlot.width) - (sidebarPt.x + leftSidebar.width) - 6) < 1
+            }, 600, "left sidebar keeps its 6px gutter on the right")
             click("btn-sidebar-right")
             tryVerify(() => find("sidebar-right") !== null && find("sidebar-right").width >= 239, 1200, "right inspector opens")
             tryVerify(() => find("sidebar-right-slot") !== null && find("sidebar-right-slot").width >= 245, 1000, "right sidebar slot includes the gutter")
             verify(find("sidebar-right-blur") !== null, "right sidebar frosted backdrop mounted")
+            const rightSlot = find("sidebar-right-slot")
+            const rightSidebar = find("sidebar-right")
+            tryVerify(() => {
+                const slotPt = rightSlot.mapToItem(stage, 0, 0)
+                const sidebarPt = rightSidebar.mapToItem(stage, 0, 0)
+                return Math.abs((sidebarPt.x - slotPt.x) - 6) < 1 &&
+                    Math.abs((slotPt.x + rightSlot.width) - (sidebarPt.x + rightSidebar.width)) < 1
+            }, 600, "right sidebar gutter sits on its left and stays flush right")
 
             // Navigator rows activate tabs in the stage.
             click("nav-view-v-notes")
@@ -532,7 +1081,8 @@ Item {
             click("settings-nav-look")
             verify(find("btn-material") !== null && find("btn-rim") !== null, "look section holds material + rim")
             verify(find("btn-theme-preset") !== null && find("btn-wallpaper") !== null, "look section holds theme preset + wallpaper")
-            verify(find("theme-label").text === "Follow desktop", "theme follows the desktop by default")
+            verify(find("theme-label").text === "Turtle", "turtle theme is the default")
+            verify(find("wallpaper-label").text === "Solid Black", "solid black wallpaper is the default")
             chooseStatus("btn-wallpaper", "turtle")
             verify(find("wallpaper-label").text === "Turtle Logo", "wallpaper select updates its label")
             tryVerify(() => String(find("wallpaper").source).indexOf("turtle-logo.png") !== -1, 800, "wallpaper image follows the selector")
@@ -661,41 +1211,51 @@ Item {
             return it.transform[0].x || 0
         }
 
+        function siblingIndexInParent(item) {
+            if (!item || !item.parent) return -1
+            const kids = item.parent.children
+            for (let i = 0; i < kids.length; i++) if (kids[i] === item) return i
+            return -1
+        }
+
         function test_workspaceSwitchSlidesHorizontally() {
+            setTabGeometryMs(800)
             compare(find("workspace-outgoing"), null)
             click("ws-btn-2")
             const outgoing = find("workspace-outgoing")
             verify(outgoing !== null, "outgoing workspace stage mounted during switch")
             verify(find("workspace-incoming") !== null, "incoming workspace stage mounted")
-            tryVerify(() => transformX("workspace-incoming") > 0, 800, "incoming workspace enters from the right: " + transformX("workspace-incoming"))
-            tryVerify(() => transformX("workspace-outgoing") < 0, 800, "outgoing workspace leaves to the left: " + transformX("workspace-outgoing"))
-            tryVerify(() => find("workspace-outgoing") === null, 1500, "outgoing workspace unmounts after the transition")
-            tryVerify(() => Math.abs(transformX("workspace-incoming")) < 0.5, 500, "incoming workspace settles at x=0")
+            tryVerify(() => transformX("workspace-incoming") > 0, 1800, "incoming workspace enters from the right: " + transformX("workspace-incoming"))
+            tryVerify(() => transformX("workspace-outgoing") < 0, 1800, "outgoing workspace leaves to the left: " + transformX("workspace-outgoing"))
+            tryVerify(() => find("workspace-outgoing") === null, 1800, "outgoing workspace unmounts after the transition")
+            tryVerify(() => Math.abs(transformX("workspace-incoming")) < 0.5, 800, "incoming workspace settles at x=0")
 
             // Moving back to a lower workspace reverses the slide direction.
             click("ws-btn-1")
-            tryVerify(() => transformX("workspace-incoming") < 0, 800, "incoming workspace enters from the left moving back: " + transformX("workspace-incoming"))
-            tryVerify(() => transformX("workspace-outgoing") > 0, 800, "outgoing workspace leaves to the right moving back: " + transformX("workspace-outgoing"))
-            tryVerify(() => find("workspace-outgoing") === null, 1500, "reverse workspace transition settles")
+            tryVerify(() => transformX("workspace-incoming") < 0, 1800, "incoming workspace enters from the left moving back: " + transformX("workspace-incoming"))
+            tryVerify(() => transformX("workspace-outgoing") > 0, 1800, "outgoing workspace leaves to the right moving back: " + transformX("workspace-outgoing"))
+            tryVerify(() => find("workspace-outgoing") === null, 1800, "reverse workspace transition settles")
         }
 
         function test_workspaceOutgoingIsInertSnapshot() {
+            setTabGeometryMs(800)
             click("ws-btn-2")
-            tryVerify(() => find("workspace-outgoing") !== null, 800, "outgoing layer present during slide")
-            tryVerify(() => transformX("workspace-outgoing") < 0, 800, "outgoing layer sliding")
+            tryVerify(() => find("workspace-outgoing") !== null, 1800, "outgoing layer present during slide")
+            tryVerify(() => transformX("workspace-outgoing") < 0, 1800, "outgoing layer sliding")
             const out = find("workspace-outgoing")
             compare(out.Accessible.ignored, true, "outgoing layer is ignored by accessibility")
             compare(out.enabled, false, "outgoing layer is disabled for pointer/keyboard")
             compare(countPrefix("horizon-stage"), 1, "only one live Stage during slide")
             compare(find("pane-p-main"), null, "outgoing live panes are not mounted")
             verify(find("tab-d2-scratch") !== null, "incoming live pane mounted")
-            tryVerify(() => find("workspace-outgoing") === null, 1500, "outgoing snapshot unmounts")
+            tryVerify(() => find("workspace-outgoing") === null, 1800, "outgoing snapshot unmounts")
         }
 
         function test_workspaceRapidRetargetAndActiveAtStart() {
+            setTabGeometryMs(800)
             click("ws-btn-2")
-            tryVerify(() => find("workspace-outgoing") !== null, 800, "first slide started")
-            tryVerify(() => transformX("workspace-incoming") > 30 && transformX("workspace-incoming") < 1000, 1000, "first slide in flight")
+            tryVerify(() => find("workspace-outgoing") !== null, 1800, "first slide started")
+            tryVerify(() => transformX("workspace-incoming") > 30 && transformX("workspace-incoming") < 1000, 1800, "first slide in flight")
             compare(find("ws-btn-2").Accessible.name, "Workspace 2")
             verify(find("ws-btn-2").width > 28, "active workspace button updated at switch start")
             const btn3 = find("ws-btn-3")
@@ -705,8 +1265,8 @@ Item {
             compare(countPrefix("horizon-stage"), 1, "retarget still has one live Stage")
             tryVerify(() => find("ws-btn-3").width > 28, 800, "active button updated at retarget start")
             verify(find("tab-d3-shell") !== null, "incoming target stage mounted")
-            tryVerify(() => find("workspace-outgoing") === null, 1500, "retarget settles")
-            tryVerify(() => Math.abs(transformX("workspace-incoming")) < 0.5, 500, "retarget settles at x=0")
+            tryVerify(() => find("workspace-outgoing") === null, 1800, "retarget settles")
+            tryVerify(() => Math.abs(transformX("workspace-incoming")) < 0.5, 800, "retarget settles at x=0")
         }
 
         function test_workspaceReducedMotionInstantSwitch() {
@@ -714,8 +1274,10 @@ Item {
             compare(find("motion-label").text, "Reduced")
             closeSettings()
             click("ws-btn-2")
-            compare(find("workspace-outgoing"), null, "reduced motion has no outgoing layer")
-            compare(transformX("workspace-incoming"), 0, "reduced motion jumps to x=0")
+            // Reduced clamps the tab-local workspace slide to 80ms; structural reflow is off.
+            tryVerify(() => find("workspace-outgoing") === null, 1200, "reduced workspace slide settles")
+            tryVerify(() => Math.abs(transformX("workspace-incoming")) < 0.5, 800, "reduced motion settles at x=0")
+            verify(find("tab-d2-scratch") !== null, "reduced motion switches workspace")
             chooseStatus("btn-motion-tier", "none")
             compare(find("motion-label").text, "None")
             closeSettings()
@@ -849,7 +1411,7 @@ Item {
             verify(find("pin-scrim").enabled, "modal scrim blocks the workspace")
 
             const chassis = find("pin-chassis")
-            const ws = find("workspace-card")
+            const ws = find("workspace-area")
             verify(chassis.width > ws.width * 0.7 && chassis.width < ws.width * 0.8, "modal chassis is 75% wide: " + chassis.width)
 
             // Clicking the scrim dismisses the modal.
@@ -881,7 +1443,7 @@ Item {
         }
 
         function test_pinGridDialogMorphs() {
-            const wsWidth = find("workspace-card").width
+            const wsWidth = find("workspace-area").width
             const modalW = Math.round(wsWidth * 0.75)
             const sourcePane = find("pane-p-main")
             const sourcePt = sourcePane.mapToItem(stage, 0, 0)
@@ -894,7 +1456,7 @@ Item {
             tryVerify(() => find("pin-chassis") !== null, 400, "pin chassis mounts during grid→dialog morph")
             const pinChassis = find("pin-chassis")
             tryVerify(() => pinChassis.width > sourceW + 4 && pinChassis.width < modalW - 2,
-                       400, "morph grows from pane toward modal: " + pinChassis.width + " src=" + sourceW + " modal=" + modalW)
+                       1800, "morph grows from pane toward modal: " + pinChassis.width + " src=" + sourceW + " modal=" + modalW)
             const early = pinChassis.mapToItem(stage, 0, 0)
             verify(early.x >= sourcePt.x - 2, "morph starts from source pane x: " + early.x)
             tryVerify(() => find("tab-v-main") !== null, 1000, "pinned tab mounted during morph")
@@ -913,7 +1475,7 @@ Item {
             const movingChassis = find("pin-chassis")
             verify(movingChassis !== null, "chassis stays mounted during dialog→grid morph")
             tryVerify(() => movingChassis.width < modalW - 2 && movingChassis.width > destW + 2,
-                       400, "unpin morph width between dialog and pane: " + movingChassis.width + " dest=" + destW + " modal=" + modalW)
+                       1800, "unpin morph width between dialog and pane: " + movingChassis.width + " dest=" + destW + " modal=" + modalW)
             const mid = movingChassis.mapToItem(stage, 0, 0)
             verify(mid.x < (wsWidth - modalW) / 2 + wsWidth * 0.1 && mid.x > destPt.x - 2,
                    "unpin morph x moves toward destination pane: " + mid.x)
@@ -1118,19 +1680,38 @@ Item {
             verify(find("tab-v-pin-note") !== null, "v-pin-note tab mounted in workspace")
         }
 
-        function test_topAndBottomBarsSameHeightWithSidebarTogglesInTop() {
+        function test_topBarHoldsSidebarTogglesStatsAndNoStatusBar() {
             const top = find("telemetry-bar")
-            const bottom = find("status-bar")
-            verify(top !== null && bottom !== null)
-            compare(top.height, bottom.height, "top and bottom bars share the same height")
-            compare(top.height, 28)
-            verify(hasAncestor(find("btn-sidebar-left"), bottom), "left sidebar toggle lives in bottom status bar")
-            verify(hasAncestor(find("btn-sidebar-right"), bottom), "right sidebar toggle lives in bottom status bar")
-            verify(!hasAncestor(find("btn-sidebar-left"), top), "left sidebar toggle removed from top workspace bar")
-            verify(!hasAncestor(find("btn-sidebar-right"), top), "right sidebar toggle removed from top workspace bar")
-            verify(hasAncestor(find("ws-btn-1"), top), "workspace tabs live in the top bar")
-            verify(hasAncestor(find("btn-settings"), top), "settings lives in the top bar")
-            // Still functional from the bottom bar.
+            const left = find("btn-sidebar-left")
+            const right = find("btn-sidebar-right")
+            const ws = find("workspace-strip")
+            const settings = find("btn-settings")
+            const stats = find("top-stats")
+            verify(top !== null)
+            compare(top.height, 24)
+            compare(find("status-bar"), null, "bottom status bar hidden")
+            verify(hasAncestor(left, top), "left sidebar toggle lives in the top bar")
+            verify(hasAncestor(right, top), "right sidebar toggle lives in the top bar")
+            verify(hasAncestor(stats, top), "debug stats live in the top bar")
+            verify(left.mapToItem(top, 0, 0).x < ws.mapToItem(top, 0, 0).x,
+                   "left sidebar toggle sits left of the workspace tabs")
+            verify(right.mapToItem(top, 0, 0).x > settings.mapToItem(top, 0, 0).x,
+                   "right sidebar toggle sits right of the settings icon")
+            verify(stats.mapToItem(top, 0, 0).x > ws.mapToItem(top, 0, 0).x,
+                   "debug stats sit on the top-right side of the bar")
+            const rightPt = right.mapToItem(top, 0, 0)
+            verify(Math.abs(top.width - (rightPt.x + right.width) - 6) < 1.5,
+                   "top bar keeps a 6px inset to the right of the inspector toggle: " + (top.width - (rightPt.x + right.width)))
+            const icons = ["stat-fps-icon", "stat-frame-ms-icon", "stat-leaf-views-icon",
+                           "stat-panes-icon", "stat-tabs-icon", "stat-root-ratio-icon"]
+            for (let i = 0; i < icons.length; i++) {
+                verify(find(icons[i]) !== null, "status stat icon mounted: " + icons[i])
+            }
+            verify(find("stat-fps-icon").mapToItem(top, 0, 0).x < find("fps-value").mapToItem(top, 0, 0).x,
+                   "fps icon sits before its readout")
+            verify(find("stat-panes-icon").mapToItem(top, 0, 0).x < find("pane-count").mapToItem(top, 0, 0).x,
+                   "pane count icon sits before its readout")
+            // Still functional from the top bar.
             click("btn-sidebar-left")
             tryVerify(() => find("sidebar-left") !== null, 1000)
             click("btn-sidebar-left")
@@ -1178,24 +1759,13 @@ Item {
             tryVerify(() => find("context-menu") === null, 800)
 
             // Top bar right-click: workspace region menu.
-            rightClick("top-bar-fill")
+            rightClick("turtle-logo")
             tryVerify(() => find("context-menu") !== null, 1000, "top bar context menu opens")
             compare(find("context-menu-title").text, "Workspace bar")
             verify(find("context-item-ctx-bottom-rename") !== null, "top bar menu renames workspace")
             verify(find("context-item-ctx-bottom-reset") !== null, "top bar menu resets workspace")
             verify(find("context-item-ctx-reload") !== null, "top bar menu reloads")
             mouseClick(find("context-menu-catcher"), 4, 4)
-            tryVerify(() => find("context-menu") === null, 800)
-
-            // Bottom bar right-click: status region menu.
-            rightClick("status-bar")
-            tryVerify(() => find("context-menu") !== null, 1000, "bottom bar context menu opens")
-            compare(find("context-menu-title").text, "Status bar")
-            verify(find("context-item-ctx-top-look") !== null, "bottom bar menu has look setting")
-            verify(find("context-item-ctx-top-collapse") !== null, "bottom bar menu has tab setting")
-            verify(find("context-item-ctx-reload") !== null, "bottom bar menu reloads")
-            click("context-item-ctx-reload")
-            tryVerify(() => stage.hostReloads === 1, 800, "reload menu asks host to reload")
             tryVerify(() => find("context-menu") === null, 800)
 
             // Navigator row right-click.
@@ -1218,14 +1788,16 @@ Item {
             click("pane-close-p-bot")
             wait(200)
             click("pane-close-p-main")
+            tryVerify(() => find("confirm-close-dialog") !== null, 800, "multi-tab pane asks confirmation")
+            click("confirm-close-action")
             wait(200)
             click("pane-close-p-top")
             tryVerify(() => find("pane-count") === null || find("pane-count").text === "0 panes", 1500, "all panes closed")
             verify(find("pane-p-top") === null && find("pane-p-main") === null && find("pane-p-bot") === null, "no pane cards remain")
             verify(find("wallpaper") !== null, "sharp wallpaper mounted")
+            compare(find("workspace-area").width > 0, true, "workspace area remains")
             compare(find("wallpaper-blur"), null, "workspace blur removed when empty")
             compare(find("workspace-glass-tint"), null, "workspace tint removed when empty")
-            compare(find("workspace-glass-border"), null, "workspace border removed when empty")
 
             // Workspace context menu restores a layout.
             rightClick("horizon-stage")
@@ -1234,11 +1806,10 @@ Item {
             verify(find("context-item-ctx-ws-reset") !== null, "empty workspace menu offers default layout")
             click("context-item-ctx-ws-reset")
             tryVerify(() => find("pane-count").text === "3 panes", 1500, "reset restores panes")
-            verify(find("wallpaper-blur") !== null, "frosted workspace returns with panes")
         }
 
         function test_workspaceSwitchersCollapseLikeTabs() {
-            // Default collapse-inactive on: active desk keeps its label, inactive desks collapse to 24px icon cards like tabs.
+            // Default collapse-inactive on: active desk keeps its label, inactive desks collapse to 24px icon cards.
             const activeWs = find("ws-btn-1")
             const inactiveWs = find("ws-btn-2")
             verify(activeWs.width > 24, "active workspace shows its label: " + activeWs.width)
@@ -1336,6 +1907,8 @@ Item {
             mouseClick(hostMenuBtn, hostMenuBtn.width / 2, hostMenuBtn.height / 2)
             tryVerify(() => find("group-menu-close") !== null, 1000)
             click("group-menu-close")
+            tryVerify(() => find("confirm-close-dialog") !== null, 800, "multi-tab host close asks to confirm")
+            click("confirm-close-action")
             tryVerify(() => countPrefix("group-content-") === 1, 1500, "closing host pane pruned nested group")
             verify(find("group-content-" + innerGroupId) === null, "inner group content unmounted")
         }
@@ -1345,7 +1918,7 @@ Item {
             tryVerify(() => find("sidebar-left") !== null, 1000)
             tryVerify(() => find("sidebar-left-slot").width >= 225, 1000, "navigator settles open before interaction")
             verify(find("nav-search-icon") !== null, "search icon in navigator search")
-            compare(find("nav-search").height, 24, "search matches tab height")
+            compare(find("nav-search").height, 24, "search input height stays compact")
             verify(find("nav-pinned-icon") !== null, "pin icon next to Pinned section header")
             verify(find("nav-pin-v-main") !== null, "row pin action mounted")
             verify(find("nav-more-v-main") !== null, "row ellipsis action mounted")
@@ -1382,7 +1955,7 @@ Item {
             clickStatus("btn-collapse-all-tabs")
             closeSettings()
             compare(find("tab-label-v-main"), null, "active tab collapsed to its icon")
-            verify(find("tab-v-main").width <= 28, "collapsed tab is an icon-only card")
+            verify(find("tab-v-main").width <= 24, "collapsed tab is an icon-only card")
         }
 
         function test_pinDialogTabChords() {
@@ -1398,14 +1971,32 @@ Item {
             tryVerify(() => find("tab-label-v-main") !== null, 3000, "Cmd+. switches back")
         }
 
-        function test_tabsAre24pxAndActiveBorderMatchesWell() {
-            compare(find("tab-v-main").height, 24, "default tab height is 24px")
-            compare(find("tabbar-p-main").height, 24)
+        function test_barsShare24pxHeightAndActiveBorderMatchesWell() {
+            const top = find("telemetry-bar")
+            const toolbar = find("pane-toolbar-p-main")
+            compare(top.height, 24, "top bar height")
+            compare(find("status-bar"), null, "bottom bar hidden")
+            compare(find("tabbar-p-main").height, 24, "pane tab bar matches workspace tab height")
+            compare(find("tab-v-main").height, 24, "default tab height matches workspace tabs")
+            compare(find("ws-btn-1").height, 24, "workspace tab height")
+            compare(find("ws-btn-1").mapToItem(top, 0, 0).y, 0, "workspace tab fills the top bar without titlebar clipping")
+            const root = find("horizon-root")
+            const topPos = top.mapToItem(root, 0, 0)
+            const wsArea = find("workspace-area")
+            const wsPos = wsArea.mapToItem(root, 0, 0)
+            compare(wsPos.y - (topPos.y + top.height), 6, "workspace inset matches pane header gap")
+            compare(root.height - (wsPos.y + wsArea.height), 6, "workspace keeps the bottom inset")
+            verify(toolbar !== null, "main pane toolbar mounted")
+            compare(toolbar.height, 28, "pane toolbar height")
             const well = find("pane-well-p-main")
             tryVerify(() => find("active-pill-p-main") !== null && well !== null, 1000, "active pill and well mounted")
             const pill = find("active-pill-p-main")
             compare(pill.border.color.toString(), well.border.color.toString(),
                     "active tab uses the same hairline as the content well")
+            compare(toolbar.color.toString(), pill.color.toString(),
+                    "pane toolbar background matches the active tab")
+            verify(well.radius > 0, "content well is rounded")
+            compare(well.border.width, 1, "content well has a hairline border")
         }
 
         function test_omnidirectionalResizeAtThreePaneJunction() {
@@ -1475,18 +2066,83 @@ Item {
             verify(face.y + face.height <= pane.height - 0.4, "bottom border stays inside pane clip: " + (face.y + face.height) + " vs " + pane.height)
         }
 
+        function paneFaceBorderAlpha(paneId) {
+            const pane = find("pane-" + paneId)
+            if (!pane) return -1
+            for (let i = 0; i < pane.children.length; i++) {
+                const c = pane.children[i]
+                if (c.border && c.border.width > 0) return c.border.color.a
+            }
+            return -1
+        }
+
+        function test_singlePaneHidesOutlineUntilSplit() {
+            verify(paneFaceBorderAlpha("p-main") > 0, "split pane draws an outline")
+            chooseStatus("btn-rim", "lit")
+            tryVerify(() => find("pane-rim-p-main") !== null, 800, "lit rim overlay appears")
+            closeSettings()
+
+            click("pane-close-p-bot")
+            wait(200)
+            click("pane-close-p-top")
+            tryVerify(() => countPrefix("pane-well-") === 1, 1500, "single pane remains")
+            verify(find("pane-p-main") !== null, "remaining pane is main")
+            compare(paneFaceBorderAlpha("p-main"), 0, "single-pane face outline is transparent")
+            compare(find("pane-rim-p-main"), null, "single-pane lit rim is hidden")
+
+            rightClick("turtle-logo")
+            tryVerify(() => find("context-menu") !== null, 1000, "workspace bar menu opens")
+            click("context-item-ctx-bottom-reset")
+            tryVerify(() => find("pane-count").text === "3 panes", 1500, "reset restores split panes")
+            wait(100)
+            verify(paneFaceBorderAlpha("p-main") > 0, "split pane outline returns")
+            tryVerify(() => find("pane-rim-p-main") !== null, 1000, "split lit rim returns")
+
+            chooseStatus("btn-rim", "hairline")
+            closeSettings()
+        }
+
+        function test_tabFaviconsRenderWhenPresentAndFallBackToIcon() {
+            const favicon = find("tab-favicon-v-main")
+            verify(favicon !== null, "view with a favicon renders an image")
+            verify(String(favicon.source).indexOf("data:image/png;base64,") === 0, "favicon image uses the data URL")
+            verify(favicon.width > 0 && favicon.height > 0, "favicon image has a visible size")
+            compare(find("tab-favicon-v-notes"), null, "view without a favicon has no image")
+            verify(find("tab-v-notes") !== null, "view without a favicon still renders its tab")
+            verify(find("tab-v-main") !== null, "view with a favicon still renders its tab")
+        }
+
         function test_responsiveShellBreakpointsAndDrawers() {
             // Tablet: sidebars become overlay drawers and do not shrink the workspace.
             root.width = 800; root.height = 700
             wait(200)
             verify(find("pane-count") !== null, "stats visible on tablet")
-            const wsBefore = find("workspace-card").width
+            const wsBefore = find("workspace-area").width
             click("btn-sidebar-left")
             tryVerify(() => find("sidebar-left") !== null, 800, "tablet navigator drawer opens")
             wait(80)
-            verify(Math.abs(find("workspace-card").width - wsBefore) < 1.5, "tablet drawer overlays workspace instead of shrinking it")
+            verify(Math.abs(find("workspace-area").width - wsBefore) < 1.5, "tablet drawer overlays workspace instead of shrinking it")
+            verify(find("sidebar-left-slot").clip === false, "tablet drawer slot does not clip the sidebar")
+            verify(find("sidebar-left").width >= 219 && find("sidebar-left").height > 100,
+                   "tablet navigator drawer has visible size: " + find("sidebar-left").width + "x" + find("sidebar-left").height)
+            const leftDrawerPt = find("sidebar-left").mapToItem(stage, 0, 0)
+            verify(leftDrawerPt.x >= 0 && leftDrawerPt.x + find("sidebar-left").width <= root.width,
+                   "tablet navigator drawer stays on screen")
             keyClick(Qt.Key_Escape)
             tryVerify(() => find("sidebar-left") === null, 800, "Escape closes tablet drawer")
+
+            click("btn-sidebar-right")
+            tryVerify(() => find("sidebar-right") !== null, 800, "tablet inspector drawer opens")
+            wait(80)
+            verify(Math.abs(find("workspace-area").width - wsBefore) < 1.5, "tablet inspector overlays workspace instead of shrinking it")
+            verify(find("sidebar-right-slot").clip === false, "tablet inspector slot does not clip the sidebar")
+            verify(find("sidebar-right").width >= 239 && find("sidebar-right").height > 100,
+                   "tablet inspector drawer has visible size: " + find("sidebar-right").width + "x" + find("sidebar-right").height)
+            const rightDrawerPt = find("sidebar-right").mapToItem(stage, 0, 0)
+            verify(rightDrawerPt.x >= 0 && rightDrawerPt.x + find("sidebar-right").width <= root.width,
+                   "tablet inspector drawer stays on screen")
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => find("sidebar-right") === null, 800, "Escape closes tablet inspector drawer")
 
             // Mobile: telemetry collapses, panes stack vertically, toggles 32px, pin uses full inset.
             root.width = 390; root.height = 844
@@ -1509,7 +2165,7 @@ Item {
             click("btn-pin-toggle")
             tryVerify(() => find("pin-chassis") !== null, 800, "mobile pin opens")
             closeSettings()
-            verify(find("pin-chassis").width <= find("workspace-card").width, "mobile pin fits workspace inset")
+            verify(find("pin-chassis").width <= find("workspace-area").width, "mobile pin fits workspace inset")
 
             root.width = 1024; root.height = 680
             wait(250)
@@ -1615,7 +2271,7 @@ Item {
             tryVerify(() => find("settings-dialog") !== null, 800)
             click("settings-nav-motion")
             verify(find("input-tab-geometry-ms") !== null, "tab geometry input rendered")
-            verify(find("input-group-switch-ms") !== null, "group switch input rendered")
+            verify(find("btn-slide-curve") !== null, "slide curve select rendered")
             verify(find("btn-tab-curve") !== null, "tab curve select rendered")
             verify(find("input-hover-ms") !== null, "hover input rendered")
             verify(find("btn-motion-tier") !== null, "motion tier select rendered")
@@ -1664,9 +2320,28 @@ Item {
             verify(tabbarMain !== null && toolbarMain !== null && wellMain !== null, "main pane toolbar mounted")
             compare(toolbarMain.height, toolbarH)
             compare(toolbarMain.y, tabbarMain.y + tabbarMain.height + gap)
-            compare(wellMain.y, toolbarMain.y + toolbarMain.height)
+            compare(wellMain.y, toolbarMain.y + toolbarMain.height + gap)
             verify(find("pane-toolbar-p-main-control-find") !== null, "editor toolbar control exists")
-            verify(find("pane-toolbar-p-main-field") !== null, "editor toolbar field exists")
+            const field = find("pane-toolbar-p-main-field")
+            verify(field !== null, "editor toolbar field exists")
+            compare(field.border.width, 0, "toolbar field has no border")
+            tryVerify(() => find("active-pill-p-main") !== null, 1500, "active tab pill mounted")
+            compare(toolbarMain.color.toString(), find("active-pill-p-main").color.toString(),
+                    "toolbar background matches the active tab")
+
+            // The field is an editable text input: click focuses it, typing edits the draft,
+            // and Escape reverts to the descriptor text.
+            const fieldInput = findTextInput(field)
+            verify(fieldInput !== null, "toolbar field hosts a text input")
+            compare(fieldInput.text, "main.svelte", "toolbar input starts with the descriptor text")
+            compare(fieldInput.activeFocusOnPress, true, "toolbar input focuses when pressed")
+            mouseClick(field, field.width / 2, field.height / 2)
+            wait(40)
+            verify(fieldInput.activeFocus, "clicking the toolbar field focuses its input")
+            keyClick("x")
+            tryVerify(() => fieldInput.text.indexOf("x") !== -1, 800, "typing edits the toolbar input")
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => fieldInput.text === "main.svelte", 800, "Escape reverts the toolbar input")
 
             // Browser-style toolbar: URL/navigation row, the ruling's model.
             const toolbarTop = find("pane-toolbar-p-top")
@@ -1680,17 +2355,461 @@ Item {
             verify(wellBot !== null, "logs well exists")
             compare(wellBot.y, pad + border + tabH + gap)
 
-            // Switching to a declining tab removes the strip and reclaims its height.
+            // A view with only a sidebar still keeps the toggle row, but shows no toolbar field.
             const wellWithToolbarY = wellMain.y
             click("tab-v-notes")
-            tryVerify(() => find("pane-toolbar-p-main") === null, 800, "notes declines the toolbar")
-            const wellNotes = find("pane-well-p-main")
-            compare(wellNotes.y, pad + border + tabH + gap)
-            compare(wellWithToolbarY - wellNotes.y, toolbarH)
-            click("tab-v-main")
-            tryVerify(() => find("pane-toolbar-p-main") !== null, 800, "editor restores toolbar")
+            tryVerify(() => find("pane-toolbar-p-main-sidebar-toggle-left") !== null, 800, "notes keeps its sidebar toggle row")
+            verify(find("pane-toolbar-p-main-field") === null, "notes has no toolbar field")
+            verify(find("pane-toolbar-p-main-control-find") === null, "notes has no editor controls")
             compare(find("pane-toolbar-p-main").height, toolbarH)
             compare(find("pane-well-p-main").y, wellWithToolbarY)
+            click("tab-v-main")
+            tryVerify(() => find("pane-toolbar-p-main-field") !== null, 800, "editor restores toolbar")
+            compare(find("pane-toolbar-p-main").height, toolbarH)
+            compare(find("pane-well-p-main").y, wellWithToolbarY)
+        }
+
+        function test_paneSidebarsRenderBesideContentWithGap() {
+            const gap = 6
+            const well0 = find("pane-well-p-main")
+            const baseX = well0.x
+            const baseW = well0.width
+            verify(find("pane-toolbar-p-main-sidebar-toggle-left") !== null, "left sidebar toggle rendered")
+            verify(find("pane-toolbar-p-main-sidebar-toggle-right") !== null, "right sidebar toggle rendered")
+            compare(find("pane-sidebar-left-p-main"), null)
+
+            click("pane-toolbar-p-main-sidebar-toggle-left")
+            let sawLeftOpening = false
+            for (let i = 0; i < 40; i++) {
+                const sb = find("pane-sidebar-left-p-main")
+                if (sb !== null && sb.width > 1.5 && sb.width < 175.4) { sawLeftOpening = true; break }
+                wait(12)
+            }
+            verify(sawLeftOpening, "left sidebar animates its width open")
+            tryVerify(() => {
+                const l = find("pane-sidebar-left-p-main")
+                const w = find("pane-well-p-main")
+                return l !== null && w !== null &&
+                    Math.abs(l.width - 176) < 0.6 &&
+                    Math.abs(w.x - (l.x + l.width) - gap) < 0.6 &&
+                    w.width < baseW - 100
+            }, 1200, "left sidebar settles beside content with a 6px gap")
+            const left = find("pane-sidebar-left-p-main")
+            const wellL = find("pane-well-p-main")
+            compare(find("pane-sidebar-left-p-main-label").text, "Explorer")
+            verify(find("pane-sidebar-left-p-main-item-files") !== null, "left sidebar items render")
+            verify(Math.abs(left.y - wellL.y) < 0.6, "left sidebar shares the content top")
+            verify(Math.abs(left.height - wellL.height) < 0.6, "left sidebar shares the content height")
+            verify(Math.abs(wellL.x - (left.x + left.width) - gap) < 0.6, "left sidebar keeps a 6px gap to content")
+            verify(wellL.width < baseW - 100, "left sidebar narrows the content well")
+            const widthWithLeft = wellL.width
+
+            click("pane-toolbar-p-main-sidebar-toggle-right")
+            let sawRightOpening = false
+            for (let i = 0; i < 40; i++) {
+                const sb = find("pane-sidebar-right-p-main")
+                if (sb !== null && sb.width > 1.5 && sb.width < 163.4) { sawRightOpening = true; break }
+                wait(12)
+            }
+            verify(sawRightOpening, "right sidebar animates its width open")
+            tryVerify(() => {
+                const r = find("pane-sidebar-right-p-main")
+                const w = find("pane-well-p-main")
+                return r !== null && w !== null &&
+                    Math.abs(r.width - 164) < 0.6 &&
+                    Math.abs(w.x + w.width + gap - r.x) < 0.6 &&
+                    w.width < widthWithLeft - 100
+            }, 1200, "right sidebar settles beside content with a 6px gap")
+            const right = find("pane-sidebar-right-p-main")
+            const wellR = find("pane-well-p-main")
+            compare(find("pane-sidebar-right-p-main-label").text, "Outline")
+            verify(Math.abs(right.y - wellR.y) < 0.6, "right sidebar shares the content top")
+            verify(Math.abs(wellR.x + wellR.width + gap - right.x) < 0.6, "right sidebar keeps a 6px gap to content")
+            verify(wellR.width < widthWithLeft - 100, "right sidebar narrows the content well further")
+
+            click("pane-toolbar-p-main-sidebar-toggle-left")
+            let sawLeftClosing = false
+            for (let i = 0; i < 40; i++) {
+                const sb = find("pane-sidebar-left-p-main")
+                if (sb !== null && sb.width > 0.5 && sb.width < 175.4) { sawLeftClosing = true; break }
+                wait(12)
+            }
+            verify(sawLeftClosing, "left sidebar animates its width closed")
+            tryVerify(() => find("pane-sidebar-left-p-main") === null, 800, "left sidebar closes")
+            verify(find("pane-sidebar-right-p-main") !== null, "right sidebar stays open")
+            click("pane-toolbar-p-main-sidebar-toggle-right")
+            let sawRightClosing = false
+            for (let i = 0; i < 40; i++) {
+                const sb = find("pane-sidebar-right-p-main")
+                if (sb !== null && sb.width > 0.5 && sb.width < 163.4) { sawRightClosing = true; break }
+                wait(12)
+            }
+            verify(sawRightClosing, "right sidebar animates its width closed")
+            tryVerify(() => find("pane-sidebar-right-p-main") === null, 800, "right sidebar closes")
+            tryVerify(() => {
+                const w = find("pane-well-p-main")
+                return Math.abs(w.x - baseX) < 0.6 && Math.abs(w.width - baseW) < 0.6
+            }, 800, "closing sidebars restores the content well")
+        }
+
+        function test_nestedGroupPaneSidebarsAnimateAndResizeNestedContent() {
+            click("pane-menu-p-bot")
+            tryVerify(() => find("pane-menu-new-group") !== null, 800)
+            click("pane-menu-new-group")
+            tryVerify(() => countPrefix("group-tabbar-") === 2, 1200, "group mounted")
+
+            // Move v-notes (Pages sidebar) from outer p-main into the first nested pane.
+            const dragTab = find("tab-v-notes")
+            verify(dragTab !== null, "outer v-notes tab exists")
+            const targetPane = firstPrefix("group-pane-gp-")
+            verify(targetPane !== null, "nested pane exists")
+            const start = dragTab.mapToItem(stage, dragTab.width / 2, dragTab.height / 2)
+            const dest = targetPane.mapToItem(stage, targetPane.width / 2, targetPane.height / 2 + 20)
+            mousePress(dragTab, dragTab.width / 2, dragTab.height / 2)
+            mouseMove(stage, dest.x, dest.y)
+            wait(60)
+            mouseRelease(stage, dest.x, dest.y)
+            tryVerify(() => find("group-tab-v-notes") !== null, 1500, "v-notes moved into nested group pane")
+            wait(460)
+
+            let toggle = null
+            let nestedPaneId = ""
+            const toolbars = collectPrefix("group-toolbar-")
+            for (let i = 0; i < toolbars.length; i++) {
+                const t = find(toolbars[i].objectName + "-sidebar-toggle-left")
+                if (t !== null) {
+                    toggle = t
+                    nestedPaneId = toolbars[i].objectName.slice("group-toolbar-".length)
+                    break
+                }
+            }
+            verify(toggle !== null, "nested v-notes toolbar renders a sidebar toggle")
+            const well0 = find("group-pane-well-" + nestedPaneId)
+            verify(well0 !== null, "nested content well exists")
+            const baseW = well0.width
+            const expectedW = Math.min(168, baseW * 0.45)
+            mouseClick(toggle, toggle.width / 2, toggle.height / 2)
+            wait(30)
+            let sawOpening = false
+            for (let i = 0; i < 40; i++) {
+                const cards = collectPrefix("group-sidebar-left-")
+                if (cards.length > 0 && cards[0].width > 1.5 && cards[0].width < 167.4) { sawOpening = true; break }
+                wait(12)
+            }
+            verify(sawOpening, "nested sidebar animates its width open")
+            tryVerify(() => {
+                const cards = collectPrefix("group-sidebar-left-")
+                if (cards.length === 0) return false
+                const card = cards[0]
+                const paneId = card.objectName.split("group-sidebar-left-")[1]
+                const well = find("group-pane-well-" + paneId)
+                return well !== null && Math.abs(card.width - expectedW) < 0.6 &&
+                    Math.abs(well.x - (card.x + card.width) - 6) < 0.6 &&
+                    well.width < baseW - expectedW + 1
+            }, 1200, "nested sidebar settles beside nested content with a gap")
+            const cards = collectPrefix("group-sidebar-left-")
+            const card = cards[0]
+            const paneId = card.objectName.split("group-sidebar-left-")[1]
+            const toggleAgain = find("group-toolbar-" + paneId + "-sidebar-toggle-left")
+            verify(toggleAgain !== null, "nested toggle remains available")
+            mouseClick(toggleAgain, toggleAgain.width / 2, toggleAgain.height / 2)
+            tryVerify(() => collectPrefix("group-sidebar-left-").length === 0, 900, "nested sidebar closes")
+            tryVerify(() => Math.abs(find("group-pane-well-" + paneId).width - baseW) < 0.6, 900, "nested content well restores")
+        }
+
+        function test_hideTabBarAndToolbarReclaimSpace() {
+            const gap = 6
+            const well0 = find("pane-well-p-main")
+            const tabbar0 = find("tabbar-p-main")
+            const toolbar0 = find("pane-toolbar-p-main")
+            verify(well0 !== null && tabbar0 !== null && toolbar0 !== null, "default pane chrome exists")
+            const y0 = well0.y
+            const tabH = tabbar0.height
+            const toolH = toolbar0.height
+
+            clickStatus("btn-hide-toolbar")
+            let sawClosing = false
+            for (let i = 0; i < 25; i++) {
+                const tb = find("pane-toolbar-p-main")
+                if (tb === null) break
+                if (tb.height > 0.5 && tb.height < toolH - 0.5) { sawClosing = true; break }
+                wait(16)
+            }
+            verify(sawClosing, "hide toolbar animates through intermediate heights")
+            tryVerify(() => find("pane-toolbar-p-main") === null, 800, "hide toolbar removes view toolbar")
+            tryVerify(() => Math.abs(find("pane-well-p-main").y - (y0 - toolH - gap)) < 0.5, 800, "hidden toolbar space is reclaimed")
+            verify(find("tabbar-p-main") !== null, "tab bar remains when only toolbar is hidden")
+
+            clickStatus("btn-hide-tabbar")
+            let sawTabClosing = false
+            for (let i = 0; i < 25; i++) {
+                const tb = find("tabbar-p-main")
+                if (tb === null) break
+                if (tb.height > 0.5 && tb.height < tabH - 0.5) { sawTabClosing = true; break }
+                wait(16)
+            }
+            verify(sawTabClosing, "hide tab bar animates through intermediate heights")
+            tryVerify(() => find("tabbar-p-main") === null, 800, "hide tab bar removes pane tab strip")
+            verify(find("pane-tabbar-p-main") === null && find("tab-v-main") === null, "tab controls are gone with the tab bar")
+            tryVerify(() => Math.abs(find("pane-well-p-main").y - (y0 - toolH - gap - tabH - gap)) < 0.5, 800, "hidden tab bar space is reclaimed")
+
+            clickStatus("btn-hide-tabbar")
+            let sawTabOpening = false
+            for (let i = 0; i < 25; i++) {
+                const tb = find("tabbar-p-main")
+                if (tb !== null && tb.height > 0.5 && tb.height < tabH - 0.5) { sawTabOpening = true; break }
+                wait(16)
+            }
+            verify(sawTabOpening, "show tab bar animates through intermediate heights")
+            tryVerify(() => find("tabbar-p-main") !== null, 800, "tab bar returns")
+            tryVerify(() => Math.abs(find("tabbar-p-main").height - tabH) < 0.5, 800, "tab bar returns to full height")
+            clickStatus("btn-hide-toolbar")
+            let sawOpening = false
+            for (let i = 0; i < 25; i++) {
+                const tb = find("pane-toolbar-p-main")
+                if (tb !== null && tb.height > 0.5 && tb.height < toolH - 0.5) { sawOpening = true; break }
+                wait(16)
+            }
+            verify(sawOpening, "show toolbar animates through intermediate heights")
+            tryVerify(() => find("pane-toolbar-p-main") !== null, 800, "toolbar returns")
+            closeSettings()
+            tryVerify(() => Math.abs(find("pane-well-p-main").y - y0) < 0.5, 800, "well returns to default layout")
+        }
+
+        function test_hotReloadReleasesActiveFocus() {
+            const tab = find("tab-v-main")
+            verify(tab !== null, "view tab exists")
+            tab.forceActiveFocus()
+            tryVerify(() => tab.activeFocus, 800, "tab takes focus")
+
+            // Hot reload destroys the mounted app while an element has focus. A
+            // destroyed item left as Window.activeFocusItem crashes the next mount
+            // in Keys.forwardTo (QmlListWrapper::virtualGet).
+            for (let i = 0; i < 4; i++) {
+                host.source = ""
+                host.setSource(Qt.resolvedUrl("../../dist/horizon-stage-test/Host.qml"), { stage: stage, parking: parking })
+                tryVerify(() => find("pane-p-main") !== null && find("tab-v-main") !== null, 5000, "reload " + i + " mounts")
+                wait(40)
+            }
+            verify(find("tab-v-main") !== null, "tab returns after reloads")
+        }
+
+        function test_workspacePlusAndDebugStats() {
+            // Top-right FPS / frame-time readout fills in after its sampling window.
+            verify(hasAncestor(find("fps-stats"), find("telemetry-bar")),
+                   "debug stats mounted in the top bar")
+            verify(find("fps-value") !== null && find("frame-ms") !== null,
+                   "top-right debug stats mounted")
+            tryVerify(() => /^\d+ fps$/.test(String(find("fps-value").text)) && parseInt(find("fps-value").text, 10) > 0,
+                      2500, "fps readout updates: " + (find("fps-value") ? find("fps-value").text : "missing"))
+            verify(/^\d+\.\d ms$/.test(String(find("frame-ms").text)),
+                   "frame time formatted in ms: " + find("frame-ms").text)
+
+            // Workspace plus button appends a workspace, switches to it, and settles its active pill.
+            const add = find("ws-add")
+            verify(add !== null && add.width > 0 && add.height > 0, "workspace plus button mounted")
+            compare(find("ws-btn-6"), null)
+            click("ws-add")
+            tryVerify(() => find("ws-btn-6") !== null, 1000, "plus adds the sixth workspace tab")
+            verify(find("ws-btn-6").Accessible.name === "Workspace 6", "new workspace gets a sequential name")
+            tryVerify(() => find("tab-label-w6-editor") !== null, 1500, "new workspace mounts its generated editor tab")
+            verify(find("pane-count").text === "2 panes", "new workspace has the generated two-pane layout")
+            verify(find("tab-count").text === "2 tabs", "new workspace has the generated two tabs")
+            tryVerify(() => find("workspace-outgoing") === null, 1500, "workspace switch settles")
+            tryVerify(() => find("ws-btn-6").width > 28, 800, "new workspace becomes the active tab")
+            tryVerify(() => find("ws-btn-6").activeFocus, 1000, "plus focuses the new workspace tab")
+            tryVerify(() => {
+                const pill = find("workspace-active-pill")
+                const btn = find("ws-btn-6")
+                return pill !== null && btn !== null && Math.abs(pill.x - btn.x) < 2 && Math.abs(pill.width - btn.width) < 2
+            }, 1200, "active workspace pill follows the new tab")
+        }
+
+        function test_sidebarResizeDragClamps() {
+            click("btn-sidebar-left")
+            tryVerify(() => find("sidebar-left") !== null && find("sidebar-left").width > 200, 1200, "navigator opens")
+            wait(320)
+            const startW = find("sidebar-left").width
+            const handle = find("sidebar-resize-left")
+            verify(handle !== null && handle.width === 8, "left resize handle mounted")
+            const pt = handle.mapToItem(stage, handle.width / 2, handle.height / 2)
+            mousePress(handle, handle.width / 2, handle.height / 2)
+            mouseMove(stage, pt.x + 90, pt.y)
+            wait(40)
+            mouseRelease(stage, pt.x + 90, pt.y)
+            wait(80)
+            verify(find("sidebar-left").width >= startW + 80,
+                   "drag widens left sidebar: " + find("sidebar-left").width + " from " + startW)
+            compare(find("sidebar-left-slot").width, find("sidebar-left").width + 6)
+
+            // Max clamp.
+            const h2 = find("sidebar-resize-left")
+            const pt2 = h2.mapToItem(stage, h2.width / 2, h2.height / 2)
+            mousePress(h2, h2.width / 2, h2.height / 2)
+            mouseMove(stage, pt2.x + 500, pt2.y)
+            wait(40)
+            mouseRelease(stage, pt2.x + 500, pt2.y)
+            wait(80)
+            compare(find("sidebar-left").width, 560, "left sidebar clamps at max width")
+
+            // Min clamp.
+            const h3 = find("sidebar-resize-left")
+            const pt3 = h3.mapToItem(stage, h3.width / 2, h3.height / 2)
+            mousePress(h3, h3.width / 2, h3.height / 2)
+            mouseMove(stage, pt3.x - 700, pt3.y)
+            wait(40)
+            mouseRelease(stage, pt3.x - 700, pt3.y)
+            wait(80)
+            compare(find("sidebar-left").width, 180, "left sidebar clamps at min width")
+
+            // Right sidebar resizes from its inner edge, opposite direction.
+            click("btn-sidebar-right")
+            tryVerify(() => find("sidebar-right") !== null && find("sidebar-right").width > 200, 1200, "inspector opens")
+            wait(320)
+            const rightStart = find("sidebar-right").width
+            const rh = find("sidebar-resize-right")
+            verify(rh !== null && rh.width === 8, "right resize handle mounted")
+            const rpt = rh.mapToItem(stage, rh.width / 2, rh.height / 2)
+            mousePress(rh, rh.width / 2, rh.height / 2)
+            mouseMove(stage, rpt.x - 80, rpt.y)
+            wait(40)
+            mouseRelease(stage, rpt.x - 80, rpt.y)
+            wait(80)
+            verify(find("sidebar-right").width >= rightStart + 70,
+                   "drag left widens right sidebar: " + find("sidebar-right").width + " from " + rightStart)
+            compare(find("sidebar-right-slot").width, find("sidebar-right").width + 6)
+        }
+
+        function test_newKeyboardShortcutsIncludingPinnedDialog() {
+            // Cmd+Arrow activates the nearest pane in that direction.
+            const focusedWell = find("pane-well-p-main").color.toString()
+            const unfocusedWell = find("pane-well-p-top").color.toString()
+            verify(focusedWell !== unfocusedWell, "focused and unfocused wells differ")
+            keyClick(Qt.Key_Right, Qt.MetaModifier)
+            tryVerify(() => find("pane-well-p-main").color.toString() === unfocusedWell, 1000,
+                      "Cmd+Right moves focus off p-main")
+            verify(find("pane-well-p-top").color.toString() === focusedWell ||
+                   find("pane-well-p-bot").color.toString() === focusedWell,
+                   "Cmd+Right focuses a right-hand pane")
+            keyClick(Qt.Key_Left, Qt.MetaModifier)
+            tryVerify(() => find("pane-well-p-main").color.toString() === focusedWell, 1000,
+                      "Cmd+Left returns focus to p-main")
+
+            // Cmd+[ / Cmd+] toggle the left and right sidebars.
+            compare(find("sidebar-left"), null)
+            keyClick(Qt.Key_BracketLeft, Qt.MetaModifier)
+            tryVerify(() => find("sidebar-left") !== null, 1200, "Cmd+[ opens the left sidebar")
+            keyClick(Qt.Key_BracketLeft, Qt.MetaModifier)
+            tryVerify(() => find("sidebar-left") === null, 1200, "Cmd+[ closes the left sidebar")
+            keyClick(Qt.Key_BracketRight, Qt.MetaModifier)
+            tryVerify(() => find("sidebar-right") !== null, 1200, "Cmd+] opens the right sidebar")
+            keyClick(Qt.Key_BracketRight, Qt.MetaModifier)
+            tryVerify(() => find("sidebar-right") === null, 1200, "Cmd+] closes the right sidebar")
+
+            // Cmd+Alt+Right / Left switch workspaces.
+            keyClick(Qt.Key_Right, Qt.MetaModifier | Qt.AltModifier)
+            tryVerify(() => find("tab-d2-scratch") !== null, 1500, "Cmd+Alt+Right switches to workspace 2")
+            tryVerify(() => find("workspace-outgoing") === null, 1500, "workspace 2 transition settles")
+            keyClick(Qt.Key_Left, Qt.MetaModifier | Qt.AltModifier)
+            tryVerify(() => find("tab-v-main") !== null, 1500, "Cmd+Alt+Left returns to workspace 1")
+            tryVerify(() => find("workspace-outgoing") === null, 1500, "workspace 1 transition settles")
+
+            // Alt+X closes the focused tab.
+            click("tab-v-main")
+            wait(120)
+            compare(find("tab-count").text, "4 tabs")
+            keyClick(Qt.Key_X, Qt.AltModifier)
+            tryVerify(() => find("tab-v-main") === null, 1500, "Alt+X closes the focused tab")
+            compare(find("tab-count").text, "3 tabs")
+
+            // Cmd+P pins the active workspace tab and opens the pinned dialog.
+            keyClick(Qt.Key_P, Qt.MetaModifier)
+            tryVerify(() => find("pin-chassis") !== null, 1500, "Cmd+P pins the active tab and opens the dialog")
+            tryVerify(() => find("tab-v-notes") !== null, 1200, "pinned tab is mounted in the dialog")
+            compare(find("tab-count").text, "2 tabs", "pinned tab left the workspace")
+
+            // Alt+X inside the pinned dialog closes its focused tab, not the workspace's.
+            keyClick(Qt.Key_X, Qt.AltModifier)
+            tryVerify(() => find("tab-v-notes") === null, 1500, "Alt+X closes the pinned dialog's active tab")
+            verify(find("pin-chassis") !== null, "pin dialog stays open with its remaining tab")
+            compare(find("tab-count").text, "2 tabs", "workspace tabs are untouched by the dialog shortcut")
+
+            // Cmd+P inside the pinned dialog unpins its active tab back to the workspace.
+            click("tab-v-pin-note")
+            wait(100)
+            keyClick(Qt.Key_P, Qt.MetaModifier)
+            tryVerify(() => find("pin-chassis") === null, 1800, "Cmd+P unpins the dialog tab and closes an empty dialog")
+            tryVerify(() => find("tab-v-pin-note") !== null, 1200, "unpinned tab returns to the workspace")
+            compare(find("tab-count").text, "3 tabs", "unpinned tab is back in the workspace")
+
+            // Reopen the pinned dialog, split it, and verify Cmd+Arrow activates panes inside it.
+            keyClick(Qt.Key_Slash, Qt.MetaModifier)
+            tryVerify(() => find("pin-chassis") !== null, 1500, "Cmd+/ opens the pinned dialog")
+            click("pane-menu-p-pin")
+            tryVerify(() => find("pane-menu-split-down") !== null, 800, "pin pane menu offers split")
+            click("pane-menu-split-down")
+            tryVerify(() => collectPrefix("pane-well-", find("pin-chassis")).length === 2, 1200,
+                      "pinned dialog splits into two panes")
+            const wells = collectPrefix("pane-well-", find("pin-chassis"))
+            wells.sort((a, b) => a.mapToItem(stage, 0, 0).y - b.mapToItem(stage, 0, 0).y)
+            const topWell = wells[0]
+            const bottomWell = wells[1]
+            verify(topWell.color.toString() !== bottomWell.color.toString(), "one pinned pane is focused")
+            if (topWell.color.toString() === focusedWell) {
+                keyClick(Qt.Key_Down, Qt.MetaModifier)
+                tryVerify(() => bottomWell.color.toString() === focusedWell && topWell.color.toString() === unfocusedWell,
+                          1000, "Cmd+Down focuses the lower pinned pane")
+            } else {
+                keyClick(Qt.Key_Up, Qt.MetaModifier)
+                tryVerify(() => topWell.color.toString() === focusedWell && bottomWell.color.toString() === unfocusedWell,
+                          1000, "Cmd+Up focuses the upper pinned pane")
+            }
+        }
+
+        function test_insertAffordanceDwellAndGutterInsertion() {
+            compare(countPrefix("pane-well-"), 3)
+            compare(find("pane-gap-add-rz:r:0"), null)
+
+            const rz = find("resizer-rz:r:0")
+            verify(rz !== null, "root resizer mounted")
+            const c = rz.mapToItem(stage, rz.width / 2, rz.height * 0.72)
+            mouseMove(stage, c.x, c.y)
+            wait(700)
+            compare(find("pane-gap-add-rz:r:0"), null, "pane plus waits for the dwell")
+            mouseMove(stage, c.x, c.y + 30)
+            wait(1200)
+            compare(find("pane-gap-add-rz:r:0"), null, "moving beyond slop restarts the dwell")
+            tryVerify(() => find("pane-gap-add-rz:r:0") !== null, 2600, "pane plus appears after 3s stationary")
+
+            mouseMove(stage, c.x - 80, c.y + 30)
+            tryVerify(() => find("pane-gap-add-rz:r:0") === null, 800, "leaving cancels the pane plus")
+            mouseMove(stage, c.x, c.y + 30)
+            tryVerify(() => find("pane-gap-add-rz:r:0") !== null, 3600, "returning re-arms the pane plus")
+
+            click("pane-gap-add-rz:r:0")
+            tryVerify(() => countPrefix("pane-well-") === 4, 1500, "clicking the plus inserts a pane")
+            wait(420)
+
+            const mainTab = find("tab-v-main")
+            const notesTab = find("tab-v-notes")
+            verify(mainTab !== null && notesTab !== null, "tab strip still has its two tabs")
+            const aRight = mainTab.mapToItem(stage, mainTab.width, mainTab.height / 2)
+            const bLeft = notesTab.mapToItem(stage, 0, notesTab.height / 2)
+            const gx = (aRight.x + bLeft.x) / 2
+            const gy = (aRight.y + bLeft.y) / 2
+            mouseMove(stage, gx, gy)
+            wait(700)
+            compare(find("tab-gap-add-p-main-1"), null, "tab plus waits for the dwell")
+            tryVerify(() => find("tab-gap-add-p-main-1") !== null, 3300, "tab plus appears after 3s stationary")
+
+            click("tab-gap-add-p-main-1")
+            tryVerify(() => tabOrderIn("p-main").length === 3, 1200, "clicking the tab plus inserts a tab")
+            const order = tabOrderIn("p-main")
+            compare(order[0], "v-main")
+            compare(order[2], "v-notes")
+            verify(order[1] !== "v-main" && order[1] !== "v-notes", "new tab landed in the gap")
+            tryVerify(() => selectedTabIn(find("tabs-p-main")) === "tab-" + order[1], 1000,
+                      "inserted tab becomes active")
         }
     }
 }

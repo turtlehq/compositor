@@ -6,6 +6,7 @@
     ensureTabGroupIds,
     findTabGroupForViewId,
     removeViewFromLayout,
+    resolveFixtureMotion,
     splitNewPaneInLayout,
   } from '../../src/vendor/horizon-core.js'
 
@@ -14,6 +15,31 @@
   const name = data.name ?? fixture.fixture
   const vw = fixture.viewport.w
   const vh = fixture.viewport.h
+  const resolvedMotion = resolveFixtureMotion(
+    fixture.motion ?? {
+      preset: 'full',
+      reflowMode: 'clip',
+      easing: 'expo',
+      springResponse: 0.3,
+      springDamping: 1.0,
+      tabEasing: 'snappy',
+      tabDurMs: 170,
+    },
+  )
+  const CURVE_BY_FIXTURE = {
+    snappy: 'snappy',
+    expo: 'outExpo',
+    layout: 'outExpo',
+    quint: 'easeOutQuint',
+    inout: 'easeInOutCubic',
+    back: 'softEaseOut',
+  }
+  const tabCurve = CURVE_BY_FIXTURE[resolvedMotion.tabEasing] ?? 'snappy'
+  const motionOptions = {
+    tabGeometryMs: resolvedMotion.tabDurMs,
+    tabCurve,
+    slideCurve: tabCurve,
+  }
 
   let config = $state(cloneConfig(fixture.layout))
   let viewTitles = $state({ ...data.viewTitles })
@@ -191,7 +217,8 @@
     <Stage
       bind:config
       {clock}
-      motion={fixture.motion?.preset ?? 'full'}
+      motion={resolvedMotion.preset}
+      {motionOptions}
       material={fixture.material?.mode ?? 'solid'}
       rim={fixture.material?.rim ?? 'hairline'}
       collapseInactiveTabs={false}

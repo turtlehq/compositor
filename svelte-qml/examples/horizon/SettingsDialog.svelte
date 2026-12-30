@@ -24,6 +24,7 @@
     { value: 'solid', label: 'Solid' }
   ]
   const THEME_OPTIONS = [
+    { value: 'turtle', label: 'Turtle' },
     { value: 'system', label: 'Follow desktop' },
     { value: 'darkmatter', label: 'Horizon Dusk' }
   ]
@@ -37,11 +38,15 @@
     { value: 'none', label: 'None' }
   ]
   const TAB_CURVE_OPTIONS = [
+    { value: 'snappy', label: 'Snappy' },
+    { value: 'outExpo', label: 'Out Expo' },
+    { value: 'easeOutCirc', label: 'Ease out circ' },
     { value: 'softEaseOut', label: 'Soft ease out' },
     { value: 'easeOutQuint', label: 'Ease out quint' },
     { value: 'easeInOutCubic', label: 'Ease in-out cubic' },
     { value: 'quick', label: 'Quick' }
   ]
+  const SLIDE_CURVE_OPTIONS = TAB_CURVE_OPTIONS
 
   const SECTIONS = SETTINGS_SECTIONS
   const SECTION_GROUPS = sectionGroups()
@@ -80,13 +85,18 @@
   let extra = $state(loadExtraSettings())
   function persistExtra() { saveExtraSettings(extra) }
   const SHORTCUT_DEFAULTS = [
-    ['Focus explorer', '⌘B'],
-    ['Command palette', '⌘Space'],
-    ['New tab', '⌥Space'],
-    ['New grouped tab', '⌘M'],
-    ['Close tab', '⌘X'],
+    ['Switch tabs', '⌘,  ⌘.'],
+    ['Reorder tab', '⌥,  ⌥.'],
+    ['New tab', '⌘Space'],
+    ['Pin / unpin tab', '⌘P'],
+    ['Pin dialog', '⌘/'],
+    ['Activate pane', '⌘←↑↓→'],
+    ['Switch workspace', '⌘⌥← →'],
+    ['Close tab', '⌥X'],
     ['Toggle left sidebar', '⌘['],
-    ['Toggle right sidebar', '⌘]']
+    ['Toggle right sidebar', '⌘]'],
+    ['Split pane', '⌥←↑↓→'],
+    ['Pane fullscreen', '⌥⇧F']
   ]
 
   function clampDialogSize(width, height) {
@@ -163,6 +173,7 @@
   const wallpaperLabel = $derived(WALLPAPER_OPTIONS.find((option) => option.id === extra.wallpaperId)?.label ?? WALLPAPER_OPTIONS[0].label)
   const motionLabel = $derived(labelOf(MOTION_OPTIONS, motionTier))
   const tabCurveLabel = $derived(labelOf(TAB_CURVE_OPTIONS, extra.tabCurve))
+  const slideCurveLabel = $derived(labelOf(SLIDE_CURVE_OPTIONS, extra.slideCurve))
   const activeMeta = $derived(SECTIONS.find((section) => section.id === activeSection) ?? SECTIONS[0])
   // The dialog is centered by the overlay; the frosted plate needs its root-relative origin.
   const dialogX = $derived(Math.max(0, ((bounds?.width || 1440) - dialogWidth) / 2))
@@ -181,6 +192,9 @@
       motionTier,
       collapseInactiveTabs,
       collapseAllTabs,
+      hideTabBar: extra.hideTabBar,
+      hideToolbar: extra.hideToolbar,
+      hideStats: extra.hideStats,
       themePresetId: extra.themePresetId,
       wallpaperId: extra.wallpaperId,
       cssVars: extra.cssVars
@@ -222,6 +236,9 @@
         motionTier,
         collapseInactiveTabs,
         collapseAllTabs,
+        hideTabBar: extra.hideTabBar,
+        hideToolbar: extra.hideToolbar,
+        hideStats: extra.hideStats,
         themePresetId: extra.themePresetId,
         wallpaperId: extra.wallpaperId,
         cssVars: extra.cssVars
@@ -238,6 +255,9 @@
     motionTier = next.motionTier
     collapseInactiveTabs = next.collapseInactiveTabs
     collapseAllTabs = next.collapseAllTabs
+    if (next.hideTabBar !== undefined) extra.hideTabBar = next.hideTabBar
+    if (next.hideToolbar !== undefined) extra.hideToolbar = next.hideToolbar
+    if (next.hideStats !== undefined) extra.hideStats = next.hideStats
     if (next.themePresetId !== undefined) extra.themePresetId = next.themePresetId
     if (next.wallpaperId !== undefined) extra.wallpaperId = next.wallpaperId
     if (next.cssVars !== undefined) extra.cssVars = next.cssVars
@@ -504,7 +524,7 @@
                         <Switch objectName="btn-collapse-tabs" bind:checked={collapseInactiveTabs} aria-label="Collapse inactive tabs" />
                       </box>
                     </box>
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
                       <box class="flex flex-col min-w-0 flex-1">
                         <text class="text-[13px] font-medium leading-[18px] text-foreground">All tabs as icons</text>
                         <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Every tab, active ones included, collapses to just its icon in every pane.</text>
@@ -513,11 +533,29 @@
                         <Switch objectName="btn-collapse-all-tabs" bind:checked={collapseAllTabs} aria-label="All tabs as icons" />
                       </box>
                     </box>
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Hide tab bar</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Hide every pane's tab strip and header controls to give its content the full card.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <Switch objectName="btn-hide-tabbar" bind:checked={extra.hideTabBar} aria-label="Hide tab bar" />
+                      </box>
+                    </box>
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Hide toolbar</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Hide view toolbars beneath the tab bar and reclaim their height.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <Switch objectName="btn-hide-toolbar" bind:checked={extra.hideToolbar} aria-label="Hide toolbar" />
+                      </box>
+                    </box>
                   {:else if activeSection === 'look'}
                     <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
                       <box class="flex flex-col min-w-0 flex-1">
                         <text class="text-[13px] font-medium leading-[18px] text-foreground">Theme</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Follow desktop derives the surface ladder and accent from the OS theme.</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Turtle uses the brand ladder; Follow desktop derives surfaces and accent from the OS theme.</text>
                       </box>
                       <box class="ml-auto shrink-0">
                         <Select.Root type="single" value={extra.themePresetId} onValueChange={(value) => { if (value) extra.themePresetId = value }}>
@@ -714,26 +752,17 @@
 
                     <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-t border-border/60">
                       <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Tab geometry duration</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">How long tab and active-pill layout changes take (ms). Reduced/none motion bypasses this.</text>
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Transition duration</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Shared duration for tab geometry, window/workspace slides, and group slides (ms). Reduced motion clamps tab motion to 80ms; none disables it.</text>
                       </box>
                       <box class="ml-auto shrink-0 w-[96px]">
-                        <Input objectName="input-tab-geometry-ms" value={String(extra.tabGeometryMs)} aria-label="Tab geometry duration" class="h-8 text-xs text-right" oninput={(ev) => { const n = Number(ev?.target?.value); if (Number.isFinite(n)) extra.tabGeometryMs = Math.max(0, Math.min(600, n)) }} />
-                      </box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Group switch duration</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Reveal-underneath slide length when switching group tabs (ms).</text>
-                      </box>
-                      <box class="ml-auto shrink-0 w-[96px]">
-                        <Input objectName="input-group-switch-ms" value={String(extra.groupSwitchMs)} aria-label="Group switch duration" class="h-8 text-xs text-right" oninput={(ev) => { const n = Number(ev?.target?.value); if (Number.isFinite(n)) extra.groupSwitchMs = Math.max(0, Math.min(900, n)) }} />
+                        <Input objectName="input-tab-geometry-ms" value={String(extra.tabGeometryMs)} aria-label="Transition duration" class="h-8 text-xs text-right" oninput={(ev) => { const n = Number(ev?.target?.value); if (Number.isFinite(n)) extra.tabGeometryMs = Math.max(0, Math.min(900, n)) }} />
                       </box>
                     </box>
                     <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
                       <box class="flex flex-col min-w-0 flex-1">
                         <text class="text-[13px] font-medium leading-[18px] text-foreground">Tab motion curve</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Easing curve shared with TurtleOS grouped tabs.</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Easing curve for tab FLIP, active pills, workspace tabs, and tab content slides.</text>
                       </box>
                       <box class="ml-auto shrink-0">
                         <Select.Root type="single" value={extra.tabCurve} onValueChange={(value) => { if (value) extra.tabCurve = value }}>
@@ -769,10 +798,49 @@
                         </Select.Root>
                       </box>
                     </box>
+                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Slide motion curve</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Easing curve for workspace switches.</text>
+                      </box>
+                      <box class="ml-auto shrink-0">
+                        <Select.Root type="single" value={extra.slideCurve} onValueChange={(value) => { if (value) extra.slideCurve = value }}>
+                          <Select.Trigger
+                            objectName="btn-slide-curve"
+                            aria-label="Slide motion curve"
+                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
+                            <text objectName="slide-curve-label" class="text-[13px] text-foreground">{slideCurveLabel}</text>
+                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
+                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
+                            </box>
+                          </Select.Trigger>
+                          <Select.Portal>
+                            <Select.Content
+                              align="end"
+                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
+                              <Select.Viewport class="flex flex-col gap-0.5">
+                                {#each SLIDE_CURVE_OPTIONS as option (option.value)}
+                                  <Select.Item
+                                    objectName={`btn-slide-curve-opt-${option.value}`}
+                                    value={option.value}
+                                    label={option.label}
+                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
+                                    {#snippet children({ selected })}
+                                      <text objectName={`btn-slide-curve-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
+                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
+                                    {/snippet}
+                                  </Select.Item>
+                                {/each}
+                              </Select.Viewport>
+                            </Select.Content>
+                          </Select.Portal>
+                        </Select.Root>
+                      </box>
+                    </box>
                     <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
                       <box class="flex flex-col min-w-0 flex-1">
                         <text class="text-[13px] font-medium leading-[18px] text-foreground">Hover emphasis duration</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Inactive tab hover fade (ms).</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Inactive tab fade (ms).</text>
                       </box>
                       <box class="ml-auto shrink-0 w-[96px]">
                         <Input objectName="input-hover-ms" value={String(extra.hoverMs)} aria-label="Hover emphasis duration" class="h-8 text-xs text-right" oninput={(ev) => { const n = Number(ev?.target?.value); if (Number.isFinite(n)) extra.hoverMs = Math.max(0, Math.min(300, n)) }} />
@@ -801,6 +869,13 @@
                         <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Display the Turtle mark in the top bar.</text>
                       </box>
                       <box class="ml-auto shrink-0"><Switch objectName="btn-topbar-logo" bind:checked={extra.showTopBarLogo} aria-label="Show logo in status row" /></box>
+                    </box>
+                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
+                      <box class="flex flex-col min-w-0 flex-1">
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Hide stats</text>
+                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Hide the telemetry chips (fps, frame time, panes, tabs) in the top bar.</text>
+                      </box>
+                      <box class="ml-auto shrink-0"><Switch objectName="btn-hide-stats" bind:checked={extra.hideStats} aria-label="Hide stats" /></box>
                     </box>
                     <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
                       <box class="flex flex-col min-w-0 flex-1">

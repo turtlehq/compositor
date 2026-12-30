@@ -16,41 +16,55 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 111,
+				"x": 109,
 				"y": 13,
-				"w": 105,
+				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 111,
+				"x": 109,
 				"y": 13,
-				"w": 105,
+				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 220,
+				"x": 215,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 340,
+				"x": 332,
 				"y": 13,
-				"w": 109,
+				"w": 106,
+				"h": 28,
+				"visible": true
+			},
+			"pane-fullscreen-p1": {
+				"x": 949,
+				"y": 13,
+				"w": 28,
 				"h": 28,
 				"visible": true
 			},
 			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": false
+			},
+			"view-slide-editor": {
 				"x": 13,
 				"y": 47,
 				"w": 996,
@@ -64,6 +78,13 @@
 				"h": 618,
 				"visible": true
 			},
+			"view-slide-preview": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": true
+			},
 			"view-notes": {
 				"x": 13,
 				"y": 47,
@@ -71,7 +92,21 @@
 				"h": 618,
 				"visible": false
 			},
+			"view-slide-notes": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": false
+			},
 			"view-terminal": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": false
+			},
+			"view-slide-terminal": {
 				"x": 13,
 				"y": 47,
 				"w": 996,
@@ -97,34 +132,55 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 141,
+				"x": 146,
 				"y": 13,
-				"w": 108,
+				"w": 106,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 176,
+				"x": 171.93,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 296,
+				"x": 288.93,
 				"y": 13,
-				"w": 109,
+				"w": 106,
+				"h": 28,
+				"visible": true
+			},
+			"tab-exit-clone-preview": {
+				"x": 114.202,
+				"y": 14.428,
+				"w": 102,
+				"h": 28,
+				"visible": true
+			},
+			"pane-fullscreen-p1": {
+				"x": 949,
+				"y": 13,
+				"w": 28,
 				"h": 28,
 				"visible": true
 			},
 			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": false
+			},
+			"view-slide-editor": {
 				"x": 13,
 				"y": 47,
 				"w": 996,
@@ -138,6 +194,13 @@
 				"h": 618,
 				"visible": true
 			},
+			"view-slide-notes": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": true
+			},
 			"view-terminal": {
 				"x": 13,
 				"y": 47,
@@ -145,12 +208,12 @@
 				"h": 618,
 				"visible": false
 			},
-			"tab-exit-clone-preview": {
-				"x": 116.25,
-				"y": 14.4,
-				"w": 105,
-				"h": 28,
-				"visible": true
+			"view-slide-terminal": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": false
 			}
 		}
 	},
@@ -171,34 +234,55 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 162,
+				"x": 127,
 				"y": 13,
-				"w": 113,
+				"w": 111,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 130,
+				"x": 127.1,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 250,
+				"x": 244.1,
 				"y": 13,
-				"w": 109,
+				"w": 106,
+				"h": 28,
+				"visible": true
+			},
+			"tab-exit-clone-preview": {
+				"x": 115.783,
+				"y": 14.862,
+				"w": 102,
+				"h": 28,
+				"visible": true
+			},
+			"pane-fullscreen-p1": {
+				"x": 949,
+				"y": 13,
+				"w": 28,
 				"h": 28,
 				"visible": true
 			},
 			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": false
+			},
+			"view-slide-editor": {
 				"x": 13,
 				"y": 47,
 				"w": 996,
@@ -212,6 +296,13 @@
 				"h": 618,
 				"visible": true
 			},
+			"view-slide-notes": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": true
+			},
 			"view-terminal": {
 				"x": 13,
 				"y": 47,
@@ -219,12 +310,12 @@
 				"h": 618,
 				"visible": false
 			},
-			"tab-exit-clone-preview": {
-				"x": 116.25,
-				"y": 14.4,
-				"w": 105,
-				"h": 28,
-				"visible": true
+			"view-slide-terminal": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": false
 			}
 		}
 	},
@@ -245,34 +336,55 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 141,
+				"x": 113,
 				"y": 13,
-				"w": 115,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 115,
+				"x": 112.83,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 235,
+				"x": 229.83,
 				"y": 13,
-				"w": 109,
+				"w": 106,
+				"h": 28,
+				"visible": true
+			},
+			"tab-exit-clone-preview": {
+				"x": 116.14,
+				"y": 14.96,
+				"w": 102,
+				"h": 28,
+				"visible": true
+			},
+			"pane-fullscreen-p1": {
+				"x": 949,
+				"y": 13,
+				"w": 28,
 				"h": 28,
 				"visible": true
 			},
 			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": false
+			},
+			"view-slide-editor": {
 				"x": 13,
 				"y": 47,
 				"w": 996,
@@ -286,6 +398,13 @@
 				"h": 618,
 				"visible": true
 			},
+			"view-slide-notes": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": true
+			},
 			"view-terminal": {
 				"x": 13,
 				"y": 47,
@@ -293,12 +412,12 @@
 				"h": 618,
 				"visible": false
 			},
-			"tab-exit-clone-preview": {
-				"x": 116.25,
-				"y": 14.4,
-				"w": 105,
-				"h": 28,
-				"visible": true
+			"view-slide-terminal": {
+				"x": 13,
+				"y": 47,
+				"w": 996,
+				"h": 618,
+				"visible": false
 			}
 		}
 	},
@@ -321,21 +440,28 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 111,
+				"x": 109,
 				"y": 13,
-				"w": 105,
+				"w": 102,
+				"h": 28,
+				"visible": true
+			},
+			"pane-fullscreen-p1": {
+				"x": 649,
+				"y": 13,
+				"w": 28,
 				"h": 28,
 				"visible": true
 			},
@@ -356,25 +482,39 @@
 			"active-pill-p2": {
 				"x": 729,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 729,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 849,
+				"x": 846,
 				"y": 13,
-				"w": 109,
+				"w": 106,
+				"h": 28,
+				"visible": true
+			},
+			"pane-fullscreen-p2": {
+				"x": 1365,
+				"y": 13,
+				"w": 28,
 				"h": 28,
 				"visible": true
 			},
 			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 696,
+				"h": 838,
+				"visible": true
+			},
+			"view-slide-editor": {
 				"x": 13,
 				"y": 47,
 				"w": 696,
@@ -388,6 +528,13 @@
 				"h": 838,
 				"visible": false
 			},
+			"view-slide-preview": {
+				"x": 13,
+				"y": 47,
+				"w": 696,
+				"h": 838,
+				"visible": false
+			},
 			"view-notes": {
 				"x": 729,
 				"y": 47,
@@ -395,7 +542,21 @@
 				"h": 838,
 				"visible": true
 			},
+			"view-slide-notes": {
+				"x": 729,
+				"y": 47,
+				"w": 696,
+				"h": 838,
+				"visible": true
+			},
 			"view-terminal": {
+				"x": 729,
+				"y": 47,
+				"w": 696,
+				"h": 838,
+				"visible": false
+			},
+			"view-slide-terminal": {
 				"x": 729,
 				"y": 47,
 				"w": 696,
@@ -430,21 +591,21 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 111,
+				"x": 109,
 				"y": 13,
-				"w": 105,
+				"w": 102,
 				"h": 28,
 				"visible": true
 			},
@@ -465,14 +626,14 @@
 			"active-pill-split-pane": {
 				"x": 521,
 				"y": 13,
-				"w": 97,
+				"w": 95,
 				"h": 28,
 				"visible": true
 			},
 			"tab-kf-1": {
-				"x": 521,
-				"y": 13,
-				"w": 97,
+				"x": 520.925,
+				"y": 13.308,
+				"w": 95,
 				"h": 28,
 				"visible": true
 			},
@@ -493,25 +654,39 @@
 			"active-pill-p2": {
 				"x": 730,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 730,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 850,
+				"x": 847,
 				"y": 13,
-				"w": 109,
+				"w": 106,
+				"h": 28,
+				"visible": true
+			},
+			"pane-fullscreen-p2": {
+				"x": 1363,
+				"y": 13,
+				"w": 28,
 				"h": 28,
 				"visible": true
 			},
 			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 340,
+				"h": 838,
+				"visible": true
+			},
+			"view-slide-editor": {
 				"x": 13,
 				"y": 47,
 				"w": 340,
@@ -525,10 +700,24 @@
 				"h": 838,
 				"visible": false
 			},
+			"view-slide-preview": {
+				"x": 13,
+				"y": 47,
+				"w": 339.5,
+				"h": 838,
+				"visible": false
+			},
 			"view-kf-1": {
 				"x": 515,
 				"y": 47,
 				"w": 197,
+				"h": 838,
+				"visible": true
+			},
+			"view-slide-kf-1": {
+				"x": 515,
+				"y": 47,
+				"w": 340,
 				"h": 838,
 				"visible": true
 			},
@@ -539,7 +728,21 @@
 				"h": 838,
 				"visible": true
 			},
+			"view-slide-notes": {
+				"x": 730,
+				"y": 47,
+				"w": 693,
+				"h": 838,
+				"visible": true
+			},
 			"view-terminal": {
+				"x": 732,
+				"y": 47,
+				"w": 693,
+				"h": 838,
+				"visible": false
+			},
+			"view-slide-terminal": {
 				"x": 732,
 				"y": 47,
 				"w": 693,
@@ -581,21 +784,21 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 111,
+				"x": 109,
 				"y": 13,
-				"w": 105,
+				"w": 102,
 				"h": 28,
 				"visible": true
 			},
@@ -616,14 +819,14 @@
 			"active-pill-split-pane": {
 				"x": 417,
 				"y": 13,
-				"w": 97,
+				"w": 95,
 				"h": 28,
 				"visible": true
 			},
 			"tab-kf-1": {
-				"x": 417,
-				"y": 13,
-				"w": 97,
+				"x": 416.977,
+				"y": 13.014,
+				"w": 95,
 				"h": 28,
 				"visible": true
 			},
@@ -644,25 +847,39 @@
 			"active-pill-p2": {
 				"x": 732,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 732,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 852,
+				"x": 849,
 				"y": 13,
-				"w": 109,
+				"w": 106,
+				"h": 28,
+				"visible": true
+			},
+			"pane-fullscreen-p2": {
+				"x": 1365,
+				"y": 13,
+				"w": 28,
 				"h": 28,
 				"visible": true
 			},
 			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 340,
+				"h": 838,
+				"visible": true
+			},
+			"view-slide-editor": {
 				"x": 13,
 				"y": 47,
 				"w": 340,
@@ -676,10 +893,24 @@
 				"h": 838,
 				"visible": false
 			},
+			"view-slide-preview": {
+				"x": 13,
+				"y": 47,
+				"w": 339.5,
+				"h": 838,
+				"visible": false
+			},
 			"view-kf-1": {
 				"x": 415,
 				"y": 47,
 				"w": 297,
+				"h": 838,
+				"visible": true
+			},
+			"view-slide-kf-1": {
+				"x": 415,
+				"y": 47,
+				"w": 340,
 				"h": 838,
 				"visible": true
 			},
@@ -690,7 +921,21 @@
 				"h": 838,
 				"visible": true
 			},
+			"view-slide-notes": {
+				"x": 732,
+				"y": 47,
+				"w": 693,
+				"h": 838,
+				"visible": true
+			},
 			"view-terminal": {
+				"x": 732,
+				"y": 47,
+				"w": 693,
+				"h": 838,
+				"visible": false
+			},
+			"view-slide-terminal": {
 				"x": 732,
 				"y": 47,
 				"w": 693,
@@ -732,21 +977,21 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 111,
+				"x": 109,
 				"y": 13,
-				"w": 105,
+				"w": 102,
 				"h": 28,
 				"visible": true
 			},
@@ -767,14 +1012,14 @@
 			"active-pill-split-pane": {
 				"x": 375,
 				"y": 13,
-				"w": 97,
+				"w": 95,
 				"h": 28,
 				"visible": true
 			},
 			"tab-kf-1": {
 				"x": 375,
 				"y": 13,
-				"w": 97,
+				"w": 95,
 				"h": 28,
 				"visible": true
 			},
@@ -795,25 +1040,39 @@
 			"active-pill-p2": {
 				"x": 732,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 732,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 852,
+				"x": 849,
 				"y": 13,
-				"w": 109,
+				"w": 106,
+				"h": 28,
+				"visible": true
+			},
+			"pane-fullscreen-p2": {
+				"x": 1365,
+				"y": 13,
+				"w": 28,
 				"h": 28,
 				"visible": true
 			},
 			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 340,
+				"h": 838,
+				"visible": true
+			},
+			"view-slide-editor": {
 				"x": 13,
 				"y": 47,
 				"w": 340,
@@ -827,10 +1086,24 @@
 				"h": 838,
 				"visible": false
 			},
+			"view-slide-preview": {
+				"x": 13,
+				"y": 47,
+				"w": 339.5,
+				"h": 838,
+				"visible": false
+			},
 			"view-kf-1": {
 				"x": 375,
 				"y": 47,
 				"w": 337,
+				"h": 838,
+				"visible": true
+			},
+			"view-slide-kf-1": {
+				"x": 375,
+				"y": 47,
+				"w": 340,
 				"h": 838,
 				"visible": true
 			},
@@ -841,7 +1114,21 @@
 				"h": 838,
 				"visible": true
 			},
+			"view-slide-notes": {
+				"x": 732,
+				"y": 47,
+				"w": 693,
+				"h": 838,
+				"visible": true
+			},
 			"view-terminal": {
+				"x": 732,
+				"y": 47,
+				"w": 693,
+				"h": 838,
+				"visible": false
+			},
+			"view-slide-terminal": {
 				"x": 732,
 				"y": 47,
 				"w": 693,
@@ -883,39 +1170,53 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 111,
+				"x": 109,
 				"y": 13,
-				"w": 105,
+				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 220,
+				"x": 215,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 340,
+				"x": 332,
 				"y": 13,
-				"w": 109,
+				"w": 106,
+				"h": 28,
+				"visible": true
+			},
+			"pane-fullscreen-p1": {
+				"x": 825,
+				"y": 13,
+				"w": 28,
 				"h": 28,
 				"visible": true
 			},
 			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": true
+			},
+			"view-slide-editor": {
 				"x": 13,
 				"y": 47,
 				"w": 872,
@@ -929,6 +1230,13 @@
 				"h": 538,
 				"visible": false
 			},
+			"view-slide-preview": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
 			"view-notes": {
 				"x": 13,
 				"y": 47,
@@ -936,7 +1244,21 @@
 				"h": 538,
 				"visible": false
 			},
+			"view-slide-notes": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
 			"view-terminal": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
+			"view-slide-terminal": {
 				"x": 13,
 				"y": 47,
 				"w": 872,
@@ -962,48 +1284,55 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 57,
+				"x": 69,
 				"y": 13,
-				"w": 99,
+				"w": 98,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 111,
+				"x": 109,
 				"y": 13,
-				"w": 105,
+				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 220,
+				"x": 215,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 340,
+				"x": 332,
 				"y": 13,
-				"w": 109,
+				"w": 106,
 				"h": 28,
 				"visible": true
 			},
-			"view-editor": {
+			"pane-fullscreen-p1": {
+				"x": 825,
+				"y": 13,
+				"w": 28,
+				"h": 28,
+				"visible": true
+			},
+			"view-preview": {
 				"x": 13,
 				"y": 47,
 				"w": 872,
 				"h": 538,
-				"visible": false
+				"visible": true
 			},
-			"view-preview": {
+			"view-slide-preview": {
 				"x": 13,
 				"y": 47,
 				"w": 872,
@@ -1017,12 +1346,40 @@
 				"h": 538,
 				"visible": false
 			},
+			"view-slide-notes": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
 			"view-terminal": {
 				"x": 13,
 				"y": 47,
 				"w": 872,
 				"h": 538,
 				"visible": false
+			},
+			"view-slide-terminal": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
+			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": true
+			},
+			"view-slide-editor": {
+				"x": -627.27,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": true
 			}
 		}
 	},
@@ -1043,48 +1400,55 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 99,
+				"x": 101,
 				"y": 13,
-				"w": 104,
+				"w": 101,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 111,
+				"x": 109,
 				"y": 13,
-				"w": 105,
+				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 220,
+				"x": 215,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 340,
+				"x": 332,
 				"y": 13,
-				"w": 109,
+				"w": 106,
 				"h": 28,
 				"visible": true
 			},
-			"view-editor": {
+			"pane-fullscreen-p1": {
+				"x": 825,
+				"y": 13,
+				"w": 28,
+				"h": 28,
+				"visible": true
+			},
+			"view-preview": {
 				"x": 13,
 				"y": 47,
 				"w": 872,
 				"h": 538,
-				"visible": false
+				"visible": true
 			},
-			"view-preview": {
+			"view-slide-preview": {
 				"x": 13,
 				"y": 47,
 				"w": 872,
@@ -1098,12 +1462,40 @@
 				"h": 538,
 				"visible": false
 			},
+			"view-slide-notes": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
 			"view-terminal": {
 				"x": 13,
 				"y": 47,
 				"w": 872,
 				"h": 538,
 				"visible": false
+			},
+			"view-slide-terminal": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
+			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": true
+			},
+			"view-slide-editor": {
+				"x": -817.895,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": true
 			}
 		}
 	},
@@ -1126,46 +1518,53 @@
 			"active-pill-p1": {
 				"x": 109,
 				"y": 13,
-				"w": 105,
+				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 111,
+				"x": 109,
 				"y": 13,
-				"w": 105,
+				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 220,
+				"x": 215,
 				"y": 13,
-				"w": 116,
+				"w": 113,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 340,
+				"x": 332,
 				"y": 13,
-				"w": 109,
+				"w": 106,
 				"h": 28,
 				"visible": true
 			},
-			"view-editor": {
+			"pane-fullscreen-p1": {
+				"x": 825,
+				"y": 13,
+				"w": 28,
+				"h": 28,
+				"visible": true
+			},
+			"view-preview": {
 				"x": 13,
 				"y": 47,
 				"w": 872,
 				"h": 538,
-				"visible": false
+				"visible": true
 			},
-			"view-preview": {
+			"view-slide-preview": {
 				"x": 13,
 				"y": 47,
 				"w": 872,
@@ -1179,12 +1578,40 @@
 				"h": 538,
 				"visible": false
 			},
+			"view-slide-notes": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
 			"view-terminal": {
 				"x": 13,
 				"y": 47,
 				"w": 872,
 				"h": 538,
 				"visible": false
+			},
+			"view-slide-terminal": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
+			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": true
+			},
+			"view-slide-editor": {
+				"x": -859,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": true
 			}
 		}
 	}

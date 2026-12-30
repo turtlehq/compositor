@@ -37,12 +37,12 @@ export const HL = {
 	glassScrim: '#000000'
 };
 
-// Wallpaper used by the L0 bed and by every frosted overlay/menu plate. QML
-// resolves it against the app bundle; the browser uses the served example path.
+// Default wallpaper used by the L0 bed and by every frosted overlay/menu plate.
+// QML resolves it against the app bundle; the browser uses the served example path.
 export const WALLPAPER_SRC =
 	typeof Qt !== 'undefined' && typeof Qt.resolvedUrl === 'function'
-		? Qt.resolvedUrl('examples/horizon/assets/mountain-dusk.jpg')
-		: '/examples/horizon/assets/mountain-dusk.jpg';
+		? Qt.resolvedUrl('examples/horizon/assets/solid-black.png')
+		: '/examples/horizon/assets/solid-black.png';
 
 // Turtle mark shown in the bottom-left corner of the status bar.
 export const TURTLE_MARK_SRC =
@@ -184,11 +184,13 @@ export const HORIZON_METRICS = {
 // Semantic motion tokens (TRL-27): curve slugs + durations shared with the
 // settings Motion section and the scroll/group motion helpers.
 export const MOTION = {
-	tabGeometryMs: 300,
-	groupSwitchMs: 450,
+	tabGeometryMs: 170,
 	hoverMs: 140,
-	tabCurve: 'softEaseOut',
+	tabCurve: 'snappy',
+	slideCurve: 'outExpo',
 	curves: {
+		snappy: [0.2, 0, 0, 1],
+		outExpo: [0.16, 1, 0.3, 1],
 		softEaseOut: [0.25, 1, 0.5, 1],
 		easeOutQuint: [0.23, 1, 0.32, 1],
 		easeInOutCubic: [0.65, 0.05, 0.36, 1],

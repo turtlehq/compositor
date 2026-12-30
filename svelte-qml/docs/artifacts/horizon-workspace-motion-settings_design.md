@@ -142,6 +142,8 @@ components:
 **Design issue:** TRL-2
 **Mock:** [horizon-workspace-motion-settings_mockup.html](./horizon-workspace-motion-settings_mockup.html)
 
+> **Update:** the current runtime keeps the two-card retarget model in `workspace-motion.js` (incoming/outgoing layers, retarget from current x), but drives both layers from the shared resolved tab motion clock (`tabGeometryMs` default 170, `tabCurve` default `snappy`) so workspace content matches the workspace tab strip. References to 400 ms / `easeOutCirc` below are the original design record.
+
 ## Overview
 
 This wedge closes four QA findings on the recent QML Horizon stage work without expanding scope: make workspace switching interruption-safe, stop the outgoing transition from duplicating the live stage tree, restore the settings dialog's resize affordance, and finish the dialog's accessibility labels. The look stays anchored to `examples/horizon/tokens.js` / `HORIZON_THEME` (dark L0–L3 Horizon ladder), not the raw webcontainer-client palette, while keeping the webcontainer dialog's anatomy and density.

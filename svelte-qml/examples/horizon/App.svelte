@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte'
   import {
     focus,
     getActiveNode,
@@ -12,7 +13,10 @@
     getSystemTheme,
     getTheme,
     onThemeChange,
-    setTheme
+    setTheme,
+    getTitlebarOverlay,
+    startWindowDrag,
+    toggleWindowZoom
   } from '#platform'
   import {
     buildNodeParentMap,
@@ -22,33 +26,69 @@
     ensureTabGroupIds,
     findFirstTabGroup,
     findTabGroupForViewId,
+    isMaximizedForView,
     paneMidpoint,
     removeViewFromLayout,
-    splitNewPaneInLayout
+    resolveEffectiveMotion,
+    splitNewPaneInLayout,
+    toggleMaximizedView
   } from '../../src/vendor/horizon-core.js'
-  import { easeLayout } from '../../src/vendor/formula-motion.js'
+  import {
+    computeTabFlipDeltas,
+    easeLayout
+  } from '../../src/vendor/formula-motion.js'
   import Stage from './Stage.svelte'
   import SettingsDialog from './SettingsDialog.svelte'
+  import ConfirmDialog from './ConfirmDialog.svelte'
   import WorkspaceSnapshot from './WorkspaceSnapshot.svelte'
-  import { WORKSPACE_SLIDE_MS, slideFrame, slidePlan } from './workspace-motion.js'
+  import { slideFrame, slidePlan } from './workspace-motion.js'
+  import {
+    resolveTabMotion,
+    tabEnterFrame,
+    tabFlipFrame,
+    TAB_ENTER_OFFSET_PX,
+    TAB_ENTER_SCALE,
+    TAB_FLIP_THRESHOLD_PX,
+    TAB_PILL_FOLLOW_GRACE_MS
+  } from './tab-motion.js'
   import { pinTargetRect as pinMorphTargetRect, samplePinMorph } from './pin-morph.js'
   import GlassPlate from './GlassPlate.svelte'
   import { Input } from '../../src/ui/index.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
   import { tick as hapticTick } from '../../src/haptics.js'
-  import { loadExtraSettings } from './settings-extra.js'
+  import { shortcutKey } from './key-chords.js'
+  import { insertPaneAtGutter } from './insert-affordance.js'
+  import { loadExtraSettings, saveExtraSettings } from './settings-extra.js'
   import {
     applyHorizonPalette,
     applyHorizonCssVars,
     sanitizeCssVars,
     horizonDuskPalette,
     paletteFromSystem,
+    turtlePalette,
     wallpaperSource,
     HL,
     HL_GLASS,
     HORIZON_METRICS,
     TURTLE_MARK_SRC
   } from './palette.js'
+
+  let { clock = null } = $props()
+
+  // Optional virtual clock (deterministic keyframe capture); browser/Qt default to real time.
+  const nowMs = () => (clock && typeof clock.now === 'function' ? clock.now() : Date.now())
+  const requestFrame = (cb) =>
+    clock && typeof clock.requestAnimationFrame === 'function'
+      ? clock.requestAnimationFrame(cb)
+      : requestAnimationFrame(cb)
+  const cancelFrame = (id) =>
+    clock && typeof clock.cancelAnimationFrame === 'function'
+      ? clock.cancelAnimationFrame(id)
+      : cancelAnimationFrame(id)
+  const clockSetTimeout = (fn, ms) =>
+    clock && typeof clock.setTimeout === 'function' ? clock.setTimeout(fn, ms) : setTimeout(fn, ms)
+  const clockClearTimeout = (id) =>
+    clock && typeof clock.clearTimeout === 'function' ? clock.clearTimeout(id) : clearTimeout(id)
 
   const INITIAL_TITLES = {
     'v-main': 'Editor',
@@ -96,6 +136,10 @@
     'd5-preview': 'circle'
   }
 
+  const INITIAL_FAVICONS = {
+    'v-main': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mP436DwnxLMMGrAqAGjBgwXAwBzz54fnpDAEAAAAABJRU5ErkJggg=='
+  }
+
   // App-owned window toolbar descriptors (ADR 0048, 2026-12-30 ruling).
   // Views listed here opt in to a strip directly under their pane's tab strip;
   // unlisted views (terminals, logs, new tabs) decline and keep the full well.
@@ -138,14 +182,68 @@
     }
   }
 
-  // Default material/backdrop from the mockup (DEFAULT_APP_SETTINGS):
-  // glass over Mountain Dusk (WALLPAPER_SRC in tokens.js). Panes use the hairline
-  // rim by default; the lit highlight ring is opt-in from the status bar / Settings > Look.
+  // App-owned per-pane sidebar descriptors. A view opts in per side; Stage
+  // renders toggle buttons in the pane toolbar and cards beside the content
+  // with a 6px gap. Absent views get no toggles and no sidebar cards.
+  const VIEW_SIDEBARS = {
+    'v-main': {
+      left: {
+        label: 'Explorer',
+        icon: 'panel-left',
+        width: 176,
+        defaultOpen: false,
+        items: [
+          { id: 'files', label: 'Files', icon: 'file', active: true },
+          { id: 'search', label: 'Search', icon: 'search' }
+        ]
+      },
+      right: {
+        label: 'Outline',
+        icon: 'panel-right',
+        width: 164,
+        defaultOpen: false,
+        items: [
+          { id: 'symbols', label: 'Symbols', icon: 'code', active: true },
+          { id: 'problems', label: 'Problems', icon: 'alert-triangle' }
+        ]
+      }
+    },
+    'v-top': {
+      right: {
+        label: 'Page info',
+        icon: 'panel-right',
+        width: 176,
+        defaultOpen: false,
+        items: [
+          { id: 'overview', label: 'Overview', icon: 'info', active: true },
+          { id: 'console', label: 'Console', icon: 'terminal' }
+        ]
+      }
+    },
+    'v-notes': {
+      left: {
+        label: 'Pages',
+        icon: 'panel-left',
+        width: 168,
+        defaultOpen: false,
+        items: [
+          { id: 'daily', label: 'Daily note', icon: 'file', active: true },
+          { id: 'ideas', label: 'Ideas', icon: 'file' }
+        ]
+      }
+    }
+  }
+
+  // Default material/backdrop: glass over solid black (WALLPAPER_SRC in tokens.js).
+  // Panes use the hairline rim by default; the lit highlight ring is opt-in from
+  // the status bar / Settings > Look.
 
   // Sidebar widths
   const LEFT_SIDEBAR_W = 220
   const RIGHT_SIDEBAR_W = 240
   const SIDEBAR_GUTTER = 6
+  const SIDEBAR_MIN_W = 180
+  const SIDEBAR_MAX_W = 560
 
   // Status-bar mini-card control (mockup .ctrl-btn): 28px tall, radius 4, subtle plate.
   const STATUS_BTN_LABEL =
@@ -265,6 +363,14 @@
 
   const DESK_COUNT = 5
   const DESK_ICONS = ['layers', 'file', 'terminal', 'folder', 'code']
+  const generatedDeskTitles = (index) => {
+    const n = index + 1
+    return { [`w${n}-editor`]: 'Editor', [`w${n}-preview`]: 'Preview' }
+  }
+  const generatedDeskIcons = (index) => {
+    const n = index + 1
+    return { [`w${n}-editor`]: 'code', [`w${n}-preview`]: 'circle' }
+  }
   const WS_ICON_CHOICES = [
     'layers',
     'file',
@@ -311,13 +417,26 @@
         }
       }
     }
+    if (index === 4) {
+      return {
+        root: {
+          direction: 'vertical',
+          splitPoints: [0.62],
+          views: [
+            { id: 'd5-p1', tabs: ['d5-editor'], activeTabIndex: 0 },
+            { id: 'd5-p2', tabs: ['d5-preview'], activeTabIndex: 0 }
+          ]
+        }
+      }
+    }
+    const n = index + 1
     return {
       root: {
-        direction: 'vertical',
-        splitPoints: [0.62],
+        direction: 'horizontal',
+        splitPoints: [0.5],
         views: [
-          { id: 'd5-p1', tabs: ['d5-editor'], activeTabIndex: 0 },
-          { id: 'd5-p2', tabs: ['d5-preview'], activeTabIndex: 0 }
+          { id: `w${n}-p1`, tabs: [`w${n}-editor`], activeTabIndex: 0 },
+          { id: `w${n}-p2`, tabs: [`w${n}-preview`], activeTabIndex: 0 }
         ]
       }
     }
@@ -329,17 +448,24 @@
   let config = $state(makeDeskConfig(0))
   let viewTitles = $state(startOverflow ? { ...INITIAL_TITLES, ...OVERFLOW_TITLES } : { ...INITIAL_TITLES })
   let viewIcons = $state(startOverflow ? { ...INITIAL_ICONS, ...OVERFLOW_ICONS } : { ...INITIAL_ICONS })
+  let viewFavicons = $state({ ...INITIAL_FAVICONS })
   let motionTier = $state('full')
   const bootExtra = loadExtraSettings()
-  let themePresetId = $state(bootExtra.themePresetId === 'darkmatter' ? 'darkmatter' : 'system')
+  let themePresetId = $state(['turtle', 'darkmatter', 'system'].includes(bootExtra.themePresetId) ? bootExtra.themePresetId : 'turtle')
   let cssVarOverrides = $state.raw(sanitizeCssVars(bootExtra.cssVars))
-  let wallpaperId = $state(bootExtra.wallpaperId ?? 'mountain')
+  let wallpaperId = $state(bootExtra.wallpaperId ?? 'black')
   let toolbarH = $state(bootExtra.toolbarH)
+  let hideTabBar = $state(Boolean(bootExtra.hideTabBar))
+  let hideToolbar = $state(Boolean(bootExtra.hideToolbar))
+  let hideStats = $state(Boolean(bootExtra.hideStats))
   let wallpaperSrc = $state(wallpaperSource(wallpaperId, null))
 
   function refreshThemePalette() {
     if (themePresetId === 'darkmatter') {
       applyHorizonPalette(horizonDuskPalette())
+    } else if (themePresetId === 'turtle') {
+      const current = getTheme()
+      applyHorizonPalette(turtlePalette(current.scheme))
     } else {
       const current = getTheme()
       applyHorizonPalette(paletteFromSystem(current.scheme, current.colors))
@@ -360,20 +486,23 @@
   })
   let motionOptions = $state({
     tabGeometryMs: bootExtra.tabGeometryMs,
-    groupSwitchMs: bootExtra.groupSwitchMs,
     tabCurve: bootExtra.tabCurve,
+    slideCurve: bootExtra.slideCurve,
     hoverMs: bootExtra.hoverMs
   })
   function handleExtraChange(next) {
     if (!next) return
     motionOptions = {
       tabGeometryMs: next.tabGeometryMs,
-      groupSwitchMs: next.groupSwitchMs,
       tabCurve: next.tabCurve,
+      slideCurve: next.slideCurve,
       hoverMs: next.hoverMs
     }
     if (Number.isFinite(Number(next.toolbarH))) toolbarH = Number(next.toolbarH)
-    const nextPreset = next.themePresetId === 'darkmatter' ? 'darkmatter' : 'system'
+    hideTabBar = Boolean(next.hideTabBar)
+    hideToolbar = Boolean(next.hideToolbar)
+    hideStats = Boolean(next.hideStats)
+    const nextPreset = ['turtle', 'darkmatter', 'system'].includes(next.themePresetId) ? next.themePresetId : 'turtle'
     let paletteDirty = false
     if (nextPreset !== themePresetId) {
       themePresetId = nextPreset
@@ -389,6 +518,20 @@
       wallpaperId = next.wallpaperId
       refreshWallpaper()
     }
+    if (Number.isFinite(Number(next.leftSidebarWidth))) {
+      const w = clampSidebarWidth(next.leftSidebarWidth, leftPanelW)
+      if (w !== leftPanelW) {
+        leftPanelW = w
+        if (leftOpen) leftW = w + SIDEBAR_GUTTER
+      }
+    }
+    if (Number.isFinite(Number(next.rightSidebarWidth))) {
+      const w = clampSidebarWidth(next.rightSidebarWidth, rightPanelW)
+      if (w !== rightPanelW) {
+        rightPanelW = w
+        if (rightOpen) rightW = w + SIDEBAR_GUTTER
+      }
+    }
   }
   let material = $state('glass')
   let rim = $state('hairline')
@@ -396,6 +539,17 @@
   let collapseAllTabs = $state(false)
   let settingsOpen = $state(startSettings)
   let settingsSize = $state({ width: 960, height: 680 })
+  // Pending multi-tab pane close awaiting confirmation: { count, apply }.
+  let pendingPaneClose = $state(null)
+
+  function requestClosePane(tabIds, apply) {
+    if (!tabIds || tabIds.length === 0) return
+    if (tabIds.length <= 1) {
+      apply()
+      return
+    }
+    pendingPaneClose = { count: tabIds.length, apply }
+  }
   let contextMenu = $state(null)
   let deskIcons = $state([...DESK_ICONS])
   let deskNames = $state(['Workspace 1', 'Workspace 2', 'Workspace 3', 'Workspace 4', 'Workspace 5'])
@@ -405,6 +559,7 @@
   const wsButtonNodes = new Map()
   const sidebarToggleNodes = { left: null, right: null }
   const sidebarNodes = { left: null, right: null }
+  const sidebarMeasures = { left: null, right: null }
   let navSearch = $state('')
   let navCollapsed = $state(new Set())
   let navSelectedId = $state('v-main')
@@ -412,21 +567,51 @@
   let navRevealId = $state(null)
   let navDrag = $state(null)
   let skipNextNavClick = false
+  const clampSidebarWidth = (value, fallback) => {
+    const n = Number(value)
+    if (!Number.isFinite(n)) return fallback
+    return Math.max(SIDEBAR_MIN_W, Math.min(SIDEBAR_MAX_W, Math.round(n)))
+  }
+  let leftPanelW = $state(clampSidebarWidth(bootExtra.leftSidebarWidth, LEFT_SIDEBAR_W))
+  let rightPanelW = $state(clampSidebarWidth(bootExtra.rightSidebarWidth, RIGHT_SIDEBAR_W))
   let leftOpen = $state(startSidebars)
   let rightOpen = $state(startSidebars)
-  let leftW = $state(startSidebars ? LEFT_SIDEBAR_W + SIDEBAR_GUTTER : 0)
-  let rightW = $state(startSidebars ? RIGHT_SIDEBAR_W + SIDEBAR_GUTTER : 0)
+  let leftW = $state(startSidebars ? leftPanelW + SIDEBAR_GUTTER : 0)
+  let rightW = $state(startSidebars ? rightPanelW + SIDEBAR_GUTTER : 0)
+  let sidebarResize = $state(null)
   const sidebarAnims = { left: 0, right: 0 }
   let stageApi = null
   let pinStageApi = null
   let systemReduced = $state(prefersReducedMotion())
+  const effectiveMotion = $derived(resolveEffectiveMotion(motionTier, systemReduced))
+  const effectiveHoverMs = $derived(effectiveMotion === 'full' ? motionOptions.hoverMs : 0)
+  // Workspace tab-row motion follows the resolved content-slide duration/curve.
+  const tabMotion = $derived(resolveTabMotion(effectiveMotion, motionOptions, { curveName: motionOptions.tabCurve }))
+  const structuralSnap = $derived(effectiveMotion !== 'full' || systemReduced)
+
+  // Bottom-center debug stats.
+  let fpsStats = $state({ fps: 0, frameMs: 0 })
 
   // Workspace switch transition: continuous strip x-slide with ease-out-circ.
-  // Offsets are in workspace-card widths; incomingX/outgoingX convert to px.
+  // Offsets are in workspace-area widths; incomingX/outgoingX convert to px.
   let wsOutgoing = $state(null)
   let wsIncomingX = $state(0)
   let wsOutgoingX = $state(0)
   let wsAnimRaf = 0
+
+  // Workspace tab motion mirrors Stage's window tabs: FLIP siblings, spring pill,
+  // and a short pop-in for new workspaces.
+  let wsStripNode = null
+  let wsLastRects = new Map()
+  let wsSkipFlipOnce = false
+  let wsSyncTimer = 0
+  let wsFlipRaf = 0
+  let wsPillRaf = 0
+  let wsPillRect = $state(null)
+  let wsFlipDx = $state(new Map())
+  let wsEnterRaf = 0
+  let wsEntering = $state(new Map())
+  let wsPillFollowUntil = 0
 
   // Persistent pinned overlay (modal ↔ dock) with its own full layout stage.
   let pinOpen = $state(false)
@@ -453,7 +638,7 @@
   let groupBootstrapped = false
 
   // Shell geometry for the glass backdrop: the blurred wallpaper copy inside the
-  // L1 workspace card is aligned 1:1 with the sharp L0 wallpaper behind it.
+  // The workspace area is aligned 1:1 with the sharp L0 wallpaper behind it.
   let rootNode = null
   let wsNode = null
   let rootSize = $state({ width: 1440, height: 900 })
@@ -466,6 +651,13 @@
   const outgoingX = $derived(Math.abs(wsOutgoingX) > 0.0001 ? Math.round(wsOutgoingX * wsWidthPx * 1000) / 1000 : 0)
 
   const isGlass = $derived(material === 'glass')
+  let titlebarOverlay = $state(getTitlebarOverlay())
+  const inTitlebar = $derived(Boolean(titlebarOverlay && titlebarOverlay.height > 0))
+  const titlebarBarClass = $derived(
+    inTitlebar
+      ? `pl-[${titlebarOverlay.left}px]`
+      : ''
+  )
   const mobileShell = $derived(rootSize.width < 640)
   const compactShell = $derived(rootSize.width < 1024)
   const hasPanes = $derived(Boolean(config?.root))
@@ -482,12 +674,18 @@
   // Top bar sidebar toggles are ghost buttons: no plate or border at rest.
   const ghostToggleClass = $derived(
     isGlass
-      ? `flex items-center justify-center ${mobileShell ? 'w-8 h-8' : 'w-7 h-7'} rounded bg-transparent hover:bg-[${HL_GLASS.layer3hover}] shrink-0`
-      : `flex items-center justify-center ${mobileShell ? 'w-8 h-8' : 'w-7 h-7'} rounded bg-transparent hover:bg-[var(--hl-layer3hover)] shrink-0`
+      ? `flex items-center justify-center ${mobileShell ? 'w-8 h-8' : 'w-6 h-6'} rounded bg-transparent hover:bg-[${HL_GLASS.layer3hover}] shrink-0`
+      : `flex items-center justify-center ${mobileShell ? 'w-8 h-8' : 'w-6 h-6'} rounded bg-transparent hover:bg-[var(--hl-layer3hover)] shrink-0`
+  )
+  // Status stats borrow the workspace-tab mini-card shape: transparent bg, subtle border.
+  const statChipClass = $derived(
+    isGlass
+      ? `flex flex-row items-center gap-1 h-6 px-2 rounded border border-[${HL_GLASS.borderSubtle}] bg-transparent shrink-0`
+      : 'flex flex-row items-center gap-1 h-6 px-2 rounded border border-[var(--hl-frame)]/35 bg-transparent shrink-0'
   )
   const sidebarLook = $derived(
     isGlass
-      ? 'relative'
+      ? ''
       : `border border-[var(--hl-frame)]/45 bg-[${HL.layer1}]`
   )
   const sideBtnLook = $derived(
@@ -538,8 +736,55 @@
     }
   }
 
+  function refreshTitlebar() {
+    const next = getTitlebarOverlay()
+    const cur = titlebarOverlay
+    if (!next && !cur) return
+    if (next && cur && next.left === cur.left && next.height === cur.height) return
+    if (!next && cur) { titlebarOverlay = null; return }
+    titlebarOverlay = next
+  }
+
+  const TITLEBAR_DRAG_THRESHOLD = 4
+  let titlebarDrag = null
+
+  function titlebarPointerDown(ev) {
+    if (!inTitlebar || ev.button !== 0) return
+    const pt = pointOf(ev)
+    titlebarDrag = { x: pt.x, y: pt.y, target: ev.currentTarget }
+    setPointerCapture(ev.currentTarget)
+  }
+
+  function titlebarPointerMove(ev) {
+    if (!titlebarDrag) return
+    const pt = pointOf(ev)
+    const dx = pt.x - titlebarDrag.x
+    const dy = pt.y - titlebarDrag.y
+    if (dx * dx + dy * dy < TITLEBAR_DRAG_THRESHOLD * TITLEBAR_DRAG_THRESHOLD) return
+    const target = titlebarDrag.target
+    titlebarDrag = null
+    releasePointerCapture(target)
+    startWindowDrag()
+  }
+
+  function titlebarPointerUp() {
+    if (!titlebarDrag) return
+    releasePointerCapture(titlebarDrag.target)
+    titlebarDrag = null
+  }
+
+  function titlebarDoubleClick(ev) {
+    if (!inTitlebar) return
+    const name = ev.target?.objectName || ''
+    if (name !== 'telemetry-bar' && name !== 'top-bar-fill') return
+    toggleWindowZoom()
+  }
+
   $effect(() => {
-    const off = onViewportResize(() => measureShell())
+    const off = onViewportResize(() => {
+      measureShell()
+      refreshTitlebar()
+    })
     return () => off?.()
   })
 
@@ -582,9 +827,14 @@
           }
         }
       }
+      sidebarMeasures[side] = measure
       measure()
       const off = onMoved(node, measure)
-      return () => { off?.(); if (sidebarNodes[side] === node) sidebarNodes[side] = null }
+      return () => {
+        off?.()
+        if (sidebarNodes[side] === node) sidebarNodes[side] = null
+        if (sidebarMeasures[side] === measure) sidebarMeasures[side] = null
+      }
     }
   }
 
@@ -636,12 +886,62 @@
     const willOpen = side === 'left' ? !leftOpen : !rightOpen
     if (side === 'left') leftOpen = willOpen
     else rightOpen = willOpen
-    const panelW = side === 'left' ? LEFT_SIDEBAR_W : RIGHT_SIDEBAR_W
+    const panelW = side === 'left' ? leftPanelW : rightPanelW
     animateSidebar(side, willOpen ? panelW + SIDEBAR_GUTTER : 0)
     if (compactShell) {
       if (willOpen) queueMicrotask(() => { const n = sidebarNodes[side]; if (n) focus(n) })
       else { const t = sidebarToggleNodes[side]; if (t) focus(t) }
     }
+  }
+
+  function onSidebarResizeDown(side, ev) {
+    if (ev.button !== undefined && ev.button !== 0) return
+    if (sidebarAnims[side]) {
+      cancelAnimationFrame(sidebarAnims[side])
+      sidebarAnims[side] = 0
+    }
+    const pt = pointOf(ev)
+    sidebarResize = {
+      side,
+      node: ev.currentTarget,
+      pointerId: ev.pointerId,
+      startX: pt.x,
+      startW: side === 'left' ? leftPanelW : rightPanelW
+    }
+    setPointerCapture(ev.currentTarget, ev.pointerId)
+  }
+
+  function onSidebarResizeMove(ev) {
+    if (!sidebarResize) return
+    const pt = pointOf(ev)
+    const dx = pt.x - sidebarResize.startX
+    const raw = sidebarResize.side === 'left' ? sidebarResize.startW + dx : sidebarResize.startW - dx
+    const next = clampSidebarWidth(raw, sidebarResize.startW)
+    const side = sidebarResize.side
+    if (side === 'left') {
+      if (next === leftPanelW) return
+      leftPanelW = next
+      leftW = next + SIDEBAR_GUTTER
+    } else {
+      if (next === rightPanelW) return
+      rightPanelW = next
+      rightW = next + SIDEBAR_GUTTER
+    }
+    const measure = sidebarMeasures[side]
+    if (measure) measure()
+  }
+
+  function onSidebarResizeUp() {
+    if (!sidebarResize) return
+    const { node, pointerId } = sidebarResize
+    sidebarResize = null
+    releasePointerCapture(node, pointerId)
+    const persisted = loadExtraSettings()
+    persisted.leftSidebarWidth = leftPanelW
+    persisted.rightSidebarWidth = rightPanelW
+    saveExtraSettings(persisted)
+    bootExtra.leftSidebarWidth = leftPanelW
+    bootExtra.rightSidebarWidth = rightPanelW
   }
 
   function activateViewFromNav(viewId) {
@@ -650,7 +950,7 @@
 
   function stopWorkspaceTransition() {
     if (wsAnimRaf) {
-      cancelAnimationFrame(wsAnimRaf)
+      cancelFrame(wsAnimRaf)
       wsAnimRaf = 0
     }
     wsOutgoing = null
@@ -659,10 +959,10 @@
   }
 
   function switchDesk(index, cause = 'pointer') {
-    if (index === activeDesk || index < 0 || index >= DESK_COUNT) return
+    if (index === activeDesk || index < 0 || index >= desks.length) return
     hapticTick('detent')
     if (wsAnimRaf) {
-      cancelAnimationFrame(wsAnimRaf)
+      cancelFrame(wsAnimRaf)
       wsAnimRaf = 0
     }
     const oldIndex = activeDesk
@@ -671,7 +971,7 @@
     desks[oldIndex] = oldConfig
     activeDesk = index
     config = desks[index]
-    const animated = cause !== 'keyboard' && motionTier === 'full' && !systemReduced && wsWidthPx > 0
+    const animated = !tabMotion.snap && wsWidthPx > 0
     if (!animated) {
       wsOutgoing = null
       wsIncomingX = 0
@@ -682,19 +982,22 @@
     wsOutgoing = { config: oldConfig }
     wsIncomingX = plan.incomingStartX
     wsOutgoingX = plan.outgoingStartX
-    const startedAt = Date.now()
+    const startedAt = nowMs()
+    const durationMs = tabMotion.durationMs
+    const curve = tabMotion.curve
     const step = () => {
       const frame = slideFrame({
         startIncomingX: plan.incomingStartX,
         startOutgoingX: plan.outgoingStartX,
         endOutgoingX: plan.outgoingEndX,
-        elapsedMs: Date.now() - startedAt,
-        durationMs: WORKSPACE_SLIDE_MS
+        elapsedMs: nowMs() - startedAt,
+        durationMs,
+        curve
       })
       wsIncomingX = frame.incomingX
       wsOutgoingX = frame.outgoingX
       if (!frame.done) {
-        wsAnimRaf = requestAnimationFrame(step)
+        wsAnimRaf = requestFrame(step)
       } else {
         wsAnimRaf = 0
         wsIncomingX = 0
@@ -720,6 +1023,285 @@
       if (node) focus(node)
     }, 0)
   }
+
+  function stepWorkspaceEntering() {
+    wsEnterRaf = 0
+    if (wsEntering.size === 0) return
+    const now = nowMs()
+    let animating = false
+    const next = new Map()
+    wsEntering.forEach((entry, di) => {
+      const frame = tabEnterFrame(now - entry.startedAt, entry.durationMs, entry.curveName)
+      if (frame.done) return
+      animating = true
+      next.set(di, { ...entry, eased: frame.eased })
+    })
+    wsEntering = next
+    if (animating) wsEnterRaf = requestFrame(stepWorkspaceEntering)
+  }
+
+  function markWorkspaceEntering(index) {
+    if (structuralSnap || tabMotion.snap) return
+    const next = new Map(wsEntering)
+    next.set(index, {
+      startedAt: nowMs(),
+      durationMs: tabMotion.durationMs,
+      curveName: tabMotion.curveName,
+      eased: 0
+    })
+    wsEntering = next
+    if (!wsEnterRaf) wsEnterRaf = requestFrame(stepWorkspaceEntering)
+  }
+
+  function addWorkspace() {
+    const index = desks.length
+    const cfg = makeDeskConfig(index)
+    viewTitles = { ...viewTitles, ...generatedDeskTitles(index) }
+    viewIcons = { ...viewIcons, ...generatedDeskIcons(index) }
+    desks = [...desks, cfg]
+    deskNames = [...deskNames, `Workspace ${index + 1}`]
+    deskIcons = [...deskIcons, WS_ICON_CHOICES[index % WS_ICON_CHOICES.length]]
+    markWorkspaceEntering(index)
+    switchDesk(index, 'pointer')
+    focusWorkspaceButton(index)
+  }
+
+  function attachWorkspaceStrip(node) {
+    wsStripNode = node
+    scheduleWorkspaceSync()
+    return () => {
+      if (wsStripNode === node) wsStripNode = null
+    }
+  }
+
+  function measureWorkspaceTabs() {
+    const out = new Map()
+    if (!wsStripNode) return out
+    const sr = getRect(wsStripNode)
+    for (const [di, node] of wsButtonNodes) {
+      const r = getRect(node)
+      if (!(r.width > 0.5 && r.height > 0.5)) continue
+      out.set(di, { x: r.x - sr.x, y: r.y - sr.y, w: r.width, h: r.height })
+    }
+    return out
+  }
+
+  function startWorkspaceFlip(deltas) {
+    if (wsFlipRaf) {
+      cancelFrame(wsFlipRaf)
+      wsFlipRaf = 0
+    }
+    if (structuralSnap || tabMotion.snap) {
+      wsFlipDx = new Map()
+      return
+    }
+    const startedAt = nowMs()
+    const dur = Math.max(1, tabMotion.durationMs)
+    const curve = tabMotion.curve
+    const step = () => {
+      const frame = tabFlipFrame(1, nowMs() - startedAt, dur, curve)
+      if (frame.done) {
+        wsFlipDx = new Map()
+        wsFlipRaf = 0
+        return
+      }
+      const rem = 1 - frame.eased
+      const next = new Map()
+      deltas.forEach((dx, di) => {
+        const cur = Math.round(dx * rem)
+        if (cur !== 0) next.set(di, cur)
+      })
+      wsFlipDx = next
+      wsFlipRaf = requestFrame(step)
+    }
+    step()
+  }
+
+  function measureWorkspacePillTarget() {
+    if (!wsStripNode) return null
+    const sr = getRect(wsStripNode)
+    const node = wsButtonNodes.get(activeDesk)
+    if (!node) return null
+    const r = getRect(node)
+    if (!(r.width > 0.5 && r.height > 0.5)) return null
+    return { x: r.x - sr.x, y: r.y - sr.y, w: r.width, h: r.height }
+  }
+
+  function snapWorkspacePill() {
+    if (wsPillRaf) {
+      cancelFrame(wsPillRaf)
+      wsPillRaf = 0
+    }
+    wsPillFollowUntil = 0
+    const target = measureWorkspacePillTarget()
+    if (target) wsPillRect = target
+  }
+
+  function animateWorkspacePill(target) {
+    if (wsPillRaf) {
+      cancelFrame(wsPillRaf)
+      wsPillRaf = 0
+    }
+    const prev = wsPillRect
+    const same =
+      prev &&
+      Math.abs(prev.x - target.x) <= 0.5 &&
+      Math.abs(prev.y - target.y) <= 0.5 &&
+      Math.abs(prev.w - target.w) <= 0.5 &&
+      Math.abs(prev.h - target.h) <= 0.5
+    if (!prev || tabMotion.snap || same) {
+      wsPillRect = target
+      return
+    }
+    const from = { ...prev }
+    const startedAt = nowMs()
+    const dur = Math.max(1, tabMotion.durationMs)
+    const curve = tabMotion.curve
+    if (collapseInactiveTabs) wsPillFollowUntil = startedAt + tabMotion.durationMs + TAB_PILL_FOLLOW_GRACE_MS
+    else wsPillFollowUntil = 0
+    const step = () => {
+      wsPillRaf = 0
+      const now = nowMs()
+      const raw = Math.min(1, (now - startedAt) / dur)
+      const eased = curve(raw)
+      const currentTarget = measureWorkspacePillTarget() ?? target
+      if (raw >= 1) {
+        wsPillRect = currentTarget
+        if (collapseInactiveTabs && now < wsPillFollowUntil) {
+          wsPillRaf = requestFrame(followStep)
+        }
+        return
+      }
+      wsPillRect = {
+        x: from.x + (currentTarget.x - from.x) * eased,
+        y: from.y + (currentTarget.y - from.y) * eased,
+        w: from.w + (currentTarget.w - from.w) * eased,
+        h: from.h + (currentTarget.h - from.h) * eased
+      }
+      wsPillRaf = requestFrame(step)
+    }
+    const followStep = () => {
+      wsPillRaf = 0
+      const now = nowMs()
+      const currentTarget = measureWorkspacePillTarget()
+      if (currentTarget) wsPillRect = currentTarget
+      if (collapseInactiveTabs && now < wsPillFollowUntil) {
+        wsPillRaf = requestFrame(followStep)
+      }
+    }
+    if (!wsPillRaf) wsPillRaf = requestFrame(step)
+  }
+
+  function syncWorkspaceTabs() {
+    if (!wsStripNode) return
+    const next = measureWorkspaceTabs()
+    if (next.size === 0) return
+    const prevLefts = new Map()
+    wsLastRects.forEach((r, di) => prevLefts.set(di, r.x))
+    const nextLefts = new Map()
+    next.forEach((r, di) => nextLefts.set(di, r.x))
+    const deltas = computeTabFlipDeltas(prevLefts, nextLefts, TAB_FLIP_THRESHOLD_PX)
+    if (wsLastRects.size > 0 && !structuralSnap && !tabMotion.snap && deltas.size > 0) {
+      startWorkspaceFlip(deltas)
+    } else {
+      if (wsFlipRaf) {
+        cancelFrame(wsFlipRaf)
+        wsFlipRaf = 0
+      }
+      wsFlipDx = new Map()
+    }
+    const target = next.get(activeDesk) ?? null
+    if (target) animateWorkspacePill(target)
+    wsLastRects = next
+  }
+
+  function scheduleWorkspaceSync() {
+    if (wsSyncTimer) clockClearTimeout(wsSyncTimer)
+    wsSyncTimer = clockSetTimeout(() => {
+      wsSyncTimer = 0
+      syncWorkspaceTabs()
+    }, 0)
+  }
+
+  $effect(() => {
+    activeDesk
+    collapseInactiveTabs
+    desks.length
+    deskNames
+    wsRenaming
+    mobileShell
+    scheduleWorkspaceSync()
+  })
+
+  // Immediately clear live workspace animations when effectiveMotion drops below 'full'.
+  // Untrack the body so reduced tab-local animations still run at their clamped duration.
+  $effect(() => {
+    const eff = effectiveMotion
+    const sr = systemReduced
+    if (eff !== 'full' || sr) {
+      untrack(() => {
+        if (wsFlipRaf) {
+          cancelFrame(wsFlipRaf)
+          wsFlipRaf = 0
+        }
+        if (wsPillRaf) {
+          cancelFrame(wsPillRaf)
+          wsPillRaf = 0
+        }
+        if (wsEnterRaf) {
+          cancelFrame(wsEnterRaf)
+          wsEnterRaf = 0
+        }
+        wsFlipDx = new Map()
+        wsEntering = new Map()
+        wsPillFollowUntil = 0
+        snapWorkspacePill()
+        const measured = measureWorkspaceTabs()
+        if (measured.size > 0) wsLastRects = measured
+      })
+    }
+  })
+
+  $effect(() => {
+    return () => {
+      if (wsSyncTimer) clockClearTimeout(wsSyncTimer)
+      if (wsFlipRaf) cancelFrame(wsFlipRaf)
+      if (wsPillRaf) cancelFrame(wsPillRaf)
+      if (wsEnterRaf) cancelFrame(wsEnterRaf)
+      if (wsAnimRaf) cancelFrame(wsAnimRaf)
+      if (sidebarAnims.left) cancelFrame(sidebarAnims.left)
+      if (sidebarAnims.right) cancelFrame(sidebarAnims.right)
+    }
+  })
+
+  // Rolling FPS + frame-time sampler for the top-right debug readout.
+  $effect(() => {
+    let raf = 0
+    let alive = true
+    let frames = 0
+    let windowStart = Date.now()
+    const step = () => {
+      if (!alive) return
+      const now = Date.now()
+      frames += 1
+      const elapsed = now - windowStart
+      if (elapsed >= 500) {
+        const fps = Math.round((frames * 1000) / elapsed)
+        const frameMs = Math.round((elapsed / frames) * 10) / 10
+        if (fps !== fpsStats.fps || frameMs !== fpsStats.frameMs) {
+          fpsStats = { fps, frameMs }
+        }
+        frames = 0
+        windowStart = now
+      }
+      raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => {
+      alive = false
+      cancelAnimationFrame(raf)
+    }
+  })
 
   function focusRenameInput() {
     setTimeout(() => {
@@ -798,7 +1380,7 @@
     }
   }
 
-  // Pin chassis coordinates are relative to the workspace card, while stage
+  // Pin chassis coordinates are relative to the workspace area, while stage
   // pane rects are in window coordinates: shift by the card's origin.
   function stageRectToChassis(r) {
     if (!r || !(r.w > 0) || !(r.h > 0)) return null
@@ -1104,13 +1686,27 @@
     }
   }
 
-  function handlePinAddTab(paneConfig) {
+  function handlePinAddTab(paneConfig, insertAt) {
+    const fromIdx = paneConfig.activeTabIndex
     const newId = `v-${++seq}`
+    const at = Number.isInteger(insertAt) ? Math.max(0, Math.min(insertAt, paneConfig.tabs.length)) : paneConfig.tabs.length
     viewTitles = { ...viewTitles, [newId]: `Tab ${seq}` }
     viewIcons = { ...viewIcons, [newId]: 'file' }
-    paneConfig.tabs.push(newId)
-    paneConfig.activeTabIndex = paneConfig.tabs.length - 1
+    paneConfig.tabs.splice(at, 0, newId)
+    paneConfig.activeTabIndex = at
     pinConfig = { ...pinConfig }
+    pinStageApi?.animateNewTab?.(paneConfig.id, fromIdx, at)
+    return true
+  }
+
+  function handlePinInsertPaneAtGutter(resizerId) {
+    const newId = `v-${++seq}`
+    const result = insertPaneAtGutter(pinConfig, resizerId, newId)
+    if (!result?.newViewId) return false
+    viewTitles = { ...viewTitles, [newId]: `Pane ${seq}` }
+    viewIcons = { ...viewIcons, [newId]: 'file' }
+    pinConfig = result.config
+    return true
   }
 
   function handlePinSplitPane(viewId, direction) {
@@ -1139,7 +1735,7 @@
     dropGroupLayouts([viewId])
   }
 
-  function handlePinClosePane(tabIds) {
+  function applyPinClosePane(tabIds) {
     if (!tabIds || tabIds.length === 0) return
     const prev = pinConfig.root
     let next = pinConfig
@@ -1281,7 +1877,7 @@
   })
 
   $effect(() => {
-    if ((motionTier !== 'full' || systemReduced) && wsOutgoing) {
+    if (tabMotion.snap && wsOutgoing) {
       stopWorkspaceTransition()
     }
   })
@@ -1295,7 +1891,10 @@
 
   $effect(() => {
     const off = onWindowKeyDown((ev) => {
-      const k = ev.key
+      // The confirmation dialog owns keys while it is open; AlertDialog handles
+      // Escape itself. Don't let app chords or Escape mutate the stage/pin behind it.
+      if (pendingPaneClose) return
+      const k = shortcutKey(ev)
       if (k === 'Escape' && compactShell && (leftOpen || rightOpen)) {
         ev.preventDefault?.()
         const side = leftOpen ? 'left' : 'right'
@@ -1331,11 +1930,35 @@
         setTimeout(() => { skipNextNavClick = false }, 0)
         return
       }
+      if (k === 'Escape') {
+        const exited = pinOpen
+          ? pinStageApi?.exitPaneFullscreen?.()
+          : stageApi?.exitPaneFullscreen?.()
+        if (exited) {
+          ev.preventDefault?.()
+          return
+        }
+      }
       // The pin dialog is a stage of its own: while it is open, tab chords act
       // on its focused pane instead of the workspace stage underneath it.
       const tabApi = pinOpen && pinStageApi ? pinStageApi : stageApi
       // Qt swaps Ctrl/Meta on macOS: Command arrives as ctrlKey there.
-      const cmd = (ev.metaKey || ev.ctrlKey) && !ev.altKey
+      const cmdMod = ev.metaKey || ev.ctrlKey
+      // Super+Alt+Left/Right switches workspaces (checked before the plain cmd branch).
+      if (cmdMod && ev.altKey) {
+        if (k === 'ArrowLeft') {
+          ev.preventDefault?.()
+          switchDesk(activeDesk - 1, 'pointer')
+          return
+        }
+        if (k === 'ArrowRight') {
+          ev.preventDefault?.()
+          switchDesk(activeDesk + 1, 'pointer')
+          return
+        }
+        return
+      }
+      const cmd = cmdMod && !ev.altKey
       if (cmd) {
         if (k === '/') {
           ev.preventDefault?.()
@@ -1357,6 +1980,29 @@
           tabApi?.switchFocusedTab?.(1)
           return
         }
+        if (k === 'p' || k === 'P') {
+          ev.preventDefault?.()
+          if (pinOpen) unpinFocusedPinTab()
+          else pinFocusedWorkspaceTab()
+          return
+        }
+        if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') {
+          ev.preventDefault?.()
+          const dir =
+            k === 'ArrowLeft' ? 'left' : k === 'ArrowRight' ? 'right' : k === 'ArrowUp' ? 'up' : 'down'
+          tabApi?.activatePaneDirection?.(dir)
+          return
+        }
+        if (k === '[') {
+          ev.preventDefault?.()
+          toggleSidebar('left')
+          return
+        }
+        if (k === ']') {
+          ev.preventDefault?.()
+          toggleSidebar('right')
+          return
+        }
         return
       }
       if (!ev.altKey || ev.metaKey || ev.ctrlKey) return
@@ -1375,12 +2021,22 @@
         tabApi?.moveFocusedTab?.(1)
         return
       }
+      if (k === 'x' || k === 'X') {
+        ev.preventDefault?.()
+        tabApi?.closeFocusedTab?.()
+        return
+      }
       if (k === 'p' || k === 'P') {
         ev.preventDefault?.()
         if (ev.shiftKey) {
           if (pinOpen) unpinFocusedPinTab()
           else pinFocusedWorkspaceTab()
         }
+        return
+      }
+      if ((k === 'f' || k === 'F') && ev.shiftKey) {
+        ev.preventDefault?.()
+        tabApi?.togglePaneFullscreen?.()
       }
     })
     return () => off?.()
@@ -1636,13 +2292,27 @@
     if (!pinOpen) togglePinOpen()
   }
 
-  function handleAddTab(paneConfig) {
+  function handleAddTab(paneConfig, insertAt) {
+    const fromIdx = paneConfig.activeTabIndex
     const newId = `v-${++seq}`
+    const at = Number.isInteger(insertAt) ? Math.max(0, Math.min(insertAt, paneConfig.tabs.length)) : paneConfig.tabs.length
     viewTitles = { ...viewTitles, [newId]: `Tab ${seq}` }
     viewIcons = { ...viewIcons, [newId]: 'file' }
-    paneConfig.tabs.push(newId)
-    paneConfig.activeTabIndex = paneConfig.tabs.length - 1
+    paneConfig.tabs.splice(at, 0, newId)
+    paneConfig.activeTabIndex = at
     config = { ...config }
+    stageApi?.animateNewTab?.(paneConfig.id, fromIdx, at)
+    return true
+  }
+
+  function handleInsertPaneAtGutter(resizerId) {
+    const newId = `v-${++seq}`
+    const result = insertPaneAtGutter(config, resizerId, newId)
+    if (!result?.newViewId) return false
+    viewTitles = { ...viewTitles, [newId]: `Pane ${seq}` }
+    viewIcons = { ...viewIcons, [newId]: 'file' }
+    config = result.config
+    return true
   }
 
   function handleSplitPane(viewId, direction) {
@@ -1698,7 +2368,7 @@
     dropGroupLayouts([viewId])
   }
 
-  function handleClosePane(tabIds) {
+  function applyClosePane(tabIds) {
     if (!tabIds || tabIds.length === 0) return
     stageApi?.captureBefore('pointer')
     const prev = config.root
@@ -1715,6 +2385,20 @@
     ensureTabGroupIds(next.root, prev)
     config = next
     dropGroupLayouts(tabIds)
+  }
+
+  function handleClosePane(tabIds) {
+    requestClosePane(tabIds, () => applyClosePane(tabIds))
+  }
+
+  function handlePinClosePane(tabIds) {
+    requestClosePane(tabIds, () => applyPinClosePane(tabIds))
+  }
+
+  function handleConfirmClosePane() {
+    const pending = pendingPaneClose
+    pendingPaneClose = null
+    pending?.apply?.()
   }
 
   // ── Group tabs (nested layout inside a Group view) ──
@@ -2201,8 +2885,15 @@
   function reset() {
     stageApi?.captureBefore('pointer')
     config = makeDeskConfig(activeDesk)
-    viewTitles = startOverflow ? { ...INITIAL_TITLES, ...OVERFLOW_TITLES } : { ...INITIAL_TITLES }
-    viewIcons = startOverflow ? { ...INITIAL_ICONS, ...OVERFLOW_ICONS } : { ...INITIAL_ICONS }
+    const baseTitles = startOverflow ? { ...INITIAL_TITLES, ...OVERFLOW_TITLES } : { ...INITIAL_TITLES }
+    const baseIcons = startOverflow ? { ...INITIAL_ICONS, ...OVERFLOW_ICONS } : { ...INITIAL_ICONS }
+    for (let i = DESK_COUNT; i < desks.length; i++) {
+      Object.assign(baseTitles, generatedDeskTitles(i))
+      Object.assign(baseIcons, generatedDeskIcons(i))
+    }
+    viewTitles = baseTitles
+    viewIcons = baseIcons
+    viewFavicons = { ...INITIAL_FAVICONS }
   }
 
   // ── Dynamic system-wide context menu ──
@@ -2297,19 +2988,21 @@
       handleClosePane(tabIds)
       return
     }
-    let next = cloneConfig(groupLayouts[groupId])
-    if (!next?.root) return
-    const prev = next.root
-    for (let i = 0; i < tabIds.length; i++) {
-      const res = removeViewFromLayout(next, tabIds[i])
-      if (!res.root) {
-        handleGroupClose(groupId)
-        return
+    requestClosePane(tabIds, () => {
+      let next = cloneConfig(groupLayouts[groupId])
+      if (!next?.root) return
+      const prev = next.root
+      for (let i = 0; i < tabIds.length; i++) {
+        const res = removeViewFromLayout(next, tabIds[i])
+        if (!res.root) {
+          handleGroupClose(groupId)
+          return
+        }
+        next = res
       }
-      next = res
-    }
-    ensureTabGroupIds(next.root, prev)
-    handleGroupConfigChange(groupId, next)
+      ensureTabGroupIds(next.root, prev)
+      handleGroupConfigChange(groupId, next)
+    })
   }
 
   function contextCloseOtherTabs(groupId, tabId, pane) {
@@ -2546,6 +3239,36 @@
     ])
   }
 
+  function togglePaneFullscreenInMenu(info, viewId) {
+    if (!viewId) return
+    if (info.groupId) {
+      const gcfg = groupLayouts[info.groupId]
+      if (!gcfg?.root) return
+      handleGroupConfigChange(info.groupId, toggleMaximizedView(gcfg, viewId, 'pane'))
+      return
+    }
+    if (info.scope === 'pin') {
+      if (!pinConfig?.root) return
+      pinStageApi?.captureBefore?.('pointer')
+      pinConfig = toggleMaximizedView(pinConfig, viewId, 'pane')
+      return
+    }
+    if (!config?.root) return
+    stageApi?.captureBefore?.('pointer')
+    config = toggleMaximizedView(config, viewId, 'pane')
+  }
+
+  function paneFullscreenMenuItem(info, cfg, viewId) {
+    if (!viewId) return null
+    const active = Boolean(cfg && isMaximizedForView(cfg, viewId, 'pane'))
+    return {
+      id: 'ctx-pane-fullscreen',
+      label: active ? 'Exit pane fullscreen' : 'Pane fullscreen',
+      icon: active ? 'minimize' : 'maximize',
+      onSelect: () => togglePaneFullscreenInMenu(info, viewId)
+    }
+  }
+
   function handleStageContextMenu(info) {
     if (!info) return
     if (info.region === 'workspace') {
@@ -2553,8 +3276,10 @@
       return
     }
     if (info.scope === 'pin') {
+      const pinMenuCfg = info.groupId ? groupLayouts[info.groupId] : pinConfig
+      const pinMenuPane = pinMenuCfg?.root ? findPaneById(pinMenuCfg.root, info.paneId) : null
       const pane = pinConfig?.root ? findPaneById(pinConfig.root, info.paneId) : null
-      const activeTabId = pane ? pane.tabs[pane.activeTabIndex] : null
+      const activeTabId = pinMenuPane ? pinMenuPane.tabs[pinMenuPane.activeTabIndex] : null
       if (info.region === 'tab' && info.tabId) {
         openContextMenuAt(info.x, info.y, viewTitles[info.tabId] ?? info.tabId, [
           {
@@ -2563,6 +3288,7 @@
             icon: 'pin-off',
             onSelect: () => handleUnpinActiveTab(info.paneId, info.tabId)
           },
+          paneFullscreenMenuItem(info, pinMenuCfg, info.tabId),
           {
             id: 'ctx-pin-close-tab',
             label: 'Close Tab',
@@ -2602,6 +3328,7 @@
           disabled: !activeTabId,
           onSelect: () => handleUnpinActiveTab(info.paneId, activeTabId)
         },
+        paneFullscreenMenuItem(info, pinMenuCfg, activeTabId),
         {
           id: 'ctx-pin-close-pane',
           label: 'Close Pane',
@@ -2631,6 +3358,7 @@
             else handlePinActiveTab(info.paneId, info.tabId)
           }
         },
+        paneFullscreenMenuItem(info, cfg, info.tabId),
         {
           id: 'ctx-close-tab',
           label: 'Close Tab',
@@ -2696,6 +3424,7 @@
           else handleSplitPane(activeTabId, 'down')
         }
       },
+      paneFullscreenMenuItem(info, cfg, activeTabId),
       { separator: true, id: 'sep-bar-2' },
       {
         id: 'ctx-collapse-tabs',
@@ -2728,7 +3457,7 @@
 <box
   {@attach attachRoot}
   objectName="horizon-root"
-  class={`relative flex flex-col w-full h-full p-[6px] gap-[6px] bg-[${HL.layer0}] overflow-hidden`}
+  class={`relative flex flex-col w-full h-full pt-[6px] pb-[6px] gap-[6px] bg-[${HL.layer0}] overflow-hidden`}
   oncontextmenu={(ev) => contextWorkspaceMenu(ev)}>
   {#if isGlass}
     <image
@@ -2741,25 +3470,67 @@
       class="absolute object-cover pointer-events-none" />
   {/if}
 
-  <!-- Top workspace bar (logo, workspace tabs left, settings) -->
+  <!-- Top workspace bar (logo, navigator toggle, workspace tabs, stats, settings, inspector toggle) -->
   <box
     objectName="telemetry-bar"
-    class="relative flex flex-row items-center gap-1 h-7 min-h-[28px] shrink-0 px-1 min-w-0"
-    oncontextmenu={(ev) => contextRegionMenu(ev, 'bottom')}>
-    <box objectName="turtle-logo" aria-label="Turtle Labs" class="flex items-center justify-center w-7 h-7 shrink-0">
-      <image objectName="turtle-logo-image" src={TURTLE_MARK_SRC} class="w-4 h-4 shrink-0" />
-    </box>
-    <box objectName="workspace-strip" class="flex flex-row items-center gap-1 h-7 shrink min-w-0 overflow-x-auto scrollbar-none">
-      {#each [0, 1, 2, 3, 4] as di (di)}
+    class={`relative flex flex-row items-center gap-1 h-6 min-h-[24px] shrink-0 pl-1 pr-[6px] min-w-0 cursor-default ${titlebarBarClass}`}
+    oncontextmenu={(ev) => contextRegionMenu(ev, 'bottom')}
+    onpointerdown={titlebarPointerDown}
+    onpointermove={titlebarPointerMove}
+    onpointerup={titlebarPointerUp}
+    onpointercancel={titlebarPointerUp}
+    ondblclick={titlebarDoubleClick}>
+    {#if !inTitlebar}
+      <box objectName="turtle-logo" aria-label="Turtle Labs" class="flex items-center justify-center w-6 h-6 shrink-0">
+        <image objectName="turtle-logo-image" src={TURTLE_MARK_SRC} class="w-4 h-4 shrink-0" />
+      </box>
+    {/if}
+    <button
+      {@attach attachSidebarToggle('left')}
+      objectName="btn-sidebar-left"
+      aria-label="Toggle navigator sidebar"
+      class={`${ghostToggleClass} ${leftOpen ? (isGlass ? 'bg-[var(--hl-fg)]/10' : 'bg-[var(--hl-layer3hover)]') : ''}`}
+      onclick={() => toggleSidebar('left')}>
+      <icon name="panel-left" class={`w-3 h-3 ${leftOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
+    </button>
+    <box
+      {@attach attachWorkspaceStrip}
+      objectName="workspace-strip"
+      class="relative flex flex-row items-center gap-1 h-6 shrink min-w-0 overflow-x-auto scrollbar-none">
+      {#if wsPillRect}
+        <box
+          objectName="workspace-active-pill"
+          x={wsPillRect.x}
+          y={wsPillRect.y}
+          width={wsPillRect.w}
+          height={wsPillRect.h}
+          class={`absolute z-0 pointer-events-none rounded border ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]` : 'border-[var(--hl-frame)] bg-[var(--hl-tab-active-bg)]'}`} />
+      {/if}
+      {#each desks as _desk, di (di)}
         {@const activeWs = activeDesk === di}
         {@const renaming = wsRenaming === di}
         {@const wsCollapsed = collapseInactiveTabs && !activeWs && !renaming}
+        {@const wsFlip = wsFlipDx.get(di) ?? 0}
+        {@const enter = wsEntering.get(di)}
+        {@const wsIsEntering = Boolean(enter)}
+        {@const enterEased = enter ? (enter.eased ?? 0) : 1}
+        {@const enterScale = TAB_ENTER_SCALE + (1 - TAB_ENTER_SCALE) * enterEased}
+        {@const enterTx = -TAB_ENTER_OFFSET_PX + TAB_ENTER_OFFSET_PX * enterEased}
+        {@const wsTransform = wsIsEntering
+          ? `translate-x-[${enterTx.toFixed(2)}px] zoom-[${enterScale.toFixed(3)}]`
+          : wsFlip !== 0
+            ? `translate-x-[${wsFlip}px]`
+            : `transition duration-${effectiveHoverMs} ease-out`}
+        {@const wsFadePct = wsIsEntering ? Math.round(enterEased * 100) : 100}
+        {@const wsRest = isGlass
+          ? `bg-transparent border-[${HL_GLASS.borderSubtle}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
+          : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}
         <button
           {@attach attachWorkspaceButton(di)}
           objectName={`ws-btn-${di + 1}`}
           aria-label={wsLabel(di)}
           aria-pressed={activeWs}
-          class={`group flex flex-row items-center ${mobileShell ? 'h-8 min-w-8' : 'h-6'} shrink-0 rounded border ${wsCollapsed ? 'justify-center gap-0 px-0 w-6' : 'gap-[6px] px-2 max-w-[168px]'} ${activeWs ? `border-[${isGlass ? HL_GLASS.borderSubtle : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `bg-transparent border-[${isGlass ? HL_GLASS.borderSubtle : 'var(--hl-frame)'}] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}`}`}
+          class={`group relative z-1 flex flex-row items-center ${mobileShell ? 'h-8 min-w-8' : 'h-6'} shrink-0 rounded border cursor-pointer overflow-hidden ${wsCollapsed ? 'justify-center gap-0 px-0 w-6' : 'gap-[6px] px-2 max-w-[168px]'} ${activeWs ? 'bg-transparent border-transparent' : wsRest} ${wsTransform} ${wsIsEntering ? '' : 'scale-100'} opacity-${wsFadePct}`}
           onclick={() => { if (!renaming) switchDesk(di) }}
           ondblclick={() => beginRenameDesk(di)}
           oncontextmenu={(ev) => contextWorkspaceTabMenu(ev, di)}>
@@ -2786,8 +3557,45 @@
           {/if}
         </button>
       {/each}
+      <button
+        objectName="ws-add"
+        aria-label="New workspace"
+        class={`group relative z-1 flex items-center justify-center ${mobileShell ? 'h-8 w-8' : 'h-6 w-6'} shrink-0 rounded border border-transparent bg-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}`}
+        onclick={(ev) => { ev.stopPropagation?.(); addWorkspace() }}>
+        <icon name="plus" class="w-3 h-3 text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]" />
+      </button>
     </box>
-    <box objectName="top-bar-fill" class="flex-1 min-w-0 h-7" />
+    <box objectName="top-bar-fill" class="flex-1 min-w-0 h-full cursor-default" />
+    <box objectName="top-stats" class="flex flex-row items-center gap-1 shrink-0" visible={!mobileShell && !hideStats}>
+      {#if !mobileShell && !hideStats}
+        <box objectName="fps-stats" class="flex flex-row items-center gap-1 shrink-0">
+          <box objectName="stat-fps" class={statChipClass}>
+            <icon objectName="stat-fps-icon" name="activity" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
+            <text class="text-[11px] font-mono text-[var(--hl-muted)]" objectName="fps-value">{`${fpsStats.fps} fps`}</text>
+          </box>
+          <box objectName="stat-frame-ms" class={statChipClass}>
+            <icon objectName="stat-frame-ms-icon" name="timer" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
+            <text class="text-[11px] font-mono text-[var(--hl-muted)]" objectName="frame-ms">{`${fpsStats.frameMs.toFixed(1)} ms`}</text>
+          </box>
+        </box>
+        <box objectName="stat-leaf-views" class={statChipClass}>
+          <icon objectName="stat-leaf-views-icon" name="layers" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
+          <text class="text-[11px] text-[var(--hl-muted)]">{`Leaf views: ${summary.tabs} · Max mount: 1`}</text>
+        </box>
+        <box objectName="stat-panes" class={statChipClass}>
+          <icon objectName="stat-panes-icon" name="panels-top-left" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
+          <text class="text-[11px] text-[var(--hl-muted)]" objectName="pane-count">{`${summary.count} panes`}</text>
+        </box>
+        <box objectName="stat-tabs" class={statChipClass}>
+          <icon objectName="stat-tabs-icon" name="file" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
+          <text class="text-[11px] text-[var(--hl-muted)]" objectName="tab-count">{`${summary.tabs} tabs`}</text>
+        </box>
+        <box objectName="stat-root-ratio" class={statChipClass}>
+          <icon objectName="stat-root-ratio-icon" name="columns-2" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
+          <text class="text-[11px] text-[var(--hl-muted)]" objectName="root-split-ratio">{`${summary.rootRatio}`}</text>
+        </box>
+      {/if}
+    </box>
     <button
       objectName="btn-settings"
       aria-label="Settings"
@@ -2795,17 +3603,25 @@
       onclick={() => (settingsOpen = !settingsOpen)}>
       <icon name="settings" class={`w-3 h-3 ${settingsOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
     </button>
+    <button
+      {@attach attachSidebarToggle('right')}
+      objectName="btn-sidebar-right"
+      aria-label="Toggle inspector sidebar"
+      class={`${ghostToggleClass} ${rightOpen ? (isGlass ? 'bg-[var(--hl-fg)]/10' : 'bg-[var(--hl-layer3hover)]') : ''}`}
+      onclick={() => toggleSidebar('right')}>
+      <icon name="panel-right" class={`w-3 h-3 ${rightOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
+    </button>
   </box>
-  <!-- Middle shell row: [Navigator sidebar] [L1 workspace card] [Inspector sidebar] -->
-  <box class="relative flex flex-row flex-1 min-h-0 min-w-0 w-full">
+  <!-- Middle shell row: [Navigator sidebar] [Workspace area] [Inspector sidebar] -->
+  <box class="relative flex flex-row flex-1 min-h-0 min-w-0 w-full px-[6px]">
     {#if leftOpen || leftW > 0.5}
-      <box objectName="sidebar-left-slot" class="relative shrink-0 h-full overflow-hidden" width={compactShell ? 0 : leftW}>
+      <box objectName="sidebar-left-slot" class={`relative shrink-0 h-full ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : leftW}>
       <box
         {@attach attachSidebar('left')}
         objectName="sidebar-left"
         tabindex={0}
-        width={LEFT_SIDEBAR_W}
-        class={`absolute left-0 top-0 h-full flex flex-col rounded-[16px] overflow-hidden z-40 ${sidebarLook}`}
+        width={leftPanelW}
+        class={`absolute left-0 top-0 h-full flex flex-col rounded-[10px] overflow-hidden z-40 ${sidebarLook}`}
         oncontextmenu={(ev) => contextRegionMenu(ev, 'navigator')}>
         {#if isGlass}
           <image
@@ -2816,10 +3632,10 @@
             width={rootSize.width}
             height={rootSize.height}
             class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
-          <box class={`absolute pointer-events-none rounded-[16px] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
-          <box class={`absolute pointer-events-none rounded-[16px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
+          <box class={`absolute pointer-events-none rounded-[10px] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
+          <box class={`absolute pointer-events-none rounded-[10px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
         {/if}
-        <box class="relative flex flex-col w-[220px] h-full overflow-hidden">
+        <box width={leftPanelW} class="relative flex flex-col h-full overflow-hidden">
           <!-- Search is the top of the pane: no Navigator header above it; matches tab-row inset and height. -->
           <box class="flex flex-row items-center px-[6px] h-9 shrink-0">
             <box class="relative flex flex-row flex-1 min-w-0">
@@ -2828,7 +3644,7 @@
                 objectName="nav-search"
                 bind:value={navSearch}
                 placeholder="Search navigator..."
-                class={`h-6 w-full text-xs rounded-[10px] pl-7 pr-2 text-[var(--hl-fg)] placeholder-[var(--hl-muted)] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-layer3muted)] border-[var(--hl-frame)]/35'}`} />
+                class={`h-6 w-full text-xs rounded pl-7 pr-2 text-[var(--hl-fg)] placeholder-[var(--hl-muted)] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-layer3muted)] border-[var(--hl-frame)]/35'}`} />
             </box>
           </box>
           <scroll class="flex flex-col flex-1 min-h-0 px-[6px] pb-2 scrollbar-none">
@@ -2946,21 +3762,30 @@
           </scroll>
         </box>
       </box>
+      <box
+        objectName="sidebar-resize-left"
+        x={Math.max(0, leftPanelW - 4)}
+        y={0}
+        width={8}
+        height={leftRect.h > 0 ? leftRect.h : rootSize.height}
+        class="group absolute z-50 flex items-center justify-center cursor-col-resize"
+        onpointerdown={(ev) => onSidebarResizeDown('left', ev)}
+        onpointermove={onSidebarResizeMove}
+        onpointerup={onSidebarResizeUp}
+        onpointercancel={onSidebarResizeUp}>
+        <box class={`w-0.5 h-8 rounded-full bg-[var(--hl-accent)] transition-opacity duration-100 ${sidebarResize?.side === 'left' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+      </box>
       </box>
     {/if}
 
-  <!-- L1 workspace card: radius = base 4 + 2*pad 6 = 16, 1px border, holds the flat stage -->
+  <!-- Workspace area: the flat stage sits directly on the L0 bed (no L1 card wrapper). -->
   <box
     {@attach attachWorkspace}
-    objectName="workspace-card"
+    objectName="workspace-area"
     oncontextmenu={(ev) => contextWorkspaceMenu(ev)}
-    class={!hasPanes
-      ? 'relative flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden bg-transparent'
-      : isGlass
-        ? 'relative flex flex-col flex-1 min-h-0 min-w-0 rounded-[16px] overflow-hidden'
-        : `relative flex flex-col flex-1 min-h-0 min-w-0 rounded-[16px] border border-[var(--hl-frame)]/45 bg-[${HL.layer1}] overflow-hidden`}>
+    class="relative flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden bg-transparent">
     {#if isGlass && hasPanes}
-      <!-- Frosted backdrop: blurred, saturated Mountain Dusk aligned with the sharp L0 bed -->
+      <!-- Frosted backdrop: blurred, saturated wallpaper aligned 1:1 with the sharp L0 bed. -->
       <image
         objectName="wallpaper-blur"
         src={wallpaperSrc}
@@ -2971,14 +3796,7 @@
         class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
       <box
         objectName="workspace-glass-tint"
-        class={`absolute pointer-events-none rounded-[16px] bg-[${HL_GLASS.layer1}]`}
-        x={0}
-        y={0}
-        width={wsRect.w}
-        height={wsRect.h} />
-      <box
-        objectName="workspace-glass-border"
-        class={`absolute pointer-events-none rounded-[16px] border border-[${HL_GLASS.borderLayer1}]`}
+        class={`absolute pointer-events-none bg-[${HL_GLASS.layer1}]`}
         x={0}
         y={0}
         width={wsRect.w}
@@ -2996,7 +3814,8 @@
             config={wsOutgoing.config}
             {viewTitles}
             {material}
-            {rim} />
+            {rim}
+            {hideTabBar} />
         </box>
       {/if}
       <box
@@ -3006,23 +3825,30 @@
           bind:config
           motion={motionTier}
           {motionOptions}
+          {clock}
           {material}
           {rim}
           {collapseInactiveTabs}
           {collapseAllTabs}
+          tabBarHeight={hideTabBar ? 0 : HORIZON_METRICS.tabBarHeight}
           rightInset={pinDockInset}
           {viewTitles}
           {viewIcons}
+          {viewFavicons}
           viewToolbars={VIEW_TOOLBARS}
-          toolbarHeight={toolbarH}
+          viewSidebars={VIEW_SIDEBARS}
+          toolbarHeight={hideToolbar ? 0 : toolbarH}
+          outerPadding={0}
           benchMode={args.includes('--bench')}
           onStageReady={(api) => { stageApi = api }}
           onFocusView={(vid) => { navSelectedId = vid }}
           onContextMenu={handleStageContextMenu}
           onSplitPane={handleSplitPane}
+          onInsertPaneAtGutter={handleInsertPaneAtGutter}
           onAddTab={handleAddTab}
           onCloseTab={handleCloseTab}
-          onClosePane={handleClosePane}
+          onClosePane={applyClosePane}
+          onRequestClosePane={requestClosePane}
           onPinActiveTab={handlePinActiveTab}
           {groupLayouts}
           onNewGroupTab={handleNewGroupTab}
@@ -3066,23 +3892,29 @@
           bind:config={pinConfig}
           motion={motionTier}
           {motionOptions}
+          {clock}
           {material}
           {rim}
           {collapseInactiveTabs}
           {collapseAllTabs}
+          tabBarHeight={hideTabBar ? 0 : HORIZON_METRICS.tabBarHeight}
           isPinOverlay={true}
           contextScope="pin"
           {pinMode}
           outerPadding={0}
           {viewTitles}
           {viewIcons}
+          {viewFavicons}
           viewToolbars={VIEW_TOOLBARS}
-          toolbarHeight={toolbarH}
+          viewSidebars={VIEW_SIDEBARS}
+          toolbarHeight={hideToolbar ? 0 : toolbarH}
           onStageReady={(api) => { pinStageApi = api }}
           onSplitPane={handlePinSplitPane}
+          onInsertPaneAtGutter={handlePinInsertPaneAtGutter}
           onAddTab={handlePinAddTab}
           onCloseTab={handlePinCloseTab}
-          onClosePane={handlePinClosePane}
+          onClosePane={applyPinClosePane}
+          onRequestClosePane={requestClosePane}
           onTogglePinMode={togglePinMode}
           onUnpinActive={handleUnpinActiveTab}
           onPinDragMove={handlePinDragMove}
@@ -3117,13 +3949,13 @@
   </box>
 
   {#if rightOpen || rightW > 0.5}
-    <box objectName="sidebar-right-slot" class="relative shrink-0 h-full overflow-hidden" width={compactShell ? 0 : rightW}>
+    <box objectName="sidebar-right-slot" class={`relative shrink-0 h-full ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : rightW}>
     <box
       {@attach attachSidebar('right')}
       objectName="sidebar-right"
       tabindex={0}
-      width={RIGHT_SIDEBAR_W}
-      class={`absolute right-0 top-0 h-full flex flex-col rounded-[16px] overflow-hidden z-40 ${sidebarLook}`}
+      width={rightPanelW}
+      class={`absolute right-0 top-0 h-full flex flex-col rounded-[10px] overflow-hidden z-40 ${sidebarLook}`}
       oncontextmenu={(ev) => contextRegionMenu(ev, 'inspector')}>
       {#if isGlass}
         <image
@@ -3134,10 +3966,10 @@
           width={rootSize.width}
           height={rootSize.height}
           class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
-        <box class={`absolute pointer-events-none rounded-[16px] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
-        <box class={`absolute pointer-events-none rounded-[16px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
+        <box class={`absolute pointer-events-none rounded-[10px] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
+        <box class={`absolute pointer-events-none rounded-[10px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
       {/if}
-      <box class="relative flex flex-col w-[240px] h-full overflow-hidden">
+      <box width={rightPanelW} class="relative flex flex-col h-full overflow-hidden">
         <box class="flex flex-row items-center justify-between gap-2 px-3 h-9 shrink-0">
           <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Inspector</text>
           <text class="text-[10px] text-[var(--hl-muted)]">{`${pinTabCount} pinned`}</text>
@@ -3187,54 +4019,53 @@
               <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌘Space</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
-              <text class="text-[11px] text-[var(--hl-muted)]">Pin active tab</text>
-              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌥⇧P</text>
+              <text class="text-[11px] text-[var(--hl-muted)]">Pin / unpin tab</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌘P</text>
+            </box>
+            <box class="flex flex-row items-center justify-between h-6 px-1">
+              <text class="text-[11px] text-[var(--hl-muted)]">Activate pane</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌘←↑↓→</text>
+            </box>
+            <box class="flex flex-row items-center justify-between h-6 px-1">
+              <text class="text-[11px] text-[var(--hl-muted)]">Switch workspace</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌘⌥← →</text>
+            </box>
+            <box class="flex flex-row items-center justify-between h-6 px-1">
+              <text class="text-[11px] text-[var(--hl-muted)]">Close tab</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌥X</text>
+            </box>
+            <box class="flex flex-row items-center justify-between h-6 px-1">
+              <text class="text-[11px] text-[var(--hl-muted)]">Toggle sidebars</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌘[  ⌘]</text>
             </box>
             <box class="flex flex-row items-center justify-between h-6 px-1">
               <text class="text-[11px] text-[var(--hl-muted)]">Split pane</text>
               <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌥←↑↓→</text>
             </box>
+            <box class="flex flex-row items-center justify-between h-6 px-1">
+              <text class="text-[11px] text-[var(--hl-muted)]">Pane fullscreen</text>
+              <text class="text-[10px] font-mono text-[var(--hl-fg)]">⌥⇧F</text>
+            </box>
           </box>
         </scroll>
       </box>
     </box>
+    <box
+      objectName="sidebar-resize-right"
+      x={compactShell ? -(rightPanelW + 4) : Math.max(0, SIDEBAR_GUTTER - 4)}
+      y={0}
+      width={8}
+      height={rightRect.h > 0 ? rightRect.h : rootSize.height}
+      class="group absolute z-50 flex items-center justify-center cursor-col-resize"
+      onpointerdown={(ev) => onSidebarResizeDown('right', ev)}
+      onpointermove={onSidebarResizeMove}
+      onpointerup={onSidebarResizeUp}
+      onpointercancel={onSidebarResizeUp}>
+      <box class={`w-0.5 h-8 rounded-full bg-[var(--hl-accent)] transition-opacity duration-100 ${sidebarResize?.side === 'right' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+    </box>
     </box>
   {/if}
   </box>
-
-  <!-- Bottom status strip + sidebar toggles (same 28px height as top workspace bar) -->
-  <box
-    objectName="status-bar"
-    class="relative flex flex-row items-center justify-between gap-1 h-7 min-h-[28px] shrink-0 px-1 min-w-0"
-    oncontextmenu={(ev) => contextRegionMenu(ev, 'top')}>
-    <button
-      {@attach attachSidebarToggle('left')}
-      objectName="btn-sidebar-left"
-      aria-label="Toggle navigator sidebar"
-      class={`${ghostToggleClass} ${leftOpen ? (isGlass ? 'bg-[var(--hl-fg)]/10' : 'bg-[var(--hl-layer3hover)]') : ''}`}
-      onclick={() => toggleSidebar('left')}>
-      <icon name="panel-left" class={`w-3 h-3 ${leftOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
-    </button>
-    <box class="flex-1 min-w-0 h-7" />
-    <box objectName="top-stats" class="flex flex-row items-center gap-3 shrink-0" visible={!mobileShell}>
-      {#if !mobileShell}
-        <text class="text-[11px] text-[var(--hl-muted)]">{`Leaf views: ${summary.tabs} · Max mount: 1`}</text>
-        <text class="text-[11px] text-[var(--hl-muted)]" objectName="pane-count">{`${summary.count} panes`}</text>
-        <text class="text-[11px] text-[var(--hl-muted)]" objectName="tab-count">{`${summary.tabs} tabs`}</text>
-        <text class="text-[11px] text-[var(--hl-muted)]" objectName="root-split-ratio">{`${summary.rootRatio}`}</text>
-      {/if}
-    </box>
-    <box class="flex-1 min-w-0 h-7" />
-    <button
-      {@attach attachSidebarToggle('right')}
-      objectName="btn-sidebar-right"
-      aria-label="Toggle inspector sidebar"
-      class={`${ghostToggleClass} ${rightOpen ? (isGlass ? 'bg-[var(--hl-fg)]/10' : 'bg-[var(--hl-layer3hover)]') : ''}`}
-      onclick={() => toggleSidebar('right')}>
-      <icon name="panel-right" class={`w-3 h-3 ${rightOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
-    </button>
-  </box>
-
 
 
   {#if navDrag && navDrag.active}
@@ -3305,6 +4136,17 @@
         {/each}
       </box>
     </portal>
+  {/if}
+
+  {#if pendingPaneClose}
+    <ConfirmDialog
+      open={true}
+      count={pendingPaneClose.count}
+      bounds={rootSize}
+      {wallpaperSrc}
+      confirmLabel={`Close ${pendingPaneClose.count} tabs`}
+      onCancel={() => (pendingPaneClose = null)}
+      onConfirm={handleConfirmClosePane} />
   {/if}
 
   {#if settingsOpen}

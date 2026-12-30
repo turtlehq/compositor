@@ -1,26 +1,25 @@
 // Pure workspace transition helpers for the Horizon stage.
-// Coordinates are in workspace-card widths; the host multiplies by stage width.
+// Coordinates are in workspace-area widths; the host multiplies by stage width.
+import { TRANSITION_MS, curveByName, easeOutCirc, outExpo, snappy } from './group-motion.js'
 
-export const WORKSPACE_SLIDE_MS = 400
+export { easeOutCirc, outExpo, snappy }
 
-export function easeOutCirc(t) {
-	if (t <= 0) return 0
-	if (t >= 1) return 1
-	return Math.sqrt(1 - (t - 1) * (t - 1))
-}
+export const WORKSPACE_SLIDE_MS = TRANSITION_MS
 
 /**
- * Plan one workspace switch, including retargeting an in-flight slide.
+ * Plan one slide, including retargeting an in-flight slide.
  * `incomingX` is the current incoming stage offset in card widths (0 at rest).
+ * `gap` is the constant separation between cards as a fraction of card width.
  */
-export function slidePlan({ activeIndex, incomingX = 0, nextIndex }) {
+export function slidePlan({ activeIndex, incomingX = 0, nextIndex, gap = 0 }) {
 	const dir = nextIndex > activeIndex ? 1 : -1
 	const retarget = Math.abs(incomingX) > 0.0001
+	const span = 1 + Math.max(0, gap)
 	return {
 		dir,
 		outgoingStartX: retarget ? incomingX : 0,
-		incomingStartX: retarget ? incomingX + dir : dir,
-		outgoingEndX: -dir,
+		incomingStartX: retarget ? incomingX + dir * span : dir * span,
+		outgoingEndX: -dir * span,
 		incomingEndX: 0
 	}
 }
@@ -31,10 +30,12 @@ export function slideFrame({
 	startOutgoingX,
 	endOutgoingX = 0,
 	elapsedMs = 0,
-	durationMs = WORKSPACE_SLIDE_MS
+	durationMs = WORKSPACE_SLIDE_MS,
+	curve = 'outExpo'
 }) {
 	const raw = durationMs <= 0 ? 1 : Math.min(1, Math.max(0, elapsedMs / durationMs))
-	const eased = easeOutCirc(raw)
+	const ease = typeof curve === 'function' ? curve : curveByName(curve)
+	const eased = ease(raw)
 	return {
 		incomingX: startIncomingX * (1 - eased),
 		outgoingX: startOutgoingX + (endOutgoingX - startOutgoingX) * eased,

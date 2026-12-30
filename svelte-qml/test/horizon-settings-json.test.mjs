@@ -20,6 +20,7 @@ const CURRENT = {
 };
 
 test('snapshotSettings writes the documented JSON shape', () => {
+	assert.equal(JSON.parse(snapshotSettings({})).wallpaperId, 'black');
 	const out = snapshotSettings({
 		workspaceName: 'design',
 		workspaceIcon: 'terminal',
@@ -36,12 +37,18 @@ test('snapshotSettings writes the documented JSON shape', () => {
 		rim: 'lit',
 		motion: 'reduced',
 		collapseInactiveTabs: false,
+		hideTabBar: false,
+		hideToolbar: false,
+		hideStats: false,
 		themePresetId: 'darkmatter',
 		wallpaperId: 'turtle'
 	});
 	assert.ok(out.includes('\n  "workspace"'), 'snapshot is pretty printed');
-	const withAll = snapshotSettings({ ...CURRENT, collapseAllTabs: true });
+	const withAll = snapshotSettings({ ...CURRENT, collapseAllTabs: true, hideTabBar: true, hideToolbar: true, hideStats: true });
 	assert.equal(JSON.parse(withAll).collapseAllTabs, true);
+	assert.equal(JSON.parse(withAll).hideTabBar, true);
+	assert.equal(JSON.parse(withAll).hideToolbar, true);
+	assert.equal(JSON.parse(withAll).hideStats, true);
 });
 
 test('applySettingsJson merges valid overrides without mutating current', () => {
@@ -81,6 +88,15 @@ test('applySettingsJson accepts partial objects and preserves missing fields', (
 	assert.equal(res.next.rim, CURRENT.rim);
 	assert.equal(res.next.workspaceName, 'design');
 	assert.equal(res.next.motionTier, 'full');
+	const hidden = applySettingsJson(JSON.stringify({ hideTabBar: true, hideToolbar: true, hideStats: true }), CURRENT, ICONS);
+	assert.equal(hidden.ok, true);
+	assert.equal(hidden.next.hideTabBar, true);
+	assert.equal(hidden.next.hideToolbar, true);
+	assert.equal(hidden.next.hideStats, true);
+	const shown = applySettingsJson(JSON.stringify({ hideTabBar: false }), hidden.next, ICONS);
+	assert.equal(shown.next.hideTabBar, false);
+	assert.equal(shown.next.hideToolbar, true);
+	assert.equal(shown.next.hideStats, true);
 });
 
 test('applySettingsJson rejects malformed JSON, arrays, and null', () => {
@@ -121,7 +137,9 @@ test('applySettingsJson validates every field before returning next', () => {
 		[{ motion: 'bouncy' }, 'motion must be "full", "reduced", or "none"'],
 		[{ collapseInactiveTabs: 'yes' }, 'collapseInactiveTabs must be true or false'],
 		[{ collapseAllTabs: 1 }, 'collapseAllTabs must be true or false'],
-		[{ themePresetId: 'neon' }, 'themePresetId must be "system" or "darkmatter"'],
+		[{ hideTabBar: 1 }, 'hideTabBar must be true or false'],
+		[{ hideToolbar: 'yes' }, 'hideToolbar must be true or false'],
+		[{ themePresetId: 'neon' }, 'themePresetId must be "turtle", "system", or "darkmatter"'],
 		[{ wallpaperId: 'nebula' }, 'wallpaperId is not a known wallpaper'],
 		[{ workspace: [] }, 'workspace must be an object'],
 		[{ workspace: null }, 'workspace must be an object'],
