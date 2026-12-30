@@ -144,7 +144,7 @@ Component {
     y={-y}
     width={rootWidth}
     height={rootHeight}
-    class="absolute object-cover pointer-events-none" />
+    class="absolute max-w-none object-cover pointer-events-none" />
 </box>
 <box class={`absolute pointer-events-none ${radius} ${tint}`} x={0} y={0} {width} {height} />
 <box class={`absolute pointer-events-none ${radius} border border-[${border}]`} x={0} y={0} {width} {height} />

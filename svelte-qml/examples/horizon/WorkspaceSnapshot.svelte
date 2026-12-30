@@ -6,7 +6,7 @@
   import { computeLayoutRects, ensureTabGroupIds } from '../../src/vendor/horizon-core.js'
   import { HL, HL_GLASS, HORIZON_METRICS } from './palette.js'
 
-  let { config = null, viewTitles = {}, material = 'glass', rim = 'lit' } = $props()
+  let { config = null, viewTitles = {}, material = 'glass', rim = 'lit', hideTabBar = false } = $props()
 
   let node = null
   let size = $state({ width: 1024, height: 620 })
@@ -38,7 +38,7 @@
       { width: Math.max(0, size.width), height: Math.max(0, size.height) },
       {
         gap: HORIZON_METRICS.gap,
-        outerPadding: HORIZON_METRICS.outerPadding,
+        outerPadding: 0,
         minPaneW: HORIZON_METRICS.minPaneW,
         minPaneH: HORIZON_METRICS.minPaneH,
         resizerHitSize: HORIZON_METRICS.resizerHitSize
@@ -47,7 +47,7 @@
   })
 
   const inset = HORIZON_METRICS.borderWidth + HORIZON_METRICS.panePadding
-  const wellTop = inset + HORIZON_METRICS.tabBarHeight + HORIZON_METRICS.headerGap
+  const wellTop = $derived(inset + (hideTabBar ? 0 : HORIZON_METRICS.tabBarHeight + HORIZON_METRICS.headerGap))
 </script>
 
 <box {@attach attach} class="relative w-full h-full overflow-hidden pointer-events-none">
@@ -62,9 +62,11 @@
       {#if isLitRim}
         <box class={`absolute top-0 left-2 right-2 h-px pointer-events-none bg-[${HL_GLASS.rimTop}]`} />
       {/if}
-      <box class="absolute flex flex-row items-center gap-1 px-2" x={inset} y={inset} width={Math.max(0, pane.w - inset * 2)} height={HORIZON_METRICS.tabBarHeight}>
-        <text class={`text-[11px] truncate ${isGlass ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-fg)]'}`}>{viewTitles[activeId] ?? activeId}</text>
-      </box>
+      {#if !hideTabBar}
+        <box class="absolute flex flex-row items-center gap-1 px-2" x={inset} y={inset} width={Math.max(0, pane.w - inset * 2)} height={HORIZON_METRICS.tabBarHeight}>
+          <text class={`text-[11px] truncate ${isGlass ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-fg)]'}`}>{viewTitles[activeId] ?? activeId}</text>
+        </box>
+      {/if}
       <box
         class={`absolute rounded-[4px] border ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}]` : `border-[var(--hl-frame)]/35 bg-[${HL.layer3muted}]`}`}
         x={inset}

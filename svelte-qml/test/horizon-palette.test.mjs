@@ -8,14 +8,16 @@ import {
 	GLASS_VAR,
 	NESTED_VAR,
 	horizonDuskPalette,
+	turtlePalette,
 	paletteFromSystem,
 	paletteVars,
 	wallpaperSource,
 	WALLPAPER_OPTIONS,
 	sanitizeCssVars,
-	applyHorizonCssVars
+	applyHorizonCssVars,
+	applyHorizonPalette
 } from '../examples/horizon/palette.js';
-import { getThemeToken } from '../src/css-vars.js';
+import { getThemeToken, resetThemeTokens } from '../src/css-vars.js';
 import { HL as STATIC_HL, HL_GLASS as STATIC_GLASS, HL_NESTED as STATIC_NESTED } from '../examples/horizon/tokens.js';
 
 test('horizon palette tokens point at CSS variables', () => {
@@ -36,6 +38,28 @@ test('horizonDuskPalette reproduces the original static tokens', () => {
 	assert.equal(vars['--hl-accent'], STATIC_HL.accent);
 	assert.equal(vars['--hl-glass-border-subtle'], STATIC_GLASS.borderSubtle);
 	assert.equal(vars['--hl-nested-solid-layer2'], STATIC_NESTED.solid.layer2);
+});
+
+test('turtlePalette follows the brand light/dark tokens', () => {
+	const dark = turtlePalette('dark');
+	assert.equal(dark.derivedFrom, 'turtle');
+	assert.equal(dark.HL.layer0, '#060606');
+	assert.equal(dark.HL.layer1, '#111111');
+	assert.equal(dark.HL.layer2, '#191919');
+	assert.equal(dark.HL.fg, '#fafafa');
+	assert.equal(dark.HL.accent, '#7cbfa6');
+	assert.equal(dark.HL.toneDanger, '#ed5a5a');
+	const light = turtlePalette('light');
+	assert.equal(light.scheme, 'light');
+	assert.equal(light.HL.layer0, '#ebebeb');
+	assert.equal(light.HL.fg, '#161616');
+	assert.equal(light.HL.accent, '#4f8a74');
+	// Glass surfaces are white-alpha in both schemes so stacked panes lighten.
+	assert.match(dark.HL_GLASS.layer2, /^#[0-9a-f]{2}ffffff$/);
+	assert.match(light.HL_GLASS.layer2, /^#[0-9a-f]{2}ffffff$/);
+	assert.match(dark.HL_NESTED.glass.layer2, /^#[0-9a-f]{2}ffffff$/);
+	assert.match(light.HL_GLASS.layer1, /^#[0-9a-f]{8}$/);
+	assert.notEqual(light.HL.layer0, dark.HL.layer0);
 });
 
 test('paletteFromSystem derives the ladder and accent from the desktop theme', () => {
@@ -64,12 +88,14 @@ test('paletteFromSystem derives the ladder and accent from the desktop theme', (
 });
 
 test('wallpaper options resolve bundled assets and the desktop background', () => {
-	assert.equal(WALLPAPER_OPTIONS[0].id, 'mountain');
+	assert.equal(WALLPAPER_OPTIONS[0].id, 'black');
+	assert.match(wallpaperSource('black'), /solid-black\.png$/);
+	assert.match(wallpaperSource('mountain'), /mountain-dusk\.jpg$/);
 	assert.match(wallpaperSource('turtle'), /turtle-logo\.png$/);
 	assert.match(wallpaperSource('osaka'), /osaka-jade\.png$/);
 	assert.equal(wallpaperSource('system', 'file:///tmp/os-bg.png'), 'file:///tmp/os-bg.png');
-	assert.match(wallpaperSource('system', null), /mountain-dusk\.jpg$/)
-	assert.match(wallpaperSource('unknown'), /mountain-dusk\.jpg$/)
+	assert.match(wallpaperSource('system', null), /solid-black\.png$/)
+	assert.match(wallpaperSource('unknown'), /solid-black\.png$/)
 });
 
 test('sanitizeCssVars keeps only valid custom-property overrides', () => {
@@ -90,4 +116,34 @@ test('applyHorizonCssVars writes palette overrides into theme tokens', () => {
 	applyHorizonCssVars({ '--hl-accent': '#00ffaa', 'not-a-var': 'red' });
 	assert.equal(getThemeToken('--hl-accent'), '#00ffaa');
 	assert.equal(getThemeToken('not-a-var'), undefined);
+});
+
+test('web host publishes CSS-order palette tokens to the DOM root', () => {
+	const props = new Map();
+	const style = {
+		setProperty: (key, value) => props.set(key, String(value)),
+		removeProperty: (key) => props.delete(key),
+		getPropertyValue: (key) => props.get(key) ?? ''
+	};
+	const previous = globalThis.document;
+	globalThis.document = { documentElement: { style } };
+	try {
+		resetThemeTokens();
+		const vars = paletteVars(horizonDuskPalette());
+		assert.equal(vars['--hl-glass-border-subtle'], '#ece7e21c');
+		assert.equal(vars['--hl-accent'], STATIC_HL.accent);
+
+		applyHorizonPalette(horizonDuskPalette());
+		assert.equal(style.getPropertyValue('--hl-glass-border-subtle'), '#ece7e21c');
+		assert.equal(style.getPropertyValue('--hl-accent'), STATIC_HL.accent);
+
+		applyHorizonCssVars({ '--hl-accent': '#00ffaa' });
+		assert.equal(style.getPropertyValue('--hl-accent'), '#00ffaa');
+		resetThemeTokens();
+		assert.equal(style.getPropertyValue('--hl-accent'), '');
+	} finally {
+		if (previous === undefined) delete globalThis.document;
+		else globalThis.document = previous;
+		resetThemeTokens();
+	}
 });

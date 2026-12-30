@@ -109,6 +109,107 @@ export function horizonDuskPalette() {
 	};
 }
 
+// Turtle brand tokens (company/brand/system/tokens.css). Light is the left
+// value of each light-dark() pair, dark the right.
+const TURTLE_BRAND = {
+	light: {
+		brand: '#4f8a74',
+		brandWeak: '#eaf3ef',
+		grey1: '#fbfbfb', grey2: '#ffffff', grey3: '#f5f5f5', grey4: '#eeeeee',
+		grey5: '#e0e0e0', grey6: '#d2d2d2', grey8: '#6b6b6b', grey9: '#5c5c5c',
+		grey11: '#161616',
+		surface0: '#ebebeb', surface1: '#f0f0f0', surface2: '#f5f5f5', surface3: '#fafafa',
+		surfaceActive: '#ffffff', nested2: '#f8f8f8', nested3: '#fdfdfd',
+		statusOk: '#239f50', statusDegraded: '#eb980a', statusOutage: '#db2424',
+		// Glass surfaces are always white-alpha; the smoky dark scrim is separate.
+		glassSurface: '#ffffff', glassSurface1: 36, glassSurface2: 52, glassSurface3: 72, glassActive: 88,
+		textInverted: '#ffffff'
+	},
+	dark: {
+		brand: '#7cbfa6',
+		brandWeak: '#16241f',
+		grey1: '#0c0c0c', grey2: '#161616', grey3: '#1a1a1a', grey4: '#242424',
+		grey5: '#2e2e2e', grey6: '#4b4b4b', grey8: '#8f8f8f', grey9: '#aeaeae',
+		grey11: '#fafafa',
+		surface0: '#060606', surface1: '#111111', surface2: '#191919', surface3: '#222222',
+		surfaceActive: '#2b2b2b', nested2: '#202020', nested3: '#292929',
+		statusOk: '#54d483', statusDegraded: '#f4b434', statusOutage: '#ed5a5a',
+		glassSurface: '#ffffff', glassSurface1: 2.5, glassSurface2: 4.5, glassSurface3: 7, glassActive: 10,
+		textInverted: '#0c0c0c'
+	}
+};
+
+/**
+ * The default Turtle palette: brand surfaces, neutrals, mark green and glass
+ * alpha steps, honoring the active color scheme.
+ */
+export function turtlePalette(scheme = 'dark') {
+	const dark = scheme !== 'light';
+	const t = dark ? TURTLE_BRAND.dark : TURTLE_BRAND.light;
+	const HL = {
+		panel: t.surface2,
+		frame: t.grey5,
+		fg: t.grey11,
+		muted: t.grey8,
+		accent: t.brand,
+		toneSuccess: t.statusOk,
+		toneWarning: t.statusDegraded,
+		toneDanger: t.statusOutage,
+		textInverted: t.textInverted,
+		layer0: t.surface0,
+		layer1: t.surface1,
+		layer2: t.surface2,
+		layer3muted: dark ? mix(t.surface3, t.grey5, 0.25) : mix(t.surface3, t.grey3, 0.5),
+		layer3: t.surface3,
+		layer3hover: dark ? mix(t.surface3, t.grey11, 0.09) : t.grey4,
+		tabActiveBg: t.surfaceActive,
+		wellDim: dark ? mix(t.surface2, '#000000', 0.12) : t.surface1,
+		popover: t.grey2,
+		glassBase: t.surface0,
+		glassScrim: dark ? '#000000' : '#ffffff'
+	};
+
+	const HL_GLASS = {
+		layer1: alphaQml(t.glassSurface, t.glassSurface1),
+		layer2: alphaQml(t.glassSurface, t.glassSurface2),
+		layer3: alphaQml(t.glassSurface, t.glassSurface3),
+		layer3Dim: alphaQml(t.glassSurface, Math.max(1, t.glassSurface3 - 2)),
+		layer3muted: alphaQml(t.glassSurface, Math.max(1, t.glassSurface2 - 2)),
+		layer3hover: alphaQml(t.glassSurface, Math.min(96, t.glassSurface3 + 4)),
+		tabActiveBg: alphaQml(t.glassSurface, t.glassActive),
+		borderLayer1: alphaQml(t.grey11, dark ? 14 : 12),
+		borderLayer2: alphaQml(t.grey11, dark ? 13 : 11),
+		borderSubtle: alphaQml(t.grey11, dark ? 11 : 10),
+		borderHover: alphaQml(t.grey11, dark ? 24 : 20),
+		rim: alphaQml(t.grey11, dark ? 18 : 14),
+		rimFocused: alphaQml(t.grey11, dark ? 26 : 20),
+		rimTop: alphaQml(t.grey11, dark ? 20 : 15),
+		rimTopFocused: alphaQml(t.grey11, dark ? 28 : 22),
+		solidRim: alphaQml(t.grey11, dark ? 14 : 12),
+		solidRimFocused: alphaQml(t.grey11, dark ? 22 : 18),
+		solidRimTop: alphaQml(t.grey11, dark ? 16 : 13),
+		solidRimTopFocused: alphaQml(t.grey11, dark ? 24 : 19),
+		popover: t.grey2
+	};
+
+	const HL_NESTED = {
+		solid: {
+			layer2: t.nested2,
+			layer3: t.nested3,
+			layer3Dim: dark ? mix(t.nested2, '#000000', 0.08) : mix(t.nested2, t.grey3, 0.5),
+			tabActiveBg: dark ? mix(t.nested3, t.grey11, 0.08) : t.surfaceActive
+		},
+		glass: {
+			layer2: alphaQml(t.glassSurface, Math.min(96, t.glassSurface2 + 2)),
+			layer3: alphaQml(t.glassSurface, Math.min(96, t.glassSurface3 + 2)),
+			layer3Dim: alphaQml(t.glassSurface, t.glassSurface3),
+			tabActiveBg: alphaQml(t.glassSurface, Math.min(96, t.glassActive + 2))
+		}
+	};
+
+	return { HL, HL_GLASS, HL_NESTED, scheme: dark ? 'dark' : 'light', derivedFrom: 'turtle' };
+}
+
 /**
  * Derive a Horizon palette from desktop theme colors (the shape returned by
  * `buildColors`, e.g. Omarchy's background/foreground/accent/muted).
@@ -198,16 +299,29 @@ export function paletteFromSystem(scheme = 'dark', colors = {}) {
 	return { HL, HL_GLASS, HL_NESTED, scheme, derivedFrom: 'system' };
 }
 
+// QML reads 8-digit hex as #AARRGGBB and CSS as #RRGGBBAA. Published palette
+// variables target CSS on the web and QML's color type on the desktop host.
+function cssColor(value) {
+	if (typeof value !== 'string' || !/^#[0-9a-fA-F]{8}$/.test(value)) return value;
+	return `#${value.slice(3)}${value.slice(1, 3)}`;
+}
+
+function isWebHost() {
+	return typeof document !== 'undefined' && typeof Qt === 'undefined';
+}
+
 /** Flatten a palette to the CSS custom properties set on the theme root. */
 export function paletteVars(palette) {
-	const vars = {};
-	for (const key of HL_KEYS) vars[HL_VAR[key]] = palette.HL[key];
-	for (const key of GLASS_KEYS) vars[GLASS_VAR[key]] = palette.HL_GLASS[key];
+	const out = {};
+	const web = isWebHost();
+	const color = (value) => (web ? cssColor(value) : value);
+	for (const key of HL_KEYS) out[HL_VAR[key]] = color(palette.HL[key]);
+	for (const key of GLASS_KEYS) out[GLASS_VAR[key]] = color(palette.HL_GLASS[key]);
 	for (const key of NESTED_KEYS) {
-		vars[NESTED_VAR.solid[key]] = palette.HL_NESTED.solid[key];
-		vars[NESTED_VAR.glass[key]] = palette.HL_NESTED.glass[key];
+		out[NESTED_VAR.solid[key]] = color(palette.HL_NESTED.solid[key]);
+		out[NESTED_VAR.glass[key]] = color(palette.HL_NESTED.glass[key]);
 	}
-	return vars;
+	return out;
 }
 
 export function applyHorizonPalette(palette) {
@@ -239,6 +353,7 @@ export function applyHorizonCssVars(overrides) {
 }
 
 export const WALLPAPER_OPTIONS = [
+	{ id: 'black', label: 'Solid Black', asset: 'solid-black.png' },
 	{ id: 'mountain', label: 'Mountain Dusk', asset: 'mountain-dusk.jpg' },
 	{ id: 'turtle', label: 'Turtle Logo', asset: 'turtle-logo.png' },
 	{ id: 'vignette', label: 'Vignette Matrix', asset: 'vignette-dot-matrix.png' },
