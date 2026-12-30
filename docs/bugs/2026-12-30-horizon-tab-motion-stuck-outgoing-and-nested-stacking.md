@@ -1,6 +1,6 @@
 # Horizon tab motion left outgoing views stuck and nested groups stacked underneath leaves
 
-**Status:** fixed in the working tree, uncommitted as of 2026-12-30
+**Status:** fixed and committed as of 2026-12-30 (commit `84d9db79`)
 
 ## Symptom
 
