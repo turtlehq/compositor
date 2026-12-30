@@ -28,10 +28,27 @@ export function getThemeToken(name) {
 }
 
 export function resetThemeTokens() {
+	const previous = Object.keys(themeTokens);
 	themeTokens = { ...TURTLE_THEME_DEFAULTS };
 	varSubscribers.clear();
 	dirtyKeys.clear();
 	flushScheduled = false;
+	if (typeof document !== 'undefined' && document.documentElement?.style) {
+		for (const key of previous) if (!(key in themeTokens)) document.documentElement.style.removeProperty(key);
+		syncDomTokens();
+	}
+}
+
+// Web renderers emit raw Tailwind classes containing `var(--token)`, so the
+// token store has to reach the page as CSS custom properties too. QML resolves
+// the same tokens through `resolveVar` instead.
+function syncDomTokens() {
+	if (typeof document === 'undefined' || !document.documentElement?.style) return;
+	const style = document.documentElement.style;
+	for (const [key, value] of Object.entries(themeTokens)) {
+		if (value === undefined || value === null) style.removeProperty(key);
+		else style.setProperty(key, String(value));
+	}
 }
 
 /**
@@ -114,6 +131,7 @@ export function setThemeTokens(patch) {
 			changed.push(key);
 		}
 	}
+	syncDomTokens();
 	varsChanged(changed);
 }
 

@@ -10,6 +10,7 @@ import { watchGlass } from './glass.js';
 import { watchHaptics } from './haptics.js';
 import { resetA11yBridge } from './a11y.js';
 import { watchSafeArea } from './safe-area.js';
+import { watchTitlebar } from './titlebar.js';
 import { watchSystem } from './theme/system.js';
 import { watchSelection } from './selection.js';
 import App from '../examples/App.svelte';
@@ -17,8 +18,9 @@ import App from '../examples/App.svelte';
 let active = null;
 
 // Called from QML: `stage` is where the app's items go, `parking` an invisible
-// item for items that are not in the scene.
-export function start(stage, parking) {
+// item for items that are not in the scene, `props` optional props for the root
+// component (e.g. a QML context property wrapping a host model).
+export function start(stage, parking, props) {
 	stop();
 	setHolder(parking);
 	setEventStage(stage);
@@ -33,6 +35,7 @@ export function start(stage, parking) {
 
 	// Before the app is drawn, so that it starts with the right space and colors.
 	const stopSafeArea = watchSafeArea(stage);
+	const stopTitlebar = watchTitlebar(stage);
 	const stopTheme = watchSystem(stage);
 
 	const root = renderer.createFragment();
@@ -69,15 +72,15 @@ export function start(stage, parking) {
 
 	const stopSelection = watchSelection(root, stage);
 
-	const app = mount(App, { target: root, renderer });
+	const app = mount(App, { target: root, renderer, props: props ?? {} });
 	registerRoot(root);
-	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopGlass, stopHaptics, stopSafeArea, stopTheme, stopSelection };
+	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopGlass, stopHaptics, stopSafeArea, stopTitlebar, stopTheme, stopSelection };
 	return app;
 }
 
 export function stop() {
 	if (!active) return;
-	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopGlass, stopHaptics, stopSafeArea, stopTheme, stopSelection } = active;
+	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopGlass, stopHaptics, stopSafeArea, stopTitlebar, stopTheme, stopSelection } = active;
 	active = null;
 	stopKeys();
 	clearOverlay();
@@ -90,6 +93,7 @@ export function stop() {
 	stopGlass();
 	stopHaptics();
 	stopSafeArea();
+	stopTitlebar();
 	stopTheme();
 	stopSelection();
 	if (stageCatcher) stageCatcher.destroy();

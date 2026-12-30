@@ -449,6 +449,7 @@ export default createRenderer({
 					verticalAlignment: TextInput.AlignVCenter
 					clip: true
 					selectByMouse: true
+					activeFocusOnPress: true
 					font.pixelSize: 14
 					Keys.onPressed: (ev) => { keyEvent(ev.key, ev.text, ev.modifiers) }
 					${PRESSES}
@@ -480,6 +481,7 @@ export default createRenderer({
 					wrapMode: TextEdit.Wrap
 					clip: true
 					selectByMouse: true
+					activeFocusOnPress: true
 					font.pixelSize: 14
 					Keys.onPressed: (ev) => { keyEvent(ev.key, ev.text, ev.modifiers) }
 					${PRESSES}
@@ -883,7 +885,7 @@ export default createRenderer({
 			if (!element.keysBound) {
 				element.keysBound = true;
 				const fireKey = (evType, code, text, modifiers, qtEv) => {
-					const key = normalizeQtKey(code, text);
+					const key = normalizeQtKey(code, text, modifiers);
 					const init = {
 						key,
 						code: key,

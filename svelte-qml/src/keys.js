@@ -221,7 +221,7 @@ export function followFocus(root, stage) {
 	function onKey(type, code, text, modifiers, event) {
 		// Qt reports a held key as let go and pressed again; the DOM only as pressed.
 		if (type === 'keyup' && event.isAutoRepeat) return;
-		const key = normalizeQtKey(code, text);
+		const key = normalizeQtKey(code, text, modifiers);
 		// Shift and the like have no name here, and do not count, as in a browser.
 		if (type === 'keydown' && key) byKeyboard = keyLast = true;
 		const field = target.textInput;
@@ -264,6 +264,10 @@ export function followFocus(root, stage) {
 		setKeysFollowFocus(false);
 		stopPointer();
 		if (heard) listener.leave(heard);
+		// Let go of the focus before the items go: a destroyed item left as
+		// Window.activeFocusItem is a stale QML pointer for the next mount to read.
+		if (listener.focused && listener.focused !== listener) listener.focused.focus = false;
+		listener.focus = false;
 		listener.destroy();
 	};
 }

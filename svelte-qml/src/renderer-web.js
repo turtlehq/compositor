@@ -4,7 +4,7 @@
 import { createRenderer } from 'svelte/renderer';
 import { getAdapter } from './registry.js';
 import { getOverlay } from './overlay.js';
-import { toWebClasses } from './safe-area.js';
+import { toWebClasses } from './web-classes.js';
 import { resolveIcon } from './icons/registry.js';
 import { toDom } from './runs.js';
 import { noGlassOnWeb } from './no-glass.js';
@@ -37,6 +37,23 @@ function getPark() {
 	parkRoot.style.display = 'none';
 	document.body.appendChild(parkRoot);
 	return parkRoot;
+}
+
+function applyStyleDeclarations(el, text) {
+	const next = new Map();
+	if (text) {
+		const probe = document.createElement('div');
+		probe.style.cssText = text;
+		for (let i = 0; i < probe.style.length; i++) {
+			const prop = probe.style[i];
+			next.set(prop, probe.style.getPropertyValue(prop));
+		}
+	}
+	for (const prop of el._sqStyleProps ?? []) {
+		if (!next.has(prop)) el.style.removeProperty(prop);
+	}
+	for (const [prop, value] of next) el.style.setProperty(prop, value);
+	el._sqStyleProps = [...next.keys()];
 }
 
 function flattenClass(value) {
@@ -297,6 +314,13 @@ const webRenderer = createRenderer({
 			el.style.height = `${value}px`;
 			return;
 		}
+		// Layout props (x/y/width/height/order) live on el.style too. A `style:`
+		// directive arrives as a full style attribute, so apply its declarations
+		// individually instead of overwriting the inline geometry.
+		if (name === 'style') {
+			applyStyleDeclarations(el, value == null ? '' : String(value));
+			return;
+		}
 		if (name === 'objectName') {
 			el.setAttribute('data-name', String(value));
 			return;
@@ -332,6 +356,8 @@ const webRenderer = createRenderer({
 			el.value = '';
 		} else if (name === 'order') {
 			el.style.order = '';
+		} else if (name === 'style') {
+			applyStyleDeclarations(el, '');
 		} else el.removeAttribute(name);
 	},
 	hasAttribute(element, name) {

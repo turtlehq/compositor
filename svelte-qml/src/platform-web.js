@@ -192,6 +192,11 @@ export function onWindowPointerDown(fn, opts) {
 	return () => window.removeEventListener('pointerdown', fn, opts);
 }
 
+export function onWindowBlur(fn) {
+	window.addEventListener('blur', fn);
+	return () => window.removeEventListener('blur', fn);
+}
+
 export function setPointerCapture(node, pointerId = 1) {
 	try {
 		dom(node)?.setPointerCapture?.(pointerId);
@@ -219,7 +224,7 @@ export function setBaseUrl() {}
 
 export { dateFormat } from './dates/format-web.js';
 
-export { getTheme, onThemeChange, setTheme } from './theme/theme.js';
+export { getSystemTheme, getTheme, onThemeChange, setTheme } from './theme/theme.js';
 
 /** Put text on the clipboard. */
 export function copyText(text) {
@@ -242,4 +247,21 @@ export function loadImage(src, done) {
 
 export function openUrl(href) {
 	window.open(href, '_blank', 'noopener');
+}
+
+/** The browser's Window Controls Overlay title bar, when installed as an app; otherwise null. */
+export function getTitlebarOverlay() {
+	const overlay = typeof navigator !== 'undefined' ? navigator.windowControlsOverlay : null;
+	if (!overlay?.visible) return null;
+	const rect = overlay.getTitlebarAreaRect?.();
+	return rect ? { left: rect.x, height: rect.height } : null;
+}
+
+/** Native title bar actions belong to the browser. */
+export function startWindowDrag() {
+	return false;
+}
+
+export function toggleWindowZoom() {
+	return false;
 }

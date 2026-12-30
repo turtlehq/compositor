@@ -20,6 +20,39 @@ import { opens } from './runs.js';
 
 export { onViewportResize, onWindowKeyDown, onWindowPointerDown, setPointerCapture, releasePointerCapture };
 
+const WINDOW_BLUR_PROBE = `import QtQuick
+import QtQuick.Window
+Item {
+	visible: false
+	signal blurred()
+	Connections {
+		target: Window.window
+		function onActiveChanged() {
+			if (Window.window && !Window.window.active) blurred()
+		}
+	}
+}`;
+
+/** Calls `fn` when the application window loses focus. */
+export function onWindowBlur(fn) {
+	const stage = getEventStage();
+	if (!stage || typeof Qt === 'undefined' || typeof Qt.createQmlObject !== 'function') return () => {};
+	let probe;
+	try {
+		probe = Qt.createQmlObject(WINDOW_BLUR_PROBE, stage, 'svelte-qml:window-blur');
+	} catch {
+		return () => {};
+	}
+	const handler = () => fn();
+	probe.blurred.connect(handler);
+	return () => {
+		try {
+			probe.blurred.disconnect(handler);
+		} catch {}
+		probe.destroy();
+	};
+}
+
 export function focus(node) {
 	if (!node) return;
 	const target = node.textInput ?? node.item;
@@ -316,6 +349,8 @@ export { setBaseUrl } from './net/url.js';
 export { dateFormat } from './dates/format-qt.js';
 
 export { getSystemTheme, getTheme, onThemeChange, setTheme } from './theme/theme.js';
+
+export { getTitlebarOverlay, startWindowDrag, toggleWindowZoom } from './titlebar.js';
 
 /** Put text on the clipboard. */
 export function copyText(text) {

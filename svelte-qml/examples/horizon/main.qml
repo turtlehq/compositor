@@ -13,7 +13,12 @@ Window {
     height: 900
     visible: true
     color: "#0a0909"
-    title: "Horizon Stage (svelte-qml)"
+    // On macOS draw the workspace bar in the title bar, under the traffic lights.
+    readonly property bool expandedTitlebar: Qt.platform.os === "osx"
+        && Qt.platform.pluginName === "cocoa"
+        && Qt.application.arguments.indexOf("--no-titlebar") < 0
+    flags: expandedTitlebar ? Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint : Qt.Window
+    title: expandedTitlebar ? "" : "Horizon Stage (svelte-qml)"
 
     readonly property var args: Qt.application.arguments
     readonly property bool bench: args.indexOf("--bench") >= 0

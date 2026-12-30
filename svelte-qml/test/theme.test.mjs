@@ -24,6 +24,11 @@ function checkReadable(colors, what) {
 	}
 }
 
+test('theme: web and QML expose the same platform runtime contract', async () => {
+	const [qml, web] = await Promise.all([import('../src/platform.js'), import('../src/platform-web.js')]);
+	assert.deepEqual(Object.keys(web).sort(), Object.keys(qml).sort());
+});
+
 test('theme: text can be read on every accent', () => {
 	for (const scheme of ['light', 'dark']) {
 		checkReadable(buildColors(scheme), scheme);

@@ -20,7 +20,9 @@ export const QT_KEYS = {
 	32: ' ',
 	44: ',',
 	46: '.',
-	47: '/'
+	47: '/',
+	91: '[',
+	93: ']'
 };
 
 const NON_BUBBLING = new Set(['pointerenter', 'pointerleave', 'focus', 'blur', 'mouseenter', 'mouseleave']);
@@ -87,8 +89,23 @@ export function onWindowPointerDown(fn, opts) {
 	return () => windowPointerDownListeners.delete(entry);
 }
 
-export function normalizeQtKey(code, text) {
+const CHORD = 0x04000000 | 0x08000000 | 0x10000000; // Ctrl, Alt, Meta (Qt modifier bits)
+
+export function normalizeQtKey(code, text, modifiers = 0) {
 	if (code in QT_KEYS) return QT_KEYS[code];
+	const chord = (modifiers & CHORD) !== 0;
+	// macOS Option turns letters into symbols in `text` (Option+X sends "≈").
+	// Chords name the key by its code, so shortcuts still match the letter.
+	if (code >= 65 && code <= 90) {
+		const letter = String.fromCharCode(code + 32);
+		if (text && text.length > 0 && (!chord || /^[a-zA-Z]$/.test(text))) return text;
+		return letter;
+	}
+	if (code >= 48 && code <= 57) {
+		const digit = String.fromCharCode(code);
+		if (text && text.length > 0 && (!chord || /^[0-9]$/.test(text))) return text;
+		return digit;
+	}
 	if (text && text.length > 0) return text;
 	return '';
 }
