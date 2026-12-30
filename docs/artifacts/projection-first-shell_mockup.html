@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projection-first shell · mockup</title>
+<!--
+  Mockup: no apps, just projections.
+  Left rail is saved entity lenses. The launcher resolves intent (entities, verbs,
+  lenses) and projects the result into the well. Text selection opens a
+  root-owned Stage overlay with universal actions (Copy, Search, Quote, Say) plus
+  app-scoped formatting actions. Chrome uses Turtle brand tokens; the shell uses
+  Horizon --hl-* tokens. Static model, not the running host.
+-->
+<style>
+:root{
+  color-scheme:light dark;
+  --grey-1:light-dark(#fbfbfb,#0c0c0c);
+  --grey-2:light-dark(#ffffff,#161616);
+  --grey-3:light-dark(#f5f5f5,#1a1a1a);
+  --grey-5:light-dark(#e0e0e0,#2e2e2e);
+  --grey-8:light-dark(#6b6b6b,#8f8f8f);
+  --grey-9:light-dark(#5c5c5c,#aeaeae);
+  --grey-11:light-dark(#161616,#fafafa);
+  --bg:var(--grey-1);
+  --bg-weak:var(--grey-3);
+  --text-strong:var(--grey-11);
+  --text:var(--grey-9);
+  --text-weak:var(--grey-8);
+  --border:var(--grey-5);
+  --link:light-dark(#3b5cf6,#4f8bff);
+  --brand:light-dark(#4f8a74,#7cbfa6);
+  --brand-weak:light-dark(#eaf3ef,#16241f);
+  --danger:light-dark(#b42318,#ff7a70);
+  --mono:"OpenMono","Turtle Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:"Inter",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --hl-layer-0:light-dark(#ebebeb,#0c0c0c);
+  --hl-layer-1:light-dark(#f1f1f1,#121212);
+  --hl-layer-2:light-dark(#f5f5f5,#191919);
+  --hl-layer-3:light-dark(#fafafa,#222222);
+  --hl-layer-3-hover:light-dark(#ededed,#2b2b2b);
+  --hl-tab-active-bg:light-dark(#ffffff,#2b2b2b);
+  --hl-fg:light-dark(#161616,#fafafa);
+  --hl-muted:light-dark(#6b6b6b,#8f8f8f);
+  --hl-border-subtle:light-dark(#e0e0e0,#2e2e2e);
+  --hl-frame:light-dark(#c9c9c9,#444444);
+  --hl-accent:light-dark(#4f8a74,#7cbfa6);
+  --hl-selection:light-dark(#cfe3da,#204237);
+  --hl-radius:6px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 var(--sans)}
+main{max-width:1180px;margin:auto;padding:24px 20px 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:14px}
+h1{font:600 19px var(--mono);color:var(--text-strong);margin:0}
+p{margin:0 0 12px;max-width:74ch}
+.thesis{color:var(--text-weak);font-size:14px}
+button{font:12.5px var(--mono);color:var(--text-strong);background:none;border:1px solid var(--border);padding:6px 10px;cursor:pointer;border-radius:0}
+button:hover{border-color:var(--text-weak)}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.label{font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-weak);margin:0 0 6px}
+.mono{font:11.5px/1.65 var(--mono)}
+
+/* Stage mock */
+.shell-frame{background:var(--hl-layer-0);border:1px solid var(--hl-border-subtle);border-radius:10px;padding:6px;position:relative}
+.window{display:grid;grid-template-columns:58px minmax(0,1fr);height:640px;border-radius:6px;overflow:hidden;background:var(--hl-layer-0);position:relative}
+.rail{background:var(--hl-layer-0);display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;border-right:1px solid var(--hl-border-subtle)}
+.rail .mark{width:30px;height:30px;border-radius:8px;background:var(--brand);color:#fff;display:grid;place-items:center;font:700 13px var(--mono);margin-bottom:8px}
+.rail button.lens{width:38px;height:38px;display:grid;place-items:center;border-radius:8px;border:1px solid transparent;padding:0;background:none;color:var(--hl-muted);position:relative}
+.rail button.lens:hover{background:var(--hl-layer-3-hover);color:var(--hl-fg)}
+.rail button.lens[aria-current="true"]{background:var(--hl-layer-3);border-color:var(--hl-border-subtle);color:var(--hl-fg)}
+.rail button.lens[aria-current="true"]::before{content:"";position:absolute;left:-10px;top:9px;bottom:9px;width:2px;background:var(--hl-accent);border-radius:2px}
+.rail button.lens svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.rail .spacer{flex:1}
+.rail .tip{position:absolute;left:46px;top:50%;transform:translateY(-50%);background:var(--hl-layer-3);color:var(--hl-fg);border:1px solid var(--hl-border-subtle);border-radius:4px;padding:3px 7px;font:10.5px var(--mono);white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s ease}
+.rail button.lens:hover .tip,.rail button.lens:focus-visible .tip{opacity:1}
+
+.shell{display:flex;flex-direction:column;min-width:0;background:var(--hl-layer-1);padding:6px 6px 6px 0;position:relative}
+.wsbar{display:flex;align-items:center;gap:10px;padding:2px 6px 6px;font:11px var(--mono);color:var(--hl-muted)}
+.wsbar .ws{color:var(--hl-fg)}
+.wsbar .crumb{color:var(--hl-muted)}
+.wsbar .grow{flex:1}
+.playchip{display:none;align-items:center;gap:7px;border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);border-radius:999px;padding:3px 5px 3px 9px;font:10.5px var(--mono);color:var(--hl-fg)}
+.playchip.on{display:flex}
+.playchip .eq{display:inline-flex;gap:2px;align-items:flex-end;height:10px}
+.playchip .eq i{width:2px;background:var(--hl-accent);border-radius:1px;animation:eq 900ms ease-in-out infinite}
+.playchip .eq i:nth-child(1){height:4px}
+.playchip .eq i:nth-child(2){height:9px;animation-delay:.15s}
+.playchip .eq i:nth-child(3){height:6px;animation-delay:.3s}
+.playchip.paused .eq i{animation:none;height:3px}
+@keyframes eq{0%,100%{transform:scaleY(.5)}50%{transform:scaleY(1)}}
+.playchip button{border:0;padding:2px 5px;font:10.5px var(--mono);color:var(--hl-muted);border-radius:4px}
+.playchip button:hover{color:var(--hl-fg);background:var(--hl-layer-3-hover)}
+
+.pane{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--hl-layer-2);border:1px solid var(--hl-border-subtle);border-radius:8px;overflow:hidden}
+.tabbar{display:flex;align-items:center;gap:4px;padding:5px 6px 0;min-height:36px;border-bottom:1px solid var(--hl-border-subtle)}
+.tab{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:6px 6px 0 0;font:11.5px var(--mono);color:var(--hl-muted);position:relative;top:1px;border:1px solid transparent;border-bottom:none;cursor:default}
+.tab.active{background:var(--hl-tab-active-bg);color:var(--hl-fg);border-color:var(--hl-border-subtle)}
+.tab .dot{width:6px;height:6px;border-radius:50%;background:var(--hl-accent)}
+.tab .kind{color:var(--hl-muted);font-size:10px}
+.tabbar .add{margin-left:auto;margin-bottom:5px;width:24px;height:24px;display:grid;place-items:center;border:0;color:var(--hl-muted);border-radius:5px;padding:0}
+.tabbar .add:hover{background:var(--hl-layer-3-hover);color:var(--hl-fg)}
+
+.well{flex:1;min-height:0;background:var(--hl-layer-3);overflow:auto;position:relative}
+.proj{min-height:100%;padding:18px 22px 26px;display:flex;flex-direction:column;gap:14px}
+.proj-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:10.5px var(--mono);color:var(--hl-muted)}
+.refpill{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--hl-border-subtle);border-radius:999px;padding:2px 8px 2px 6px;color:var(--hl-fg);background:var(--hl-layer-2)}
+.refpill b{font-weight:600;color:var(--hl-accent)}
+.ladder{margin-left:auto;display:flex;gap:2px;align-items:center}
+.ladder span{padding:2px 5px;border-radius:4px;color:var(--hl-muted)}
+.ladder span.on{background:var(--hl-layer-3-hover);color:var(--hl-fg)}
+.connector{color:var(--hl-border-subtle);padding:0 1px}
+
+/* Projection: note */
+.note h2{font:600 20px/1.25 var(--mono);color:var(--hl-fg);margin:0}
+.note .meta{font:10.5px var(--mono);color:var(--hl-muted);margin:0}
+.note p{font:14.5px/1.7 var(--sans);color:var(--hl-fg);margin:0;max-width:62ch}
+.note .lead{color:var(--hl-fg)}
+.sel-anchor{position:relative;display:inline}
+.sel{background:var(--hl-selection);border-radius:2px;padding:1px 2px;color:var(--hl-fg)}
+.sel-toolbar{position:absolute;left:0;top:-46px;display:flex;align-items:center;gap:1px;padding:4px;border-radius:8px;background:var(--hl-layer-2);border:1px solid var(--hl-border-subtle);box-shadow:0 10px 26px rgba(0,0,0,.28);white-space:nowrap;z-index:4}
+.sel-toolbar::after{content:"";position:absolute;left:18px;top:100%;width:8px;height:8px;background:var(--hl-layer-2);border-right:1px solid var(--hl-border-subtle);border-bottom:1px solid var(--hl-border-subtle);transform:translateY(-4px) rotate(45deg)}
+.sel-toolbar button{border:0;padding:5px 7px;border-radius:5px;font:11.5px var(--mono);color:var(--hl-fg);min-width:26px}
+.sel-toolbar button:hover{background:var(--hl-layer-3-hover)}
+.sel-toolbar button.say{color:var(--hl-accent);font-weight:600}
+.sel-toolbar button.active{background:var(--hl-layer-3-hover);color:var(--hl-accent)}
+.sel-toolbar .sep{width:1px;height:18px;background:var(--hl-border-subtle);margin:0 4px}
+.sel-toolbar .b{font-weight:700}
+.sel-toolbar .i{font-style:italic}
+.sel-toolbar .u{text-decoration:underline}
+.sel-toolbar .s{text-decoration:line-through}
+.toolbar-note{font:10.5px var(--mono);color:var(--hl-muted)}
+
+/* Projection: person */
+.person{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:18px}
+@media (max-width:760px){.person{grid-template-columns:1fr}}
+.person .hero{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.avatar{width:52px;height:52px;border-radius:14px;background:var(--brand-weak);color:var(--hl-accent);display:grid;place-items:center;font:700 15px var(--mono);border:1px solid var(--hl-border-subtle)}
+.person h2{font:600 19px var(--mono);color:var(--hl-fg);margin:0 0 2px}
+.person .role{font:11px var(--mono);color:var(--hl-muted)}
+.facts{display:grid;gap:7px;margin-top:4px}
+.fact{display:grid;grid-template-columns:84px 1fr;gap:8px;font:11.5px var(--mono);padding:6px 8px;background:var(--hl-layer-2);border:1px solid var(--hl-border-subtle);border-radius:6px}
+.fact dt{color:var(--hl-muted)}
+.fact dd{margin:0;color:var(--hl-fg);word-break:break-word}
+.side{display:flex;flex-direction:column;gap:8px}
+.rel{border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);border-radius:6px;padding:8px 10px;display:flex;align-items:center;gap:8px;font:11.5px var(--mono);color:var(--hl-fg)}
+.rel small{color:var(--hl-muted);font-size:10px;display:block}
+.rel .arrow{margin-left:auto;color:var(--hl-muted)}
+.actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.actions button{border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);border-radius:6px;padding:5px 9px;font:11px var(--mono);color:var(--hl-fg)}
+.actions button:hover{border-color:var(--hl-muted)}
+
+/* Projection: event, task, terminal, message, lens */
+.split{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:16px}
+@media (max-width:760px){.split{grid-template-columns:1fr}}
+.bigtime{font:600 26px var(--mono);color:var(--hl-fg);margin:0}
+.event h2,.task h2,.message h2,.lens h2,.terminal h2{font:600 17px var(--mono);color:var(--hl-fg);margin:0}
+.kv{font:11.5px var(--mono);color:var(--hl-muted);display:grid;gap:4px}
+.kv b{color:var(--hl-fg);font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font:10.5px var(--mono);border:1px solid var(--hl-border-subtle);border-radius:999px;padding:2px 8px;color:var(--hl-muted)}
+.checkrow{display:flex;gap:10px;align-items:flex-start;font:14px/1.6 var(--sans);color:var(--hl-fg)}
+.box{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--hl-muted);margin-top:3px;flex:none}
+.code{background:var(--hl-layer-2);border:1px solid var(--hl-border-subtle);border-radius:6px;padding:10px 12px;font:11.5px/1.75 var(--mono);color:var(--hl-fg);white-space:pre-wrap;overflow:auto}
+.code .dim{color:var(--hl-muted)}
+.code .ok{color:var(--hl-accent)}
+.draft{border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);border-radius:6px;padding:10px 12px;font:13px/1.65 var(--sans);color:var(--hl-fg)}
+.lens-list{display:grid;gap:6px}
+.lens-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);border-radius:6px;padding:8px 10px;font:11.5px var(--mono);color:var(--hl-fg)}
+.lens-row:hover{border-color:var(--hl-muted)}
+.lens-row small{color:var(--hl-muted);font-size:10px;display:block}
+.lens-row .when{color:var(--hl-muted);font-size:10px;white-space:nowrap}
+
+/* Launcher */
+.launcher{position:absolute;left:50%;top:56px;transform:translateX(-50%);width:min(620px,calc(100% - 48px));background:var(--hl-layer-2);border:1px solid var(--hl-frame);border-radius:10px;box-shadow:0 18px 48px rgba(0,0,0,.34);z-index:8;overflow:hidden}
+.launcher.empty{top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100% - 64px))}
+.launcher-head{display:none;padding:18px 16px 4px}
+.launcher.empty .launcher-head{display:block}
+.launcher-head .kick{font:10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--hl-muted)}
+.launcher-head h2{font:600 18px/1.3 var(--mono);color:var(--hl-fg);margin:5px 0 0}
+.launcher.empty .launcher-input{padding:12px 15px}
+.launcher.empty .launcher-input input{font-size:14px}
+.starters{display:none;flex-wrap:wrap;gap:6px;padding:2px 15px 13px;border-bottom:1px solid var(--hl-border-subtle)}
+.launcher.empty .starters{display:flex}
+.starters .start-label{width:100%;font:10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--hl-muted);margin-bottom:2px}
+.starters button{border:1px solid var(--hl-border-subtle);background:var(--hl-layer-3);color:var(--hl-fg);border-radius:999px;padding:3px 9px;font:10.5px var(--mono)}
+.starters button:hover{border-color:var(--hl-muted)}
+.well.is-empty{background:var(--hl-layer-3)}
+.launcher-input{display:flex;align-items:center;gap:9px;padding:11px 13px;border-bottom:1px solid var(--hl-border-subtle)}
+.launcher-input .glyph{font:12px var(--mono);color:var(--hl-accent)}
+.launcher-input input{flex:1;background:none;border:0;outline:0;color:var(--hl-fg);font:13px var(--mono)}
+.launcher-input input::placeholder{color:var(--hl-muted)}
+.launcher-input kbd{font:10px var(--mono);color:var(--hl-muted);border:1px solid var(--hl-border-subtle);border-radius:4px;padding:1px 5px;background:var(--hl-layer-3)}
+.launcher-results{max-height:342px;overflow:auto;padding:5px}
+.group-label{font:10px var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--hl-muted);padding:7px 8px 3px}
+.result{width:100%;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:9px;align-items:center;text-align:left;border:0;background:none;border-radius:6px;padding:6px 8px;color:var(--hl-fg);font:12px var(--mono)}
+.result:hover,.result[aria-selected="true"]{background:var(--hl-layer-3-hover)}
+.result .ico{width:24px;height:24px;border-radius:6px;border:1px solid var(--hl-border-subtle);display:grid;place-items:center;font:10px var(--mono);color:var(--hl-muted);background:var(--hl-layer-3)}
+.result .name{color:var(--hl-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.result .name b{font-weight:600}
+.result .sub{color:var(--hl-muted);font-size:10px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.result .type{font:10px var(--mono);color:var(--hl-muted);border:1px solid var(--hl-border-subtle);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.result.verb .type{color:var(--hl-accent);border-color:var(--hl-accent)}
+.launcher-foot{display:flex;gap:12px;align-items:center;padding:7px 12px;border-top:1px solid var(--hl-border-subtle);font:10px var(--mono);color:var(--hl-muted);background:var(--hl-layer-3)}
+.launcher-foot .grow{flex:1}
+.empty-res{padding:16px 10px;font:11.5px var(--mono);color:var(--hl-muted);text-align:center}
+.toast{position:absolute;left:50%;bottom:44px;transform:translateX(-50%) translateY(6px);background:var(--hl-layer-2);border:1px solid var(--hl-border-subtle);border-radius:999px;padding:5px 12px;font:11px var(--mono);color:var(--hl-fg);opacity:0;pointer-events:none;transition:opacity .15s ease,transform .15s ease;z-index:9}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Notes below the mock */
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+@media (max-width:860px){.notes{grid-template-columns:1fr}}
+.card{border:1px solid var(--border);background:var(--bg-weak);padding:13px 14px;border-radius:8px}
+.card h2{font:600 12px var(--mono);color:var(--text-strong);margin:0 0 8px;letter-spacing:.02em}
+.card ul{margin:0;padding-left:16px}
+.card li{font:12px/1.65 var(--sans);margin-bottom:4px}
+.card li code{font:11px var(--mono);color:var(--text-strong)}
+.legend{font-size:12.5px;color:var(--text-weak);margin-top:12px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>No apps, just projections</h1>
+    <p class="thesis">The rail is saved entity lenses. The launcher resolves intent and projects a typed result into the well. Text selection opens one root-owned overlay, with universal actions and app-scoped formatting.</p>
+  </div>
+  <button id="theme" type="button">Theme</button>
+</header>
+
+<div class="shell-frame" aria-label="Horizon Stage mockup">
+  <div class="window">
+    <aside class="rail" aria-label="Lenses">
+      <div class="mark" title="TurtleOS">T</div>
+      <button class="lens" data-lens="inbox" type="button" aria-label="Inbox lens" aria-current="true">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/></svg>
+        <span class="tip">Inbox · kind:message</span>
+      </button>
+      <button class="lens" data-lens="calendar" type="button" aria-label="Calendar lens">
+        <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+        <span class="tip">Calendar · kind:event</span>
+      </button>
+      <button class="lens" data-lens="notes" type="button" aria-label="Notes lens">
+        <svg viewBox="0 0 24 24"><path d="M6 4h9l4 4v12H6z"/><path d="M15 4v4h4M9 12h7M9 16h5"/></svg>
+        <span class="tip">Notes · kind:note</span>
+      </button>
+      <button class="lens" data-lens="library" type="button" aria-label="Library lens">
+        <svg viewBox="0 0 24 24"><path d="M4 6h5l2 2h9v10H4z"/></svg>
+        <span class="tip">Library · shared:file</span>
+      </button>
+      <div class="spacer"></div>
+      <button class="lens" data-lens="new" type="button" aria-label="New window intent">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        <span class="tip">New window · intent</span>
+      </button>
+    </aside>
+
+    <div class="shell">
+      <div class="wsbar">
+        <span class="ws">Today</span>
+        <span class="crumb">/</span>
+        <span class="crumb" id="ws-crumb">Inbox lens</span>
+        <span class="grow"></span>
+        <div class="playchip" id="playchip" role="status" aria-live="polite">
+          <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="playlabel">Reading selection</span>
+          <button id="pausebtn" type="button" title="Pause or resume">Pause</button>
+          <button id="stopbtn" type="button" title="Stop reading">Stop</button>
+        </div>
+      </div>
+
+      <section class="pane">
+        <div class="tabbar" id="tabbar">
+          <div class="tab active" id="tab-main"><span class="dot"></span><span id="tab-title">Inbox</span><span class="kind" id="tab-kind">lens</span></div>
+          <div class="tab" id="tab-prev" hidden><span class="dot" style="background:var(--hl-muted)"></span><span id="tab-prev-title">Q4 planning</span><span class="kind">note</span></div>
+          <button class="add" id="newtab" type="button" title="New window intent">+</button>
+        </div>
+        <div class="well" id="well" aria-live="polite"></div>
+      </section>
+
+      <div class="launcher" id="launcher" role="dialog" aria-label="Intent launcher">
+        <div class="launcher-head">
+          <div class="kick">New window · empty pane</div>
+          <h2>Type an intent, or pick a lens</h2>
+        </div>
+        <div class="launcher-input">
+          <span class="glyph" aria-hidden="true">/</span>
+          <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Type an intent: sam, email sam, new note, kind:event" aria-label="Intent">
+          <kbd>esc</kbd>
+        </div>
+        <div class="starters" id="starters">
+          <span class="start-label">Start from</span>
+          <button type="button" data-project="person">Sam Okafor</button>
+          <button type="button" data-project="note">Q4 planning</button>
+          <button type="button" data-project="note">new note</button>
+          <button type="button" data-project="terminal">new terminal</button>
+          <button type="button" data-project="lens-inbox">Inbox lens</button>
+          <button type="button" data-project="lens-calendar">Calendar lens</button>
+        </div>
+        <div class="launcher-results" id="results" role="listbox" aria-label="Resolved results"></div>
+        <div class="launcher-foot">
+          <span>Enter project</span>
+          <span>↑↓ move</span>
+          <span class="grow"></span>
+          <span id="rescount">0 results</span>
+        </div>
+      </div>
+
+      <div class="toast" id="toast" role="status"></div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <div class="card">
+    <h2>Root owns</h2>
+    <ul>
+      <li>Left rail, window frame, pane chrome, wells, overlay host.</li>
+      <li>One intent resolver for launcher, location bar, command palette, selection popup, CLI, and agent.</li>
+      <li>Universal selection actions: Copy, Search, Quote, Say, plus playback state after the popup closes.</li>
+      <li>Lenses as saved queries over shared kinds, never private worlds.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>Packages own</h2>
+    <ul>
+      <li>Ontology mapping, state, migrations, and command descriptors.</li>
+      <li>Domain actions and their undo semantics: email.compose, calendar.create.</li>
+      <li>Rich formatting for their own surface: <code>prose-qml</code> supplies bold, italic, link, color.</li>
+      <li>Projections of their kinds: message row, event block, note view, file card.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>What this keeps out</h2>
+    <ul>
+      <li>No app grid as the front door. Entering a name projects the entity; it does not launch a destination.</li>
+      <li>No app-owned shell chrome, selection popup, or launcher.</li>
+      <li>No package-specific frame around a launched entity. It climbs the same ladder: card, view, pane, window.</li>
+      <li>No hidden state behind a label: a mix of entity rows and verbs without type cues.</li>
+    </ul>
+  </div>
+</div>
+<p class="legend">Try: <code>sam</code>, <code>email sam</code>, <code>new note</code>, <code>new terminal</code>, <code>kind:event</code>. Click <strong>+</strong> in the tab bar or rail to open an empty pane with the centered intent launcher. Click a rail lens, open an entity, then click <strong>Say</strong> in the selection toolbar and stop playback after the selection clears.</p>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+const DATA = [
+  { id:'person:sam', group:'Entities', type:'person', name:'Sam Okafor', sub:'trellis://people/sam-okafor', href:'people/sam-okafor', keywords:'sam okafor person contact', project:'person' },
+  { id:'note:q4', group:'Entities', type:'note', name:'Q4 planning', sub:'trellis://notes/q4-planning', href:'notes/q4-planning', keywords:'q4 planning note doc', project:'note' },
+  { id:'task:selection', group:'Entities', type:'task', name:'Ship selection popup', sub:'trellis://tasks/selection-popup', href:'tasks/selection-popup', keywords:'ship selection popup task', project:'task' },
+  { id:'event:review', group:'Entities', type:'event', name:'Design review', sub:'trellis://events/design-review', href:'events/design-review', keywords:'design review event meeting', project:'event' },
+  { id:'verb:email', group:'Actions', type:'verb', name:'email sam', sub:'compose a message bound to Sam Okafor', keywords:'email sam message compose send', project:'message' },
+  { id:'verb:note', group:'Actions', type:'verb', name:'new note', sub:'create a note entity and project it as a view', keywords:'new note create write', project:'note' },
+  { id:'verb:term', group:'Actions', type:'verb', name:'new terminal', sub:'spawn a terminal session entity in this pane', keywords:'new terminal shell spawn', project:'terminal' },
+  { id:'verb:search', group:'Actions', type:'verb', name:'search graph for "selection"', sub:'entity search across all kinds', keywords:'search find query graph', project:'search' },
+  { id:'lens:inbox', group:'Lenses', type:'lens', name:'Inbox', sub:'kind:message · saved query', keywords:'inbox email mail message lens', project:'lens-inbox' },
+  { id:'lens:calendar', group:'Lenses', type:'lens', name:'Calendar', sub:'kind:event · saved query', keywords:'calendar event agenda lens', project:'lens-calendar' },
+  { id:'lens:notes', group:'Lenses', type:'lens', name:'Notes', sub:'kind:note · saved query', keywords:'notes note lens', project:'lens-notes' },
+  { id:'lens:library', group:'Lenses', type:'lens', name:'Library', sub:'shared:file · saved query', keywords:'library files file lens', project:'lens-library' }
+];
+
+const state = { selected: 0, items: [], query: '', view: 'lens-inbox', title: 'Inbox', kind: 'lens', empty: false, lastView: 'lens-inbox' };
+const launcher = $('#launcher');
+const well = $('#well');
+const results = $('#results');
+const q = $('#q');
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function filterItems(query) {
+  const t = query.trim().toLowerCase();
+  if (!t) return DATA;
+  const words = t.split(/\s+/);
+  const scored = DATA.map(item => {
+    const hay = (item.name + ' ' + item.type + ' ' + item.sub + ' ' + (item.keywords || '')).toLowerCase();
+    if (words.every(w => hay.includes(w))) return { item, score: 2 };
+    if (words.some(w => hay.includes(w))) return { item, score: 1 };
+    return null;
+  }).filter(Boolean);
+  scored.sort((a, b) => b.score - a.score);
+  return scored.map(x => x.item);
+}
+
+function renderResults() {
+  state.items = filterItems(state.query);
+  if (state.selected >= state.items.length) state.selected = Math.max(0, state.items.length - 1);
+  const groups = [...new Set(state.items.map(i => i.group))];
+  results.innerHTML = '';
+  if (!state.items.length) {
+    results.innerHTML = '<div class="empty-res">No entity, lens, or verb matches. Press Enter to search the graph.</div>';
+    $('#rescount').textContent = '0 results';
+    return;
+  }
+  let idx = 0;
+  for (const g of groups) {
+    const label = document.createElement('div');
+    label.className = 'group-label';
+    label.textContent = g;
+    results.appendChild(label);
+    for (const item of state.items.filter(i => i.group === g)) {
+      const i = idx++;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'result' + (item.type === 'verb' ? ' verb' : '');
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', i === state.selected ? 'true' : 'false');
+      btn.dataset.idx = i;
+      const glyph = { person:'@', note:'#', task:'✓', event:'◷', verb:'▸', lens:'▤' }[item.type] || '·';
+      btn.innerHTML = `<span class="ico" aria-hidden="true">${glyph}</span>
+        <span><span class="name"><b>${esc(item.name)}</b></span><span class="sub">${esc(item.sub)}</span></span>
+        <span class="type">${esc(item.type)}</span>`;
+      btn.addEventListener('click', () => choose(i));
+      results.appendChild(btn);
+    }
+  }
+  $('#rescount').textContent = state.items.length + ' result' + (state.items.length === 1 ? '' : 's');
+  const sel = results.querySelector('[aria-selected="true"]');
+  if (sel) sel.scrollIntoView({ block: 'nearest' });
+}
+
+function refPill(kind, href) {
+  return `<span class="refpill"><b>${esc(kind)}</b>${esc(href)}</span>`;
+}
+
+function ladder(active) {
+  return `<span class="ladder" aria-label="Projection ladder">
+    ${['dot','chip','row','card','view','panel','page'].map(x => `<span class="${x === active ? 'on' : ''}">${x}</span>`).join('<span class="connector">·</span>')}
+  </span>`;
+}
+
+function selectionToolbar() {
+  return `<span class="sel-toolbar" role="toolbar" aria-label="Selection actions" id="seltoolbar">
+    <button type="button" data-act="copy" title="Copy">Copy</button>
+    <button type="button" data-act="search" title="Search graph">Search</button>
+    <button type="button" data-act="quote" title="Quote in note">Quote</button>
+    <button type="button" class="say" data-act="say" title="Read selection aloud">Say</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button type="button" class="b" data-act="bold" title="Bold">B</button>
+    <button type="button" class="i" data-act="italic" title="Italic">I</button>
+    <button type="button" class="u" data-act="underline" title="Underline">U</button>
+    <button type="button" class="s" data-act="strike" title="Strikethrough">S</button>
+    <button type="button" data-act="link" title="Link">Link</button>
+  </span>`;
+}
+
+const VIEWS = {
+  'note': () => ({
+    title:'Q4 planning', kind:'note', crumb:'notes/q4-planning · view', html: `
+      <div class="proj note">
+        <div class="proj-head">${refPill('note','notes/q4-planning')}<span>markdown · edited 2h ago</span>${ladder('view')}</div>
+        <h2>Q4 planning</h2>
+        <p class="meta">Owner: Sam Okafor · shared with 3</p>
+        <p class="lead">The shell stops being a host for apps and becomes a surface for entities.</p>
+        <p>A person, a note, a file, and a command all resolve through the same input. <span class="sel-anchor"><span class="sel" id="seltext">The launcher resolves intent, not apps</span>${selectionToolbar()}</span>, and the result chooses its own projection in the well.</p>
+        <p>Formatting actions stay app-scoped: this note offers bold, italic, link, and color because the prose surface declares them. Copy, Search, Quote, and Say come from root and work on every selectable surface.</p>
+        <p class="toolbar-note">Root-owned overlay: the selection toolbar is mounted above the well, not inside the editor. App actions arrive as command descriptors.</p>
+      </div>` }),
+  'person': () => ({
+    title:'Sam Okafor', kind:'person', crumb:'people/sam-okafor · card', html: `
+      <div class="proj">
+        <div class="proj-head">${refPill('person','people/sam-okafor')}<span>card projection</span>${ladder('card')}</div>
+        <div class="person">
+          <div>
+            <div class="hero">
+              <div class="avatar">SO</div>
+              <div><h2>Sam Okafor</h2><div class="role">Design engineer · Turtle Labs</div></div>
+            </div>
+            <dl class="facts">
+              <div class="fact"><dt>email</dt><dd>sam@turtle.tech</dd></div>
+              <div class="fact"><dt>github</dt><dd>@samokafor</dd></div>
+              <div class="fact"><dt>open tasks</dt><dd>2 · Ship selection popup, Review shell mock</dd></div>
+            </dl>
+            <div class="actions">
+              <button type="button" data-project="message">Email Sam</button>
+              <button type="button" data-project="note">Open planning note</button>
+              <button type="button" data-project="event">Find a time</button>
+            </div>
+          </div>
+          <div class="side">
+            <div class="rel"><span>#</span><span>Q4 planning<small>note · shared</small></span><span class="arrow">→</span></div>
+            <div class="rel"><span>✓</span><span>Ship selection popup<small>task · assigned</small></span><span class="arrow">→</span></div>
+            <div class="rel"><span>◷</span><span>Design review<small>event · attendee</small></span><span class="arrow">→</span></div>
+            <div class="rel"><span>✉</span><span>Re: popup scope<small>message · yesterday</small></span><span class="arrow">→</span></div>
+          </div>
+        </div>
+      </div>` }),
+  'event': () => ({
+    title:'Design review', kind:'event', crumb:'events/design-review · view', html: `
+      <div class="proj event">
+        <div class="proj-head">${refPill('event','events/design-review')}<span>calendar · confirmed</span>${ladder('view')}</div>
+        <div class="split">
+          <div>
+            <p class="bigtime">14:00 - 15:00</p>
+            <h2>Design review</h2>
+            <p>Selection popup placement, focus handoff, and TTS playback state after the selection clears.</p>
+          </div>
+          <div class="kv">
+            <span>date <b>Tue · Dec 30</b></span>
+            <span>calendar <b>turtle.tech</b></span>
+            <span>attendees <b>Sam, Trent, Ada</b></span>
+            <span>linked <b>notes/q4-planning</b></span>
+            <div class="chips"><span class="chip">kind:event</span><span class="chip">shared</span></div>
+          </div>
+        </div>
+      </div>` }),
+  'task': () => ({
+    title:'Ship selection popup', kind:'task', crumb:'tasks/selection-popup · view', html: `
+      <div class="proj task">
+        <div class="proj-head">${refPill('task','tasks/selection-popup')}<span>open · due Jan 4</span>${ladder('view')}</div>
+        <h2>Ship selection popup</h2>
+        <div class="checkrow"><span class="box" aria-hidden="true"></span><span>Make the prose-qml selection toolbar a Stage overlay with universal actions (Copy, Search, Quote, Say) and app-scoped formatting.</span></div>
+        <div class="chips"><span class="chip">prose-qml</span><span class="chip">stage overlay</span><span class="chip">tts</span></div>
+        <div class="kv">
+          <span>owner <b>Sam Okafor</b></span>
+          <span>project <b>Horizon Stage</b></span>
+          <span>related <b>Q4 planning</b></span>
+        </div>
+      </div>` }),
+  'terminal': () => ({
+    title:'new terminal', kind:'terminal', crumb:'sessions/term-7f2 · view', html: `
+      <div class="proj terminal">
+        <div class="proj-head">${refPill('session','sessions/term-7f2')}<span>terminal surface · bound to a session entity</span>${ladder('view')}</div>
+        <div class="code"><span class="dim">~ /turtlehq/compositor</span>
+$ just check
+<span class="ok">✓</span> lint 14 files
+<span class="ok">✓</span> tokens clean
+<span class="ok">✓</span> 12 passed
+<span class="dim">ready in 1.4s</span></div>
+        <p class="toolbar-note">The terminal is not an app destination. The verb created a session entity and projected it as a view in this pane.</p>
+      </div>` }),
+  'message': () => ({
+    title:'email sam', kind:'message', crumb:'messages/draft-31 · view', html: `
+      <div class="proj message">
+        <div class="proj-head">${refPill('draft','messages/draft-31')}<span>verb: email.compose · bound to people/sam-okafor</span>${ladder('view')}</div>
+        <h2>Re: popup scope</h2>
+        <div class="draft">Sam, the overlay spike is up in qml-monaco. The prose surface only publishes selection state and hooks; root owns the popup, Copy, Search, Quote, and Say. Could you try it with a prose selection and stop reading after the selection clears?</div>
+        <div class="chips"><span class="chip">to sam@turtle.tech</span><span class="chip">draft</span><span class="chip">undo: message.edit</span></div>
+      </div>` }),
+  'search': () => ({
+    title:'search: selection', kind:'query', crumb:'query "selection" · entity results', html: `
+      <div class="proj">
+        <div class="proj-head"><span class="refpill"><b>query</b>“selection”</span><span>graph search · 3 kinds</span>${ladder('view')}</div>
+        <h2 style="font:600 17px var(--mono);color:var(--hl-fg);margin:0">3 entities match “selection”</h2>
+        <div class="lens-list">
+          <button class="lens-row" type="button" data-project="task"><span>Ship selection popup<small>task · tasks/selection-popup</small></span><span class="when">open</span></button>
+          <button class="lens-row" type="button" data-project="note"><span>Q4 planning<small>note · notes/q4-planning</small></span><span class="when">2h ago</span></button>
+          <button class="lens-row" type="button" data-project="event"><span>Design review<small>event · events/design-review</small></span><span class="when">Dec 30</span></button>
+        </div>
+      </div>` }),
+  'lens-inbox': () => ({
+    title:'Inbox', kind:'lens', crumb:'Inbox lens · kind:message', html: `
+      <div class="proj lens">
+        <div class="proj-head"><span class="refpill"><b>lens</b>kind:message</span><span>saved query, not a private world</span>${ladder('view')}</div>
+        <h2>Inbox</h2>
+        <div class="lens-list">
+          <button class="lens-row" type="button" data-project="message"><span>Sam Okafor · Re: popup scope<small>message · trellis://messages/draft-31</small></span><span class="when">yesterday</span></button>
+          <button class="lens-row" type="button" data-project="note"><span>Ada · Q4 planning notes<small>message · linked to notes/q4-planning</small></span><span class="when">Mon</span></button>
+          <button class="lens-row" type="button" data-project="event"><span>Calendar · Design review invite<small>message · linked to events/design-review</small></span><span class="when">Mon</span></button>
+        </div>
+      </div>` }),
+  'lens-calendar': () => ({
+    title:'Calendar', kind:'lens', crumb:'Calendar lens · kind:event', html: `
+      <div class="proj lens">
+        <div class="proj-head"><span class="refpill"><b>lens</b>kind:event</span><span>saved query, not a private world</span>${ladder('view')}</div>
+        <h2>Calendar</h2>
+        <div class="lens-list">
+          <button class="lens-row" type="button" data-project="event"><span>Design review<small>event · 14:00 - 15:00 · with Sam, Trent, Ada</small></span><span class="when">Today</span></button>
+          <button class="lens-row" type="button" data-project="event"><span>Launcher critique<small>event · 16:30 - 17:00 · with Ada</small></span><span class="when">Today</span></button>
+          <button class="lens-row" type="button" data-project="event"><span>Spike retro<small>event · 10:00 - 10:30</small></span><span class="when">Thu</span></button>
+        </div>
+      </div>` }),
+  'lens-notes': () => ({
+    title:'Notes', kind:'lens', crumb:'Notes lens · kind:note', html: `
+      <div class="proj lens">
+        <div class="proj-head"><span class="refpill"><b>lens</b>kind:note</span><span>saved query, not a private world</span>${ladder('view')}</div>
+        <h2>Notes</h2>
+        <div class="lens-list">
+          <button class="lens-row" type="button" data-project="note"><span>Q4 planning<small>note · trellis://notes/q4-planning</small></span><span class="when">2h ago</span></button>
+          <button class="lens-row" type="button" data-project="note"><span>Selection popup spike log<small>note · trellis://notes/selection-spike</small></span><span class="when">Tue</span></button>
+          <button class="lens-row" type="button" data-project="note"><span>Shell thesis<small>note · trellis://notes/shell-thesis</small></span><span class="when">Dec 28</span></button>
+        </div>
+      </div>` }),
+  'lens-library': () => ({
+    title:'Library', kind:'lens', crumb:'Library lens · shared:file', html: `
+      <div class="proj lens">
+        <div class="proj-head"><span class="refpill"><b>lens</b>shared:file</span><span>saved query, not a private world</span>${ladder('view')}</div>
+        <h2>Library</h2>
+        <div class="lens-list">
+          <button class="lens-row" type="button" data-project="note"><span>q4-planning.md<small>shared:file · edited 2h ago</small></span><span class="when">markdown</span></button>
+          <button class="lens-row" type="button" data-project="terminal"><span>selection-spike.patch<small>shared:file · 42 lines</small></span><span class="when">diff</span></button>
+          <button class="lens-row" type="button" data-project="event"><span>design-review-notes.pdf<small>shared:file · linked to events/design-review</small></span><span class="when">PDF</span></button>
+        </div>
+      </div>` })
+};
+
+function renderProjection(name) {
+  const make = VIEWS[name] || VIEWS['lens-inbox'];
+  const v = make();
+  if (!state.empty) state.lastView = state.view;
+  state.view = name;
+  state.title = v.title;
+  state.kind = v.kind;
+  state.empty = false;
+  launcher.classList.remove('empty');
+  well.classList.remove('is-empty');
+  well.innerHTML = v.html;
+  $('#tab-title').textContent = v.title;
+  $('#tab-kind').textContent = v.kind;
+  $('#ws-crumb').textContent = v.crumb;
+  const newBtn = $('.rail .lens[data-lens="new"]');
+  if (newBtn && newBtn.hasAttribute('aria-current')) newBtn.removeAttribute('aria-current');
+  wireProjection();
+}
+
+function renderEmpty() {
+  state.empty = true;
+  state.query = '';
+  state.selected = 0;
+  q.value = '';
+  well.classList.add('is-empty');
+  well.innerHTML = '';
+  launcher.classList.add('empty');
+  $('#tab-title').textContent = 'New window';
+  $('#tab-kind').textContent = 'empty';
+  $('#ws-crumb').textContent = 'New window · intent';
+  $$('.rail .lens').forEach(b => b.removeAttribute('aria-current'));
+  const newBtn = $('.rail .lens[data-lens="new"]');
+  if (newBtn) newBtn.setAttribute('aria-current', 'true');
+  renderResults();
+  q.focus();
+}
+
+function wireProjection() {
+  $$('[data-project]', well).forEach(b => b.addEventListener('click', () => {
+    renderProjection(b.dataset.project);
+  }));
+  const tb = $('#seltoolbar');
+  if (tb) {
+    $$('button', tb).forEach(b => b.addEventListener('click', () => {
+      const act = b.dataset.act;
+      if (act === 'say') { startSay(); return; }
+      if (act === 'copy') { toast('Copied 6 words from selected text'); return; }
+      if (act === 'search') { renderProjection('search'); return; }
+      if (act === 'quote') { toast('Quoted in Q4 planning · undo ready'); return; }
+      if (['bold','italic','underline','strike','link'].includes(act)) {
+        b.classList.toggle('active');
+        toast('prose-qml · ' + act + ' · app-scoped command');
+      }
+    }));
+  }
+}
+
+/* TTS: root-owned playback state outlives the selection popup */
+const playchip = $('#playchip');
+const playlabel = $('#playlabel');
+const pausebtn = $('#pausebtn');
+function startSay() {
+  playchip.classList.add('on');
+  playchip.classList.remove('paused');
+  playlabel.textContent = 'Reading selection · local voice';
+  pausebtn.textContent = 'Pause';
+  toast('turtle say via stdin · --background · --duck-priority user');
+}
+pausebtn.addEventListener('click', () => {
+  const paused = playchip.classList.toggle('paused');
+  pausebtn.textContent = paused ? 'Resume' : 'Pause';
+  playlabel.textContent = paused ? 'Reading paused' : 'Reading selection · local voice';
+});
+$('#stopbtn').addEventListener('click', () => {
+  playchip.classList.remove('on', 'paused');
+  toast('Playback stopped');
+});
+
+/* Toast */
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('on'), 1900);
+}
+
+/* Launcher */
+function choose(i) {
+  const item = state.items[i];
+  if (!item) return;
+  renderProjection(item.project);
+  q.value = '';
+  state.query = '';
+  state.selected = 0;
+  renderResults();
+  q.focus();
+}
+q.addEventListener('input', () => { state.query = q.value; state.selected = 0; renderResults(); });
+q.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); if (state.items.length) { state.selected = (state.selected + 1) % state.items.length; renderResults(); } }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); if (state.items.length) { state.selected = (state.selected - 1 + state.items.length) % state.items.length; renderResults(); } }
+  else if (e.key === 'Enter') { e.preventDefault(); choose(state.selected); }
+  else if (e.key === 'Escape') {
+    if (q.value) { q.value = ''; state.query = ''; state.selected = 0; renderResults(); }
+    else if (state.empty) { renderProjection(state.lastView); }
+  }
+});
+$('#newtab').addEventListener('click', () => renderEmpty());
+$$('#starters button').forEach(b => b.addEventListener('click', () => {
+  q.value = '';
+  state.query = '';
+  state.selected = 0;
+  renderProjection(b.dataset.project);
+  renderResults();
+  q.focus();
+}));
+
+/* Rail lenses */
+$$('.rail .lens').forEach(btn => btn.addEventListener('click', () => {
+  const lens = btn.dataset.lens;
+  if (lens === 'new') { renderEmpty(); return; }
+  renderProjection('lens-' + lens);
+  $$('.rail .lens').forEach(b => b.removeAttribute('aria-current'));
+  btn.setAttribute('aria-current', 'true');
+}));
+
+/* Theme */
+$('#theme').addEventListener('click', () => {
+  const root = document.documentElement;
+  const dark = getComputedStyle(document.body).colorScheme !== 'dark';
+  root.style.colorScheme = dark ? 'dark' : 'light';
+});
+
+renderProjection('lens-inbox');
+renderResults();
+</script>
+</body>
+</html>
