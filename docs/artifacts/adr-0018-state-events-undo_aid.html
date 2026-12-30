@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0018 · App state, identity, events, and undo</title>
+<!--
+  Aid chrome: Turtle brand tokens, inlined from ~/turtle/company/brand/system/.
+  Product panels use Horizon --hl-* tokens from DESIGN.md.
+  Companion to ADR-0018 (app state, identity, events, undo).
+  A model of the state contract, not a running core.
+-->
+<style>
+:root{
+  color-scheme:light dark;
+  --grey-1:light-dark(#fbfbfb,#0c0c0c);
+  --grey-2:light-dark(#ffffff,#161616);
+  --grey-3:light-dark(#f5f5f5,#1a1a1a);
+  --grey-5:light-dark(#e0e0e0,#2e2e2e);
+  --grey-8:light-dark(#6b6b6b,#8f8f8f);
+  --grey-9:light-dark(#5c5c5c,#aeaeae);
+  --grey-11:light-dark(#161616,#fafafa);
+  --bg:var(--grey-1);
+  --bg-weak:var(--grey-3);
+  --text-strong:var(--grey-11);
+  --text:var(--grey-9);
+  --text-weak:var(--grey-8);
+  --border:var(--grey-5);
+  --link:light-dark(#3b5cf6,#4f8bff);
+  --brand:light-dark(#4f8a74,#7cbfa6);
+  --danger:light-dark(#b42318,#ff7a70);
+  --mono:"OpenMono","Turtle Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:"Inter",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --hl-layer-0:light-dark(#ebebeb,#0c0c0c);
+  --hl-layer-2:light-dark(#f5f5f5,#191919);
+  --hl-layer-3:light-dark(#fafafa,#222222);
+  --hl-layer-3-hover:light-dark(#ededed,#2b2b2b);
+  --hl-tab-active-bg:light-dark(#ffffff,#2b2b2b);
+  --hl-fg:light-dark(#161616,#fafafa);
+  --hl-muted:light-dark(#6b6b6b,#8f8f8f);
+  --hl-border-subtle:light-dark(#e0e0e0,#2e2e2e);
+  --hl-frame:light-dark(#c9c9c9,#444444);
+  --hl-accent:light-dark(#4f8a74,#7cbfa6);
+  --hl-radius:6px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 var(--sans)}
+main{max-width:1180px;margin:auto;padding:24px 20px 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:14px}
+h1{font:600 19px var(--mono);color:var(--text-strong);margin:0}
+p{margin:0 0 12px;max-width:74ch}
+.thesis{color:var(--text-weak);font-size:14px}
+button{font:12.5px var(--mono);color:var(--text-strong);background:none;border:1px solid var(--border);padding:6px 10px;cursor:pointer;border-radius:0}
+button[aria-pressed="true"]{background:var(--text-strong);color:var(--bg);border-color:var(--text-strong)}
+button:hover{border-color:var(--text-weak)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.label{font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-weak);margin:0 0 6px}
+.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.9fr);gap:20px;align-items:start}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+.panel{border:1px solid var(--border);padding:14px;background:var(--bg-weak)}
+.card{border:1px solid var(--border);background:var(--bg);padding:12px;margin-bottom:12px}
+.card h2{font:600 12px var(--mono);color:var(--text-strong);margin:0 0 8px;letter-spacing:.02em}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.grow{flex:1;min-width:0}
+.mono{font:11.5px/1.65 var(--mono)}
+.kv{display:grid;grid-template-columns:88px minmax(0,1fr);gap:4px 10px;font:11.5px/1.65 var(--mono);color:var(--hl-fg)}
+.kv dt{color:var(--hl-muted)}
+.kv dd{margin:0;word-break:break-all}
+.kv .changed{color:var(--hl-accent)}
+.stage{border:1px solid var(--hl-border-subtle);background:var(--hl-layer-0);border-radius:var(--hl-radius);padding:10px 12px}
+.pin{border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);border-radius:var(--hl-radius);padding:8px 10px;display:flex;align-items:center;gap:8px;font:11.5px var(--mono)}
+.pin .dot{width:8px;height:8px;border-radius:50%;background:var(--hl-accent);flex:none}
+.tag{font:10.5px var(--mono);border:1px solid var(--hl-border-subtle);padding:2px 6px;color:var(--hl-muted);border-radius:3px}
+.tag.ok{color:var(--hl-accent);border-color:var(--hl-accent)}
+.tag.bad{color:var(--danger);border-color:var(--danger)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:760px){.split{grid-template-columns:1fr}}
+.rev{display:flex;align-items:baseline;gap:8px;font:600 14px var(--mono);color:var(--text-strong)}
+.rev small{font:11px var(--mono);color:var(--text-weak);font-weight:400}
+.code{background:var(--hl-layer-2);border:1px solid var(--hl-border-subtle);border-radius:var(--hl-radius);padding:9px 10px;font:11px/1.65 var(--mono);color:var(--hl-fg);white-space:pre-wrap;overflow:auto;margin:0}
+.code .dim{color:var(--hl-muted)}
+.code .key{color:var(--hl-accent)}
+.log{margin:6px 0 0;padding:0;list-style:none;font:11px/1.65 var(--mono);color:var(--text-weak);max-height:164px;overflow:auto}
+.log li{border-top:1px solid var(--border);padding:4px 0;word-break:break-word}
+.log li b{color:var(--text-strong);font-weight:600}
+.stack{display:flex;flex-direction:column-reverse;gap:5px;min-height:86px;padding:8px;border:1px dashed var(--border);background:var(--bg)}
+.entry{border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);border-radius:3px;padding:6px 8px;font:11px/1.45 var(--mono);color:var(--hl-fg);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.entry.corr{border-color:var(--hl-accent)}
+.entry .txn{color:var(--hl-muted);font-size:10px}
+.empty{font:11px var(--mono);color:var(--text-weak);padding:6px 2px}
+.trace{margin:12px 0 0;font:12px/1.5 var(--mono);color:var(--text-strong);border-left:2px solid var(--link);padding-left:10px;min-height:3em}
+.owner{border:1px solid var(--border);padding:9px 10px;background:var(--bg);margin-bottom:8px}
+.owner h3{font:600 11.5px var(--mono);color:var(--text-strong);margin:0 0 3px}
+.owner p{margin:0;font-size:12px}
+.small{font:11px/1.6 var(--mono);color:var(--text-weak);margin:0 0 8px}
+.legend{font-size:12px;color:var(--text-weak);margin-top:10px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>Stable identity, one core, two undo stacks</h1>
+    <p class="thesis">Pins and mentions reference a stable URI, not a path. One app core owns the store, revisions, and events for GUI, CLI, and agent clients. Layout undo and domain undo stay separate but can be correlated by transaction.</p>
+  </div>
+  <button id="theme" type="button">Theme</button>
+</header>
+
+<section class="card" aria-label="Entity identity demo">
+  <h2>1. Identity is separate from locator</h2>
+  <div class="split">
+    <div>
+      <dl class="kv" id="identity"></dl>
+      <div class="row">
+        <button id="move" type="button">Move file</button>
+        <button id="resolveAlias" type="button">Resolve old path</button>
+        <span class="tag" id="aliasState">no alias</span>
+      </div>
+    </div>
+    <div class="stage">
+      <p class="label" style="margin:0 0 6px">Pinned card</p>
+      <div class="pin"><span class="dot"></span><span class="mono" id="pinUri"></span></div>
+      <p class="small" style="margin:8px 0 0" id="pinStatus">Pinned to the stable URI. The card stays valid when the file moves.</p>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+  <div>
+    <section class="card" aria-label="Shared core and events demo">
+      <h2>2. Clients share one core; events follow commit</h2>
+      <div class="row">
+        <div class="rev grow">revision <span id="rev">4</span> <small>one increment per committed transaction</small></div>
+      </div>
+      <div class="bar" role="group" aria-label="Client edits">
+        <button type="button" data-edit="gui">GUI edit</button>
+        <button type="button" data-edit="cli">CLI edit</button>
+        <button type="button" data-edit="agent">Agent stale write (expected 1)</button>
+      </div>
+      <div class="split">
+        <div>
+          <p class="label" style="margin:0 0 4px">Store content</p>
+          <pre class="code" id="store"></pre>
+        </div>
+        <div>
+          <p class="label" style="margin:0 0 4px">Event stream</p>
+          <ul class="log" id="events"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Undo stacks demo">
+      <h2>3. Layout undo and app undo stay separate</h2>
+      <div class="bar" role="group" aria-label="Undo actions">
+        <button type="button" id="compound">Compound: split pane + rename symbol</button>
+        <button type="button" id="appFormat">App: format file</button>
+        <button type="button" id="stageToggle">Stage: toggle sidebar</button>
+      </div>
+      <div class="split">
+        <div>
+          <p class="label" style="margin:0 0 4px">Stage stack (layout)</p>
+          <div class="stack" id="stageStack"></div>
+          <div class="row"><button type="button" data-undo="stage">Undo stage</button></div>
+        </div>
+        <div>
+          <p class="label" style="margin:0 0 4px">App stack (domain)</p>
+          <div class="stack" id="appStack"></div>
+          <div class="row"><button type="button" data-undo="app">Undo app</button></div>
+        </div>
+      </div>
+      <p class="small" style="margin:8px 0 0">Correlated entries share a transaction id and undo together only when they are top on both stacks.</p>
+    </section>
+    <p class="trace" id="trace" aria-live="polite"></p>
+  </div>
+
+  <aside class="panel" aria-label="Deployment modes, ownership, envelope">
+    <p class="label">Deployment modes</p>
+    <div class="owner">
+      <h3>Embedded core</h3>
+      <p>Host runs a builtin or local app. GUI calls the in-process gateway; CLI and agent attach over the local socket with a per-session token.</p>
+    </div>
+    <div class="owner">
+      <h3>Detached CLI</h3>
+      <p>No host. One-shot core under an exclusive store lock, runs one command, exits, reports conflicts.</p>
+    </div>
+    <div class="owner">
+      <h3>App service</h3>
+      <p>Loopback core with per-launch token when multiple clients need live state without a host.</p>
+    </div>
+    <p class="label" style="margin-top:12px">Ownership</p>
+    <div class="owner"><h3>App core</h3><p>Stable URI, locators, store, revisions, transactions, migrations, event log.</p></div>
+    <div class="owner"><h3>Root compositor</h3><p>Stage snapshot, layout and chrome, stage undo.</p></div>
+    <div class="owner"><h3>Host gateway</h3><p>Cross-boundary transactions, correlation, audit, cancellation.</p></div>
+    <p class="label" style="margin-top:12px">Event envelope (last)</p>
+    <pre class="code" id="envelope"></pre>
+  </aside>
+</div>
+<p class="legend">Aid chrome uses Turtle brand tokens. Product panels use Horizon <code>--hl-*</code> tokens. This models the contract in ADR-0018, not a running app core.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const URI='turtle://code/file/01J8Z9V6K4Q2N7R3T5W8X1Y2Z3';
+const movedLocator='workspace://compositor/src/app/main.js';
+const oldLocator='workspace://compositor/src/main.js';
+let moved=false;
+
+function renderIdentity(){
+  const locator=moved?movedLocator:oldLocator;
+  $('#identity').innerHTML=`
+    <dt>stable URI</dt><dd>${URI}</dd>
+    <dt>${moved?'locator':'locator'}</dt><dd class="${moved?'changed':''}">${locator}</dd>
+    <dt>alias</dt><dd class="${moved?'changed':''}">${moved?oldLocator:'(none)'}</dd>
+    <dt>identity</dt><dd>unchanged</dd>`;
+  $('#pinUri').textContent=URI;
+  const tag=$('#aliasState');
+  tag.className='tag '+(moved?'ok':'');
+  tag.textContent=moved?'alias -> old path':'no alias';
+  $('#pinStatus').textContent=moved
+    ? 'File moved. The pin still points at the stable URI and resolves through the updated locator.'
+    : 'Pinned to the stable URI. The card stays valid when the file moves.';
+}
+$('#move').onclick=()=>{
+  moved=!moved;
+  renderIdentity();
+  if(moved){
+    pushEvent('entity.moved',{from:oldLocator,to:movedLocator});
+    setTrace('Move file: stable URI unchanged, locator updated, old locator kept as alias. Pinned card still resolves.');
+  } else {
+    pushEvent('entity.moved',{from:movedLocator,to:oldLocator});
+    setTrace('Move file back: same stable URI, alias clears once the old locator is current again.');
+  }
+};
+$('#resolveAlias').onclick=()=>{
+  if(!moved){setTrace('No alias yet. Move the file first.');return;}
+  setTrace(`Resolve ${oldLocator} -> alias -> ${URI}. Pins and mentions never depended on the path.`);
+};
+
+let revision=4;
+let content='const x = 1;';
+let events=[];
+let lastEnvelope=null;
+function pushEvent(type,payload,origin){
+  const id='evt_01J8'+(revision+100);
+  const ev={id,type,subject:URI,revision,at:'2026-12-30T12:00:00Z',actor:origin==='agent'?'agent':'user',origin,causation:'req_01J8'+(revision+50),payload};
+  events.unshift(ev);
+  events=events.slice(0,12);
+  lastEnvelope=ev;
+  renderCore();
+}
+function renderCore(){
+  $('#rev').textContent=revision;
+  $('#store').innerHTML=`<span class="dim">// revision ${revision}</span>\n<span class="key">${content}</span>`;
+  $('#events').innerHTML=events.map(e=>{
+    const detail=e.payload.change?`${e.payload.change} ${e.payload.path||''}`:Object.entries(e.payload).map(([k,v])=>`${k} ${v}`).join(' · ');
+    return `<li><b>${e.type}</b> rev ${e.revision} · ${e.origin}<br>${detail}</li>`;
+  }).join('')||'<li>No events yet. Every mutation emits after commit.</li>';
+  $('#envelope').textContent=JSON.stringify(lastEnvelope||{waiting:true},null,2);
+}
+function edit(origin, expected){
+  if(expected!==undefined && expected!==revision){
+    setTrace(`${origin}: conflict exit 5. expectedRevision ${expected} but core is at ${revision}. No mutation, no event.`);
+    return;
+  }
+  revision+=1;
+  content=origin==='gui'?'const x = 2;':origin==='cli'?'const x = 2; // cli':'const x = 3;';
+  pushEvent('code.fileChanged',{path:moved?'src/app/main.js':'src/main.js',change:'updated'},origin);
+  setTrace(`${origin}: committed revision ${revision}, event emitted with causation id.`);
+}
+document.querySelectorAll('[data-edit]').forEach(b=>{
+  b.onclick=()=>{
+    const o=b.dataset.edit;
+    if(o==='agent') edit('agent',1);
+    else edit(o);
+  };
+});
+
+let stageStack=[{id:'s1',label:'pin split',txn:null},{id:'s2',label:'focus pane',txn:null}];
+let appStack=[{id:'a1',label:'format main.js',txn:null}];
+let seq=10;
+function renderStacks(){
+  const draw=(stack,el)=>{
+    el.innerHTML=stack.length?stack.map((e,i)=>
+      `<div class="entry ${e.txn?'corr':''}"><span>${i===stack.length-1?'top · ':''}${e.label}</span><span class="txn">${e.txn||'independent'}</span></div>`
+    ).join(''):'<div class="empty">empty</div>';
+  };
+  draw(stageStack,$('#stageStack'));
+  draw(appStack,$('#appStack'));
+}
+$('#compound').onclick=()=>{
+  const txn='txn_7f3a';
+  stageStack.push({id:'s'+(seq++),label:'split pane',txn});
+  appStack.push({id:'a'+(seq++),label:'rename symbol (3 files)',txn});
+  renderStacks();
+  setTrace(`Compound command committed one transaction ${txn}. Both stacks carry correlated entries. Undo together only when top on both.`);
+};
+$('#appFormat').onclick=()=>{
+  appStack.push({id:'a'+(seq++),label:'format file',txn:null});
+  renderStacks();
+  setTrace('App domain edit: format file. If a correlated entry is still pending on stage below, undo stage now conflicts.');
+};
+$('#stageToggle').onclick=()=>{
+  stageStack.push({id:'s'+(seq++),label:'toggle sidebar',txn:null});
+  renderStacks();
+  setTrace('Stage layout edit: toggle sidebar. Independent entry on the stage stack.');
+};
+document.querySelectorAll('[data-undo]').forEach(b=>{
+  b.onclick=()=>{
+    const which=b.dataset.undo;
+    const mine=which==='stage'?stageStack:appStack;
+    const other=which==='stage'?appStack:stageStack;
+    if(!mine.length){setTrace(`Nothing to undo on ${which} stack.`);return;}
+    const top=mine[mine.length-1];
+    if(top.txn){
+      const oTop=other[other.length-1];
+      if(!oTop || oTop.txn!==top.txn){
+        setTrace(`Conflict: correlated ${top.txn} is top on ${which} but not top on the other stack. Undo ${oTop?oTop.label:'the other stack'} first. No silent selective undo.`);
+        return;
+      }
+      mine.pop();other.pop();
+      renderStacks();
+      setTrace(`Undid correlated ${top.txn}: both ${which} and the other stack rolled back together.`);
+      return;
+    }
+    mine.pop();
+    renderStacks();
+    setTrace(`Undid ${top.label} on ${which} stack.`);
+  };
+});
+
+function setTrace(text){$('#trace').textContent=text;}
+$('#theme').onclick=()=>{
+  const r=document.documentElement.style;
+  const dark=r.colorScheme?r.colorScheme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+  r.colorScheme=dark?'light':'dark';
+};
+renderIdentity();
+renderCore();
+renderStacks();
+setTrace('Move the file, edit from a client, and run a compound command. Watch identity, revisions, events, and both undo stacks.');
+</script>
+</body>
+</html>

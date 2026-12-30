@@ -19,8 +19,8 @@
 | [0015](./0015-turtleos-apps-ontology-and-projections.md) | TurtleOS apps: ontology, CLI and GUI projections | Proposed | [aid](../artifacts/adr-0015-turtleos-apps_aid.html) |
 | [0016](./0016-gestures-events-and-shortcuts.md) | Gestures, events, scrolling, and shortcuts at the primitive layer | Proposed | [aid](../artifacts/adr-0016-gestures-events-shortcuts_aid.html) |
 | [0017](./0017-app-command-surface-permissions-trust.md) | App command surface, permissions, and trust | Proposed | [aid](../artifacts/adr-0017-command-surface-trust_aid.html) |
-| [0018](./0018-app-state-identity-events-undo.md) | App state, identity, events, and undo | Proposed | — |
-| [0019](./0019-app-contributions-versioning-conformance.md) | App contributions, versioning, and conformance | Proposed | — |
+| [0018](./0018-app-state-identity-events-undo.md) | App state, identity, events, and undo | Proposed | [aid](../artifacts/adr-0018-state-events-undo_aid.html) |
+| [0019](./0019-app-contributions-versioning-conformance.md) | App contributions, versioning, and conformance | Proposed | [aid](../artifacts/adr-0019-contributions-versioning_aid.html) |
 
 Scaffold: `node ~/.cursor/scripts/adr-scaffold.mjs <slug> --title "…"`
 

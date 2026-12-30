@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0019 · App contributions, versioning, and conformance</title>
+<!--
+  Aid chrome: Turtle brand tokens, inlined from ~/turtle/company/brand/system/.
+  Product panels use Horizon --hl-* tokens from DESIGN.md.
+  Companion to ADR-0019 (app contributions, versioning, conformance).
+  A model of the contribution and verification contract, not the running host.
+-->
+<style>
+:root{
+  color-scheme:light dark;
+  --grey-1:light-dark(#fbfbfb,#0c0c0c);
+  --grey-2:light-dark(#ffffff,#161616);
+  --grey-3:light-dark(#f5f5f5,#1a1a1a);
+  --grey-5:light-dark(#e0e0e0,#2e2e2e);
+  --grey-8:light-dark(#6b6b6b,#8f8f8f);
+  --grey-9:light-dark(#5c5c5c,#aeaeae);
+  --grey-11:light-dark(#161616,#fafafa);
+  --bg:var(--grey-1);
+  --bg-weak:var(--grey-3);
+  --text-strong:var(--grey-11);
+  --text:var(--grey-9);
+  --text-weak:var(--grey-8);
+  --border:var(--grey-5);
+  --link:light-dark(#3b5cf6,#4f8bff);
+  --brand:light-dark(#4f8a74,#7cbfa6);
+  --danger:light-dark(#b42318,#ff7a70);
+  --mono:"OpenMono","Turtle Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:"Inter",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --hl-layer-0:light-dark(#ebebeb,#0c0c0c);
+  --hl-layer-2:light-dark(#f5f5f5,#191919);
+  --hl-layer-3:light-dark(#fafafa,#222222);
+  --hl-layer-3-hover:light-dark(#ededed,#2b2b2b);
+  --hl-tab-active-bg:light-dark(#ffffff,#2b2b2b);
+  --hl-fg:light-dark(#161616,#fafafa);
+  --hl-muted:light-dark(#6b6b6b,#8f8f8f);
+  --hl-border-subtle:light-dark(#e0e0e0,#2e2e2e);
+  --hl-frame:light-dark(#c9c9c9,#444444);
+  --hl-accent:light-dark(#4f8a74,#7cbfa6);
+  --hl-radius:6px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 var(--sans)}
+main{max-width:1180px;margin:auto;padding:24px 20px 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:14px}
+h1{font:600 19px var(--mono);color:var(--text-strong);margin:0}
+p{margin:0 0 12px;max-width:74ch}
+.thesis{color:var(--text-weak);font-size:14px}
+button{font:12.5px var(--mono);color:var(--text-strong);background:none;border:1px solid var(--border);padding:6px 10px;cursor:pointer;border-radius:0}
+button[aria-pressed="true"]{background:var(--text-strong);color:var(--bg);border-color:var(--text-strong)}
+button:hover{border-color:var(--text-weak)}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.label{font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-weak);margin:0 0 6px}
+.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.9fr);gap:20px;align-items:start}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+.panel{border:1px solid var(--border);padding:14px;background:var(--bg-weak)}
+.card{border:1px solid var(--border);background:var(--bg);padding:12px;margin-bottom:12px}
+.card h2{font:600 12px var(--mono);color:var(--text-strong);margin:0 0 8px;letter-spacing:.02em}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.mono{font:11.5px/1.65 var(--mono)}
+.small{font:11px/1.6 var(--mono);color:var(--text-weak);margin:0 0 8px}
+.tag{font:10.5px var(--mono);border:1px solid var(--hl-border-subtle);padding:2px 6px;color:var(--hl-muted);border-radius:3px}
+.tag.ok{color:var(--hl-accent);border-color:var(--hl-accent)}
+.tag.bad{color:var(--danger);border-color:var(--danger)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:760px){.split{grid-template-columns:1fr}}
+.cat{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.cat button{padding:4px 8px;font-size:11px}
+.contribs{display:grid;gap:5px}
+.contrib{border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);border-radius:var(--hl-radius);padding:7px 9px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.contrib.removed{opacity:.45;text-decoration:line-through}
+.contrib .name{font:11.5px var(--mono);color:var(--hl-fg);word-break:break-word}
+.contrib .id{font:10.5px var(--mono);color:var(--hl-muted);display:block}
+.contrib .own{font:10px var(--mono);color:var(--hl-muted);text-align:right;white-space:nowrap}
+.stage{border:1px solid var(--hl-border-subtle);background:var(--hl-layer-0);border-radius:var(--hl-radius);padding:10px 12px}
+.preview{border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);border-radius:var(--hl-radius);padding:9px 10px;font:11.5px/1.6 var(--mono);color:var(--hl-fg)}
+.preview .muted{color:var(--hl-muted)}
+.tree{margin:6px 0 0;padding:9px 10px;border:1px solid var(--border);background:var(--bg);font:11px/1.7 var(--mono);color:var(--text-weak);white-space:pre;overflow:auto}
+.tree b{color:var(--text-strong);font-weight:600}
+.map{display:grid;grid-template-columns:140px 1fr;gap:5px 10px;font:11px/1.7 var(--mono);align-items:center}
+.map .native{color:var(--hl-fg)}
+.map .shared{color:var(--hl-accent)}
+.arrow{color:var(--hl-muted)}
+.checks{display:grid;gap:4px;margin-top:8px}
+.check{display:flex;gap:8px;align-items:center;font:11px/1.55 var(--mono);padding:5px 8px;border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);border-radius:var(--hl-radius)}
+.check .mark{width:16px;flex:none;text-align:center;font-weight:600}
+.check.pass .mark{color:var(--hl-accent)}
+.check.fail .mark{color:var(--danger)}
+.check .detail{color:var(--hl-muted);margin-left:auto;text-align:right;font-size:10.5px}
+.toggle{display:flex;align-items:center;gap:7px;font:11.5px var(--mono);color:var(--text);cursor:pointer;padding:4px 0}
+.toggle input{accent-color:var(--hl-accent)}
+.trace{margin:12px 0 0;font:12px/1.5 var(--mono);color:var(--text-strong);border-left:2px solid var(--link);padding-left:10px;min-height:3em}
+.owner{border:1px solid var(--border);padding:9px 10px;background:var(--bg);margin-bottom:8px}
+.owner h3{font:600 11.5px var(--mono);color:var(--text-strong);margin:0 0 3px}
+.owner p{margin:0;font-size:12px}
+.legend{font-size:12px;color:var(--text-weak);margin-top:10px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>A closed catalog, versioned contracts, one conformance suite</h1>
+    <p class="thesis">Every app contribution is declared, namespaced, owned, and removable. Migrations and aliases keep stored references valid. A shared conformance kit proves command parity, token compliance, and clean disable.</p>
+  </div>
+  <button id="theme" type="button">Theme</button>
+</header>
+
+<div class="layout">
+  <div>
+    <section class="card" aria-label="Contribution catalog demo">
+      <h2>1. Contribution catalog and clean disable</h2>
+      <div class="row">
+        <span class="mono grow">app <b>prose</b> · manifestVersion 2 · apiVersion ^1.0.0</span>
+        <button id="toggleApp" type="button" aria-pressed="true">App enabled</button>
+      </div>
+      <div class="cat" id="cats" role="group" aria-label="Contribution categories"></div>
+      <div class="split">
+        <div>
+          <p class="label" style="margin:0 0 4px">Declared contributions</p>
+          <div class="contribs" id="contribs"></div>
+        </div>
+        <div>
+          <p class="label" style="margin:0 0 4px">Stage preview</p>
+          <div class="stage">
+            <div class="preview" id="preview"></div>
+          </div>
+          <p class="small" style="margin:8px 0 0" id="previewNote">Prose view registers when enabled. Disabling removes every contribution and its subscriptions.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Versioning and migrations demo">
+      <h2>2. Versioning, migrations, and dependencies</h2>
+      <div class="split">
+        <div>
+          <div class="row">
+            <span class="mono" id="storeState"></span>
+            <span class="tag" id="schemaTag"></span>
+          </div>
+          <div class="bar" role="group" aria-label="Migration actions">
+            <button type="button" id="migrate">Migrate store v1 to v2</button>
+            <button type="button" id="migrateFail">Simulate failed migration</button>
+            <button type="button" id="resetStore">Reset</button>
+          </div>
+          <p class="small" id="migNote">Schema versions are stored in the manifest. Opening an older store migrates in a transaction with backup rollback.</p>
+        </div>
+        <div>
+          <div class="row">
+            <span class="mono grow">code requires prose ^1.0.0 (hard)</span>
+            <button type="button" id="proseDep" aria-pressed="true">prose present</button>
+          </div>
+          <p class="small" id="depNote">Hard dependency met. Host resolves load order and enables code.</p>
+          <div class="row">
+            <span class="mono grow">kit requires nothing · optional: graph</span>
+            <span class="tag ok">degraded gracefully</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Conformance kit demo">
+      <h2>3. Conformance kit</h2>
+      <p class="small">Run the shared suite against a fixture app. Break a fixture to see what the kit rejects before review.</p>
+      <div class="split">
+        <div>
+          <label class="toggle"><input type="checkbox" id="breakToken"> Off-token color in a view</label>
+          <label class="toggle"><input type="checkbox" id="breakLabel"> Unlabeled icon button</label>
+          <label class="toggle"><input type="checkbox" id="breakEnvelope"> Mutating command returns wrong envelope</label>
+          <div class="row"><button type="button" id="run">Run conformance suite</button></div>
+        </div>
+        <div>
+          <div class="checks" id="checks"></div>
+          <p class="small" style="margin:8px 0 0" id="score"></p>
+        </div>
+      </div>
+    </section>
+    <p class="trace" id="trace" aria-live="polite"></p>
+  </div>
+
+  <aside class="panel" aria-label="Catalog ownership, shared vocabulary, migrations">
+    <p class="label">Catalog ownership</p>
+    <div class="owner"><h3>Host owns</h3><p>Registry, path validation, resolver, command gateway, keymap, projection ladder, chrome frame, event gateway, task UI, dependency resolution.</p></div>
+    <div class="owner"><h3>App owns</h3><p>Schemas, invariants, handlers, storage and migrations, components, labels, payloads, task logic, platform elements.</p></div>
+    <p class="label" style="margin-top:12px">Shared vocabulary (root-owned)</p>
+    <div class="map">
+      <span class="native">code:file</span><span><span class="arrow">maps to</span> <span class="shared">shared:file</span></span>
+      <span class="native">prose:document</span><span><span class="arrow">maps to</span> <span class="shared">shared:note</span></span>
+      <span class="native">tasks:item</span><span><span class="arrow">maps to</span> <span class="shared">shared:task</span></span>
+    </div>
+    <p class="small" style="margin-top:8px">Cross-app search, recents, mentions, and agent queries target shared kinds. Native kinds stay authoritative inside the app.</p>
+    <p class="label" style="margin-top:12px">Rules worth testing</p>
+    <div class="owner"><h3>No injection</h3><p>An app renders only in its own views and slots. Cross-app UI goes through mentions, drop targets, and palette entries.</p></div>
+    <div class="owner"><h3>Disable is complete</h3><p>Removing an app unregisters contributions, handlers, subscriptions, and tasks. Unknown refs fall back to the generic card.</p></div>
+    <div class="owner"><h3>Every GUI action is a command</h3><p>Settings, context menus, palette items, and drop handlers call descriptors from the command surface.</p></div>
+    <p class="label" style="margin-top:12px">Manifest sketch</p>
+    <pre class="tree"><b>prose/app.json</b>
+  contributions:
+    data      prose:document -> shared:note
+    commands  prose.append, prose.export
+    views     DocumentView, previewCard
+    chrome    bottom: word count
+    input     shortcut: scope prose
+    runtime   event: prose.changed
+              task: export</pre>
+  </aside>
+</div>
+<p class="legend">Aid chrome uses Turtle brand tokens. Product panels use Horizon <code>--hl-*</code> tokens. This models ADR-0019's contribution catalog, versioning rules, and conformance checks.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const CATALOG={
+  Data:[
+    {id:'prose:document',name:'Kind prose:document',own:'app schema · host resolver'},
+    {id:'prose.contains',name:'Relation prose.contains',own:'app schema · host resolver'},
+    {id:'providers.entity',name:'Entity provider prose.files',own:'app resolve · host registry'},
+    {id:'migration.v2',name:'Store migration v1 to v2',own:'app hook · host txn'}
+  ],
+  Commands:[
+    {id:'prose.append',name:'Command prose.append',own:'app handler · host gateway'},
+    {id:'prose.export',name:'Command prose.export (streaming)',own:'app handler · host gateway'},
+    {id:'cli.entry',name:'CLI adapter generated',own:'host adapter'}
+  ],
+  Input:[
+    {id:'key.prose.bold',name:'Shortcut Cmd+B in prose scope',own:'app binding · host keymap'},
+    {id:'gesture.pan',name:'Gesture pan -> prose.pan',own:'app binding · host arbitration'}
+  ],
+  Views:[
+    {id:'view.document',name:'DocumentView for prose:document',own:'app component · host ladder'},
+    {id:'card.preview',name:'Preview card for prose:document',own:'app component · host ladder'}
+  ],
+  Chrome:[
+    {id:'chrome.bottom',name:'Bottom slot: word count',own:'app content · host frame/state'},
+    {id:'chrome.sidebar',name:'Sidebar slot: outline',own:'app content · host frame/state'}
+  ],
+  Shell:[
+    {id:'settings.panel',name:'Settings panel prose.editor',own:'app fields · host frame'},
+    {id:'mention.provider',name:'Mention provider prose:document',own:'app lookup · host overlay'},
+    {id:'drag.payload',name:'Drag payload prose:paragraph',own:'app payload · host arbitration'},
+    {id:'drop.target',name:'Drop target prose:document',own:'app handler · host arbitration'}
+  ],
+  Runtime:[
+    {id:'event.changed',name:'Event prose.changed',own:'app payload · host gateway'},
+    {id:'task.export',name:'Background task export with cancel',own:'app logic · host task UI'}
+  ]
+};
+let category='Data';
+let appEnabled=true;
+let depPresent=true;
+
+function renderCats(){
+  const el=$('#cats');el.innerHTML='';
+  Object.keys(CATALOG).forEach(c=>{
+    const b=document.createElement('button');b.type='button';b.textContent=c;
+    b.setAttribute('aria-pressed',String(c===category));
+    b.onclick=()=>{category=c;renderCats();renderContribs();};
+    el.append(b);
+  });
+}
+function renderContribs(){
+  const el=$('#contribs');el.innerHTML='';
+  CATALOG[category].forEach(item=>{
+    const d=document.createElement('div');
+    d.className='contrib'+(appEnabled?'':' removed');
+    d.innerHTML=`<div><span class="name">${item.name}</span><span class="id">${item.id}</span></div><div class="own">${item.own}</div>`;
+    el.append(d);
+  });
+  const total=Object.values(CATALOG).reduce((n,l)=>n+l.length,0);
+  $('#previewNote').textContent=appEnabled
+    ? `${total} contributions registered. Prose view renders inside host chrome with tokens, focus, and keymap scope.`
+    : 'Disabled: all contributions, handlers, subscriptions, and tasks unregistered. The entity ref now renders the generic card.';
+  $('#preview').innerHTML=appEnabled
+    ? `<span class="muted">${category} · prose app contributed</span><br>${category==='Views'?'DocumentView · focused pane':'Contribution active on host surface'}`
+    : `<span class="muted">generic card fallback</span><br>prose:document 01J8Z9V6K4Q2<br><span class="muted">Open in prose (unavailable)</span>`;
+}
+$('#toggleApp').onclick=()=>{
+  appEnabled=!appEnabled;
+  $('#toggleApp').setAttribute('aria-pressed',String(appEnabled));
+  $('#toggleApp').textContent=appEnabled?'App enabled':'App disabled';
+  renderContribs();
+  setTrace(appEnabled
+    ? 'App enabled: every declared contribution registers from the manifest catalog.'
+    : 'App disabled: contributions unregistered completely. Cross-app refs still resolve as EntityRef and render the generic card.');
+};
+let store='v1';
+let schema=1;
+let migration='idle';
+function renderStore(){
+  const tag=$('#schemaTag');
+  if(migration==='rolledback'){
+    $('#storeState').innerHTML='store at <b>v1</b> · backup restored';
+    tag.className='tag bad';tag.textContent='rollback';
+    $('#migNote').textContent='Failed migration rolled back to backup. The store stays untouched and readable at v1.';
+  } else if(store==='v2'){
+    $('#storeState').innerHTML='store at <b>v2</b> · transaction committed';
+    tag.className='tag ok';tag.textContent='current';
+    $('#migNote').textContent='Migration v1 to v2 committed with a transaction. Older app versions open newer stores read-only.';
+  } else {
+    $('#storeState').innerHTML='store at <b>v1</b> · backed up';
+    tag.className='tag';tag.textContent='older schema';
+    $('#migNote').textContent='Schema versions are stored in the manifest. Opening an older store migrates in a transaction with backup rollback.';
+  }
+}
+$('#migrate').onclick=()=>{
+  store='v2';schema=2;migration='committed';renderStore();
+  setTrace('Migration v1 to v2 committed. Renamed kind aliases keep stored entity refs resolvable until migration completes.');
+};
+$('#migrateFail').onclick=()=>{
+  migration='rolledback';store='v1';schema=1;renderStore();
+  setTrace('Migration failed mid-transaction. Rolled back to backup; no partial state visible.');
+};
+$('#resetStore').onclick=()=>{store='v1';schema=1;migration='idle';renderStore();setTrace('Store reset to v1 for the demo.');};
+
+function renderDep(){
+  $('#proseDep').setAttribute('aria-pressed',String(depPresent));
+  $('#proseDep').textContent=depPresent?'prose present':'prose missing';
+  $('#depNote').textContent=depPresent
+    ? 'Hard dependency met. Host resolves load order and enables code.'
+    : 'Hard dependency unmet. Host disables code with an actionable reason; prose alone keeps running. Optional features degrade.';
+}
+$('#proseDep').onclick=()=>{
+  depPresent=!depPresent;renderDep();
+  setTrace(depPresent?'prose present: code hard dependency satisfied.':'prose missing: code disabled with actionable reason. Dependency cycles are rejected at validation.');
+};
+
+const BASE_CHECKS=[
+  {id:'manifest',name:'Manifest and registry',ok:true,detail:'ids unique, capabilities declared'},
+  {id:'adapters',name:'Command adapters and envelopes',ok:true,detail:'help, --json, exit codes'},
+  {id:'parity',name:'GUI / CLI / agent parity',ok:true,detail:'same result, revision, events'},
+  {id:'state',name:'State contract',ok:true,detail:'revision, conflict, commit events'},
+  {id:'disable',name:'Contribution disable is complete',ok:true,detail:'no leaked handlers or tasks'},
+  {id:'tokens',name:'Token and UI smoke',ok:true,detail:'tokens, a11y, reduced motion'},
+  {id:'locale',name:'Locale and layout',ok:true,detail:'no overflow, labels update'}
+];
+$('#run').onclick=()=>{
+  const breakToken=$('#breakToken').checked;
+  const breakLabel=$('#breakLabel').checked;
+  const breakEnvelope=$('#breakEnvelope').checked;
+  const checks=BASE_CHECKS.map(c=>({...c}));
+  const set=(id,ok,detail)=>{const c=checks.find(x=>x.id===id);c.ok=ok;c.detail=detail;};
+  if(breakEnvelope) set('adapters',false,'mutating call returned missing envelope');
+  if(breakToken) set('tokens',false,'off-token color #ff00aa in view');
+  if(breakLabel) set('tokens',false,'icon button has no accessible name');
+  const failed=checks.filter(c=>!c.ok).length;
+  $('#checks').innerHTML=checks.map(c=>
+    `<div class="check ${c.ok?'pass':'fail'}"><span class="mark">${c.ok?'pass':'fail'}</span><span>${c.name}</span><span class="detail">${c.detail}</span></div>`
+  ).join('');
+  $('#score').textContent=failed?`${failed} check${failed===1?'':'s'} failed. Fix before review or CI merge.`:`${checks.length}/${checks.length} checks passed. The fixture app is conformant.`;
+  setTrace(failed
+    ? `Conformance suite failed ${failed} check${failed===1?'':'s'}. The kit rejects the fixture with actionable detail.`
+    : 'Conformance suite passed. Manifest, command parity, state, disable, tokens, a11y, and locale are green.');
+};
+$('#breakToken').onchange=$('#breakLabel').onchange=$('#breakEnvelope').onchange=()=>{
+  const any=$('#breakToken').checked||$('#breakLabel').checked||$('#breakEnvelope').checked;
+  setTrace(any?'Fixture broken. Run the suite to see which check fails.':'Fixture restored. Run the suite again.');
+};
+
+function setTrace(text){$('#trace').textContent=text;}
+$('#theme').onclick=()=>{
+  const r=document.documentElement.style;
+  const dark=r.colorScheme?r.colorScheme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+  r.colorScheme=dark?'light':'dark';
+};
+renderCats();
+renderContribs();
+renderStore();
+renderDep();
+$('#run').click();
+setTrace('Browse the contribution catalog, disable the app, migrate the store, and run the conformance suite.');
+</script>
+</body>
+</html>
