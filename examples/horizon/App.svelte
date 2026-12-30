@@ -2038,6 +2038,8 @@
   function handleGroupPinView(groupId, paneId, viewId) {
     const gc = groupLayouts[groupId]
     if (!gc?.root || !viewId) return
+    if (pendingUnpin) finishPendingUnpin()
+    const sourceRect = pinSourceRect(paneId, viewId)
     const nextGroup = removeViewFromLayout(gc, viewId)
     if (!nextGroup.root) {
       handleGroupClose(groupId)
@@ -2053,13 +2055,7 @@
     grp.tabs.push(viewId)
     grp.activeTabIndex = grp.tabs.length - 1
     pinConfig = nextPin
-    if (!wasOpen) {
-      pinOpen = true
-      pinRect = pinTargetRect(pinMode)
-      pinScrim = pinMode === 'modal' ? 0.5 : 0
-      pinTintMix = pinMode === 'modal' ? 1 : 0
-      beginPinEnter()
-    }
+    if (!wasOpen) presentPinOpen(sourceRect)
   }
 
   function cycleMotion() {
@@ -2946,7 +2942,7 @@
         y={pinRect.y}
         width={pinRect.w}
         height={pinRect.h}
-        class={`absolute z-30 flex flex-col rounded-[10px] overflow-hidden transition ${pinExiting ? 'duration-160 ease-in' : 'duration-200 ease-out'} ${pinEnterShown ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-98'} ${pinMode === 'modal' ? 'shadow-xl' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
+        class={`absolute z-30 flex flex-col rounded-[10px] overflow-hidden transition ${pinExiting ? 'duration-160 ease-in' : 'duration-200 ease-out'} ${pinEnterShown ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-98'} ${pinMode === 'modal' ? 'shadow-xl' : ''} ${pinTransferActive ? 'pointer-events-none' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
         {#if isGlass}
           <GlassPlate
             x={wsRect.x + pinRect.x}
