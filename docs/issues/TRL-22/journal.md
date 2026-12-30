@@ -17,3 +17,11 @@ The stage live-edit test now focuses a zero-size `formula-cmd` target and sends 
 `window.horizonFormulas` is installed only by the web DEVTOOLS hook. The inline App assignment is gone. Horizon web e2e builds `dist/horizon-e2e` with `DEVTOOLS=1` and a default `dist/horizon-e2e-prod` bundle that must leave the global unset.
 
 `test_deeplyNestedGroupsRenderInteractAndCleanUp` and `test_keyboardDeleteSkipsExitClone` fail at `efc940b4` as well. Baseline write-up: `docs/bugs/2026-12-30-horizon-qml-nested-menu-and-keyboard-clone.md`.
+
+## 2026-12-30 · executor · production bundle and live MCP
+
+Rebuilt `dist/horizon` with `DEVTOOLS` unset. `rg -c horizonFormulas dist/horizon/app.mjs` and `web.mjs` return no matches.
+
+Started a `DEVTOOLS=1` Qt hub from `dist/horizon-devtools` and called MCP `sheet`, `setFormula`, and `resetFormulas`. A linear snappy patch raised revision 1. An invalid `$unknown($t)` patch returned `Unknown function: $unknown` and left last-good `$t` active. `resetFormulas` restored `$bezier($t, 0.2, 0, 0, 1)`.
+
+`trellis issue check TRL-22` still fails the QML criterion because that command runs the full `horizon-stage.test.mjs` suite, which includes the two baseline failures above. The named formula stage test itself passed.
