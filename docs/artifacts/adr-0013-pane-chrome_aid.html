@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0013 · Who owns the pane chrome?</title>
+<!--
+  Aid chrome: Turtle brand tokens, inlined from ~/turtle/company/brand/system/.
+  Product stage: Horizon --hl-* tokens (light/dark), matching DESIGN.md layers.
+  Companion to ADR-0013 and svelte-qml/docs/artifacts/horizon-pane-chrome-contract.md (v0.2).
+  A model of the contract, not the running Stage.
+-->
+<style>
+:root{
+  color-scheme:light dark;
+  --grey-1:light-dark(#fbfbfb,#0c0c0c);
+  --grey-2:light-dark(#ffffff,#161616);
+  --grey-3:light-dark(#f5f5f5,#1a1a1a);
+  --grey-5:light-dark(#e0e0e0,#2e2e2e);
+  --grey-8:light-dark(#6b6b6b,#8f8f8f);
+  --grey-9:light-dark(#5c5c5c,#aeaeae);
+  --grey-11:light-dark(#161616,#fafafa);
+  --bg:var(--grey-1);
+  --bg-weak:var(--grey-3);
+  --text-strong:var(--grey-11);
+  --text:var(--grey-9);
+  --text-weak:var(--grey-8);
+  --border:var(--grey-5);
+  --link:light-dark(#3b5cf6,#4f8bff);
+  --brand:light-dark(#4f8a74,#7cbfa6);
+  --mono:"OpenMono","Turtle Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:"Inter",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --ease-out:cubic-bezier(.23,1,.32,1);
+  /* Horizon stage tokens (repo DESIGN.md family). */
+  --hl-layer-0:light-dark(#ebebeb,#0c0c0c);
+  --hl-layer-2:light-dark(#f5f5f5,#191919);
+  --hl-layer-3:light-dark(#fafafa,#222222);
+  --hl-layer-3-hover:light-dark(#ededed,#2b2b2b);
+  --hl-tab-active-bg:light-dark(#ffffff,#2b2b2b);
+  --hl-fg:light-dark(#161616,#fafafa);
+  --hl-muted:light-dark(#6b6b6b,#8f8f8f);
+  --hl-border-subtle:light-dark(#e0e0e0,#2e2e2e);
+  --hl-frame:light-dark(#c9c9c9,#444444);
+  --hl-accent:light-dark(#4f8a74,#7cbfa6);
+  --hl-radius:6px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 var(--sans)}
+main{max-width:1180px;margin:auto;padding:24px 20px 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:14px}
+h1{font:600 19px var(--mono);color:var(--text-strong);margin:0}
+p{margin:0 0 12px;max-width:74ch}
+.thesis{color:var(--text-weak);font-size:14px}
+button{font:13px var(--mono);color:var(--text-strong);background:none;border:1px solid var(--border);padding:6px 11px;cursor:pointer;border-radius:0}
+button[aria-pressed="true"]{background:var(--text-strong);color:var(--bg);border-color:var(--text-strong)}
+button:hover{border-color:var(--text-weak)}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.label{font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-weak);margin:0 0 6px}
+.layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(240px,.85fr);gap:20px;align-items:start}
+@media (max-width:860px){.layout{grid-template-columns:1fr}}
+.panel{border:1px solid var(--border);padding:14px;background:var(--bg-weak)}
+/* Stage mock */
+#stage{position:relative;height:430px;background:var(--hl-layer-0);border:1px solid var(--border);overflow:hidden;font-family:var(--sans)}
+.pane{position:absolute;inset:10px;background:var(--hl-layer-2);border:1px solid var(--hl-border-subtle);border-radius:calc(var(--hl-radius) + 2px);padding:7px;display:flex;flex-direction:column;gap:6px}
+.tabs{display:flex;align-items:center;gap:4px;height:26px;flex:0 0 auto}
+.tab{height:24px;padding:0 10px;border-radius:4px;font:11px/24px var(--mono);color:var(--hl-muted);border:1px solid transparent;background:none;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--hl-tab-active-bg);color:var(--hl-fg);border-color:var(--hl-border-subtle)}
+.tab-add{width:24px;height:24px;padding:0;border-radius:4px;color:var(--hl-muted);border:1px solid transparent;background:none;font:13px var(--mono)}
+.toolbar{display:flex;align-items:center;gap:4px;height:28px;padding:0 5px;border:1px solid var(--hl-border-subtle);border-radius:4px;background:var(--hl-tab-active-bg);flex:0 0 auto}
+.tb-btn{width:24px;height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;border:1px solid transparent;background:none;color:var(--hl-muted);font:12px var(--mono)}
+.tb-btn:hover{background:var(--hl-layer-3-hover);border-color:var(--hl-border-subtle);color:var(--hl-fg)}
+.tb-btn[aria-pressed="true"]{color:var(--hl-accent);border-color:var(--hl-border-subtle);background:var(--hl-layer-3-hover)}
+.tb-field{flex:1;min-width:0;height:24px;display:flex;align-items:center;gap:6px;padding:0 7px;border-radius:4px;background:transparent;color:var(--hl-fg);font:11px var(--mono);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tb-field span{color:var(--hl-muted)}
+.tb-status{font:11px var(--mono);color:var(--hl-muted);padding:0 4px;flex:0 0 auto}
+.tb-sep{width:1px;height:14px;background:var(--hl-border-subtle);flex:0 0 auto}
+.body{flex:1;min-height:0;display:flex;gap:6px}
+.rail{width:32px;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0;background:var(--hl-layer-3);border:1px solid var(--hl-frame);border-radius:var(--hl-radius);transition:width 160ms var(--ease-out),opacity 160ms var(--ease-out),border-color 160ms var(--ease-out)}
+.rail.closed{width:0;opacity:0;border-color:transparent;padding:0;overflow:hidden}
+.rail-btn{width:24px;height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;border:1px solid transparent;background:none;color:var(--hl-muted);font:11px var(--mono);flex:0 0 auto}
+.rail-btn:hover{background:var(--hl-layer-3-hover);color:var(--hl-fg)}
+.rail-btn[aria-pressed="true"]{color:var(--hl-accent);border-color:var(--hl-border-subtle);background:var(--hl-layer-3-hover)}
+.rail-spacer{flex:1}
+.col{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
+.sidebar{width:176px;flex:0 0 auto;background:var(--hl-layer-3);border:1px solid var(--hl-frame);border-radius:var(--hl-radius);display:flex;flex-direction:column;overflow:hidden;transition:width 200ms var(--ease-out),opacity 200ms var(--ease-out),border-color 200ms var(--ease-out)}
+.sidebar.closed{width:0;opacity:0;border-color:transparent}
+.bottom{flex:0 0 auto;height:142px;max-width:100%;background:var(--hl-layer-3);border:1px solid var(--hl-frame);border-radius:var(--hl-radius);display:flex;flex-direction:column;overflow:hidden;transition:height 200ms var(--ease-out),opacity 200ms var(--ease-out),border-color 200ms var(--ease-out)}
+.bottom.closed{height:0;opacity:0;border-color:transparent}
+.bottom-head{height:28px;display:flex;align-items:center;gap:6px;padding:0 6px 0 8px;border-bottom:1px solid var(--hl-border-subtle);font:600 11px var(--mono);color:var(--hl-fg);flex:0 0 auto}
+.bottom-tabs{display:flex;align-items:center;gap:3px;margin-left:4px}
+.bottom-tab{height:20px;padding:0 6px;border-radius:3px;border:1px solid transparent;background:none;color:var(--hl-muted);font:10.5px var(--mono)}
+.bottom-tab[aria-pressed="true"]{background:var(--hl-tab-active-bg);border-color:var(--hl-border-subtle);color:var(--hl-fg)}
+.bottom-body{flex:1;min-height:0;padding:6px 10px;overflow:auto;font:11px/1.7 var(--mono);color:var(--hl-muted)}
+.bottom-body b{color:var(--hl-fg);font-weight:500}
+.floatdoc{position:absolute;right:26px;top:104px;width:264px;height:172px;z-index:5;background:var(--hl-layer-2);border:1px solid var(--hl-frame);border-radius:var(--hl-radius);box-shadow:0 10px 30px rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden}
+.floatdoc[hidden]{display:none}
+.float-head{height:28px;display:flex;align-items:center;gap:6px;padding:0 4px 0 9px;background:var(--hl-tab-active-bg);border-bottom:1px solid var(--hl-border-subtle);font:11px var(--mono);color:var(--hl-fg);flex:0 0 auto}
+.float-head .sp{flex:1}
+.float-body{flex:1;min-height:0;padding:8px 10px;background:var(--hl-layer-3);font:11px/1.7 var(--mono);color:var(--hl-fg);overflow:auto}
+.alignbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.alignbar button{padding:4px 8px;font-size:11px}
+.side-head{height:28px;display:flex;align-items:center;gap:6px;padding:0 8px;border-bottom:1px solid var(--hl-border-subtle);font:600 11px var(--mono);color:var(--hl-fg);flex:0 0 auto}
+.side-head .dot{width:8px;height:8px;border:1px solid var(--hl-muted);border-radius:2px;flex:0 0 auto}
+.side-body{flex:1;min-height:0;padding:4px;overflow:auto;font:11.5px/1.9 var(--mono)}
+.tree-row{display:flex;align-items:center;gap:5px;padding:0 5px;border-radius:3px;color:var(--hl-muted);white-space:nowrap}
+.tree-row.active{background:var(--hl-layer-3-hover);color:var(--hl-fg)}
+.tree-row .tw{width:8px;display:inline-block;color:var(--hl-muted)}
+.tree-row.indent{padding-left:18px}
+.well{flex:1;min-width:0;background:var(--hl-layer-3);border:1px solid var(--hl-frame);border-radius:var(--hl-radius);overflow:hidden;padding:10px 12px;font:12px/1.85 var(--mono);color:var(--hl-fg)}
+.well .ln{display:flex;gap:14px;white-space:pre}
+.well .num{width:14px;text-align:right;color:var(--hl-muted);user-select:none}
+.well .c{color:var(--hl-muted)}
+.well .k{color:var(--hl-accent)}
+.trace{margin:12px 0 0;font:12.5px/1.5 var(--mono);color:var(--text-strong);border-left:2px solid var(--link);padding-left:10px;min-height:3em}
+.snap{font:11px/1.6 var(--mono);color:var(--text-weak);margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.owners{display:grid;gap:8px}
+.owner{border:1px solid var(--border);padding:9px 10px;background:var(--bg)}
+.owner h2{font:600 12px var(--mono);color:var(--text-strong);margin:0 0 3px}
+.owner p{margin:0;font-size:12px}
+.owner code{font:11px var(--mono);color:var(--text-strong)}
+.log{margin:10px 0 0;padding:0;list-style:none;font:11px/1.7 var(--mono);color:var(--text-weak);max-height:118px;overflow:auto}
+.log li{border-top:1px solid var(--border);padding:3px 0}
+.legend{font-size:12px;color:var(--text-weak);margin-top:10px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>Who owns the pane chrome?</h1>
+    <p class="thesis">The app supplies the toolbar descriptor and the sidebar content. Stage owns the frame, layout, motion, open state, and commands. The same commands reach the pointer, keyboard, and agent.</p>
+  </div>
+  <button id="theme" type="button">Theme</button>
+</header>
+
+<p class="label">Try a pane</p>
+<div class="bar" id="scenes" role="group" aria-label="Pane kinds">
+  <button type="button" data-scene="code" aria-pressed="true">Code pane</button>
+  <button type="button" data-scene="prose" aria-pressed="false">Prose pane</button>
+  <button type="button" id="railBtn" aria-pressed="true">Icon rail</button>
+  <button type="button" id="floatBtn" aria-pressed="false">Float preview.md</button>
+  <button type="button" id="agent" aria-pressed="false">Agent toggles sidebar</button>
+</div>
+
+<div class="layout">
+  <section aria-label="Stage model">
+    <div id="stage">
+      <div class="pane">
+        <div class="tabs" role="tablist" aria-label="Pane tabs">
+          <button class="tab" role="tab" aria-selected="true" id="tabA">main.js</button>
+          <button class="tab" role="tab" aria-selected="false" id="tabB">preview.md</button>
+          <button class="tab-add" type="button" aria-label="New tab">+</button>
+        </div>
+        <div class="toolbar" id="toolbar" role="toolbar" aria-label="Editor toolbar"></div>
+        <div class="body">
+          <nav class="rail" id="rail" aria-label="Activity rail"></nav>
+          <aside class="sidebar" id="leftSide" aria-label="Left sidebar">
+            <div class="side-head"><span class="dot" aria-hidden="true"></span><span id="leftTitle">Explorer</span></div>
+            <div class="side-body" id="leftBody"></div>
+          </aside>
+          <div class="col">
+            <div class="well" id="well" aria-label="View content"></div>
+            <section class="bottom" id="bottom" aria-label="Bottom panel">
+              <div class="bottom-head">
+                <span class="dot" aria-hidden="true"></span>
+                <span id="bottomTitle">Timeline</span>
+                <span class="bottom-tabs" id="bottomTabs"></span>
+                <span style="flex:1"></span>
+                <button class="tb-btn" type="button" id="bottomCollapse" aria-label="Collapse bottom panel" title="Collapse bottom panel">×</button>
+              </div>
+              <div class="bottom-body" id="bottomBody"></div>
+            </section>
+          </div>
+          <aside class="sidebar closed" id="rightSide" aria-label="Right sidebar">
+            <div class="side-head"><span class="dot" aria-hidden="true"></span><span id="rightTitle">Outline</span></div>
+            <div class="side-body" id="rightBody"></div>
+          </aside>
+        </div>
+      </div>
+      <div class="floatdoc" id="floatdoc" hidden aria-label="Floating document preview.md">
+        <div class="float-head"><span class="dot" aria-hidden="true"></span><span>preview.md</span><span class="sp"></span><button class="tb-btn" type="button" id="floatClose" aria-label="Close floating document" title="Close">×</button></div>
+        <div class="float-body"><b># Preview</b><br>A floating document is the window projection of an entity, not a pane chrome slot. The host owns its frame, z-order, and focus.</div>
+      </div>
+    </div>
+    <p class="trace" id="trace" aria-live="polite"></p>
+    <p class="snap" id="snap" aria-live="polite"></p>
+  </section>
+
+  <aside class="panel" aria-label="Ownership and commands">
+    <p class="label">Who decides what</p>
+    <div class="owners">
+      <div class="owner">
+        <h2>App supplies</h2>
+        <p><code>paneChrome(ctx)</code> descriptor: toolbar controls, field, status, sidebar metadata, and <code>chromeSlots[key]</code> renderers such as the file tree.</p>
+      </div>
+      <div class="owner">
+        <h2>Stage owns</h2>
+        <p>Toolbar row, sidebar card frame, toggle buttons, width clamp, presence motion, focus order, clipping, and the root overlay host for menus.</p>
+      </div>
+      <div class="owner">
+        <h2>Snapshot and commands</h2>
+        <p><code>chrome.left.open</code>, <code>width</code>, <code>activeItemId</code> live in <code>StageSnapshot</code>. Toggles, resizes, item picks, and toolbar actions are <code>StageCommands</code> with origin and undo.</p>
+      </div>
+    </div>
+    <p class="label" style="margin-top:12px">Bottom slot alignment</p>
+    <div class="alignbar" id="alignbar" role="group" aria-label="Bottom panel alignment">
+      <button type="button" data-align="justify" aria-pressed="true">Justify</button>
+      <button type="button" data-align="center" aria-pressed="false">Center</button>
+      <button type="button" data-align="left" aria-pressed="false">Left</button>
+      <button type="button" data-align="right" aria-pressed="false">Right</button>
+    </div>
+    <p class="label" style="margin-top:12px">Command log</p>
+    <ul class="log" id="log"></ul>
+  </aside>
+</div>
+<p class="legend">Aid chrome uses Turtle brand tokens. The stage model uses Horizon <code>--hl-*</code> tokens. This is the v0.3 pane chrome contract behind ADR-0013, not the running Stage.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const SCENES={
+  code:{
+    tabs:['main.js','preview.md'],
+    toolbar:{label:'Editor toolbar',field:'src / editor / main.js',status:'Saved',
+      controls:[{id:'find',glyph:'⌕',label:'Find in file'},{id:'split',glyph:'◫',label:'Split pane'}]},
+    left:{label:'Explorer',icon:'◧',width:176,defaultOpen:true},
+    right:{label:'Outline',icon:'◨',width:164,defaultOpen:false,items:['greet','handler','render']},
+    bottom:{label:'Timeline',icon:'history',height:142,defaultOpen:true,align:'justify',maxWidth:460,
+      items:['Timeline','Problems'],content:'timeline'},
+    rail:{side:'left',width:32,items:[
+      {id:'files',glyph:'▤',label:'Explorer',target:'left',content:'file-tree'},
+      {id:'search',glyph:'⌕',label:'Search',target:'left',content:'search'},
+      {id:'outline',glyph:'≡',label:'Outline',target:'right',content:'outline'},
+      {id:'settings',glyph:'⚙',label:'Settings',target:'right',group:'bottom',content:'settings'}
+    ]},
+    well:'code'
+  },
+  prose:{
+    tabs:['preview.md','main.js'],
+    toolbar:{label:'Prose toolbar',field:'preview.md',status:'Edited',
+      controls:[{id:'bold',glyph:'B',label:'Bold'},{id:'link',glyph:'↗',label:'Link'},{id:'comment',glyph:'◌',label:'Comment'}]},
+    left:{label:'Pages',icon:'◧',width:168,defaultOpen:false,items:['Daily note','Ideas','Reading list']},
+    right:{label:'Outline',icon:'◨',width:164,defaultOpen:true,items:['Prose title','Interactive blocks','Callouts']},
+    bottom:{label:'DevTools',icon:'terminal',height:142,defaultOpen:false,align:'center',maxWidth:460,
+      items:['Console','Events'],content:'devtools'},
+    rail:{side:'left',width:32,items:[
+      {id:'pages',glyph:'▤',label:'Pages',target:'left',content:'pages'},
+      {id:'outline',glyph:'≡',label:'Outline',target:'right',content:'outline'}
+    ]},
+    well:'prose'
+  }
+};
+let scene='code', open={left:true,right:false}, width={left:176,right:164}, activeItem={left:'main.js',right:null},
+  bottomOpen=true, bottomActive='Timeline', railOn=true, railActive='files', floated=false, log=[], agentPulse=false;
+function current(){return SCENES[scene]}
+function pushLog(cmd,origin){
+  log.unshift((origin==='agent'?'agent · ':'user · ')+cmd);
+  log=log.slice(0,8);
+  $('#log').innerHTML=log.map(l=>'<li>'+l+'</li>').join('');
+}
+function iconBtn(id,glyph,label,pressed){
+  const b=document.createElement('button');b.type='button';b.className='tb-btn';b.dataset.id=id;b.title=label;b.setAttribute('aria-label',label);b.textContent=glyph;
+  if(pressed!==undefined){b.setAttribute('aria-pressed',String(Boolean(pressed)))}
+  return b;
+}
+function renderToolbar(){
+  const s=current(), t=$('#toolbar'); t.innerHTML=''; t.setAttribute('aria-label',s.toolbar.label);
+  if(s.left){const b=iconBtn('toggle-left',s.left.icon,'Toggle '+s.left.label,open.left);b.onclick=()=>toggle('left','user');t.append(b)}
+  s.toolbar.controls.forEach(c=>{const b=iconBtn(c.id,c.glyph,c.label);b.onclick=()=>{pushLog(`chrome.invokeToolbarAction ${c.id}`,'user');paint()};t.append(b)});
+  const sep=document.createElement('span');sep.className='tb-sep';t.append(sep);
+  const f=document.createElement('div');f.className='tb-field';f.innerHTML='<span>›</span>'+s.toolbar.field;t.append(f);
+  const st=document.createElement('span');st.className='tb-status';st.textContent=s.toolbar.status;t.append(st);
+  if(s.bottom){const b=iconBtn('toggle-bottom','▭','Toggle '+s.bottom.label,bottomOpen);b.onclick=()=>toggleBottom('user');t.append(b)}
+  if(s.right){const b=iconBtn('toggle-right',s.right.icon,'Toggle '+s.right.label,open.right);b.onclick=()=>toggle('right','user');t.append(b)}
+}
+function railItemFor(side){
+  const s=current();
+  if(!railOn || !s.rail) return null;
+  return s.rail.items.find(i=>i.id===railActive && i.target===side) || null;
+}
+function renderRail(){
+  const s=current(), r=$('#rail');
+  if(!s.rail || !railOn){r.classList.add('closed');r.innerHTML='';return}
+  r.classList.remove('closed');
+  const top=s.rail.items.filter(i=>i.group!=='bottom'), bottom=s.rail.items.filter(i=>i.group==='bottom');
+  r.innerHTML='';
+  const add=(item)=>{const b=iconBtn('rail-'+item.id,item.glyph,item.label,item.id===railActive);b.className='rail-btn';b.onclick=()=>selectRail(item);r.append(b)};
+  top.forEach(add);
+  const sp=document.createElement('span');sp.className='rail-spacer';r.append(sp);
+  bottom.forEach(add);
+}
+function selectRail(item){
+  if(item.id===railActive){
+    if(current()[item.target]) toggle(item.target,'user');
+    return;
+  }
+  railActive=item.id;
+  if(current()[item.target]) open[item.target]=true;
+  pushLog(`chrome.selectRailItem ${item.id}`,'user');
+  paint();
+}
+function renderSidebar(side){
+  const s=current(), desc=s[side], card=$('#'+(side==='left'?'leftSide':'rightSide'));
+  if(!desc){card.classList.add('closed');return}
+  card.classList.toggle('closed',!open[side]);
+  card.style.width=open[side]?width[side]+'px':'0px';
+  const railItem=railItemFor(side);
+  const key=railItem?.content || (desc.slot || side);
+  $('#'+side+'Title').textContent=railItem?railItem.label:desc.label;
+  const body=$('#'+(side==='left'?'leftBody':'rightBody'));
+  if(key==='file-tree'){
+    const rows=[['▾','workspace',0,''],['▾','src',1,''],['','main.js',2,'active'],['','editor.ts',2,''],['▸','components',2,''],['','preview.md',1,''],['','package.json',1,'']];
+    body.innerHTML=rows.map(([tw,name,depth,cls])=>`<div class="tree-row ${depth>=2?'indent':''} ${cls}"><span class="tw">${tw}</span>${name}</div>`).join('');
+  }else if(key==='search'){
+    body.innerHTML=['Find in files','src/main.js:3  greet','src/editor.ts:18  paneChrome','preview.md:4  chromeSlots'].map(x=>`<div class="tree-row">${x}</div>`).join('');
+  }else if(key==='settings'){
+    body.innerHTML=['Theme','Tabs and toolbar','Motion','Shortcuts'].map(x=>`<div class="tree-row">${x}</div>`).join('');
+  }else{
+    const items=key==='outline'?(s.right?.items||[]):key==='pages'?(s.left?.items||[]):(desc.items||[]);
+    body.innerHTML=items.map(it=>`<div class="tree-row ${it===activeItem[side]?'active':''}">${it}</div>`).join('');
+  }
+}
+function renderBottom(){
+  const s=current(), card=$('#bottom');
+  if(!s.bottom){card.classList.add('closed');return}
+  const align=s.bottom.align || 'justify';
+  card.classList.toggle('closed',!bottomOpen);
+  card.style.height=bottomOpen?s.bottom.height+'px':'0px';
+  card.style.alignSelf=align==='center'?'center':align==='left'?'flex-start':align==='right'?'flex-end':'stretch';
+  card.style.width=align==='justify'?'100%':Math.min(s.bottom.maxWidth||460,620)+'px';
+  card.style.maxWidth='100%';
+  $('#bottomTitle').textContent=bottomActive || s.bottom.label;
+  const tabs=$('#bottomTabs');tabs.innerHTML='';
+  (s.bottom.items||[]).forEach(it=>{
+    const b=document.createElement('button');b.type='button';b.className='bottom-tab';b.textContent=it;b.setAttribute('aria-pressed',String(it===bottomActive));
+    b.onclick=()=>{bottomActive=it;pushLog(`chrome.setBottomItem ${it}`,'user');paint()};
+    tabs.append(b);
+  });
+  const body=$('#bottomBody');
+  if(s.bottom.content==='timeline'){
+    body.innerHTML=bottomActive==='Problems'
+      ?'<b>Problems</b><br>No problems in this workspace.'
+      :'<b>Timeline</b><br>09:12 opened main.js<br>09:14 split pane<br>09:15 toggled Explorer';
+  }else{
+    body.innerHTML=bottomActive==='Events'
+      ?'<b>Events</b><br>StageSnapshot changed · chrome.bottom.open = '+bottomOpen
+      :'<b>Console</b><br>0 errors · 12 events · StageSnapshot live';
+  }
+}
+function renderWell(){
+  const s=current();
+  if(s.well==='code'){
+    $('#well').innerHTML=`<div class="ln"><span class="num">1</span><span class="c">// Horizon Stage + pane chrome contract</span></div><div class="ln"><span class="num">2</span><span></span></div><div class="ln"><span class="num">3</span><span><span class="k">export function</span> greet(name) {</span></div><div class="ln"><span class="num">4</span><span>  return \`hello, \${name}\`</span></div><div class="ln"><span class="num">5</span><span>}</span></div>`;
+  }else{
+    $('#well').innerHTML=`<div class="ln"><span class="num">1</span><span># Preview</span></div><div class="ln"><span class="num">2</span><span></span></div><div class="ln"><span class="num">3</span><span>The chrome (tabs, toolbar, sidebars, bottom, rail) comes from Stage.</span></div><div class="ln"><span class="num">4</span><span>The bottom slot renders an app content key such as timeline or devtools.</span></div><div class="ln"><span class="num">5</span><span>Floating docs are window projections, not a chrome slot.</span></div>`;
+  }
+}
+function paint(){
+  $$('#scenes [data-scene]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===scene)));
+  $('#railBtn').setAttribute('aria-pressed',String(railOn));
+  $('#floatBtn').setAttribute('aria-pressed',String(floated));
+  $('#agent').setAttribute('aria-pressed',String(agentPulse));
+  const s=current();
+  $('#tabA').textContent=s.tabs[0];$('#tabB').textContent=s.tabs[1];
+  renderToolbar();renderRail();renderSidebar('left');renderSidebar('right');renderWell();renderBottom();
+  $('#floatdoc').hidden=!floated;
+  $$('#alignbar [data-align]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.align===(s.bottom?.align||'justify'))));
+  const snap={paneId:'p1',viewId:scene==='code'?'v-main':'v-notes',chrome:{
+    left:{open:open.left,width:width.left,activeItemId:activeItem.left},
+    right:{open:open.right,width:width.right,activeItemId:activeItem.right},
+    bottom:s.bottom?{open:bottomOpen,height:s.bottom.height,activeItemId:bottomActive,align:s.bottom.align}:null,
+    rail:s.rail&&railOn?{activeItemId:railActive}:null
+  },floating:floated?[{id:'f1',entityRef:'turtle://preview.md',focused:true}]:[]};
+  $('#snap').textContent='StageSnapshot = '+JSON.stringify(snap);
+  $('#trace').textContent=`${s.toolbar.label} · app descriptor: ${s.toolbar.controls.length} controls, ${s.left?s.left.label:'no left sidebar'}, ${s.right?s.right.label:'no right sidebar'}, ${s.bottom?s.bottom.label+' aligned '+s.bottom.align:'no bottom slot'}${s.rail&&railOn?', rail '+railActive:''}.`;
+}
+function toggle(side,origin){
+  if(!current()[side]) return;
+  open[side]=!open[side];
+  pushLog(`chrome.toggleSidebar ${side} open=${open[side]}`,origin);
+  agentPulse=origin==='agent'?true:false;
+  paint();
+}
+function toggleBottom(origin){
+  if(!current().bottom) return;
+  bottomOpen=!bottomOpen;
+  pushLog(`chrome.toggleBottom open=${bottomOpen}`,origin);
+  paint();
+}
+function setScene(next){
+  scene=next;
+  const s=SCENES[scene];
+  open.left=Boolean(s.left?.defaultOpen);open.right=Boolean(s.right?.defaultOpen);
+  bottomOpen=Boolean(s.bottom?.defaultOpen);
+  bottomActive=s.bottom?.items?.[0]||null;
+  railActive=s.rail?.items?.[0]?.id||null;
+  activeItem.left=null;agentPulse=false;floated=false;
+  paint();
+}
+$('#scenes').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b) return;
+  if(b.id==='agent'){toggle('left','agent');return}
+  if(b.id==='railBtn'){railOn=!railOn;paint();return}
+  if(b.id==='floatBtn'){floated=!floated;pushLog(floated?'window.float preview.md':'window.close preview.md','user');paint();return}
+  if(b.dataset.scene){setScene(b.dataset.scene)}
+});
+$('#alignbar').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b) return;
+  const s=current();if(!s.bottom) return;
+  s.bottom.align=b.dataset.align;
+  pushLog(`paneChrome.bottom.align = ${b.dataset.align}`,'user');
+  paint();
+});
+$('#bottomCollapse').addEventListener('click',()=>toggleBottom('user'));
+$('#floatClose').addEventListener('click',()=>{floated=false;pushLog('window.close preview.md','user');paint()});
+$('#theme').addEventListener('click',()=>{
+  const r=document.documentElement.style;
+  const dark=r.colorScheme?r.colorScheme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+  r.colorScheme=dark?'light':'dark';
+});
+paint();
+</script>
+</body>
+</html>

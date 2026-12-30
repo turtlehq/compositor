@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-0013 · Where does the smart part live?</title>
+<!--
+  Aid chrome: Turtle brand tokens, inlined from ~/turtle/company/brand/system/.
+  Stage: architecture diagram for ADR-0013 (self-similar UI: entities, projections, one stage contract).
+  No product UI in this aid; boxes are the layer model, not the rendered interface.
+-->
+<style>
+:root{
+  color-scheme: light dark;
+  --grey-1: light-dark(#fbfbfb,#0c0c0c);
+  --grey-3: light-dark(#f5f5f5,#1a1a1a);
+  --grey-5: light-dark(#e0e0e0,#2e2e2e);
+  --grey-8: light-dark(#6b6b6b,#8f8f8f);
+  --grey-9: light-dark(#5c5c5c,#aeaeae);
+  --grey-11: light-dark(#161616,#fafafa);
+  --bg: var(--grey-1);
+  --bg-weak: var(--grey-3);
+  --text-strong: var(--grey-11);
+  --text: var(--grey-9);
+  --text-weak: var(--grey-8);
+  --border: var(--grey-5);
+  --link: light-dark(#3b5cf6,#4f8bff);
+  --brand: light-dark(#4f8a74,#7cbfa6);
+  --accent-soft: light-dark(#eef0ff,#1e2440);
+  --mono: "OpenMono","Turtle Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans: "Inter",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --ease-out: cubic-bezier(.23,1,.32,1);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 var(--sans)}
+main{max-width:1180px;margin:auto;padding:24px 20px 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:14px}
+h1{font:600 19px var(--mono);color:var(--text-strong);margin:0}
+p{margin:0 0 12px;max-width:72ch}
+.thesis{color:var(--text-weak);font-size:14px}
+button{font:13px var(--mono);color:var(--text-strong);background:none;border:1px solid var(--border);padding:6px 11px;cursor:pointer;border-radius:0}
+button[aria-pressed="true"]{background:var(--text-strong);color:var(--bg);border-color:var(--text-strong)}
+button:hover{border-color:var(--text-weak)}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.label{font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-weak);margin:0 0 6px}
+.layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(220px,.9fr);gap:20px;align-items:start}
+@media (max-width:820px){.layout{grid-template-columns:1fr}}
+.panel{border:1px solid var(--border);padding:14px;background:var(--bg-weak)}
+.root{display:flex;flex-direction:column;gap:10px}
+.band{border:1px solid var(--border);padding:10px 12px;background:var(--bg);transition:border-color 150ms var(--ease-out),background 150ms var(--ease-out)}
+.band h2{font:600 13px var(--mono);color:var(--text-strong);margin:0 0 2px}
+.band .where{font:11px var(--mono);color:var(--text-weak);margin:0 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:11.5px var(--mono);border:1px solid var(--border);padding:3px 7px;color:var(--text);background:var(--bg-weak)}
+.connector{font:11px var(--mono);color:var(--text-weak);text-align:center;line-height:1}
+.clients{display:flex;flex-direction:column;gap:10px}
+.client{border:1px solid var(--border);padding:10px 12px;background:var(--bg-weak);transition:border-color 150ms var(--ease-out),background 150ms var(--ease-out)}
+.client h2{font:600 13px var(--mono);color:var(--text-strong);margin:0 0 2px}
+.client p{margin:0;font-size:12.5px}
+.client .tag{display:inline-block;font:10.5px var(--mono);border:1px solid var(--border);padding:1px 5px;margin-left:6px;color:var(--text-weak);vertical-align:middle}
+.band.hot,.client.hot{border-color:var(--link);background:var(--accent-soft)}
+.note{margin:10px 0 0;font:12.5px var(--mono);color:var(--text-strong);min-height:2.6em;border-left:2px solid var(--link);padding-left:10px}
+.ladder{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:8px}
+@media (max-width:700px){.ladder{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.rung{border:1px solid var(--border);background:var(--bg);padding:8px;text-align:left;min-height:62px;display:flex;flex-direction:column;gap:3px;font:11.5px var(--mono)}
+.rung[aria-pressed="true"]{border-color:var(--brand);background:var(--bg);color:var(--text);box-shadow:inset 0 0 0 1px var(--brand)}
+.rung[aria-pressed="true"] b{color:var(--text-strong)}
+.rung b{color:var(--text-strong);font-weight:600}
+.rung span{color:var(--text-weak);font-size:10.5px;line-height:1.3}
+.rung .uri{font-size:10px;color:var(--text-weak);overflow-wrap:anywhere}
+.desc{margin-top:10px;font-size:13px;color:var(--text);min-height:2.6em}
+table{border-collapse:collapse;width:100%;margin-top:14px;font:12px var(--mono)}
+th,td{text-align:left;padding:6px 9px;border-bottom:1px solid var(--border);vertical-align:top}
+th{font-weight:400;color:var(--text-weak)}
+td{color:var(--text-strong)}
+.legend{font-size:12px;color:var(--text-weak);margin-top:10px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Where does the smart part live?</h1>
+  <button id="theme" type="button">Theme</button>
+</header>
+<p class="thesis">Root owns the contracts and primitives: one entity model, one resolver, one stage snapshot and command set. Apps own domain state and choose a projection. The agent reads the same snapshot and calls the same commands as the pointer.</p>
+
+<p class="label">Try a request</p>
+<div class="bar" id="scenarios" role="group" aria-label="Example requests">
+  <button type="button" data-s="mention" aria-pressed="true">Type @</button>
+  <button type="button" data-s="location" aria-pressed="false">Location bar</button>
+  <button type="button" data-s="hover" aria-pressed="false">Hover a tab</button>
+  <button type="button" data-s="drag" aria-pressed="false">Drag a mention to a pane</button>
+  <button type="button" data-s="agent" aria-pressed="false">Agent splits a pane</button>
+</div>
+
+<div class="layout">
+  <section class="panel" aria-label="Root layers">
+    <p class="label">Root · shared contracts</p>
+    <div class="root">
+      <div class="band" id="b-chrome">
+        <h2>Chrome &amp; primitives</h2>
+        <p class="where">svelte-qml/src/bits + shared layers · Qt and web</p>
+        <div class="chips">
+          <span class="chip">tabs / pane cards</span>
+          <span class="chip">overlay + portal host</span>
+          <span class="chip">mention input</span>
+          <span class="chip">combobox</span>
+          <span class="chip">location bar</span>
+          <span class="chip">entity pill / card</span>
+        </div>
+      </div>
+      <div class="connector" aria-hidden="true">↕ same resolver in every surface</div>
+      <div class="band" id="b-resolver">
+        <h2>Resolver &amp; registry</h2>
+        <p class="where">platform-agnostic JS · resolve(query) → EntityRef[] · actions open / split / insert / pin</p>
+        <div class="chips">
+          <span class="chip">graph search</span>
+          <span class="chip">files &amp; recents</span>
+          <span class="chip">commands</span>
+          <span class="chip">open tabs</span>
+          <span class="chip">stale-reply guard</span>
+        </div>
+      </div>
+      <div class="connector" aria-hidden="true">↕ resolves to an entity reference</div>
+      <div class="band" id="b-host">
+        <h2>Host contract</h2>
+        <p class="where">src/lib/core · StageSnapshot + StageCommands + event stream · undoable</p>
+        <div class="chips">
+          <span class="chip">workspaces → panes → tabs → views</span>
+          <span class="chip">focus + dwell history</span>
+          <span class="chip">open / move / split / resize</span>
+          <span class="chip">style / shortcut edits</span>
+          <span class="chip">drag payload = entity ref</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="panel" aria-label="Clients">
+    <p class="label">Clients · not root</p>
+    <div class="clients">
+      <div class="client" id="c-ui">
+        <h2>Interface</h2>
+        <p>Pointer, keyboard, drag, focus. Renders projections and issues commands.</p>
+      </div>
+      <div class="client" id="c-agent">
+        <h2>turtle-agent <span class="tag">client</span></h2>
+        <p>Reads the same snapshot and events; its tools map onto the same commands. Loop, tools and history stay in its server.</p>
+      </div>
+      <div class="client" id="c-apps">
+        <h2>Apps &amp; views</h2>
+        <p>prose-qml, turtle-agent, music. Own domain state; render a projection; never re-implement chrome, mentions or drag payloads.</p>
+      </div>
+    </div>
+    <p class="note" id="note" aria-live="polite"></p>
+  </aside>
+</div>
+
+<section class="panel" style="margin-top:20px" aria-label="Projection ladder">
+  <p class="label">One entity, climbed through projections · turtle://adr-0025</p>
+  <p style="font-size:13px">The same reference wears a different projection at each size. The drag payload never changes; the drop target picks the projection.</p>
+  <div class="ladder" id="ladder" role="group" aria-label="Projections"></div>
+  <p class="desc" id="desc" aria-live="polite"></p>
+</section>
+
+<table>
+  <thead><tr><th>Belongs at root</th><th>Stays with the app</th></tr></thead>
+  <tbody>
+    <tr><td>tab chrome, pane cards, overlay host</td><td>what a view shows and its domain state</td></tr>
+    <tr><td>mention input, location bar, combobox</td><td>which providers and shortcuts an app contributes</td></tr>
+    <tr><td>resolver + provider registry</td><td>agent loop, tools, model calls, chat history</td></tr>
+    <tr><td>StageSnapshot, StageCommands, events, undo</td><td>how a projection is drawn inside a pane</td></tr>
+    <tr><td>drag payload (entity reference)</td><td>what a drop means for the entity's content</td></tr>
+  </tbody>
+</table>
+<p class="legend">Aid chrome uses Turtle brand tokens. No product surfaces are shown; this is the layer model behind ADR-0013.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const bands=['b-chrome','b-resolver','b-host','c-ui','c-agent','c-apps'];
+const SCENES={
+  mention:{
+    hot:['b-chrome','b-resolver','c-apps'],
+    text:'Typing @ in prose or any input calls resolve(). The mention popup is the smallest projection of the shared resolver; Qt uses the mention-input controller, web uses its JS twin.'
+  },
+  location:{
+    hot:['b-chrome','b-resolver','b-host','c-ui'],
+    text:'The location bar is the same input primitive with graph, file, recents and command providers. Enter turns the entity reference into an open / split / pin command.'
+  },
+  hover:{
+    hot:['b-chrome','b-host'],
+    text:'Hovering a tab asks the host for a view thumbnail. The overlay host renders it above pane and tab-strip clipping; the tab chrome only owns hover intent.'
+  },
+  drag:{
+    hot:['b-chrome','b-host','c-ui','c-apps'],
+    text:'Dragging a mention carries the entity reference, not a rendered pill. A drop on a tab bar opens a view; on a pane edge it splits; on empty space it floats.'
+  },
+  agent:{
+    hot:['b-host','c-agent','b-resolver'],
+    text:'The agent reads the same StageSnapshot and events (what is in each pane, arrangement, dwell time) and issues the same split command the pointer would. No parallel API, same undo entries.'
+  }
+};
+const RUNGS=[
+  {id:'pill',label:'pill',sub:'inline, in text',desc:'Smallest projection: a mention inside prose, a comment, or an input. Carries the entity reference; the resolver produced it.'},
+  {id:'card',label:'card',sub:'list / search result',desc:'A row in search, recents, or a sidebar. Same reference, more context: title, kind, path.'},
+  {id:'view',label:'view',sub:'a tab’s content',desc:'The entity rendered as a full view inside a tab. The app owns what this looks like.'},
+  {id:'pane',label:'pane',sub:'split or single',desc:'A view placed by the host layout. Splitting or moving it is a StageCommand with undo.'},
+  {id:'window',label:'window',sub:'floated or pinned',desc:'The same view floated or carried in the pin overlay. Chassis changes do not remount the view.'},
+  {id:'workspace',label:'workspace',sub:'desk / workspace',desc:'The outermost container the agent can observe and rearrange: workspaces, panes, tabs, focus and dwell.'}
+];
+let scene='mention', rung=0;
+function paint(){
+  bands.forEach(id=>$('#'+id).classList.remove('hot'));
+  SCENES[scene].hot.forEach(id=>$('#'+id).classList.add('hot'));
+  $('#note').textContent=SCENES[scene].text;
+  $$('#scenarios button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===scene)));
+}
+$('#scenarios').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return; scene=b.dataset.s; paint();
+});
+$('#ladder').innerHTML=RUNGS.map((r,i)=>`<button type="button" class="rung" data-i="${i}" aria-pressed="${i===rung}"><b>${r.label}</b><span>${r.sub}</span><span class="uri">turtle://adr-0025</span></button>`).join('');
+function paintRung(){
+  $$('#ladder .rung').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.i)===rung)));
+  $('#desc').textContent=RUNGS[rung].desc;
+}
+$('#ladder').addEventListener('click',e=>{
+  const b=e.target.closest('.rung'); if(!b) return; rung=Number(b.dataset.i); paintRung();
+});
+$('#theme').addEventListener('click',()=>{
+  const r=document.documentElement.style;
+  const dark=r.colorScheme?r.colorScheme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+  r.colorScheme=dark?'light':'dark';
+});
+paint(); paintRung();
+</script>
+</body>
+</html>

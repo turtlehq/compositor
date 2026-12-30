@@ -14,6 +14,9 @@
 | [0010](./0010-motion-and-direct-manipulation.md) | Motion and direct manipulation | Proposed | [mock](../artifacts/flat-layout-motion_mockup.html) |
 | [0011](./0011-pin-overlay-and-coalesced-ops.md) | Persistent pin overlay and coalesced ops | Proposed | [mock](../artifacts/flat-layout-motion_mockup.html) |
 | [0012](./0012-shared-layout-core-and-pane-vantage.md) | Shared layout core, two renderers, and pane vantage | Proposed | [aid](../artifacts/adr-0012-shared-core-and-pane-vantage_aid.html) |
+| [0013](./0013-entity-projections-and-stage-contract.md) | Self-similar UI: entities, projections, and one stage contract | Proposed | [aid](../artifacts/adr-0013-self-similar-ui_aid.html) · [chrome aid](../artifacts/adr-0013-pane-chrome_aid.html) |
+| [0015](./0015-turtleos-apps-ontology-and-projections.md) | TurtleOS apps: ontology, CLI and GUI projections | Proposed | [aid](../artifacts/adr-0015-turtleos-apps_aid.html) |
+| [0016](./0016-gestures-events-and-shortcuts.md) | Gestures, events, scrolling, and shortcuts at the primitive layer | Proposed | [aid](../artifacts/adr-0016-gestures-events-shortcuts_aid.html) |
 
 Scaffold: `node ~/.cursor/scripts/adr-scaffold.mjs <slug> --title "…"`
 
