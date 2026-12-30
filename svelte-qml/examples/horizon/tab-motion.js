@@ -9,6 +9,7 @@ import {
   curveByName,
   snappy
 } from './group-motion.js'
+import { evaluateTreeField, treeOverrideActive } from './formula-sheet.js'
 
 export { TAB_GEOMETRY_MS, HOVER_MS }
 
@@ -52,8 +53,18 @@ function finiteOr(value, fallback) {
  */
 export function resolveTabMotion(effectiveMotion, motionOptions = {}, options = {}) {
   const opts = motionOptions || {}
-  const configured = Math.max(0, finiteOr(opts.tabGeometryMs, TAB_GEOMETRY_MS))
+  const settingsDuration = Math.max(0, finiteOr(opts.tabGeometryMs, TAB_GEOMETRY_MS))
   const hoverBase = Math.max(0, finiteOr(opts.hoverMs, HOVER_MS))
+  const liveDuration = treeOverrideActive('tabsMove', 'durationMs')
+    ? evaluateTreeField('tabsMove', 'durationMs', { tabGeometryMs: settingsDuration, hoverMs: hoverBase })
+    : treeOverrideActive('tabs', 'durationMs')
+      ? evaluateTreeField('tabs', 'durationMs', { tabGeometryMs: settingsDuration, hoverMs: hoverBase })
+      : null
+  const configured = liveDuration == null ? settingsDuration : Math.max(0, liveDuration)
+  const liveHover = treeOverrideActive('tabs', 'hoverMs')
+    ? evaluateTreeField('tabs', 'hoverMs', { tabGeometryMs: settingsDuration, hoverMs: hoverBase })
+    : null
+  const resolvedHover = liveHover == null ? hoverBase : Math.max(0, liveHover)
   const curveSource = options.curveName ?? opts.tabCurve ?? 'snappy'
   const curveName = canonicalCurveName(curveSource)
   const curve = curveByName(curveName) || CURVE_FALLBACK
@@ -64,7 +75,7 @@ export function resolveTabMotion(effectiveMotion, motionOptions = {}, options = 
   else if (reduced) durationMs = Math.min(REDUCED_TAB_MAX_MS, configured)
   const snap = instant || durationMs <= 0
   const closeMs = snap ? 0 : Math.round(durationMs * 0.8)
-  const hoverMs = effectiveMotion === 'full' ? (options.hoverMs != null ? Math.max(0, finiteOr(options.hoverMs, hoverBase)) : hoverBase) : 0
+  const hoverMs = effectiveMotion === 'full' ? (options.hoverMs != null ? Math.max(0, finiteOr(options.hoverMs, resolvedHover)) : resolvedHover) : 0
   return {
     durationMs,
     closeMs,

@@ -34,9 +34,9 @@
     toggleMaximizedView
   } from '../../src/vendor/horizon-core.js'
   import {
-    computeTabFlipDeltas,
-    easeLayout
+    computeTabFlipDeltas
   } from '../../src/vendor/formula-motion.js'
+  import { easeLayout } from './formula-sheet.js'
   import Stage from './Stage.svelte'
   import SettingsDialog from './SettingsDialog.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'

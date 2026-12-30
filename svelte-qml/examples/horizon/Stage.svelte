@@ -17,6 +17,7 @@
   import { tick as hapticTick } from '../../src/haptics.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from './scroll-motion.js'
   import { curveByName, shouldSnapLayout } from './group-motion.js'
+  import { easeTab } from './formula-sheet.js'
   import {
     resolveTabMotion,
     createTabSlideTrack,
@@ -66,7 +67,6 @@
     computeTabFlipDeltas,
     contentRectForPane,
     createSpringRectState,
-    easeTab,
     GHOST_LERP_SPEED,
     lerpRect,
     resolveAnimationLeaf,

@@ -1,5 +1,5 @@
 // TurtleOS/Hyprland-derived group-tab motion tokens and reveal-underneath helpers.
-import { cubicBezier } from './scroll-motion.js'
+import { curveFn, sampleNamedCurve } from './formula-sheet.js'
 
 // Brand curve tokens (motion-catalog): Snappy is --ease-tab, Out Expo is --ease-layout.
 export const SNAPPY_POINTS = [0.2, 0, 0, 1]
@@ -40,28 +40,23 @@ export function canonicalCurveName(name = 'snappy') {
 }
 
 export function easeOutCirc(t) {
-  if (t <= 0) return 0
-  if (t >= 1) return 1
-  return Math.sqrt(1 - (t - 1) * (t - 1))
+  return sampleNamedCurve('easeOutCirc', t)
 }
 
 export function snappy(t) {
-  return cubicBezier(...SNAPPY_POINTS)(Math.max(0, Math.min(1, t)))
+  return sampleNamedCurve('snappy', Math.max(0, Math.min(1, t)))
 }
 
 export function outExpo(t) {
-  return cubicBezier(...OUT_EXPO_POINTS)(Math.max(0, Math.min(1, t)))
+  return sampleNamedCurve('outExpo', Math.max(0, Math.min(1, t)))
 }
 
 export function softEaseOut(t) {
-  return cubicBezier(...SOFT_EASE_OUT_POINTS)(Math.max(0, Math.min(1, t)))
+  return sampleNamedCurve('softEaseOut', Math.max(0, Math.min(1, t)))
 }
 
 export function curveByName(name = 'snappy') {
-  const canonical = canonicalCurveName(name)
-  if (canonical === 'easeOutCirc') return easeOutCirc
-  const points = MOTION_CURVES[canonical] ?? SNAPPY_POINTS
-  return cubicBezier(points[0], points[1], points[2], points[3])
+  return curveFn(canonicalCurveName(name))
 }
 
 export function groupSlidePlan({ fromIndex = 0, toIndex = 0, bodyWidth = 0 } = {}) {

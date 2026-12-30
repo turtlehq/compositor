@@ -1,4 +1,6 @@
 // Ladybird-derived wheel scroll physics for Horizon tab strips.
+import { sampleNamedCurve } from './formula-sheet.js'
+
 export const WHEEL_NOTCH_PX = 112
 export const WHEEL_MIN_MS = 100
 export const WHEEL_MAX_MS = 200
@@ -33,7 +35,9 @@ export function cubicBezier(x1, y1, x2, y2) {
   }
 }
 
-const wheelEase = cubicBezier(...WHEEL_EASE_POINTS)
+function wheelEase(t) {
+  return sampleNamedCurve('wheel', t)
+}
 
 export function wheelShouldHandle({ maxScroll = 0 } = {}) {
   return maxScroll > 0.5

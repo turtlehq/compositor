@@ -1,4 +1,6 @@
 // Pure pin-window morph sampling for dock ↔ modal ↔ compact window transitions.
+import { sampleNamedCurve } from './formula-sheet.js'
+
 export function pinTargetRect(mode, wsRect, mobile = false, dockWidth = 380) {
   const W = Math.max(320, wsRect?.w ?? 1024)
   const H = Math.max(200, wsRect?.h ?? 620)
@@ -18,16 +20,12 @@ export function pinTargetRect(mode, wsRect, mobile = false, dockWidth = 380) {
 }
 
 export function easeOutExpo(t) {
-  if (t <= 0) return 0
-  if (t >= 1) return 1
-  return 1 - Math.pow(2, -10 * t)
+  return sampleNamedCurve('easeOutExpo', t)
 }
 
 /** Match horizon layout Out Expo cubic-bezier(0.16, 1, 0.3, 1) closely. */
 export function easePinMorph(t) {
-  const x = Math.max(0, Math.min(1, t))
-  // cubic-bezier(0.16,1,0.3,1) approximation via easeOutExpo blend
-  return Math.max(0, Math.min(1, 1 - Math.pow(1 - x, 4)))
+  return sampleNamedCurve('pinMorph', t)
 }
 
 export function samplePinMorph(fromRect, toRect, fromScrim = 0, toScrim = 0, t = 0) {

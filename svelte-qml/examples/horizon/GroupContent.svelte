@@ -17,7 +17,8 @@
     splitNewPaneInLayout,
     toggleMaximizedView,
   } from '../../src/vendor/horizon-core.js'
-  import { contentRectForPane, easeTab } from '../../src/vendor/formula-motion.js'
+  import { contentRectForPane } from '../../src/vendor/formula-motion.js'
+  import { easeTab } from './formula-sheet.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
   import { tick as hapticTick } from '../../src/haptics.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from './scroll-motion.js'
