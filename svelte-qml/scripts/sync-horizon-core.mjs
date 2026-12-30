@@ -34,16 +34,22 @@ export async function bundleHorizonCore(hRoot = resolveHorizonRoot()) {
 	if (!existsSync(entry)) {
 		throw new Error(`horizon-layout core entry not found: ${entry}`);
 	}
-	const commit = execFileSync('git', ['-C', hRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+	// Stamp the committed tree hash of src/lib/core, not the repository HEAD:
+	// committing the generated vendor bundle must not make provenance stale.
+	const commit = execFileSync('git', ['-C', hRoot, 'rev-parse', 'HEAD:src/lib/core'], {
+		encoding: 'utf8'
+	}).trim();
 	const result = await esbuild.build({
 		entryPoints: [entry],
+		absWorkingDir: hRoot,
+		tsconfigRaw: '{}',
 		bundle: true,
 		format: 'esm',
 		target: 'es2016',
 		platform: 'neutral',
 		write: false,
 		banner: {
-			js: `// generated, do not edit\n// Source: horizon-layout @ ${commit}\n// Command: node scripts/sync-horizon-core.mjs`
+			js: `// generated, do not edit\n// Source: horizon-layout/src/lib/core @ ${commit}\n// Command: node scripts/sync-horizon-core.mjs`
 		}
 	});
 	const output = result.outputFiles[0].text;

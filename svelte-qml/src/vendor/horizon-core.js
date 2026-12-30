@@ -1,5 +1,5 @@
 // generated, do not edit
-// Source: horizon-layout @ 8078e5b235093fdad7e8d6ae33b99d3f9f73af12
+// Source: horizon-layout/src/lib/core @ 5f1b918f86ab1400b22a356ed4fcf017c202ca87
 // Command: node scripts/sync-horizon-core.mjs
 var __defProp = Object.defineProperty;
 var __defProps = Object.defineProperties;
@@ -1889,11 +1889,14 @@ function computeDropHover(input) {
   const hit = hitTestLayout(input.panes, input.point, {
     panePadding: input.panePadding,
     borderWidth,
-    tabBarHeight: input.tabBarHeight
+    tabBarHeight: input.tabBarHeight,
+    toolbarHeight: input.toolbarHeight,
+    toolbarSide: input.toolbarSide
   });
   if (!hit) return null;
   const pane = hit.pane;
   if (pane.config.locked) return null;
+  if (hit.kind === "toolbar") return null;
   if (hit.kind === "tabbar") {
     const measurement = input.measureTabStrip ? input.measureTabStrip(pane) : null;
     if (!measurement) return null;
