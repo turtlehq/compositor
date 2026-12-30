@@ -207,6 +207,9 @@
   let liveGhostViewId = ''
   let liveGhostWell = $state({ x: 0, y: 0, w: 0, h: 0 })
   let liveGhostActive = $state(false)
+  let liveGhostFailed = $state(false)
+  const ghostFreeFollow = $derived(Boolean(groupGhost && !groupGhost.preview && !groupGhost.blocked))
+  const ghostFallbackReady = $derived(!ghostFreeFollow || liveGhostFailed)
   let liveAnnouncement = $state('')
   let activeDragCapture = null
   let focusedPaneId = $state(null)
@@ -351,6 +354,7 @@
     liveGhostViewSource = null
     liveGhostViewId = ''
     liveGhostActive = false
+    liveGhostFailed = false
     for (const c of [comp, viewComp]) {
       if (!c) continue
       try {
@@ -375,26 +379,13 @@ ShaderEffectSource {
     return comp
   }
 
-  $effect(() => {
-    const host = ghostSurfaceNode?.item ?? null
-    const faceHost = ghostFaceHostNode?.item ?? null
-    const viewHost = ghostViewHostNode?.item ?? null
-    const paneId = dragState?.isGroupDrag && dragState.active ? dragState.sourcePaneId : null
-    const shouldLive = Boolean(
-      host && faceHost && viewHost && paneId && groupGhost && !groupGhost.preview && !groupGhost.blocked && effectiveMotion === 'full',
-    )
-    if (!shouldLive) {
-      disposeLiveGhost()
-      return
-    }
+  function ensureLiveGhost(paneId, faceHost, viewHost) {
+    if (!paneId || !faceHost || !viewHost || effectiveMotion !== 'full') return
     const pane = solved.paneList.find((p) => p.id === paneId)
     const activeTabId = pane ? pane.config.tabs[pane.config.activeTabIndex] : null
     const source = paneFaceNodes.get(paneId)?.item ?? null
     const viewSource = activeTabId ? viewNodes.get(activeTabId)?.item ?? null : null
-    if (!pane || !source || !viewSource) {
-      disposeLiveGhost()
-      return
-    }
+    if (!pane || !source || !viewSource) return
     if (
       liveGhostComp &&
       liveGhostViewComp &&
@@ -435,8 +426,24 @@ ShaderEffectSource {
       liveGhostActive = true
     } catch (err) {
       disposeLiveGhost()
+      liveGhostFailed = true
       console.warn('horizon group drag live preview unavailable:', err?.message ?? err)
     }
+  }
+
+  $effect(() => {
+    const host = ghostSurfaceNode?.item ?? null
+    const faceHost = ghostFaceHostNode?.item ?? null
+    const viewHost = ghostViewHostNode?.item ?? null
+    const paneId = dragState?.isGroupDrag && dragState.active ? dragState.sourcePaneId : null
+    const shouldLive = Boolean(
+      host && faceHost && viewHost && paneId && groupGhost && !groupGhost.preview && !groupGhost.blocked && effectiveMotion === 'full',
+    )
+    if (!shouldLive) {
+      disposeLiveGhost()
+      return
+    }
+    ensureLiveGhost(paneId, faceHost, viewHost)
   })
 
   $effect(() => () => disposeLiveGhost())
@@ -1890,12 +1897,14 @@ Component {
       return
     }
     dragGhostGoal = goal
-    if (!groupGhost) {
-      groupGhost = { ...(opts.from ?? goal.rect), label: goal.label, blocked: goal.blocked, preview: goal.preview, opacity: 1 }
-    }
-    if (effectiveMotion !== 'full') {
+    const direct = Boolean(opts.direct) || effectiveMotion !== 'full'
+    if (direct) {
+      stopDragGhostAnim()
       groupGhost = { ...goal.rect, label: goal.label, blocked: goal.blocked, preview: goal.preview, opacity: 1 }
       return
+    }
+    if (!groupGhost) {
+      groupGhost = { ...(opts.from ?? goal.rect), label: goal.label, blocked: goal.blocked, preview: goal.preview, opacity: 1 }
     }
     if (!dragGhostRaf) {
       dragGhostLastTs = nowMs()
@@ -2387,6 +2396,11 @@ Component {
           const srcPane = solved.paneList.find((p) => p.config === dragState.sourceGroup)
           if (srcPane) {
             const label = dragState.sourceGroup.tabs[paneActiveIndex(dragState.sourceGroup)] ?? 'Group'
+            ensureLiveGhost(
+              dragState.sourcePaneId,
+              ghostFaceHostNode?.item ?? null,
+              ghostViewHostNode?.item ?? null,
+            )
             updateDragGhost(
               {
                 rect: dragChassisTargetRect(
@@ -2400,7 +2414,7 @@ Component {
                 blocked: false,
                 preview: false,
               },
-              { from: { x: srcPane.x, y: srcPane.y, w: srcPane.w, h: srcPane.h } },
+              { from: { x: srcPane.x, y: srcPane.y, w: srcPane.w, h: srcPane.h }, direct: true },
             )
           }
         }
@@ -2468,6 +2482,14 @@ Component {
       const srcPane = solved.paneList.find((p) => p.config === dragState.sourceGroup)
       if (active && srcPane) {
         const label = dragState.sourceGroup.tabs[paneActiveIndex(dragState.sourceGroup)] ?? 'Group'
+        const preview = Boolean(hover && (hover.kind === 'edge' || hover.kind === 'center'))
+        if (!preview && !hover?.blocked) {
+          ensureLiveGhost(
+            dragState.sourcePaneId,
+            ghostFaceHostNode?.item ?? null,
+            ghostViewHostNode?.item ?? null,
+          )
+        }
         updateDragGhost(
           {
             rect: dragChassisTargetRect(
@@ -2479,9 +2501,9 @@ Component {
             ),
             label,
             blocked: Boolean(hover?.blocked),
-            preview: Boolean(hover && (hover.kind === 'edge' || hover.kind === 'center')),
+            preview,
           },
-          { from: { x: srcPane.x, y: srcPane.y, w: srcPane.w, h: srcPane.h } },
+          { from: { x: srcPane.x, y: srcPane.y, w: srcPane.w, h: srcPane.h }, direct: !preview },
         )
       }
       updateGhostTarget(hover && hover.kind === 'tabbar' ? hover.ghostRect : null)
@@ -2808,7 +2830,7 @@ Component {
     {@const collapseActiveTab = compactHeader && collapseInactiveTabs}
     <box
       objectName={`pane-${pane.id}`}
-      class={`absolute rounded-[10px] overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config ? (liveGhostActive ? 'opacity-100' : 'opacity-55') : 'opacity-100'}`}
+      class={`absolute rounded-[10px] overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config && (groupGhost?.preview || groupGhost?.blocked) && !liveGhostActive ? 'opacity-55' : 'opacity-100'}`}
       x={px}
       y={py}
       width={pw}
@@ -3059,6 +3081,46 @@ Component {
     </box>
   {/each}
 
+  <box
+    objectName="group-drag-live-overlay"
+    class="absolute z-[7999] pointer-events-none rounded-[10px] overflow-hidden"
+    x={groupGhost ? groupGhost.x : 0}
+    y={groupGhost ? groupGhost.y : 0}
+    width={groupGhost ? groupGhost.w : 0}
+    height={groupGhost ? groupGhost.h : 0}
+    visible={liveGhostActive && Boolean(groupGhost)}>
+    {#if liveGhostActive && isGlass && backdropSrc && groupGhost}
+      <image
+        src={backdropSrc}
+        x={-groupGhost.x - backdropOriginX}
+        y={-groupGhost.y - backdropOriginY}
+        width={backdropWidth}
+        height={backdropHeight}
+        class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
+      <box
+        class={`absolute pointer-events-none bg-[${HL_GLASS.layer1}]`}
+        x={0}
+        y={0}
+        width={groupGhost.w}
+        height={groupGhost.h} />
+    {/if}
+    <box
+      {@attach attachGhostFaceHost}
+      objectName="group-drag-live-host"
+      class="absolute overflow-hidden rounded-[9px]"
+      x={1}
+      y={1}
+      width={Math.max(0, (groupGhost ? groupGhost.w : 0) - 2)}
+      height={Math.max(0, (groupGhost ? groupGhost.h : 0) - 2)} />
+    <box
+      {@attach attachGhostViewHost}
+      objectName="group-drag-live-view-host"
+      class="absolute overflow-hidden rounded"
+      x={liveGhostWell.x}
+      y={liveGhostWell.y}
+      width={liveGhostWell.w}
+      height={liveGhostWell.h} />
+  </box>
   {#if groupGhost}
     <box
       {@attach attachGhostSurface}
@@ -3074,41 +3136,12 @@ Component {
           ? 'border-[var(--hl-accent)] bg-[var(--hl-accent)]/16'
           : liveGhostActive
             ? 'border-[var(--hl-accent)] bg-transparent'
-            : isGlass
-              ? 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]/88'
-              : 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]'}`}>
-      {#if liveGhostActive && isGlass && backdropSrc}
-        <image
-          src={backdropSrc}
-          x={-groupGhost.x - backdropOriginX}
-          y={-groupGhost.y - backdropOriginY}
-          width={backdropWidth}
-          height={backdropHeight}
-          class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
-        <box
-          class={`absolute pointer-events-none bg-[${HL_GLASS.layer1}]`}
-          x={0}
-          y={0}
-          width={groupGhost.w}
-          height={groupGhost.h} />
-      {/if}
-      <box
-        {@attach attachGhostFaceHost}
-        objectName="group-drag-live-host"
-        class="absolute overflow-hidden rounded-[9px]"
-        x={1}
-        y={1}
-        width={Math.max(0, groupGhost.w - 2)}
-        height={Math.max(0, groupGhost.h - 2)} />
-      <box
-        {@attach attachGhostViewHost}
-        objectName="group-drag-live-view-host"
-        class="absolute overflow-hidden rounded"
-        x={liveGhostWell.x}
-        y={liveGhostWell.y}
-        width={liveGhostWell.w}
-        height={liveGhostWell.h} />
-      {#if !liveGhostActive}
+            : ghostFallbackReady
+              ? isGlass
+                ? 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]/88'
+                : 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]'
+              : 'border-transparent bg-transparent'}`}>
+      {#if !liveGhostActive && ghostFallbackReady}
         <text class="text-[11px] font-medium text-[var(--hl-fg)]">{groupGhost.label}</text>
       {/if}
     </box>

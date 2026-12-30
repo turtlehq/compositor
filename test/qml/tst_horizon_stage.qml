@@ -1553,6 +1553,14 @@ Item {
             tryVerify(() => find("drag-live-content") !== null && find("drag-live-content").hideSource === true, 500, "free follow mirrors live pane chrome")
             tryVerify(() => find("drag-live-view") !== null && find("drag-live-view").hideSource === true, 500, "free follow mirrors live pane view content")
             verify(find("live-announcement") !== null, "group drag live region mounted")
+            const beforeTrack = find("group-drag-ghost")
+            const trackX = beforeTrack.x
+            const trackY = beforeTrack.y
+            mouseMove(stage, stagePt.x + 90, stagePt.y + 60)
+            tryVerify(() => {
+                const tracked = find("group-drag-ghost")
+                return tracked !== null && Math.abs(tracked.x - trackX - 60) < 3 && Math.abs(tracked.y - trackY - 40) < 3
+            }, 120, "free follow tracks pointer 1:1 without trailing lerp")
             // Hover another pane's left edge: chassis morphs to that drop preview rect.
             const target = find("pane-p-top")
             const edgePt = target.mapToItem(stage, 6, target.height / 2)
