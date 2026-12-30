@@ -21,6 +21,7 @@ test('horizon settings extra: defaults, legacy migration, persistence, reset', (
   assert.equal(d.themePresetId, 'system');
   assert.equal(d.wallpaperId, 'mountain');
   assert.equal(d.shortcutFilter, '');
+  assert.deepEqual(d.cssVars, {});
   const legacy = memStorage({ 'horizon:extra-settings': JSON.stringify({ clockPos: 'center', showLogo: true, barStyle: 'dots', shortcuts: { 'tab.new': { modifier: 'alt', key: ' ' } } }) });
   const loaded = loadExtraSettings(legacy);
   assert.equal(loaded.clockPosition, 'center');
@@ -32,11 +33,18 @@ test('horizon settings extra: defaults, legacy migration, persistence, reset', (
   const changed = { ...loaded, showLeftSidebar: true };
   saveExtraSettings(changed, s);
   assert.equal(loadExtraSettings(s).showLeftSidebar, true);
-  const obj = { ...changed };
+  const obj = { ...changed, cssVars: { '--hl-accent': '#ff8800', invalid: 'red' } };
   resetExtraSettings(obj);
   assert.equal(obj.showLeftSidebar, false);
   assert.equal(obj.themePresetId, 'system');
   assert.equal(obj.shortcutFilter, '');
+  assert.deepEqual(obj.cssVars, {});
+
+  const withVars = normalizeExtraSettings({ cssVars: { '--hl-accent': '#ff8800', nope: 'x', '--hl-fg': 12 } });
+  assert.deepEqual(withVars.cssVars, { '--hl-accent': '#ff8800', '--hl-fg': '12' });
+  const s2 = memStorage();
+  saveExtraSettings({ ...withVars }, s2);
+  assert.deepEqual(loadExtraSettings(s2).cssVars, { '--hl-accent': '#ff8800', '--hl-fg': '12' });
 });
 
 test('horizon settings schema mirror stays in sync with horizon-layout', () => {

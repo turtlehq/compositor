@@ -11,8 +11,11 @@ import {
 	paletteFromSystem,
 	paletteVars,
 	wallpaperSource,
-	WALLPAPER_OPTIONS
+	WALLPAPER_OPTIONS,
+	sanitizeCssVars,
+	applyHorizonCssVars
 } from '../examples/horizon/palette.js';
+import { getThemeToken } from '../src/css-vars.js';
 import { HL as STATIC_HL, HL_GLASS as STATIC_GLASS, HL_NESTED as STATIC_NESTED } from '../examples/horizon/tokens.js';
 
 test('horizon palette tokens point at CSS variables', () => {
@@ -67,4 +70,24 @@ test('wallpaper options resolve bundled assets and the desktop background', () =
 	assert.equal(wallpaperSource('system', 'file:///tmp/os-bg.png'), 'file:///tmp/os-bg.png');
 	assert.match(wallpaperSource('system', null), /mountain-dusk\.jpg$/)
 	assert.match(wallpaperSource('unknown'), /mountain-dusk\.jpg$/)
+});
+
+test('sanitizeCssVars keeps only valid custom-property overrides', () => {
+	const clean = sanitizeCssVars({
+		'--hl-accent': '#ff8800',
+		'--hl-fg': 42,
+		'bad-key': 'red',
+		'--hl-empty': '',
+		'--hl-object': { nested: true },
+		'--hl-long': 'x'.repeat(200)
+	});
+	assert.deepEqual(clean, { '--hl-accent': '#ff8800', '--hl-fg': '42' });
+	assert.deepEqual(sanitizeCssVars(null), {});
+	assert.deepEqual(sanitizeCssVars(['--hl-accent']), {});
+});
+
+test('applyHorizonCssVars writes palette overrides into theme tokens', () => {
+	applyHorizonCssVars({ '--hl-accent': '#00ffaa', 'not-a-var': 'red' });
+	assert.equal(getThemeToken('--hl-accent'), '#00ffaa');
+	assert.equal(getThemeToken('not-a-var'), undefined);
 });

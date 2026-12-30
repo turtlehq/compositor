@@ -1,5 +1,6 @@
 // Persistence + migration helpers for Horizon settings extras shared by QML/web.
 import { defaultSettings } from './settings-schema.js'
+import { sanitizeCssVars } from './palette.js'
 
 const KEY = 'horizon-settings-extra:v1'
 const LEGACY_KEYS = ['horizon-settings-extra', 'horizon:extra-settings']
@@ -25,7 +26,8 @@ export function defaultExtraSettings() {
     themePresetId: 'system',
     wallpaperId: 'mountain',
     shortcutFilter: '',
-    shortcutOverrides: {}
+    shortcutOverrides: {},
+    cssVars: {}
   }
 }
 
@@ -47,6 +49,7 @@ export function normalizeExtraSettings(raw) {
   if (raw.showLogo !== undefined && raw.showTopBarLogo === undefined) out.showTopBarLogo = Boolean(raw.showLogo)
   if (raw.barStyle !== undefined && raw.workspaceBarStyle === undefined) out.workspaceBarStyle = raw.barStyle
   if (raw.shortcuts !== undefined && raw.shortcutOverrides === undefined) out.shortcutOverrides = raw.shortcuts
+  out.cssVars = sanitizeCssVars(out.cssVars)
   return out
 }
 

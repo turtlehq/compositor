@@ -1602,7 +1602,8 @@ function buildMaskQml(mask) {
 }
 
 function clearLayerFx(element, item) {
-	if (!element.twFx && !item.layer?.enabled) return;
+	// Only tear down effects tw.js created; leave layers owned by components alone.
+	if (!element.twFx) return;
 	const prev = element.twFx;
 	item.layer.effect = null;
 	item.layer.enabled = false;

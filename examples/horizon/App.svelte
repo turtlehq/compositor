@@ -38,6 +38,8 @@
   import { loadExtraSettings } from './settings-extra.js'
   import {
     applyHorizonPalette,
+    applyHorizonCssVars,
+    sanitizeCssVars,
     horizonDuskPalette,
     paletteFromSystem,
     wallpaperSource,
@@ -287,16 +289,18 @@
   let motionTier = $state('full')
   const bootExtra = loadExtraSettings()
   let themePresetId = $state(bootExtra.themePresetId === 'darkmatter' ? 'darkmatter' : 'system')
+  let cssVarOverrides = $state.raw(sanitizeCssVars(bootExtra.cssVars))
   let wallpaperId = $state(bootExtra.wallpaperId ?? 'mountain')
   let wallpaperSrc = $state(wallpaperSource(wallpaperId, null))
 
   function refreshThemePalette() {
     if (themePresetId === 'darkmatter') {
       applyHorizonPalette(horizonDuskPalette())
-      return
+    } else {
+      const current = getTheme()
+      applyHorizonPalette(paletteFromSystem(current.scheme, current.colors))
     }
-    const current = getTheme()
-    applyHorizonPalette(paletteFromSystem(current.scheme, current.colors))
+    applyHorizonCssVars(cssVarOverrides)
   }
 
   function refreshWallpaper() {
@@ -325,10 +329,17 @@
       hoverMs: next.hoverMs
     }
     const nextPreset = next.themePresetId === 'darkmatter' ? 'darkmatter' : 'system'
+    let paletteDirty = false
     if (nextPreset !== themePresetId) {
       themePresetId = nextPreset
-      refreshThemePalette()
+      paletteDirty = true
     }
+    const nextCssVars = sanitizeCssVars(next.cssVars)
+    if (JSON.stringify(nextCssVars) !== JSON.stringify(cssVarOverrides)) {
+      cssVarOverrides = nextCssVars
+      paletteDirty = true
+    }
+    if (paletteDirty) refreshThemePalette()
     if (next.wallpaperId && next.wallpaperId !== wallpaperId) {
       wallpaperId = next.wallpaperId
       refreshWallpaper()
@@ -1396,6 +1407,13 @@
     )
   }
 
+  const NAV_INDENT = 16
+
+  function navSectionBg(node) {
+    if (!node.sectionActive) return ''
+    return `bg-[var(--hl-fg)]/5 ${node.sectionStart ? 'rounded-t' : ''} ${node.sectionEnd ? 'rounded-b' : ''}`
+  }
+
   const navRows = $derived.by(() => {
     const q = navSearch.trim().toLowerCase()
     const filter = (nodes) => {
@@ -1412,16 +1430,39 @@
       return out
     }
     const rows = []
-    const walk = (nodes) => {
+    const sections = []
+    const walk = (nodes, section) => {
       for (let i = 0; i < nodes.length; i++) {
         const node = nodes[i]
         const hasChildren = Boolean(node.children?.length)
         const collapsed = navCollapsed.has(node.id) && !q
-        rows.push({ ...node, hasChildren, collapsed })
-        if (hasChildren && !collapsed) walk(node.children)
+        let sec = section
+        let isStart = false
+        if (node.kind === 'pane' && node.depth === 0) {
+          sec = { id: node.id, active: false, rows: [] }
+          sections.push(sec)
+          isStart = true
+        }
+        const row = {
+          ...node,
+          hasChildren,
+          collapsed,
+          sectionId: sec?.id ?? null,
+          sectionStart: isStart,
+          sectionEnd: false,
+          sectionActive: false
+        }
+        rows.push(row)
+        if (sec) sec.rows.push(row)
+        if (sec && node.viewId && node.viewId === navSelectedId) sec.active = true
+        if (hasChildren && !collapsed) walk(node.children, sec)
       }
     }
-    walk(filter(navTree))
+    walk(filter(navTree), null)
+    for (const sec of sections) {
+      if (sec.rows.length) sec.rows[sec.rows.length - 1].sectionEnd = true
+      for (const row of sec.rows) row.sectionActive = sec.active
+    }
     return rows
   })
 
@@ -2714,7 +2755,7 @@
             width={rootSize.width}
             height={rootSize.height}
             class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
-          <box class={`absolute pointer-events-none bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
+          <box class={`absolute pointer-events-none rounded-[16px] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
           <box class={`absolute pointer-events-none rounded-[16px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
         {/if}
         <box class="relative flex flex-col w-[220px] h-full overflow-hidden">
@@ -2778,7 +2819,7 @@
             <box class={`h-px mx-1 my-1 shrink-0 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
             {#each navRows as node (node.id)}
               {#if node.kind === 'pane'}
-                <box class="flex flex-col">
+                <box class={`flex flex-col ${navSectionBg(node)}`}>
                   <box class="flex flex-row items-center justify-between px-1 h-5 shrink-0">
                     <button objectName={`nav-toggle-${node.id}`} class="flex flex-row items-center gap-1" onclick={() => toggleNav(node.id)}>
                       <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-2.5 h-2.5 text-[var(--hl-muted)]" />
@@ -2791,9 +2832,10 @@
                 </box>
               {:else}
                 {@const navActive = navSelectedId === node.viewId}
-                <box
-                  objectName={`nav-row-${node.viewId}`}
-                  class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
+                <box class={`w-full shrink-0 ${navSectionBg(node)}`}>
+                  <box
+                    objectName={`nav-row-${node.viewId}`}
+                    class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
                   <button
                     objectName={node.kind === 'group' ? `nav-group-${node.viewId}` : `nav-view-${node.viewId}`}
                     aria-label={node.label}
@@ -2808,7 +2850,7 @@
                     onpointerup={onNavRowUp}
                     onpointercancel={onNavRowCancel}
                     oncontextmenu={(ev) => navRowMenu(ev, node)}>
-                    <box class="shrink-0" width={Math.max(0, (node.depth ?? 1) - 1) * 13} height={1} />
+                    <box class="shrink-0" width={Math.max(0, node.depth ?? 1) * NAV_INDENT} height={1} />
                     {#if node.hasChildren}
                       <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
                     {/if}
@@ -2836,6 +2878,7 @@
                     onclick={(ev) => navRowMenu(ev, node)}>
                     <icon name="more-horizontal" class="w-3 h-3 text-[var(--hl-muted)]" />
                   </button>
+                </box>
                 </box>
               {/if}
             {/each}
@@ -2867,7 +2910,7 @@
         class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
       <box
         objectName="workspace-glass-tint"
-        class={`absolute pointer-events-none bg-[${HL_GLASS.layer1}]`}
+        class={`absolute pointer-events-none rounded-[16px] bg-[${HL_GLASS.layer1}]`}
         x={0}
         y={0}
         width={wsRect.w}
@@ -3026,7 +3069,7 @@
           width={rootSize.width}
           height={rootSize.height}
           class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
-        <box class={`absolute pointer-events-none bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
+        <box class={`absolute pointer-events-none rounded-[16px] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
         <box class={`absolute pointer-events-none rounded-[16px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
       {/if}
       <box class="relative flex flex-col w-[240px] h-full overflow-hidden">
@@ -3155,7 +3198,7 @@
         y={contextMenu.y}
         width={contextMenu.width}
         height={contextMenu.height}
-        class={`absolute z-20 flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-transparent` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}>
+        class={`absolute z-20 flex flex-col p-1 rounded-lg overflow-hidden ${isGlass ? 'bg-transparent' : 'border border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}>
         {#if isGlass}
           <GlassPlate
             x={contextMenu.x}

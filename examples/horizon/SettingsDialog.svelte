@@ -182,7 +182,8 @@
       collapseInactiveTabs,
       collapseAllTabs,
       themePresetId: extra.themePresetId,
-      wallpaperId: extra.wallpaperId
+      wallpaperId: extra.wallpaperId,
+      cssVars: extra.cssVars
     })
   }
 
@@ -222,7 +223,8 @@
         collapseInactiveTabs,
         collapseAllTabs,
         themePresetId: extra.themePresetId,
-        wallpaperId: extra.wallpaperId
+        wallpaperId: extra.wallpaperId,
+        cssVars: extra.cssVars
       },
       wsIconChoices
     )
@@ -238,6 +240,7 @@
     collapseAllTabs = next.collapseAllTabs
     if (next.themePresetId !== undefined) extra.themePresetId = next.themePresetId
     if (next.wallpaperId !== undefined) extra.wallpaperId = next.wallpaperId
+    if (next.cssVars !== undefined) extra.cssVars = next.cssVars
     if (next.workspaceIcon !== prevIcon) onChooseIcon(next.workspaceIcon)
     if (next.workspaceName !== prevName) onSetWorkspaceName(next.workspaceName)
     jsonError = ''
@@ -858,7 +861,10 @@
               </scroll>
             {:else}
               <box objectName="settings-json" class="flex flex-col flex-1 min-h-0 overflow-hidden">
-                <text class="shrink-0 px-5 pt-4 pb-3 border-b border-border/60 text-[13px] text-foreground">settings.json</text>
+                <box class="shrink-0 px-5 pt-4 pb-3 border-b border-border/60">
+                  <text class="block text-[13px] text-foreground">settings.json</text>
+                  <text class="block mt-0.5 text-[11px] leading-[16px] text-muted-foreground">Override any theme token under cssVars, e.g. --hl-accent: #ff8800.</text>
+                </box>
                 {#if jsonError}
                   <box id="settings-json-error" objectName="settings-json-error" role="alert" class="shrink-0 px-3 py-2 border-b border-destructive/35 bg-destructive/12">
                     <text class="text-[12px] leading-[18px] text-destructive">{jsonError}</text>

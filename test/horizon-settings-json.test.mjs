@@ -92,6 +92,28 @@ test('applySettingsJson rejects malformed JSON, arrays, and null', () => {
 	}
 });
 
+test('applySettingsJson validates cssVars overrides and preserves them when omitted', () => {
+	const ok = applySettingsJson(JSON.stringify({ cssVars: { '--hl-accent': '#ff8800', '--hl-fg': 12 } }), CURRENT, ICONS);
+	assert.equal(ok.ok, true);
+	assert.deepEqual(ok.next.cssVars, { '--hl-accent': '#ff8800', '--hl-fg': '12' });
+	const preserved = applySettingsJson(JSON.stringify({ material: 'solid' }), ok.next, ICONS);
+	assert.deepEqual(preserved.next.cssVars, { '--hl-accent': '#ff8800', '--hl-fg': '12' });
+	const current = { ...CURRENT, cssVars: { '--hl-accent': '#ff8800' } };
+	assert.equal(JSON.parse(snapshotSettings(current)).cssVars['--hl-accent'], '#ff8800');
+	const bad = [
+		[{ cssVars: [] }, 'cssVars must be an object'],
+		[{ cssVars: null }, 'cssVars must be an object'],
+		[{ cssVars: { 'hl-accent': '#fff' } }, 'cssVars keys must be CSS custom properties starting with "--"'],
+		[{ cssVars: { '--hl-accent': true } }, 'cssVars values must be strings or numbers'],
+		[{ cssVars: { '--hl-accent': '' } }, 'cssVars values must be non-empty and under 160 characters']
+	];
+	for (const [payload, expected] of bad) {
+		const res = applySettingsJson(JSON.stringify(payload), CURRENT, ICONS);
+		assert.equal(res.ok, false, JSON.stringify(payload));
+		assert.equal(res.error, expected, JSON.stringify(payload));
+	}
+});
+
 test('applySettingsJson validates every field before returning next', () => {
 	const bad = [
 		[{ material: 'chrome' }, 'material must be "glass" or "solid"'],

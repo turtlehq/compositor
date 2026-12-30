@@ -215,6 +215,29 @@ export function applyHorizonPalette(palette) {
 	return palette;
 }
 
+/**
+ * Keep only safe CSS custom-property overrides (`--*` keys with scalar values).
+ * These sit on top of the palette and let a user restyle token-driven UI parts.
+ */
+export function sanitizeCssVars(raw) {
+	const out = {};
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+	for (const [key, value] of Object.entries(raw)) {
+		if (!/^--[a-zA-Z0-9_-]+$/.test(key)) continue;
+		if (typeof value !== 'string' && typeof value !== 'number') continue;
+		const text = String(value).trim();
+		if (!text || text.length > 160) continue;
+		out[key] = text;
+	}
+	return out;
+}
+
+export function applyHorizonCssVars(overrides) {
+	const vars = sanitizeCssVars(overrides);
+	if (Object.keys(vars).length > 0) setThemeTokens(vars);
+	return vars;
+}
+
 export const WALLPAPER_OPTIONS = [
 	{ id: 'mountain', label: 'Mountain Dusk', asset: 'mountain-dusk.jpg' },
 	{ id: 'turtle', label: 'Turtle Logo', asset: 'turtle-logo.png' },

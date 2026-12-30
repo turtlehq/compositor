@@ -14,6 +14,7 @@ export function snapshotSettings(settings = {}) {
 		wallpaperId: settings.wallpaperId ?? 'mountain'
 	}
 	if (settings.collapseAllTabs !== undefined) payload.collapseAllTabs = settings.collapseAllTabs
+	if (settings.cssVars !== undefined) payload.cssVars = settings.cssVars
 	return JSON.stringify(payload, null, 2)
 }
 
@@ -75,6 +76,27 @@ export function applySettingsJson(text, current = {}, iconChoices = []) {
 				nextIcon = ws.icon
 			}
 		}
+		let nextCssVars = current.cssVars ?? {}
+		if (parsed.cssVars !== undefined) {
+			const vars = parsed.cssVars
+			if (!vars || typeof vars !== 'object' || Array.isArray(vars)) {
+				throw new Error('cssVars must be an object')
+			}
+			nextCssVars = {}
+			for (const [key, value] of Object.entries(vars)) {
+				if (!/^--[a-zA-Z0-9_-]+$/.test(key)) {
+					throw new Error('cssVars keys must be CSS custom properties starting with "--"')
+				}
+				if (typeof value !== 'string' && typeof value !== 'number') {
+					throw new Error('cssVars values must be strings or numbers')
+				}
+				const text = String(value).trim()
+				if (!text || text.length > 160) {
+					throw new Error('cssVars values must be non-empty and under 160 characters')
+				}
+				nextCssVars[key] = text
+			}
+		}
 		const next = {
 			...current,
 			material: nextMaterial,
@@ -87,6 +109,7 @@ export function applySettingsJson(text, current = {}, iconChoices = []) {
 			themePresetId: nextTheme,
 			wallpaperId: nextWallpaper
 		}
+		if (parsed.cssVars !== undefined || current.cssVars !== undefined) next.cssVars = nextCssVars
 		return { ok: true, next }
 	} catch (err) {
 		return { ok: false, error: err?.message ?? String(err) }

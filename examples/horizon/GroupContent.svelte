@@ -1056,7 +1056,7 @@ Component {
           {#if !minimalHeader}
             <button
               objectName={`group-add-${pane.id}`}
-              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'border-[var(--hl-frame)]/35 bg-[var(--hl-layer3muted)] hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}`}
+              class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded shrink-0 bg-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
               onclick={() => handleAddTab(pane)}>
               <icon name="plus" class="w-3 h-3 text-[var(--hl-muted)]" />
             </button>
@@ -1204,7 +1204,7 @@ Component {
         x={rootRect.x + menuX}
         y={rootRect.y + menuY}
         width={184}
-        class={`flex flex-col p-1 rounded-lg border shadow-xl overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[var(--hl-popover)]/82 backdrop-blur-[12px]` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}>
+        class={`flex flex-col p-1 rounded-lg border overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[var(--hl-popover)]/82` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}>
       <!-- H / V split actions moved here from the view cards. -->
       <button
         objectName="group-menu-split-right"
