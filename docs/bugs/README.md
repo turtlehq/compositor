@@ -7,6 +7,17 @@ One file per fixed bug, so agents can learn from each other's mistakes. **Skim t
 | 2026-12-27 | [Command palette freezes on open](2026-12-27-command-palette-freeze.md) | `Command`'s `value` is the highlighted item, not the search text |
 | 2026-12-27 | [Host and menu splits skip `panesIn`](2026-12-27-host-split-skips-panes-in.md) | Drive reflow from solved-rect diffs; host `setConfig()` never called the drop/close animator |
 | 2026-12-27 | [`just run` fails with `CopySourceMissing` and leaks Vite](2026-12-27-stage-dev-missing-dist-and-vite-leak.md) | Electrobun copies `desktop/dist/` even in HMR mode; `kill` on `pnpm dev` orphans `vite` |
+| 2026-12-30 | [Horizon web preview fails: `getSystemTheme` missing](2026-12-30-platform-web-missing-system-theme.md) | `#platform` maps to separate QML/web modules; keep their exports in parity |
+| 2026-12-30 | [Horizon web palette and opacity broken](2026-12-30-horizon-web-palette-opacity.md) | Web needs published DOM `--hl-*` tokens, `#RRGGBBAA` order, and `color-mix()` instead of Tailwind `var(...)/NN` |
+| 2026-12-30 | [Horizon pane action menus wrap and clip](2026-12-30-horizon-pane-menu-wrap.md) | Derive menu height from rows; nowrap labels and shrink-0 shortcuts; clamp both axes |
+| 2026-12-30 | [Horizon workspace frosted glass lost its blurred backdrop](2026-12-30-horizon-workspace-frosted-backdrop.md) | Glass alpha needs the aligned blurred wallpaper behind the workspace deck; carry it when replacing the shell wrapper |
+| 2026-12-30 | [Horizon QML hot reload crashes in `QmlListWrapper::virtualGet`](2026-12-30-horizon-qml-hot-reload-focus-crash.md) | Clear active focus before destroying QML items; a stale `Window.activeFocusItem` leaves `Keys.forwardTo` dangling across reloads |
+| 2026-12-30 | [Horizon panes darkened instead of lightening where they overlapped](2026-12-30-horizon-glass-surface-darkens-stacking.md) | Dark glass surfaces are white-alpha, not the dark scrim tint; overlap should raise luminance |
+| 2026-12-30 | [Horizon sidebars clipped in compact shell and glass gutter on the wrong side](2026-12-30-horizon-sidebars-compact-clip-and-gutter.md) | Zero-width slots with `overflow-hidden` clip drawers invisibly; a derived `relative` after `absolute right-0` moves the right gutter to the wrong side |
+| 2026-12-30 | [Horizon web dialogs lost their frosted plate and looked clipped/shifted](2026-12-30-horizon-web-dialog-plate-clipped.md) | Tailwind preflight `img { max-width: 100% }` clamps root-aligned blur plates, and named-color `/NN` outside Tailwind's 5% scale emits no rule — check computed style/rects |
+| 2026-12-30 | [Horizon QML Option/Alt shortcuts did not fire on macOS](2026-12-30-horizon-qml-option-shortcuts.md) | macOS Option rewrites `event.text`/`event.key` (`X` becomes `≈`); resolve chord keys from the physical key code, and test the real composed text |
+| 2026-12-30 | [Horizon pane wells and sidebars sat 1px down/right inside bordered cards](2026-12-30-horizon-pane-well-border-offset.md) | QML absolute children start inside the parent border; subtract `borderWidth` from content rects that already include it |
+| 2026-12-30 | [Horizon tab motion left outgoing views stuck and nested groups stacked underneath leaves](2026-12-30-horizon-tab-motion-stuck-outgoing-and-nested-stacking.md) | Share one slide track; drop on frame-done and key timers by `startedAt`; publish nested slides so Stage raises the enclosing host; recover pill snapshots from pre-transition state |
 
 ## Writing one
 
