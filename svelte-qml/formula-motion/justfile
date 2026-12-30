@@ -1,0 +1,20 @@
+default:
+    @just --list
+
+install:
+    bun install
+
+run:
+    bun scripts/build-demo.mjs && bun scripts/serve-demo.mjs
+
+test:
+    bun test
+
+typecheck:
+    bun run typecheck
+
+bench:
+    bun scripts/bench.ts
+
+sync-formula-core:
+    bun scripts/sync-formula-core.mjs

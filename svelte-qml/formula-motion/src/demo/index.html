@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>formula-motion — prototype</title>
+		<link rel="stylesheet" href="./styles.css" />
+	</head>
+	<body>
+		<header class="top">
+			<div class="brand">
+				<span class="dot"></span>
+				<span class="name">formula-motion</span>
+				<span class="tag">prototype</span>
+			</div>
+			<p class="sub">
+				Frozen <code>formula-core v1</code> + a versioned <code>motion-v1</code> builtin registry as
+				the expression language for compositor animation.
+			</p>
+		</header>
+
+		<main class="layout">
+			<section class="stage-col">
+				<div class="toolbar">
+					<button id="toggleLayout" class="btn primary">Split 50/50</button>
+					<button id="replay" class="btn">Snap to end</button>
+					<div class="seg" role="group" aria-label="Motion tier" id="motionSeg">
+						<button data-motion="full" class="seg-btn active">Full</button>
+						<button data-motion="reduced" class="seg-btn">Reduced</button>
+						<button data-motion="none" class="seg-btn">None</button>
+					</div>
+					<div class="seg" role="group" aria-label="Cause" id="causeSeg">
+						<button data-cause="pointer" class="seg-btn active">Pointer</button>
+						<button data-cause="keyboard" class="seg-btn">Keyboard</button>
+					</div>
+					<div class="seg" role="group" aria-label="slowFactor" id="slowSeg">
+						<button data-slow="1" class="seg-btn active">slowFactor 1</button>
+						<button data-slow="2" class="seg-btn">2</button>
+					</div>
+				</div>
+
+				<div class="stage-shell">
+					<div id="stage" class="stage" aria-label="Formula-driven pane reflow stage">
+						<div id="paneMain" class="pane pane-main">
+							<div class="pane-tabs" role="tablist" aria-label="Main pane tabs">
+								<span id="pill" class="pill"></span>
+								<button class="tab active" data-tab="0" role="tab">Workspace</button>
+								<button class="tab" data-tab="1" role="tab">Preview</button>
+							</div>
+							<div class="pane-body">
+								<div class="well">
+									<div class="kicker">pane.main</div>
+									<div class="big">x / width sampled from formulas each frame</div>
+									<code class="formula-line"
+										>$lerp($from, $to, $bezier($t, 0.16, 1, 0.3, 1))</code
+									>
+								</div>
+							</div>
+						</div>
+
+						<div id="paneSide" class="pane pane-side">
+							<div class="pane-tabs">
+								<div class="side-tab">Inspector</div>
+							</div>
+							<div class="pane-body">
+								<div class="well">
+									<div class="kicker">pane.side</div>
+									<div class="rows">
+										<div class="row"><span>motion</span><b id="roMotion">full</b></div>
+										<div class="row"><span>cause</span><b id="roCause">pointer</b></div>
+										<div class="row"><span>duration</span><b id="roDuration">280ms</b></div>
+										<div class="row"><span>sample t</span><b id="roT">1.00</b></div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="readout" id="readout">
+					<span class="chip" id="chipLeaf">panesMove</span>
+					<span id="readoutText">t=1.00 · pressing the button samples formulas</span>
+				</div>
+			</section>
+
+			<aside class="panel">
+				<section class="card">
+					<div class="card-head">
+						<h2>Resolved leaves</h2>
+						<span class="hint">inherited + formula fields</span>
+					</div>
+					<div id="specList" class="spec-list"></div>
+					<pre class="tree-code" id="treeCode"></pre>
+				</section>
+
+				<section class="card">
+					<div class="card-head">
+						<h2>Frame channels</h2>
+						<span class="hint">compile once · evaluate per frame</span>
+					</div>
+					<div id="exprList" class="expr-list"></div>
+				</section>
+
+				<section class="card">
+					<div class="card-head">
+						<h2>Builtins</h2>
+					</div>
+					<div class="builtins">
+						<div>
+							<span class="kicker">frozen formula-core v1</span>
+							<div class="chips">
+								<code>$add</code><code>$sub</code><code>$mul</code><code>$div</code
+								><code>$if</code><code>$gt</code><code>$eq</code><code>$round</code
+								><code>$concat</code>
+							</div>
+						</div>
+						<div>
+							<span class="kicker">host registry motion-v1</span>
+							<div class="chips">
+								<code class="accent">$lerp</code><code class="accent">$clamp</code
+								><code class="accent">$bezier</code><code class="accent">$spring</code>
+							</div>
+						</div>
+						<div>
+							<span class="kicker">host registry motion-v2 (additive)</span>
+							<div class="chips">
+								<code class="accent">$min</code><code class="accent">$max</code
+								><code class="accent">$abs</code><code class="accent">$floor</code
+								><code class="accent">$ceil</code><code class="accent">$mod</code
+								><code class="accent">$sqrt</code><code class="accent">$exp</code
+								><code class="accent">$pow</code><code class="accent">$sin</code
+								><code class="accent">$cos</code><code class="accent">$lt</code
+								><code class="accent">$lte</code><code class="accent">$gte</code
+								><code class="accent">$ne</code>
+							</div>
+						</div>
+					</div>
+				</section>
+			</aside>
+		</main>
+
+		<script type="module" src="./main.js"></script>
+	</body>
+</html>

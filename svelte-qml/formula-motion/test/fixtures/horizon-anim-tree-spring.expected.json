@@ -1,0 +1,1301 @@
+{
+  "tree": [
+    {
+      "leaf": "global",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "global",
+        "enabled": true,
+        "durationMs": 280,
+        "curve": "outExpo",
+        "style": "slide",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "global",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "global",
+        "enabled": true,
+        "durationMs": 280,
+        "curve": "outExpo",
+        "style": "slide",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "global",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "global",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "global",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "global",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "global",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "global",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "outExpo",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "global",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "global",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "outExpo",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "panes",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panes",
+        "enabled": true,
+        "durationMs": 280,
+        "curve": "springLayout",
+        "style": "slide",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panes",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panes",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panes",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panes",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panes",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panes",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panes",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panes",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panes",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panes",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesIn",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panesIn",
+        "enabled": true,
+        "durationMs": 280,
+        "curve": "springLayout",
+        "style": "slidefade",
+        "minRatio": 0.16,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesIn",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panesIn",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesIn",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panesIn",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesIn",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panesIn",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesIn",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panesIn",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesIn",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panesIn",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesMove",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panesMove",
+        "enabled": true,
+        "durationMs": 280,
+        "curve": "springLayout",
+        "style": "slide",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesMove",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panesMove",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesMove",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panesMove",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesMove",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panesMove",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesMove",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panesMove",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesMove",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panesMove",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "springLayout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesOut",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panesOut",
+        "enabled": true,
+        "durationMs": 150,
+        "curve": "outExpo",
+        "style": "popin",
+        "minRatio": 0.96,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesOut",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panesOut",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "outExpo",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesOut",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panesOut",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "outExpo",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesOut",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panesOut",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "outExpo",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesOut",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "panesOut",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "outExpo",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "panesOut",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "panesOut",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "outExpo",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "tabs",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabs",
+        "enabled": true,
+        "durationMs": 170,
+        "curve": "tab",
+        "style": "slide",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabs",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabs",
+        "enabled": true,
+        "durationMs": 170,
+        "curve": "tab",
+        "style": "slide",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabs",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabs",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabs",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabs",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabs",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabs",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabs",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabs",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsIn",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabsIn",
+        "enabled": true,
+        "durationMs": 170,
+        "curve": "tab",
+        "style": "popin",
+        "minRatio": 0.88,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsIn",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabsIn",
+        "enabled": true,
+        "durationMs": 170,
+        "curve": "tab",
+        "style": "popin",
+        "minRatio": 0.88,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsIn",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabsIn",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsIn",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabsIn",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsIn",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabsIn",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsIn",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabsIn",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsMove",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabsMove",
+        "enabled": true,
+        "durationMs": 170,
+        "curve": "tab",
+        "style": "slide",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsMove",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabsMove",
+        "enabled": true,
+        "durationMs": 170,
+        "curve": "tab",
+        "style": "slide",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsMove",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabsMove",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsMove",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabsMove",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsMove",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabsMove",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsMove",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabsMove",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsOut",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabsOut",
+        "enabled": true,
+        "durationMs": 136,
+        "curve": "tab",
+        "style": "popin",
+        "minRatio": 0.86,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsOut",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabsOut",
+        "enabled": true,
+        "durationMs": 136,
+        "curve": "tab",
+        "style": "popin",
+        "minRatio": 0.86,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsOut",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabsOut",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsOut",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabsOut",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsOut",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "tabsOut",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "tabsOut",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "tabsOut",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "tab",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlays",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "overlays",
+        "enabled": true,
+        "durationMs": 200,
+        "curve": "layout",
+        "style": "popin",
+        "minRatio": 0.95,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlays",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "overlays",
+        "enabled": true,
+        "durationMs": 200,
+        "curve": "layout",
+        "style": "popin",
+        "minRatio": 0.95,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlays",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "overlays",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlays",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "overlays",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlays",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "overlays",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "layout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlays",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "overlays",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "layout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysIn",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "overlaysIn",
+        "enabled": true,
+        "durationMs": 200,
+        "curve": "layout",
+        "style": "popin",
+        "minRatio": 0.95,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysIn",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "overlaysIn",
+        "enabled": true,
+        "durationMs": 200,
+        "curve": "layout",
+        "style": "popin",
+        "minRatio": 0.95,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysIn",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "overlaysIn",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysIn",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "overlaysIn",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysIn",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "overlaysIn",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "layout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysIn",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "overlaysIn",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "layout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysOut",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "overlaysOut",
+        "enabled": true,
+        "durationMs": 150,
+        "curve": "layout",
+        "style": "popin",
+        "minRatio": 0.95,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysOut",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "overlaysOut",
+        "enabled": true,
+        "durationMs": 150,
+        "curve": "layout",
+        "style": "popin",
+        "minRatio": 0.95,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysOut",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "overlaysOut",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysOut",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "overlaysOut",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysOut",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "overlaysOut",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "layout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "overlaysOut",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "overlaysOut",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "layout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "workspaces",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "workspaces",
+        "enabled": true,
+        "durationMs": 240,
+        "curve": "layout",
+        "style": "slidefade",
+        "minRatio": 0.2,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "workspaces",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "workspaces",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "layout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "workspaces",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "workspaces",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "layout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "workspaces",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "workspaces",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "layout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "workspaces",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "workspaces",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "layout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "workspaces",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "workspaces",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "layout",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": true
+      }
+    },
+    {
+      "leaf": "fadeSwitch",
+      "motion": "full",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "fadeSwitch",
+        "enabled": true,
+        "durationMs": 150,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "fadeSwitch",
+      "motion": "full",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "fadeSwitch",
+        "enabled": true,
+        "durationMs": 150,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "fadeSwitch",
+      "motion": "reduced",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "fadeSwitch",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "fadeSwitch",
+      "motion": "reduced",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "fadeSwitch",
+        "enabled": true,
+        "durationMs": 80,
+        "curve": "outExpo",
+        "style": "fade",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "fadeSwitch",
+      "motion": "none",
+      "cause": "pointer",
+      "spec": {
+        "leaf": "fadeSwitch",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "outExpo",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    },
+    {
+      "leaf": "fadeSwitch",
+      "motion": "none",
+      "cause": "keyboard",
+      "spec": {
+        "leaf": "fadeSwitch",
+        "enabled": false,
+        "durationMs": 0,
+        "curve": "outExpo",
+        "style": "none",
+        "minRatio": 1,
+        "pointerOnly": false
+      }
+    }
+  ],
+  "springSteps": [
+    {
+      "label": "after5",
+      "paramsOut": "layout",
+      "state": {
+        "x": 115.1272,
+        "y": 10,
+        "w": 400,
+        "h": 300,
+        "vx": 1351.8136,
+        "vy": 0,
+        "vw": 0,
+        "vh": 0
+      }
+    },
+    {
+      "label": "springLayout@0.016",
+      "rect": {
+        "x": 143.4454,
+        "y": 11.7403,
+        "w": 394.1989,
+        "h": 297.6796
+      },
+      "vx": 2054.1233,
+      "state": {
+        "x": 143.4454,
+        "y": 11.7403,
+        "w": 394.1989,
+        "h": 297.6796,
+        "vx": 2054.1233,
+        "vy": 190.4281,
+        "vw": -634.7603,
+        "vh": -253.9041
+      },
+      "settled": false
+    },
+    {
+      "label": "springLayout@0.016",
+      "rect": {
+        "x": 177.7545,
+        "y": 15.4495,
+        "w": 381.8351,
+        "h": 292.734
+      },
+      "vx": 2166.9934,
+      "state": {
+        "x": 177.7545,
+        "y": 15.4495,
+        "w": 381.8351,
+        "h": 292.734,
+        "vx": 2166.9934,
+        "vy": 258.7246,
+        "vw": -862.4155,
+        "vh": -344.9662
+      },
+      "settled": false
+    },
+    {
+      "label": "springTab@0.016",
+      "rect": {
+        "x": 190.0714,
+        "y": 15.9016,
+        "w": 340.1638,
+        "h": 258.1583
+      },
+      "vx": -208.5818,
+      "state": {
+        "x": 190.0714,
+        "y": 15.9016,
+        "w": 340.1638,
+        "h": 258.1583,
+        "vx": -208.5818,
+        "vy": -128.4,
+        "vw": -3653.4771,
+        "vh": -3281.1165
+      },
+      "settled": false
+    },
+    {
+      "label": "springRubber@0.04",
+      "rect": {
+        "x": 147.0647,
+        "y": 9.9942,
+        "w": 219.3296,
+        "h": 145.4828
+      },
+      "vx": -1558.4655,
+      "state": {
+        "x": 147.0647,
+        "y": 9.9942,
+        "w": 219.3296,
+        "h": 145.4828,
+        "vx": -1558.4655,
+        "vy": -148.0236,
+        "vw": -2347.6834,
+        "vh": -2272.3849
+      },
+      "settled": false
+    },
+    {
+      "label": "springRubber@0.016",
+      "rect": {
+        "x": 121.5192,
+        "y": 7.7342,
+        "w": 185.9622,
+        "h": 112.7948
+      },
+      "vx": -1604.743,
+      "state": {
+        "x": 121.5192,
+        "y": 7.7342,
+        "w": 185.9622,
+        "h": 112.7948,
+        "vx": -1604.743,
+        "vy": -133.3558,
+        "vw": -1831.1729,
+        "vh": -1817.2389
+      },
+      "settled": false
+    }
+  ]
+}
