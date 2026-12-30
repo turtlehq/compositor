@@ -64,25 +64,39 @@ export interface LayoutRectsResult {
 	resizers: ResizerRect[];
 }
 
+/** Edge of a pane's chrome where the window toolbar sits (ADR 0048 §1). */
+export type ToolbarSide = 'top' | 'bottom';
+
 export interface ContentRectOptions {
 	panePadding?: number;
 	borderWidth?: number;
 	tabBarHeight?: number;
 	headerGap?: number;
 	toolbarHeight?: number;
+	/** `top` puts the toolbar under the tab strip (default); `bottom` on the opposite edge. */
+	toolbarSide?: ToolbarSide;
 	contentInsetSide?: number;
 	contentInsetBottom?: number;
 }
 
 export type HitZone =
 	| { kind: 'tabbar'; paneId: Id; pane: PaneRect }
+	| { kind: 'toolbar'; paneId: Id; pane: PaneRect }
 	| { kind: 'edge'; paneId: Id; pane: PaneRect; side: 'left' | 'right' | 'top' | 'bottom' }
 	| { kind: 'center'; paneId: Id; pane: PaneRect };
+
+/** Chrome height for one pane, or a fixed number shared by every pane. */
+export type ToolbarHeightOption = number | ((pane: PaneRect) => number);
 
 export interface HitTestOptions {
 	panePadding?: number;
 	borderWidth?: number;
 	tabBarHeight?: number;
+	headerGap?: number;
+	/** 0 means no toolbar; a function lets each pane have its own active-tab toolbar. */
+	toolbarHeight?: ToolbarHeightOption;
+	/** Default `top`; applies to every pane that has a toolbar. */
+	toolbarSide?: ToolbarSide;
 	edgeRatio?: number;
 }
 
@@ -274,13 +288,16 @@ export function contentRectForPane(paneRect: Rect, opts: ContentRectOptions = {}
 	const tabBarHeight = opts.tabBarHeight !== undefined ? opts.tabBarHeight : 28;
 	const headerGap = opts.headerGap !== undefined ? opts.headerGap : DEFAULT_GAP;
 	const toolbarHeight = opts.toolbarHeight !== undefined ? opts.toolbarHeight : 0;
+	const toolbarSide = opts.toolbarSide !== undefined ? opts.toolbarSide : 'top';
 	const contentInsetSide = opts.contentInsetSide !== undefined ? opts.contentInsetSide : 0;
 	const contentInsetBottom = opts.contentInsetBottom !== undefined ? opts.contentInsetBottom : 0;
 
 	const insetX = borderWidth + panePadding + contentInsetSide;
 	const topHeader = tabBarHeight > 0 ? tabBarHeight + headerGap : 0;
-	const insetTop = borderWidth + panePadding + topHeader + toolbarHeight;
-	const insetBottom = borderWidth + panePadding + contentInsetBottom;
+	const insetTop =
+		borderWidth + panePadding + topHeader + (toolbarSide === 'top' ? toolbarHeight : 0);
+	const insetBottom =
+		borderWidth + panePadding + contentInsetBottom + (toolbarSide === 'bottom' ? toolbarHeight : 0);
 
 	return {
 		x: paneRect.x + insetX,
@@ -301,6 +318,8 @@ export function hitTestLayout(
 	const panePadding = opts.panePadding !== undefined ? opts.panePadding : DEFAULT_GAP;
 	const borderWidth = opts.borderWidth !== undefined ? opts.borderWidth : 1;
 	const tabBarHeight = opts.tabBarHeight !== undefined ? opts.tabBarHeight : 28;
+	const headerGap = opts.headerGap !== undefined ? opts.headerGap : DEFAULT_GAP;
+	const toolbarSide = opts.toolbarSide !== undefined ? opts.toolbarSide : 'top';
 	const edgeRatio = opts.edgeRatio !== undefined ? opts.edgeRatio : 0.25;
 
 	const list: PaneRect[] = Array.isArray(panes) ? panes : Array.from(panes.values());
@@ -319,14 +338,34 @@ export function hitTestLayout(
 		return { kind: 'tabbar', paneId: target.id, pane: target };
 	}
 
-	const bodyY = tabBarHeight > 0 ? tabBottom : target.y;
+	const rawToolbar = opts.toolbarHeight !== undefined ? opts.toolbarHeight : 0;
+	const toolbarHeight = typeof rawToolbar === 'function' ? rawToolbar(target) : rawToolbar;
+	let bodyTop = tabBarHeight > 0 ? tabBottom + headerGap : target.y + borderWidth + panePadding;
+	let bodyBottom = target.y + target.h - borderWidth - panePadding;
+
+	if (toolbarHeight > 0) {
+		if (toolbarSide === 'top') {
+			const toolbarBottom = bodyTop + toolbarHeight;
+			if (point.y >= bodyTop && point.y <= toolbarBottom) {
+				return { kind: 'toolbar', paneId: target.id, pane: target };
+			}
+			bodyTop = Math.min(bodyBottom, toolbarBottom);
+		} else {
+			const toolbarTop = bodyBottom - toolbarHeight;
+			if (point.y >= toolbarTop) {
+				return { kind: 'toolbar', paneId: target.id, pane: target };
+			}
+			bodyBottom = Math.max(bodyTop, toolbarTop);
+		}
+	}
+
 	const bodyW = Math.max(1, target.w);
-	const bodyH = Math.max(1, target.y + target.h - bodyY);
+	const bodyH = Math.max(1, bodyBottom - bodyTop);
 
 	const dLeft = (point.x - target.x) / bodyW;
 	const dRight = (target.x + target.w - point.x) / bodyW;
-	const dTop = (point.y - bodyY) / bodyH;
-	const dBottom = (bodyY + bodyH - point.y) / bodyH;
+	const dTop = (point.y - bodyTop) / bodyH;
+	const dBottom = (bodyBottom - point.y) / bodyH;
 
 	let minD = dLeft;
 	let side: 'left' | 'right' | 'top' | 'bottom' = 'left';
@@ -349,4 +388,3 @@ export function hitTestLayout(
 
 	return { kind: 'center', paneId: target.id, pane: target };
 }
-

@@ -5,7 +5,9 @@ import {
 	canSplitRect,
 	hitTestLayout,
 	type PaneRect,
-	type Rect
+	type Rect,
+	type ToolbarHeightOption,
+	type ToolbarSide
 } from './rectSolver.ts';
 import type { DropSide, Id, TabGroupConfig } from './types.ts';
 
@@ -30,6 +32,9 @@ export interface DropHoverInput {
 	minPaneH: number;
 	canDropSide: (tabGroup: TabGroupConfig, side: DropSide) => boolean;
 	measureTabStrip?: (pane: PaneRect) => TabStripMeasurement | null;
+	/** Per-pane toolbar height (or 0 / omitted for none); chrome is never a drop target. */
+	toolbarHeight?: ToolbarHeightOption;
+	toolbarSide?: ToolbarSide;
 }
 
 export interface DropHoverResult {
@@ -90,12 +95,15 @@ export function computeDropHover(input: DropHoverInput): DropHoverResult | null 
 	const hit = hitTestLayout(input.panes, input.point, {
 		panePadding: input.panePadding,
 		borderWidth,
-		tabBarHeight: input.tabBarHeight
+		tabBarHeight: input.tabBarHeight,
+		toolbarHeight: input.toolbarHeight,
+		toolbarSide: input.toolbarSide
 	});
 	if (!hit) return null;
 
 	const pane = hit.pane;
 	if (pane.config.locked) return null;
+	if (hit.kind === 'toolbar') return null;
 
 	if (hit.kind === 'tabbar') {
 		const measurement = input.measureTabStrip ? input.measureTabStrip(pane) : null;
@@ -153,4 +161,3 @@ export function computeDropHover(input: DropHoverInput): DropHoverResult | null 
 
 /** Convenience helper to check if a pane id is valid for a drag hover. */
 export type DropHoverPaneId = Id;
-
