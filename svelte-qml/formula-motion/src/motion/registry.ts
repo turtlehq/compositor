@@ -7,44 +7,39 @@ function num(value: unknown): number {
 	return Number(value)
 }
 
-/** Deterministic cubic-bezier easing, same Newton + bisection solver as horizon's core. */
+/**
+ * Deterministic cubic-bezier easing, matching horizon's original scroll-motion
+ * solver exactly (8 Newton steps, 30 bisection steps, 1e-5 tolerance) so the
+ * single curve registry reproduces existing sampled values.
+ */
 export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
-	const cx = 3 * x1
-	const bx = 3 * (x2 - x1) - cx
-	const ax = 1 - cx - bx
-	const cy = 3 * y1
-	const by = 3 * (y2 - y1) - cy
-	const ay = 1 - cy - by
-
-	const sampleX = (u: number) => ((ax * u + bx) * u + cx) * u
-	const sampleY = (u: number) => ((ay * u + by) * u + cy) * u
-	const sampleDX = (u: number) => (3 * ax * u + 2 * bx) * u + cx
+	const bx = (s: number) => ((1 - 3 * x2 + 3 * x1) * s + (3 * x2 - 6 * x1)) * s * s + 3 * x1 * s
+	const by = (s: number) => ((1 - 3 * y2 + 3 * y1) * s + (3 * y2 - 6 * y1)) * s * s + 3 * y1 * s
+	const dbx = (s: number) =>
+		3 * (1 - 3 * x2 + 3 * x1) * s * s + 2 * (3 * x2 - 6 * x1) * s + 3 * x1
 
 	return (t: number): number => {
 		if (t <= 0) return 0
 		if (t >= 1) return 1
-
-		let u = t
-		for (let i = 0; i < 6; i++) {
-			const xErr = sampleX(u) - t
-			if (Math.abs(xErr) < 1e-6) return sampleY(u)
-			const dx = sampleDX(u)
-			if (Math.abs(dx) < 1e-6) break
-			u -= xErr / dx
-			if (u < 0 || u > 1) break
+		let s = t
+		for (let i = 0; i < 8; i++) {
+			const err = bx(s) - t
+			const d = dbx(s)
+			if (Math.abs(err) < 1e-5) return by(s)
+			if (Math.abs(d) < 1e-6) break
+			s -= err / d
 		}
-
 		let lo = 0
 		let hi = 1
-		u = t
-		for (let i = 0; i < 16; i++) {
-			const x = sampleX(u)
-			if (Math.abs(x - t) < 1e-6) break
-			if (x < t) lo = u
-			else hi = u
-			u = (lo + hi) * 0.5
+		s = t
+		for (let i = 0; i < 30; i++) {
+			const x = bx(s)
+			if (Math.abs(x - t) < 1e-5) break
+			if (x < t) lo = s
+			else hi = s
+			s = (lo + hi) / 2
 		}
-		return sampleY(u)
+		return by(s)
 	}
 }
 
