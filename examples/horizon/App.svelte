@@ -387,6 +387,9 @@
   let pinExiting = $state(false)
   let pinExitTimer = 0
   let pinEnterTimer = 0
+  // Pending dialog → workspace transfer while the last pinned tab lands in a pane.
+  let pendingUnpin = null
+  let pinTransferActive = $state(false)
 
   // Group tabs: group view id -> nested LayoutConfig.
   let groupLayouts = $state({})
@@ -738,36 +741,101 @@
     }
   }
 
-  function animatePinTo(target, nextMode = pinMode) {
+  // Pin chassis coordinates are relative to the workspace card, while stage
+  // pane rects are in window coordinates: shift by the card's origin.
+  function stageRectToChassis(r) {
+    if (!r || !(r.w > 0) || !(r.h > 0)) return null
+    return { x: r.x - wsRect.x, y: r.y - wsRect.y, w: r.w, h: r.h }
+  }
+
+  function pinSourceRect(paneId, viewId) {
+    const r = stageApi?.getPaneRect?.(paneId) ?? stageApi?.getViewRect?.(viewId)
+    return stageRectToChassis(r)
+  }
+
+  function animatePinRect(target, opts = {}) {
     cancelPinAnim()
-    const toScrim = nextMode === 'modal' ? 0.5 : 0
+    const targetMode = opts.mode ?? pinMode
+    const toScrim = opts.toScrim ?? (targetMode === 'modal' ? 0.5 : 0)
+    const toTint = opts.toTint ?? (targetMode === 'modal' ? 1 : 0)
     const fromScrim = pinScrim
     const fromMix = pinTintMix
-    if (motionTier !== 'full' || systemReduced) {
-      pinRect = target
+    const onDone = opts.onDone
+    const instant = motionTier !== 'full' || systemReduced || opts.instant
+    const targetGeo = { x: target.x, y: target.y, w: target.w, h: target.h }
+    if (instant) {
+      pinRect = targetGeo
       pinScrim = toScrim
-      pinTintMix = nextMode === 'modal' ? 1 : 0
+      pinTintMix = toTint
+      onDone?.()
       return
     }
     const from = { ...pinRect }
     const startedAt = Date.now()
-    const dur = 280
+    const dur = opts.duration ?? 280
     const step = () => {
       const raw = Math.min(1, (Date.now() - startedAt) / dur)
-      const sample = samplePinMorph(from, target, fromScrim, toScrim, raw)
+      const sample = samplePinMorph(from, targetGeo, fromScrim, toScrim, raw)
       pinRect = { x: sample.x, y: sample.y, w: sample.w, h: sample.h }
       pinScrim = sample.scrim
-      pinTintMix = fromMix + (((nextMode === 'modal' ? 1 : 0) - fromMix) * sample.progress)
+      pinTintMix = fromMix + ((toTint - fromMix) * sample.progress)
       if (raw < 1) {
         pinAnimRaf = requestAnimationFrame(step)
       } else {
         pinAnimRaf = 0
-        pinRect = target
+        pinRect = targetGeo
         pinScrim = toScrim
-        pinTintMix = nextMode === 'modal' ? 1 : 0
+        pinTintMix = toTint
+        onDone?.()
       }
     }
     step()
+  }
+
+  function animatePinTo(target, nextMode = pinMode) {
+    animatePinRect(target, {
+      mode: nextMode,
+      toScrim: nextMode === 'modal' ? 0.5 : 0,
+      toTint: nextMode === 'modal' ? 1 : 0
+    })
+  }
+
+  function finishPendingUnpin() {
+    const job = pendingUnpin
+    if (!job) return false
+    pendingUnpin = null
+    pinTransferActive = false
+    cancelPinAnim()
+    const prevPinRoot = pinConfig.root
+    const nextPin = removeViewFromLayout(pinConfig, job.viewId)
+    const dest =
+      findPaneById(config.root, job.destPaneId) ??
+      findPaneById(config.root, stageApi?.getFocusedPaneId?.()) ??
+      (config.root ? findFirstTabGroup(config.root) : null)
+    if (dest) {
+      stageApi?.captureBefore('pointer')
+      const prev = config.root
+      dest.tabs.push(job.viewId)
+      dest.activeTabIndex = dest.tabs.length - 1
+      ensureTabGroupIds(config.root, prev)
+      config = { ...config }
+    }
+    if (!nextPin.root) {
+      pinConfig = { root: null }
+    } else {
+      ensureTabGroupIds(nextPin.root, prevPinRoot)
+      pinConfig = nextPin
+    }
+    cancelPinEnter()
+    if (pinExitTimer) {
+      clearTimeout(pinExitTimer)
+      pinExitTimer = 0
+    }
+    pinExiting = false
+    pinOpen = false
+    pinScrim = 0
+    pinTintMix = 0
+    return true
   }
 
   function ensurePinConfig() {
@@ -804,7 +872,12 @@
   }
 
   function closePin() {
+    if (pendingUnpin) {
+      finishPendingUnpin()
+      return
+    }
     if (!pinOpen && !pinExiting) return
+    cancelPinAnim()
     cancelPinEnter()
     if (motionTier !== 'full' || systemReduced) {
       pinExiting = false
@@ -820,15 +893,47 @@
     }, 160)
   }
 
+  function presentPinOpen(sourceRect) {
+    const target = pinTargetRect(pinMode)
+    const toScrim = pinMode === 'modal' ? 0.5 : 0
+    const toTint = pinMode === 'modal' ? 1 : 0
+    const canMorph =
+      sourceRect &&
+      sourceRect.w > 0 &&
+      sourceRect.h > 0 &&
+      motionTier === 'full' &&
+      !systemReduced
+    cancelPinAnim()
+    cancelPinEnter()
+    if (pinExitTimer) {
+      clearTimeout(pinExitTimer)
+      pinExitTimer = 0
+    }
+    pinExiting = false
+    pinOpen = true
+    if (canMorph) {
+      pinEnterShown = true
+      pinRect = { x: sourceRect.x, y: sourceRect.y, w: sourceRect.w, h: sourceRect.h }
+      pinScrim = 0
+      pinTintMix = 0
+      animatePinRect(target, { toScrim, toTint })
+      return
+    }
+    pinRect = target
+    pinScrim = toScrim
+    pinTintMix = toTint
+    beginPinEnter()
+  }
+
   function togglePinOpen() {
+    if (pendingUnpin) {
+      finishPendingUnpin()
+      return
+    }
     if (!pinOpen || pinExiting) {
       ensurePinConfig()
       if (pinMode === 'dock') stageApi?.captureBefore('pointer')
-      pinOpen = true
-      pinRect = pinTargetRect(pinMode)
-      pinScrim = pinMode === 'modal' ? 0.5 : 0
-      pinTintMix = pinMode === 'modal' ? 1 : 0
-      beginPinEnter()
+      presentPinOpen(null)
     } else {
       if (pinMode === 'dock') stageApi?.captureBefore('pointer')
       cancelPinAnim()
@@ -838,6 +943,10 @@
   }
 
   function togglePinMode() {
+    if (pendingUnpin) {
+      finishPendingUnpin()
+      return
+    }
     if (!pinOpen) {
       pinMode = 'dock'
       ensurePinConfig()
@@ -857,10 +966,12 @@
 
   function handlePinActiveTab(paneId, viewId) {
     if (!viewId) return
+    if (pendingUnpin) finishPendingUnpin()
     if (summary.tabs <= 1) {
       stageApi?.triggerShake(paneId)
       return
     }
+    const sourceRect = pinSourceRect(paneId, viewId)
     stageApi?.captureBefore('pointer')
     const prevRoot = config.root
     const nextWs = removeViewFromLayout(config, viewId)
@@ -876,21 +987,47 @@
     group.tabs.push(viewId)
     group.activeTabIndex = group.tabs.length - 1
     pinConfig = nextPin
-    if (!wasOpen) {
-      pinOpen = true
-      pinRect = pinTargetRect(pinMode)
-      pinScrim = pinMode === 'modal' ? 0.5 : 0
-      pinTintMix = pinMode === 'modal' ? 1 : 0
-      beginPinEnter()
-    }
+    if (!wasOpen) presentPinOpen(sourceRect)
   }
 
   function handleUnpinActiveTab(paneId, viewId) {
     if (!viewId || !pinConfig?.root) return
+    if (pendingUnpin) {
+      finishPendingUnpin()
+      return
+    }
     const nextPin = removeViewFromLayout(pinConfig, viewId)
     const dest =
       findPaneById(config.root, stageApi?.getFocusedPaneId?.()) ??
       (config.root ? findFirstTabGroup(config.root) : null)
+    const destRect = stageRectToChassis(dest ? stageApi?.getPaneRect?.(dest.id) : null)
+    const canMorph =
+      dest &&
+      destRect &&
+      motionTier === 'full' &&
+      !systemReduced
+    if (canMorph) {
+      cancelPinEnter()
+      if (pinExitTimer) {
+        clearTimeout(pinExitTimer)
+        pinExitTimer = 0
+      }
+      pinExiting = false
+      pinEnterShown = true
+      pendingUnpin = { viewId, destPaneId: dest.id }
+      pinTransferActive = true
+      animatePinRect(
+        destRect,
+        {
+          toScrim: 0,
+          toTint: 0,
+          onDone: () => {
+            if (pendingUnpin) finishPendingUnpin()
+          }
+        }
+      )
+      return
+    }
     if (dest) {
       stageApi?.captureBefore('pointer')
       const prev = config.root
@@ -972,6 +1109,7 @@
   }
 
   function handlePinDropToWorkspace(clientX, clientY, payload) {
+    if (pendingUnpin) finishPendingUnpin()
     if (!payload || !payload.tabIds || payload.tabIds.length === 0) return false
     const drop = stageApi?.externalDragEnd?.(clientX, clientY, payload)
     if (!drop) return false

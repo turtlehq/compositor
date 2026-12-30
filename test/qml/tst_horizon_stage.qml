@@ -875,6 +875,48 @@ Item {
             tryVerify(() => find("pin-chassis") === null, 1200, "empty pin overlay closes")
         }
 
+        function test_pinGridDialogMorphs() {
+            const wsWidth = find("workspace-card").width
+            const modalW = Math.round(wsWidth * 0.75)
+            const sourcePane = find("pane-p-main")
+            const sourcePt = sourcePane.mapToItem(stage, 0, 0)
+            const sourceW = sourcePane.width
+
+            // Pinning a grid tab grows the chassis out of the source pane into the modal dialog.
+            const pinBtn = find("pane-pin-p-main")
+            verify(pinBtn !== null, "pin button for p-main exists")
+            mouseClick(pinBtn, pinBtn.width / 2, pinBtn.height / 2)
+            tryVerify(() => find("pin-chassis") !== null, 400, "pin chassis mounts during grid→dialog morph")
+            const pinChassis = find("pin-chassis")
+            tryVerify(() => pinChassis.width > sourceW + 4 && pinChassis.width < modalW - 2,
+                       400, "morph grows from pane toward modal: " + pinChassis.width + " src=" + sourceW + " modal=" + modalW)
+            const early = pinChassis.mapToItem(stage, 0, 0)
+            verify(early.x >= sourcePt.x - 2, "morph starts from source pane x: " + early.x)
+            tryVerify(() => find("tab-v-main") !== null, 1000, "pinned tab mounted during morph")
+            tryVerify(() => find("tab-count").text === "3 tabs", 1000, "source tab left the workspace")
+            tryVerify(() => Math.abs(pinChassis.width - modalW) < 2, 800,
+                        "dialog settles at modal width: " + pinChassis.width + " modal=" + modalW)
+
+            // Unpinning morphs the dialog back onto the destination grid pane before closing.
+            const destPane = find("pane-p-main")
+            const destPt = destPane.mapToItem(stage, 0, 0)
+            const destW = destPane.width
+            verify(destW > 10 && destW < modalW - 10, "destination pane narrower than modal for visible morph: " + destW + " modal=" + modalW)
+            const unpinBtn = find("pane-unpin-p-pin")
+            verify(unpinBtn !== null, "unpin button exists")
+            mouseClick(unpinBtn, unpinBtn.width / 2, unpinBtn.height / 2)
+            const movingChassis = find("pin-chassis")
+            verify(movingChassis !== null, "chassis stays mounted during dialog→grid morph")
+            tryVerify(() => movingChassis.width < modalW - 2 && movingChassis.width > destW + 2,
+                       400, "unpin morph width between dialog and pane: " + movingChassis.width + " dest=" + destW + " modal=" + modalW)
+            const mid = movingChassis.mapToItem(stage, 0, 0)
+            verify(mid.x < (wsWidth - modalW) / 2 + wsWidth * 0.1 && mid.x > destPt.x - 2,
+                   "unpin morph x moves toward destination pane: " + mid.x)
+            tryVerify(() => find("tab-count").text === "4 tabs", 1200, "unpinned tab returns to workspace")
+            tryVerify(() => find("pin-chassis") === null, 800, "chassis unmounts when it lands on grid pane")
+            verify(find("tab-v-main") !== null, "unpinned tab mounted in workspace")
+        }
+
         function test_tabOverflowCountersAndScroll() {
             // Push p-main well past its tab viewport with collapsed inactive 24px cards.
             const add = find("tab-add-p-main")

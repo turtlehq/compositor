@@ -1158,6 +1158,28 @@ Component {
       captureBefore,
       triggerShake: (paneId) => triggerPaneShake(paneId),
       getFocusedPaneId: () => effectiveFocusedPaneId,
+      getPaneRect: (paneId) => {
+        if (!paneId || !stageNode) return null
+        const sr = getRect(stageNode)
+        for (let i = 0; i < solved.paneList.length; i++) {
+          const p = solved.paneList[i]
+          if (p.id === paneId) return { x: sr.x + p.x, y: sr.y + p.y, w: p.w, h: p.h }
+        }
+        for (let i = 0; i < nestedPaneTargets.length; i++) {
+          const p = nestedPaneTargets[i]
+          if (p.id === paneId) return { x: sr.x + p.x, y: sr.y + p.y, w: p.w, h: p.h }
+        }
+        return null
+      },
+      getViewRect: (viewId) => {
+        if (!viewId || !stageNode) return null
+        const sr = getRect(stageNode)
+        const nested = nestedLeafViews.get(viewId)
+        if (nested) return { x: sr.x + nested.rect.x, y: sr.y + nested.rect.y, w: nested.rect.w, h: nested.rect.h }
+        const owner = viewOwnership.ownerMap.get(viewId)
+        if (owner) return { x: sr.x + owner.pane.x, y: sr.y + owner.pane.y, w: owner.pane.w, h: owner.pane.h }
+        return null
+      },
       switchFocusedTab,
       moveFocusedTab,
       activateView: activateViewById,
