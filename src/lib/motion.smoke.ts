@@ -43,9 +43,9 @@ assert.equal(programmaticScrollBehavior('reduced'), 'instant');
 
 // Duration constants match Turtle brand scale.css & mock parity (TRL-20)
 assert.equal(LAYOUT_DURATION_MS, 280);
-assert.equal(TAB_DURATION_MS, 300);
+assert.equal(TAB_DURATION_MS, 170);
 assert.equal(RETIRE_DURATION_MS, 150);
-assert.equal(TAB_EXIT_DURATION_MS, 240);
+assert.equal(TAB_EXIT_DURATION_MS, 136);
 assert.equal(TAB_FLIP_THRESHOLD_PX, 1);
 assert.equal(GHOST_CLEANUP_GRACE_MS, 80);
 assert.equal(SHAKE_DURATION_MS, 340);
@@ -63,7 +63,7 @@ assert.ok(easeLayout(0.5) > 0.8 && easeLayout(0.5) < 1);
 
 assert.equal(easeTab(0), 0);
 assert.equal(easeTab(1), 1);
-assert.ok(Math.abs(easeTab(0.5) - 0.5) < 0.05);
+assert.ok(easeTab(0.5) > 0.8 && easeTab(0.5) < 1);
 
 // Pointer vs keyboard gating
 assert.equal(shouldAnimateLayout('full', 'pointer'), true);
@@ -233,6 +233,18 @@ assert.equal(inFull.minRatio, 0.16);
 // Keyboard cause disables pointerOnly `panesIn`, keeps `fadeSwitch`
 assert.equal(resolveAnimationLeaf('panesIn', 'full', 'keyboard').enabled, false);
 assert.equal(resolveAnimationLeaf('fadeSwitch', 'full', 'keyboard').enabled, true);
+
+// Tabs are local motion: keyboard cause still animates, with Snappy curve and 170/136ms tokens
+const tabsFull = resolveAnimationLeaf('tabsIn', 'full', 'keyboard');
+assert.equal(tabsFull.enabled, true);
+assert.equal(tabsFull.curve, 'tab');
+assert.equal(tabsFull.durationMs, 170);
+assert.equal(tabsFull.style, 'popin');
+assert.equal(tabsFull.minRatio, 0.88);
+const tabsOutFull = resolveAnimationLeaf('tabsOut', 'full', 'pointer');
+assert.equal(tabsOutFull.durationMs, 136);
+assert.equal(tabsOutFull.minRatio, 0.86);
+assert.equal(resolveAnimationLeaf('tabsMove', 'full', 'pointer').curve, 'tab');
 
 // Reduced motion disables spatial `panesMove` / `panesIn`, keeps quick `fade` on `overlaysIn`
 assert.equal(resolveAnimationLeaf('panesIn', 'reduced', 'pointer').enabled, false);

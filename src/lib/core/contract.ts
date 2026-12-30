@@ -124,7 +124,7 @@ export const MOTION_TOKENS = {
 	tabEnterOffsetXPx: -6,
 	/** Easing control points. */
 	easeLayout: [0.16, 1, 0.3, 1],
-	easeTab: [0.65, 0, 0.35, 1],
+	easeTab: [0.2, 0, 0, 1],
 	/** Spring presets as response (s) / damping ratio. */
 	springLayout: { response: 0.26, damping: 1.0 },
 	springTab: { response: 0.17, damping: 1.0 },

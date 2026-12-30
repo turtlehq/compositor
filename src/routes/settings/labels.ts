@@ -24,6 +24,9 @@ export const MOTION_LABELS: Record<DemoSettings['motion'], string> = {
 };
 
 export const TAB_CURVE_LABELS: Record<DemoSettings['tabCurve'], string> = {
+	snappy: 'Snappy',
+	outExpo: 'Out Expo',
+	easeOutCirc: 'Ease out circ',
 	softEaseOut: 'Soft ease out',
 	easeOutQuint: 'Ease out quint',
 	easeInOutCubic: 'Ease in-out cubic',

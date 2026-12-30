@@ -294,10 +294,11 @@ export function contentRectForPane(paneRect: Rect, opts: ContentRectOptions = {}
 
 	const insetX = borderWidth + panePadding + contentInsetSide;
 	const topHeader = tabBarHeight > 0 ? tabBarHeight + headerGap : 0;
-	const insetTop =
-		borderWidth + panePadding + topHeader + (toolbarSide === 'top' ? toolbarHeight : 0);
+	// The toolbar keeps the same breathing room under it as the tab strip has above it.
+	const toolbarInset = toolbarHeight > 0 ? toolbarHeight + headerGap : 0;
+	const insetTop = borderWidth + panePadding + topHeader + (toolbarSide === 'top' ? toolbarInset : 0);
 	const insetBottom =
-		borderWidth + panePadding + contentInsetBottom + (toolbarSide === 'bottom' ? toolbarHeight : 0);
+		borderWidth + panePadding + contentInsetBottom + (toolbarSide === 'bottom' ? toolbarInset : 0);
 
 	return {
 		x: paneRect.x + insetX,
@@ -349,13 +350,13 @@ export function hitTestLayout(
 			if (point.y >= bodyTop && point.y <= toolbarBottom) {
 				return { kind: 'toolbar', paneId: target.id, pane: target };
 			}
-			bodyTop = Math.min(bodyBottom, toolbarBottom);
+			bodyTop = Math.min(bodyBottom, toolbarBottom + headerGap);
 		} else {
 			const toolbarTop = bodyBottom - toolbarHeight;
 			if (point.y >= toolbarTop) {
 				return { kind: 'toolbar', paneId: target.id, pane: target };
 			}
-			bodyBottom = Math.max(bodyTop, toolbarTop);
+			bodyBottom = Math.max(bodyTop, toolbarTop - headerGap);
 		}
 	}
 

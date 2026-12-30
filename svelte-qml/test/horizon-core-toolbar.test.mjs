@@ -22,15 +22,15 @@ test('vendor core: toolbar reserves top or bottom inset', () => {
 	};
 	assert.deepEqual(contentRectForPane(pane, { ...opts, toolbarSide: 'top' }), {
 		x: 17,
-		y: 85,
+		y: 91,
 		w: 386,
-		h: 228
+		h: 222
 	});
 	assert.deepEqual(contentRectForPane(pane, { ...opts, toolbarSide: 'bottom' }), {
 		x: 17,
 		y: 61,
 		w: 386,
-		h: 228
+		h: 222
 	});
 });
 

@@ -8,13 +8,13 @@ import type { Motion } from './types.ts';
 export const LAYOUT_DURATION_MS = 280;
 
 /** Local tab strip motion duration matching Turtle brand system `--duration-tab` (ADR-0010). */
-export const TAB_DURATION_MS = 300;
+export const TAB_DURATION_MS = 170;
 
 /** Retiring pane fade-out ghost duration (`max(90, 0.30s * 500)` from mock, TRL-20). */
 export const RETIRE_DURATION_MS = 150;
 
 /** Closing tab exit clone duration (`round(170 * 0.8)` from mock, TRL-20). */
-export const TAB_EXIT_DURATION_MS = 240;
+export const TAB_EXIT_DURATION_MS = Math.round(TAB_DURATION_MS * 0.8);
 
 /** Minimum horizontal shift (px) before sibling tab FLIP animates (TRL-20). */
 export const TAB_FLIP_THRESHOLD_PX = 1;
@@ -99,7 +99,7 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t:
 export const easeLayout = cubicBezier(0.16, 1, 0.3, 1);
 
 /** Snappy tab curve matching `--ease-tab` (`cubic-bezier(0.2, 0, 0, 1)`). */
-export const easeTab = cubicBezier(0.65, 0, 0.35, 1);
+export const easeTab = cubicBezier(0.2, 0, 0, 1);
 
 /**
  * Spatial pane reflow animates only for pointer-initiated changes when
@@ -564,15 +564,14 @@ export const DEFAULT_ANIMATION_TREE: Readonly<Record<AnimationLeafId, AnimationN
 	tabs: {
 		durationMs: TAB_DURATION_MS,
 		curve: 'tab',
-		style: 'slide',
-		pointerOnly: true
+		style: 'slide'
 	},
 	tabsIn: {
 		style: 'popin',
 		minRatio: 0.88
 	},
 	tabsMove: {
-		curve: 'springTab',
+		curve: 'tab',
 		style: 'slide',
 		minRatio: 1
 	},

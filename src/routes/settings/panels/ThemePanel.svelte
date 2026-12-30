@@ -99,20 +99,10 @@
 	/>
 	<SelectField label="Motion" bind:value={settings.motion} options={motionOptions} />
 	<SliderField
-		label="Tab geometry duration"
-		description="How long tab and active-pill layout changes take (ms). Reduced/none motion bypasses this."
+		label="Transition duration"
+		description="Shared duration for tab geometry, window/workspace slides, and group slides (ms). Reduced/none motion bypasses this."
 		bind:value={settings.tabGeometryMs}
 		defaultValue={DEFAULT_SETTINGS.tabGeometryMs}
-		min={0}
-		max={600}
-		step={10}
-		format={(v) => `${v}ms`}
-	/>
-	<SliderField
-		label="Group switch duration"
-		description="Reveal-underneath slide length when switching group tabs (ms)."
-		bind:value={settings.groupSwitchMs}
-		defaultValue={DEFAULT_SETTINGS.groupSwitchMs}
 		min={0}
 		max={900}
 		step={10}
@@ -120,8 +110,15 @@
 	/>
 	<SelectField
 		label="Tab motion curve"
-		description="Easing curve shared with TurtleOS grouped tabs."
+		description="Easing curve for tab FLIP, active pills, and workspace tabs."
 		bind:value={settings.tabCurve}
+		options={tabCurveOptions}
+		onValueChange={() => persistSettings()}
+	/>
+	<SelectField
+		label="Slide motion curve"
+		description="Easing curve for window tabs, workspace switches, and group slides."
+		bind:value={settings.slideCurve}
 		options={tabCurveOptions}
 		onValueChange={() => persistSettings()}
 	/>

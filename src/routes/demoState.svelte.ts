@@ -23,7 +23,7 @@ export type WorkspaceDotShape = 'square' | 'round';
 /** Clock placement in the top status bar. */
 export type TopBarClockPosition = 'trailing' | 'center';
 /** Tab/group motion curve slugs shared with the QML Horizon settings schema. */
-export type TabMotionCurve = 'softEaseOut' | 'easeOutQuint' | 'easeInOutCubic' | 'quick';
+export type TabMotionCurve = 'snappy' | 'outExpo' | 'easeOutCirc' | 'softEaseOut' | 'easeOutQuint' | 'easeInOutCubic' | 'quick';
 /** Surface rendering material: solid opaque layers vs translucent frosted glass. */
 export type SurfaceMaterial = 'solid' | 'glass';
 /** Root pane (L0) backdrop source behind surfaces. */
@@ -99,12 +99,12 @@ export interface DemoSettings {
 	/** Brightness filter on unfocused panes (0–1). */
 	inactivePaneBrightness: number;
 	motion: Motion;
-	/** Tab geometry/pill duration (ms). */
+	/** Shared duration for tab geometry, window/workspace slides, and group slides (ms). */
 	tabGeometryMs: number;
-	/** Group tab reveal-underneath slide duration (ms). */
-	groupSwitchMs: number;
-	/** Motion curve slug for tab/group transitions. */
+	/** Motion curve slug for tab FLIP/pill and workspace tabs. */
 	tabCurve: TabMotionCurve;
+	/** Motion curve slug for window, workspace, and group content slides. */
+	slideCurve: TabMotionCurve;
 	/** Hover emphasis duration (ms). */
 	hoverMs: number;
 	workspaceBarStyle: WorkspaceBarStyle;
@@ -182,9 +182,9 @@ export const DEFAULT_SETTINGS: DemoSettings = {
 	inactivePaneSurfaceMix: 58,
 	inactivePaneBrightness: 0.86,
 	motion: 'full',
-	tabGeometryMs: 300,
-	groupSwitchMs: 450,
-	tabCurve: 'softEaseOut',
+	tabGeometryMs: 170,
+	tabCurve: 'snappy',
+	slideCurve: 'outExpo',
 	hoverMs: 140,
 	workspaceBarStyle: 'tabs',
 	workspaceDotInactiveColor: '#ffffff',
@@ -251,11 +251,18 @@ function migrateLegacyTheme(saved: Partial<DemoSettings> & { theme?: DemoTheme }
 	const legacySidebarWidth = rest['sidebarWidth'];
 	delete rest['sidebarWidth'];
 	const base = { ...DEFAULT_SETTINGS, ...rest };
-	for (const [key, min, max] of [['tabGeometryMs', 0, 600], ['groupSwitchMs', 0, 900], ['hoverMs', 0, 300]] as const) {
+	for (const [key, min, max] of [['tabGeometryMs', 0, 900], ['hoverMs', 0, 300]] as const) {
 		const n = Number(base[key]);
 		base[key] = Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : DEFAULT_SETTINGS[key];
 	}
-	if (!['softEaseOut', 'easeOutQuint', 'easeInOutCubic', 'quick'].includes(base.tabCurve)) base.tabCurve = DEFAULT_SETTINGS.tabCurve;
+	const curves = ['snappy', 'outExpo', 'easeOutCirc', 'softEaseOut', 'easeOutQuint', 'easeInOutCubic', 'quick'];
+	const curveAliases: Record<string, TabMotionCurve> = { tab: 'snappy', easeTab: 'snappy', layout: 'outExpo', easeLayout: 'outExpo', expo: 'outExpo' };
+	const resolveCurve = (value: unknown, fallback: TabMotionCurve): TabMotionCurve => {
+		const mapped = curveAliases[String(value)] ?? value;
+		return curves.includes(String(mapped)) ? (mapped as TabMotionCurve) : fallback;
+	};
+	base.tabCurve = resolveCurve(base.tabCurve, DEFAULT_SETTINGS.tabCurve);
+	base.slideCurve = resolveCurve(base.slideCurve, DEFAULT_SETTINGS.slideCurve);
 	if (typeof legacySidebarWidth === 'number') {
 		base.leftSidebarWidth = legacySidebarWidth;
 		base.rightSidebarWidth = legacySidebarWidth;

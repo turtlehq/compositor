@@ -169,7 +169,7 @@ function approx(actual: number, expected: number, eps = 1e-6, msg?: string) {
 		tabBarHeight: 0,
 		toolbarHeight: 24
 	});
-	assert.deepEqual(hiddenBar, { x: 17, y: 51, w: 386, h: 262 });
+	assert.deepEqual(hiddenBar, { x: 17, y: 57, w: 386, h: 256 });
 
 	const cardInset = contentRectForPane(pane, {
 		panePadding: 0,
@@ -191,7 +191,7 @@ function approx(actual: number, expected: number, eps = 1e-6, msg?: string) {
 		toolbarHeight: 24,
 		toolbarSide: 'bottom'
 	});
-	assert.deepEqual(toolbarBottom, { x: 17, y: 61, w: 386, h: 228 });
+	assert.deepEqual(toolbarBottom, { x: 17, y: 61, w: 386, h: 222 });
 }
 
 // ── 5. hitTestLayout ──

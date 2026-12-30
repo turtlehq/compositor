@@ -1,9 +1,6 @@
 // generated, do not edit
-// Source: horizon-layout @ d1882ecebd02796439413b90b5db7283bd86b53f
+// Source: horizon-layout @ 8078e5b235093fdad7e8d6ae33b99d3f9f73af12
 // Command: node scripts/sync-horizon-core.mjs
-// 2026-12-30: contentRectForPane/hitTestLayout/computeDropHover ported by hand
-// from compositor @ fcfb657 (toolbarSide, per-pane toolbarHeight, toolbar hit
-// zone). A full sync currently drops exports this snapshot still uses.
 var __defProp = Object.defineProperty;
 var __defProps = Object.defineProperties;
 var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
@@ -24,14 +21,14 @@ var __spreadValues = (a, b) => {
 };
 var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 
-// ../../../../../lab/sandbox/horizon/horizon-layout/src/lib/core/types.ts
+// src/lib/core/types.ts
 var DEFAULT_MIN_WIDTH_RATIO = 0.1;
 var DEFAULT_MIN_HEIGHT_RATIO = 0.2;
 function dropTargetType(target) {
   return target.side ? "side" : "tab";
 }
 
-// ../../../../../lab/sandbox/horizon/horizon-layout/src/lib/core/rectSolver.ts
+// src/lib/core/rectSolver.ts
 var DEFAULT_GAP = 6;
 var DEFAULT_OUTER_PADDING = 0;
 var DEFAULT_MIN_PANE_W = 180;
@@ -172,8 +169,9 @@ function contentRectForPane(paneRect, opts = {}) {
   const contentInsetBottom = opts.contentInsetBottom !== void 0 ? opts.contentInsetBottom : 0;
   const insetX = borderWidth + panePadding + contentInsetSide;
   const topHeader = tabBarHeight > 0 ? tabBarHeight + headerGap : 0;
-  const insetTop = borderWidth + panePadding + topHeader + (toolbarSide === "top" ? toolbarHeight : 0);
-  const insetBottom = borderWidth + panePadding + contentInsetBottom + (toolbarSide === "bottom" ? toolbarHeight : 0);
+  const toolbarInset = toolbarHeight > 0 ? toolbarHeight + headerGap : 0;
+  const insetTop = borderWidth + panePadding + topHeader + (toolbarSide === "top" ? toolbarInset : 0);
+  const insetBottom = borderWidth + panePadding + contentInsetBottom + (toolbarSide === "bottom" ? toolbarInset : 0);
   return {
     x: paneRect.x + insetX,
     y: paneRect.y + insetTop,
@@ -212,13 +210,13 @@ function hitTestLayout(panes, point, opts = {}) {
       if (point.y >= bodyTop && point.y <= toolbarBottom) {
         return { kind: "toolbar", paneId: target.id, pane: target };
       }
-      bodyTop = Math.min(bodyBottom, toolbarBottom);
+      bodyTop = Math.min(bodyBottom, toolbarBottom + headerGap);
     } else {
       const toolbarTop = bodyBottom - toolbarHeight;
       if (point.y >= toolbarTop) {
         return { kind: "toolbar", paneId: target.id, pane: target };
       }
-      bodyBottom = Math.max(bodyTop, toolbarTop);
+      bodyBottom = Math.max(bodyTop, toolbarTop - headerGap);
     }
   }
   const bodyW = Math.max(1, target.w);
@@ -247,11 +245,11 @@ function hitTestLayout(panes, point, opts = {}) {
   return { kind: "center", paneId: target.id, pane: target };
 }
 
-// ../../../../../lab/sandbox/horizon/horizon-layout/src/lib/core/motion.ts
+// src/lib/core/motion.ts
 var LAYOUT_DURATION_MS = 280;
-var TAB_DURATION_MS = 300;
+var TAB_DURATION_MS = 170;
 var RETIRE_DURATION_MS = 150;
-var TAB_EXIT_DURATION_MS = 240;
+var TAB_EXIT_DURATION_MS = Math.round(TAB_DURATION_MS * 0.8);
 var TAB_FLIP_THRESHOLD_PX = 1;
 var GHOST_CLEANUP_GRACE_MS = 80;
 var SHAKE_DURATION_MS = 340;
@@ -304,7 +302,7 @@ function cubicBezier(x1, y1, x2, y2) {
   };
 }
 var easeLayout = cubicBezier(0.16, 1, 0.3, 1);
-var easeTab = cubicBezier(0.65, 0, 0.35, 1);
+var easeTab = cubicBezier(0.2, 0, 0, 1);
 function shouldAnimateLayout(motion, cause) {
   return motion === "full" && cause === "pointer";
 }
@@ -553,15 +551,14 @@ var DEFAULT_ANIMATION_TREE = {
   tabs: {
     durationMs: TAB_DURATION_MS,
     curve: "tab",
-    style: "slide",
-    pointerOnly: true
+    style: "slide"
   },
   tabsIn: {
     style: "popin",
     minRatio: 0.88
   },
   tabsMove: {
-    curve: "springTab",
+    curve: "tab",
     style: "slide",
     minRatio: 1
   },
@@ -762,7 +759,7 @@ function layoutPaneRectsChanged(before, after, epsilon = 0.5) {
   return false;
 }
 
-// ../../../../../lab/sandbox/horizon/horizon-layout/src/lib/core/utils.ts
+// src/lib/core/utils.ts
 var nextAutoPaneSeq = 0;
 function ensureTabGroupIds(root, prevRoot) {
   if (!root) return;
@@ -1115,7 +1112,7 @@ function cloneConfig(config) {
   return __spreadValues(__spreadValues(__spreadValues(__spreadValues({}, config.root ? { root: cloneNodeConfig(config.root) } : {}), config.maximizedView ? { maximizedView: config.maximizedView } : {}), config.maximizeMode ? { maximizeMode: config.maximizeMode } : {}), config.popouts && config.popouts.length > 0 ? { popouts: [...config.popouts] } : {});
 }
 
-// ../../../../../lab/sandbox/horizon/horizon-layout/src/lib/core/operations.ts
+// src/lib/core/operations.ts
 var FIBONACCI_MAJOR_RATIO = 1 / ((1 + Math.sqrt(5)) / 2);
 var FIBONACCI_MINOR_RATIO = 1 - FIBONACCI_MAJOR_RATIO;
 function fibonacciPaneDirection(tabGroup, nodeParentMap) {
@@ -1858,7 +1855,7 @@ function createLayoutHandle(deps) {
   };
 }
 
-// ../../../../../lab/sandbox/horizon/horizon-layout/src/lib/core/dropHover.ts
+// src/lib/core/dropHover.ts
 function computeTabInsertSlot(pointX, stripRect, tabRects, fallbackSlotX) {
   let tabIndex = tabRects.length;
   let slotX = fallbackSlotX;
@@ -1892,14 +1889,11 @@ function computeDropHover(input) {
   const hit = hitTestLayout(input.panes, input.point, {
     panePadding: input.panePadding,
     borderWidth,
-    tabBarHeight: input.tabBarHeight,
-    toolbarHeight: input.toolbarHeight,
-    toolbarSide: input.toolbarSide
+    tabBarHeight: input.tabBarHeight
   });
   if (!hit) return null;
   const pane = hit.pane;
   if (pane.config.locked) return null;
-  if (hit.kind === "toolbar") return null;
   if (hit.kind === "tabbar") {
     const measurement = input.measureTabStrip ? input.measureTabStrip(pane) : null;
     if (!measurement) return null;
@@ -2045,7 +2039,7 @@ function commitDropHover(input) {
   return { committed: false, blocked: false, samePaneReorder: false, activeViewId: null };
 }
 
-// ../../../../../lab/sandbox/horizon/horizon-layout/src/lib/core/resize.ts
+// src/lib/core/resize.ts
 function roundSplitRatio(ratio) {
   return Number(ratio.toFixed(4));
 }
@@ -2084,7 +2078,7 @@ function applySplitRatio(split, index, ratio, bounds) {
   return { ratio: clamped, changed };
 }
 
-// ../../../../../lab/sandbox/horizon/horizon-layout/src/lib/core/contract.ts
+// src/lib/core/contract.ts
 var CONTRACT_VERSION = 1;
 var LAYOUT_TOKENS = {
   /** Outer padding of a layout stage and inner padding of a pane card (px). */
@@ -2175,7 +2169,7 @@ var MOTION_TOKENS = {
   tabEnterOffsetXPx: -6,
   /** Easing control points. */
   easeLayout: [0.16, 1, 0.3, 1],
-  easeTab: [0.65, 0, 0.35, 1],
+  easeTab: [0.2, 0, 0, 1],
   /** Spring presets as response (s) / damping ratio. */
   springLayout: { response: 0.26, damping: 1 },
   springTab: { response: 0.17, damping: 1 },

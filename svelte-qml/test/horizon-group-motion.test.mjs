@@ -1,17 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GROUP_SWITCH_MS, TAB_GEOMETRY_MS, HOVER_MS, softEaseOut, curveByName,
+  GROUP_SWITCH_MS, TAB_GEOMETRY_MS, HOVER_MS, snappy, outExpo, softEaseOut, curveByName,
   groupSlidePlan, sampleGroupSlide, retargetGroupSlide, shouldSnapLayout
 } from '../examples/horizon/group-motion.js';
 
-test('group motion: constants and softEaseOut curve endpoints', () => {
-  assert.equal(GROUP_SWITCH_MS, 450);
-  assert.equal(TAB_GEOMETRY_MS, 300);
+test('group motion: 170ms tokens and Snappy/Out Expo curve endpoints', () => {
+  assert.equal(GROUP_SWITCH_MS, 170);
+  assert.equal(TAB_GEOMETRY_MS, 170);
+  assert.equal(GROUP_SWITCH_MS, TAB_GEOMETRY_MS);
   assert.equal(HOVER_MS, 140);
   assert.equal(softEaseOut(0), 0);
   assert.equal(softEaseOut(1), 1);
-  assert.ok(softEaseOut(0.5) > 0.5);
+  assert.ok(snappy(0.5) > 0.8 && snappy(0.5) < 1);
+  assert.ok(outExpo(0.5) > 0.8 && outExpo(0.5) < 1);
+  assert.ok(curveByName('tab')(0.5) > 0.8);
+  assert.ok(curveByName('layout')(0.5) > 0.8);
   assert.ok(curveByName('easeOutQuint')(0.5) > 0.5);
 });
 
@@ -40,14 +44,14 @@ test('group motion: reveal-underneath outgoing-only slide', () => {
 
 test('group motion: mid-flight cancel resets to a fresh plan and honors curve/duration', () => {
   const first = groupSlidePlan({ fromIndex: 0, toIndex: 2, bodyWidth: 500 });
-  const mid = sampleGroupSlide(first, 200);
+  const mid = sampleGroupSlide(first, 85);
   assert.ok(mid.outgoingX < 0 && mid.outgoingX > -500);
   assert.equal(mid.done, false);
   // Rapid switch cancels the previous outgoing slide: the new plan starts at 0, not mid-flight x,
   // and flips direction from the same reveal-underneath base.
   const retarget = retargetGroupSlide({
     plan: first,
-    elapsedMs: 200,
+    elapsedMs: 85,
     fromIndex: 2,
     toIndex: 1,
     bodyWidth: 500

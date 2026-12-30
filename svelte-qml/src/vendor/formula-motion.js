@@ -21,7 +21,7 @@ var __spreadValues = (a, b) => {
 };
 var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 
-// ../../../../../lab/sandbox/formula-motion/src/horizon/formulas.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/horizon/formulas.ts
 function buildReflow() {
   const rem = "$sub(1, $clamp($eased, 0, 1))";
   const active = `$gt(${rem}, 0.0005)`;
@@ -97,7 +97,7 @@ var HORIZON_MOTION_FORMULAS = {
   }
 };
 
-// ../../../../../lab/sandbox/formula-motion/src/formula-core/parse.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/formula-core/parse.ts
 var ParseError = class extends Error {
   constructor(message) {
     super(message);
@@ -265,7 +265,7 @@ function parse(expr, dialect) {
   return parseInfixTokens(tokens);
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/formula-core/registry.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/formula-core/registry.ts
 var builtins = {
   $add: (args) => args.reduce((s, a) => s + Number(a), 0),
   $sub: (args) => Number(args[0]) - Number(args[1]),
@@ -291,7 +291,7 @@ function callBuiltin(name, argNodes, ctx, evalChild) {
 }
 var V1_BUILTIN_NAMES = Object.keys(builtins);
 
-// ../../../../../lab/sandbox/formula-motion/src/formula-core/context.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/formula-core/context.ts
 function normalizeValue(value) {
   if (value === void 0) {
     return null;
@@ -315,7 +315,7 @@ function resolveField(ctx, path, scope) {
   return normalizeValue(cur);
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/motion/spring.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/motion/spring.ts
 function springFromResponse(responseSec, dampingRatio, mass = 1) {
   const safeResp = Math.max(0.02, responseSec);
   const safeMass = Math.max(0.01, mass);
@@ -382,7 +382,7 @@ function stepSpring1D(current, velocity, target, dtSec, params, posEpsilon = 0.3
   return { value: nextVal, velocity: dy, settled: false };
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/motion/registry.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/motion/registry.ts
 function num(value) {
   return Number(value);
 }
@@ -554,7 +554,7 @@ function assertAdditiveRegistry(registry) {
   }
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/motion/compile.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/motion/compile.ts
 var FROZEN_BUILTINS = new Set(V1_BUILTIN_NAMES);
 function arityLabel(minArgs, maxArgs) {
   return maxArgs === Infinity ? `at least ${minArgs}` : `${minArgs}..${maxArgs}`;
@@ -699,7 +699,7 @@ function compileAst(node, registry) {
   return { evaluate: compiled.fn, deps: depsList };
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/motion/evaluate.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/motion/evaluate.ts
 var validated = /* @__PURE__ */ new WeakSet();
 function ensureRegistry(registry) {
   if (validated.has(registry)) return;
@@ -733,7 +733,7 @@ function createExpressionCompiler(registry = MOTION_REGISTRY_V1) {
   };
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/motion/channels.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/motion/channels.ts
 function compileChannelGroup(compiler, expressions) {
   const compiled = {};
   const deps = {};
@@ -760,7 +760,7 @@ function compileChannelGroup(compiler, expressions) {
   };
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/horizon/sheet.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/horizon/sheet.ts
 function createHorizonMotionSheet(registry = MOTION_REGISTRY_V2) {
   const compiler = createExpressionCompiler(registry);
   const curves = compileChannelGroup(compiler, HORIZON_MOTION_FORMULAS.curves);
@@ -897,7 +897,7 @@ function sampleTabFlip(sheet, prevLeft, nextLeft, threshold = 1) {
   return { delta: Number(out.delta), include: Boolean(out.include) };
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/horizon/geometry.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/horizon/geometry.ts
 var HORIZON_GEOMETRY_FORMULAS = {
   tokens: {
     paneInset: "$add($borderWidth, $panePadding)",
@@ -907,7 +907,8 @@ var HORIZON_GEOMETRY_FORMULAS = {
   content: (() => {
     const insetX = "$add($add($borderWidth, $panePadding), $contentInsetSide)";
     const topHeader = "$if($gt($tabBarHeight, 0), $add($tabBarHeight, $headerGap), 0)";
-    const insetTop = `$add($add($add($borderWidth, $panePadding), ${topHeader}), $toolbarHeight)`;
+    const toolbarInset = "$if($gt($toolbarHeight, 0), $add($toolbarHeight, $headerGap), 0)";
+    const insetTop = `$add($add($add($borderWidth, $panePadding), ${topHeader}), ${toolbarInset})`;
     const insetBottom = "$add($add($borderWidth, $panePadding), $contentInsetBottom)";
     return {
       x: `$add($paneX, ${insetX})`,
@@ -970,7 +971,7 @@ function sampleDerivedTokens(sheet, inputs = {}) {
   };
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/motion/types.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/motion/types.ts
 function formula(expr) {
   return { expr };
 }
@@ -978,7 +979,7 @@ function isFormula(value) {
   return typeof value === "object" && value !== null && typeof value.expr === "string";
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/motion/tree.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/motion/tree.ts
 var FIELD_KEYS = [
   "enabled",
   "durationMs",
@@ -1080,7 +1081,7 @@ function createMotionTree(definition, registry = MOTION_REGISTRY_V1) {
     return chain.reverse();
   }
   function resolve(leaf, options) {
-    var _a2, _b2;
+    var _a2, _b2, _c2;
     const source = compiled.get(leaf);
     if (!source) throw new Error(`Unknown motion leaf ${leaf}`);
     const effectiveCause = (_a2 = options.cause) != null ? _a2 : "pointer";
@@ -1124,6 +1125,14 @@ function createMotionTree(definition, registry = MOTION_REGISTRY_V1) {
         }
       }
       Object.assign(fields, next);
+      const override = (_c2 = options.overrides) == null ? void 0 : _c2[id];
+      if (override) {
+        for (const key of FIELD_KEYS) {
+          const raw = override[key];
+          if (raw === void 0) continue;
+          fields[key] = normalizeField(key, raw);
+        }
+      }
     }
     if (options.motion === "none" || !fields.enabled || fields.pointerOnly && effectiveCause === "keyboard") {
       return __spreadProps(__spreadValues({
@@ -1165,7 +1174,7 @@ function createMotionTree(definition, registry = MOTION_REGISTRY_V1) {
   };
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/horizon/tree.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/horizon/tree.ts
 var horizonAnimationTree = createMotionTree({
   global: {
     enabled: true,
@@ -1206,8 +1215,7 @@ var horizonAnimationTree = createMotionTree({
     parent: "global",
     durationMs: 170,
     curve: "tab",
-    style: "slide",
-    pointerOnly: true
+    style: "slide"
   },
   tabsIn: {
     parent: "tabs",
@@ -1217,7 +1225,7 @@ var horizonAnimationTree = createMotionTree({
   },
   tabsMove: {
     parent: "tabs",
-    curve: "springTab",
+    curve: "tab",
     style: "slide",
     minRatio: 1,
     reduced: "disable"
@@ -1263,8 +1271,8 @@ var horizonAnimationTree = createMotionTree({
     pointerOnly: false
   }
 });
-function resolveHorizonAnimationLeaf(leaf, motion, cause = "pointer") {
-  const res = horizonAnimationTree.resolve(leaf, { motion, cause });
+function resolveHorizonAnimationLeaf(leaf, motion, cause = "pointer", overrides) {
+  const res = horizonAnimationTree.resolve(leaf, { motion, cause, overrides });
   return {
     leaf: res.leaf,
     enabled: res.enabled,
@@ -1276,7 +1284,7 @@ function resolveHorizonAnimationLeaf(leaf, motion, cause = "pointer") {
   };
 }
 
-// ../../../../../lab/sandbox/formula-motion/src/horizon/adapter.ts
+// ../../../../turtle/lab/sandbox/formula-motion/src/horizon/adapter.ts
 var GHOST_LERP_SPEED = 24;
 var TAB_FLIP_THRESHOLD_PX = 1;
 var horizonMotionSheet = createHorizonMotionSheet();
@@ -1293,8 +1301,8 @@ function easeLayout(t) {
 function easeTab(t) {
   return curveValue(horizonMotionSheet.curves, "easeTab", t);
 }
-function resolveAnimationLeaf(leaf, motion, cause = "pointer") {
-  return resolveHorizonAnimationLeaf(leaf, motion, cause);
+function resolveAnimationLeaf(leaf, motion, cause = "pointer", overrides) {
+  return resolveHorizonAnimationLeaf(leaf, motion, cause, overrides);
 }
 function computeReflowTransform(from, to, easedProgress) {
   const out = horizonMotionSheet.reflow.sample({

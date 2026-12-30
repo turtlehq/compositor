@@ -3,11 +3,18 @@ import assert from 'node:assert/strict';
 import {
 	WORKSPACE_SLIDE_MS,
 	easeOutCirc,
+	outExpo,
 	slideFrame,
 	slidePlan
 } from '../examples/horizon/workspace-motion.js';
+import { TAB_GEOMETRY_MS, GROUP_SWITCH_MS } from '../examples/horizon/group-motion.js';
 
-test('easeOutCirc clamps and matches the circular out curve', () => {
+test('workspace slide shares the tab geometry duration', () => {
+	assert.equal(WORKSPACE_SLIDE_MS, TAB_GEOMETRY_MS);
+	assert.equal(WORKSPACE_SLIDE_MS, GROUP_SWITCH_MS);
+});
+
+test('outExpo clamps and matches the brand Out Expo curve', () => {
 	assert.equal(easeOutCirc(-1), 0);
 	assert.equal(easeOutCirc(0), 0);
 	assert.equal(easeOutCirc(1), 1);
@@ -33,6 +40,33 @@ test('slidePlan idle switch chooses direction and adjacent incoming', () => {
 	});
 });
 
+test('slidePlan gap keeps a constant separation between cards through the slide', () => {
+	const gap = 0.02
+	const plan = slidePlan({ activeIndex: 0, incomingX: 0, nextIndex: 1, gap })
+	assert.equal(plan.incomingStartX, 1 + gap)
+	assert.equal(plan.outgoingEndX, -(1 + gap))
+	for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
+		const frame = slideFrame({
+			startIncomingX: plan.incomingStartX,
+			startOutgoingX: plan.outgoingStartX,
+			endOutgoingX: plan.outgoingEndX,
+			elapsedMs: WORKSPACE_SLIDE_MS * fraction
+		})
+		assert.ok(Math.abs(frame.incomingX - frame.outgoingX - (1 + gap)) < 1e-12)
+	}
+	const retarget = slidePlan({ activeIndex: 1, incomingX: 0.5, nextIndex: 2, gap })
+	assert.equal(retarget.incomingStartX, 0.5 + 1 + gap)
+	for (const fraction of [0, 0.5, 1]) {
+		const frame = slideFrame({
+			startIncomingX: retarget.incomingStartX,
+			startOutgoingX: retarget.outgoingStartX,
+			endOutgoingX: retarget.outgoingEndX,
+			elapsedMs: WORKSPACE_SLIDE_MS * fraction
+		})
+		assert.ok(Math.abs(frame.incomingX - frame.outgoingX - (1 + gap)) < 1e-12)
+	}
+});
+
 test('slidePlan retarget promotes current incoming at its sampled x without a jump', () => {
 	const forward = slidePlan({ activeIndex: 1, incomingX: 0.5, nextIndex: 2 });
 	assert.equal(forward.dir, 1);
@@ -47,7 +81,8 @@ test('slidePlan retarget promotes current incoming at its sampled x without a ju
 	assert.equal(reverse.outgoingEndX, 1);
 });
 
-test('slideFrame samples both layers with easeOutCirc and settles at 400ms', () => {
+test('slideFrame samples both layers with Out Expo and settles at 170ms', () => {
+	assert.equal(WORKSPACE_SLIDE_MS, 170);
 	const start = slideFrame({
 		startIncomingX: 1,
 		startOutgoingX: 0,
@@ -64,7 +99,7 @@ test('slideFrame samples both layers with easeOutCirc and settles at 400ms', () 
 		endOutgoingX: -1,
 		elapsedMs: WORKSPACE_SLIDE_MS / 2
 	});
-	const p = easeOutCirc(0.5);
+	const p = outExpo(0.5);
 	assert.ok(Math.abs(mid.incomingX - (1 - p)) < 1e-12);
 	assert.ok(Math.abs(mid.outgoingX - -p) < 1e-12);
 	assert.equal(mid.done, false);
