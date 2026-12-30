@@ -29,10 +29,10 @@ An app is closer to a desktop app bundle with a VS Code-style contribution manif
 
 | | Chrome extension or plugin | TurtleOS app |
 | --- | --- | --- |
-| Identity | Script attached to a host | Package with id, name, icon, version, targets, permissions |
-| UI | Injects into host DOM or patches host | Contributes views and chrome through Stage descriptors |
+| Identity | Script attached to a host | Package with id, name, icon, version, targets, capability scopes (ADR-0017) |
+| UI | Injects into host DOM or patches host | Contributes views and host-rendered pane chrome descriptors through Stage (ADR-0019; custom `chromeSlots` v1.1) |
 | State | Often reads host state directly | Owns domain state and optional server; reads stage through `StageSnapshot` |
-| Actions | Arbitrary host calls | Typed app commands and `StageCommands`, permission-scoped, same path as the agent |
+| Actions | Arbitrary host calls | Typed app commands (capability and confirmation scoped) and `StageCommands`, same path as the agent |
 | Packaging | Manifest and scripts | Shared Svelte source, optional CLI, Qt, and server entries |
 
 Apps do not inject DOM or QML into another app's chrome. Plugins can exist inside an app later; the app is the installable unit. Disabling an app removes its contributions and other apps keep working.
@@ -44,7 +44,7 @@ The root knows only the thin entity and projection contract: `EntityRef` (URI, k
 | Layer | Owns | Examples |
 | --- | --- | --- |
 | Root | `EntityRef`, projections, resolver interface, stage commands, overlay host | `turtle://...`, open, split, pin |
-| App | Namespaced kinds, relations, invariants, actions, settings, storage, view semantics | Code: `code:file`, `code:symbol`, `code:diagnostic`. Prose: `prose:document`, `prose:block`. Music: `music:track`, `music:album`. Agent: `agent:conversation`, `agent:message` |
+| App | Namespaced kinds, relations, invariants, commands, settings, storage, view semantics | Code: `code:file`, `code:symbol`, `code:diagnostic`. Prose: `prose:document`, `prose:block`. Music: `music:track`, `music:album`. Agent: `agent:conversation`, `agent:message` |
 
 An app declares its ontology in its contribution manifest:
 
@@ -58,10 +58,8 @@ ontology: {
   relations: {
     'code:defines': { from: 'code:file', to: 'code:symbol' },
     'code:reports': { from: 'code:file', to: 'code:diagnostic' }
-  },
-  actions: {
-    'code:openAt': { on: 'code:symbol', permission: 'free' }
   }
+  // actions removed: entity actions are commands with appliesTo (ADR-0017)
 }
 ```
 
@@ -70,7 +68,7 @@ Rules:
 - **Namespaced kinds.** `code:file` and `prose:file` do not collide. The root never joins app relations.
 - **Outward, an `EntityRef` and small summary.** Other apps can mention, drag, or pin an entity without understanding its schema.
 - **Inward, a query or reference.** The app's provider resolves it and its views render it.
-- **Shared upper vocabulary is optional.** Where entities genuinely cross apps (person, place, file, folder, note, task, event, message), an app can map its kind to a shared kind so search, recents, pins, and agent lookup work across apps.
+- **Shared upper vocabulary is root-owned (ADR-0019, supersedes the earlier optional sketch).** The root publishes versioned `shared@1` kinds. An app declares a one-way mapping from its native kind (`code:file` maps to `shared:file`) so search, recents, pins, mentions, and agent lookup work across apps. Unmapped kinds still render generic cards and pins through `EntityRef`.
 - **Unknown kinds degrade.** If an app is missing or a kind is unknown, the root renders a generic pill or card from URI, title, and icon, and can offer to install the app.
 
 The test: if the root needs a field to lay out a pane or resolve a query, it belongs at root. If the root needs a field to understand what the thing means, it belongs to the app.
@@ -81,25 +79,26 @@ Every app is a domain core plus one typed command surface, projected through cli
 
 ```
                     app core
-        ontology · state · commands · permissions
+        ontology · state · commands · capabilities
               /            |             \
          GUI client    CLI client     agent client
        (Stage views)  (argv / --json)  (same commands)
 ```
 
-- **GUI client:** Svelte views on svelte-qml primitives, pane chrome descriptors, chrome slots, drag and drop, shortcuts. Runs in Stage on Qt and web.
-- **CLI client:** argv adapter over the same command handlers. Human text by default, `--json` and NDJSON for structured output, stable exit codes, stdin entity refs.
-- **Agent client:** tool definitions generated from the same command descriptors, same permission classes, same origin tagging. No second automation API.
+- **GUI client:** Svelte views on svelte-qml primitives, host-rendered pane chrome descriptors, drag and drop, shortcuts. Custom `chromeSlots` renderers are deferred to v1.1 (ADR-0019). Runs in Stage on Qt and web.
+- **CLI client:** argv adapter over the same command handlers. Human text by default, `--json` and NDJSON for structured output, stable exit codes, stdin entity refs. Generated app binary plus `turtle app <id> <command>` multiplexer (ADR-0017).
+- **Agent client:** tool definitions generated from the same command descriptors, same capability grants and confirmation gate, same origin tagging. No second automation API.
 - **Optional HTTP/server client:** an app can run its own server and expose the same commands over HTTP/SSE. The host never imports it.
 
-The test: every user action in the GUI has a command verb with a JSON shape, and every CLI command can be represented as an entity or stage projection. If only one is true, the app has a hidden surface.
+The test: every app GUI action has a command verb with a JSON shape, and every CLI command can be represented as an entity or stage projection. Host chrome actions such as toggling the sidebar or splitting a pane are root `StageCommands` with stage undo, not app commands (ADR-0013, ADR-0019). If only one is true, the app has a hidden surface.
 
 #### Command surface conventions
 
 - **Non-interactive by default.** Prompts and confirmations only on a TTY or when explicitly requested. Agents get deterministic output.
 - **`--json` everywhere.** Every command returns typed data, especially `EntityRef`s, so output pipes into another app or opens in a pane.
 - **Entity refs in and out.** Commands accept URIs and print URIs. A CLI result can become a mention, location-bar item, or new pane.
-- **Permission classes on commands.** The same `free` / `confirm` metadata drives the CLI prompt, GUI confirmation, and agent gate.
+- **Capabilities and confirmation on commands (ADR-0017, supersedes the earlier `free` / `confirm` permission model).** Commands declare capability scopes (`fs:read`, `fs:write`, `graph:write`, `stage:commands`, and others) plus `confirm: "free" | "confirm"`. The host gateway gates capabilities, records confirmation per origin, shows an inline dialog in the GUI, prompts on a CLI TTY or fails exit 3 without `--yes`, and requires a human approval token for agents.
+- **CLI shape is settled (ADR-0017).** Each app gets a generated binary from its command descriptors, and the host also exposes `turtle app <id> <command>` as a discovery multiplexer over the same adapter.
 - **Help, completion, and schemas from descriptors.** The command manifest is the source for `--help`, shell completion, and agent tool schemas.
 - **`--dry-run` for mutating commands.**
 - **Streams and exit codes.** Stdout is data, stderr is diagnostics, exit codes are stable. Long-running commands can stream NDJSON events.
@@ -138,7 +137,8 @@ Apps live as packages, for example under `turtleos/apps/<id>` (or `turtleos/pack
 
 ```text
 turtleos/apps/code/
-  app.js                 # defineApp({...}): identity, ontology, commands, contributions
+  app.json               # declarative manifest: scanned and validated before code loads (ADR-0017)
+  app.js                 # runtime entry: handlers and components resolved by manifest id
   justfile               # just install / just run
   README.md
   core/                  # domain model, command handlers, storage access
@@ -175,7 +175,7 @@ turtleos/apps/code/
 
 The shared `src/` is the default. `qt/`, `cli/`, and `server/` are opt-in. Native-only pieces such as Monaco or `prose-qml` live behind a registered element and declare platform support in the manifest.
 
-Manifest sketch:
+Manifest sketch (historical; superseded by the declarative `app.json` split in ADR-0017, the capability model in ADR-0017, and the v1 catalog cut in ADR-0019):
 
 ```js
 export default defineApp({
@@ -206,6 +206,8 @@ export default defineApp({
 })
 ```
 
+In the settled shape, `app.json` is scanned and validated before code loads; `defineApp` generates and validates it at build time; runtime handlers and components live in `app.js`. `ontology.actions` is gone, manifest permissions are capability scopes, and custom `chromeSlots` renderers are deferred to v1.1 until Stage mounts them in Qt and web.
+
 ### 6. Lifecycle
 
 1. The host loads installed apps and registers their ontology, providers, views, chrome, commands, and CLI entry into the registries.
@@ -219,7 +221,7 @@ export default defineApp({
 | Option | Why not |
 | --- | --- |
 | Apps as Chrome-style extensions or host plugins | Host injection creates privilege and coupling problems; apps own state and surfaces, not patches to another app |
-| Universal root schema for all domain types | The root cannot know every app's ontology and would block app evolution; namespaced app ontologies plus an optional shared vocabulary scale better |
+| Universal root schema for all domain types | The root cannot know every app's ontology and would block app evolution; namespaced app ontologies plus root-owned `shared@1` mappings scale better (ADR-0019) |
 | Separate agent automation API | Two mutation paths drift; agent calls must hit the same commands, permissions, and undo entries as the GUI and CLI |
 | CLI as a wrapper around GUI actions | Fragile, interactive-only, and hides the real command surface from agents; core commands come first and clients adapt them |
 | GUI-only apps with a separate CLI project | Duplicate logic and permissions; every app gets a CLI adapter from its command definitions |
@@ -259,12 +261,12 @@ export default defineApp({
 
 ## Open questions
 
-- **Shared vocabulary scope.** Which kinds belong in the upper map, and who owns it?
-- **CLI shape.** Separate binaries per app, a `turtleos <app> <verb>` multiplexer, or both?
-- **Install and trust.** Local packages only at first, or signed bundles and a store? How are permissions reviewed?
-- **App server boundary.** Which apps need their own server versus a shared host endpoint?
+- **Shared vocabulary scope.** Resolved by ADR-0019: root owns `shared@1` kinds, apps declare one-way native mappings, and root review handles additions.
+- **CLI shape.** Resolved by ADR-0017: generated per-app binaries plus `turtle app <id> <command>` multiplexer over the same adapter.
+- **Install and trust.** ADR-0017 settles v1 builtin/local tiers, capability grants, confirmation, and loopback server tokens. Still open: FS and network scope, secrets, sandboxed tier, and audit retention.
+- **App server boundary.** ADR-0018 settles the local service mode and embedded/detached core modes. Still open: which apps need their own server versus a shared host endpoint.
 - **Native-only apps.** Does an app declare a missing web target and degrade to a message, or hide from web entirely?
-- **Ontology versioning.** How do stored entity refs survive a kind rename or app upgrade?
+- **Ontology versioning.** Resolved by ADR-0019: versions, migrations, kind aliases, and URI migration tables with aliases. Still open in ADR-0018: stable ids for plain files across machines.
 
 ## Addendum (2026-12-30): follow-up decisions
 

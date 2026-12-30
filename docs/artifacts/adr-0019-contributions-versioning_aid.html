@@ -74,6 +74,8 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--link);outl
 .contribs{display:grid;gap:5px}
 .contrib{border:1px solid var(--hl-border-subtle);background:var(--hl-layer-2);border-radius:var(--hl-radius);padding:7px 9px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
 .contrib.removed{opacity:.45;text-decoration:line-through}
+.contrib.deferred{border-style:dashed;background:transparent}
+.contrib.deferred .name{color:var(--hl-muted)}
 .contrib .name{font:11.5px var(--mono);color:var(--hl-fg);word-break:break-word}
 .contrib .id{font:10.5px var(--mono);color:var(--hl-muted);display:block}
 .contrib .own{font:10px var(--mono);color:var(--hl-muted);text-align:right;white-space:nowrap}
@@ -173,6 +175,8 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--link);outl
           <label class="toggle"><input type="checkbox" id="breakToken"> Off-token color in a view</label>
           <label class="toggle"><input type="checkbox" id="breakLabel"> Unlabeled icon button</label>
           <label class="toggle"><input type="checkbox" id="breakEnvelope"> Mutating command returns wrong envelope</label>
+          <label class="toggle"><input type="checkbox" id="breakDeferred"> Deferred v1.1 contribution declared</label>
+          <label class="toggle"><input type="checkbox" id="breakNativeWell"> Native well paints own frame or skips repaint</label>
           <div class="row"><button type="button" id="run">Run conformance suite</button></div>
         </div>
         <div>
@@ -198,7 +202,8 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--link);outl
     <p class="label" style="margin-top:12px">Rules worth testing</p>
     <div class="owner"><h3>No injection</h3><p>An app renders only in its own views and slots. Cross-app UI goes through mentions, drop targets, and palette entries.</p></div>
     <div class="owner"><h3>Disable is complete</h3><p>Removing an app unregisters contributions, handlers, subscriptions, and tasks. Unknown refs fall back to the generic card.</p></div>
-    <div class="owner"><h3>Every GUI action is a command</h3><p>Settings, context menus, palette items, and drop handlers call descriptors from the command surface.</p></div>
+    <div class="owner"><h3>Every app GUI action is a command</h3><p>Settings, context menus, palette items, drop handlers, and app chrome slot buttons call app command descriptors.</p></div>
+    <div class="owner"><h3>Stage chrome is StageCommands</h3><p>Host chrome toggles, splits, focus, and pin are root StageCommands with stage undo. Apps call them through <code>stage:commands</code>, never as app commands.</p></div>
     <p class="label" style="margin-top:12px">v1 catalog cut</p>
     <div class="owner">
       <h3>In v1</h3>
@@ -244,14 +249,20 @@ const CATALOG={
     {id:'card.preview',name:'Preview card for prose:document',own:'app component · host ladder'}
   ],
   Chrome:[
-    {id:'chrome.bottom',name:'Custom slot renderer: word count',own:'host frame/state',deferred:true},
-    {id:'chrome.sidebar',name:'Custom slot renderer: outline',own:'host frame/state',deferred:true}
+    {id:'chrome.descriptor',name:'Pane chrome descriptor: host-rendered items',own:'host content · host frame/state'},
+    {id:'chrome.bottom',name:'Custom chromeSlot renderer: word count',own:'host frame/state',deferred:true},
+    {id:'chrome.sidebar',name:'Custom chromeSlot renderer: outline',own:'host frame/state',deferred:true}
   ],
   Shell:[
-    {id:'settings.panel',name:'Custom settings panel prose.editor',own:'host frame',deferred:true},
+    {id:'settings.schema',name:'Declarative settings schema prose.editor',own:'host-rendered fields · host frame'},
+    {id:'palette.entries',name:'Command palette entries',own:'app labels · host palette'},
+    {id:'context.menu',name:'Context menu actions',own:'app labels · host menu'},
     {id:'mention.provider',name:'Mention provider prose:document',own:'app lookup · host overlay'},
     {id:'drag.payload',name:'Drag payload prose:paragraph',own:'app payload · host arbitration'},
-    {id:'drop.target',name:'Drop target prose:document',own:'app handler · host arbitration'}
+    {id:'drop.target',name:'Drop target prose:document',own:'app handler · host arbitration'},
+    {id:'settings.panel',name:'Custom settings panel prose.editor',own:'host frame',deferred:true},
+    {id:'status.items',name:'Status items',own:'host chrome',deferred:true},
+    {id:'workspace.templates',name:'Workspace templates',own:'host workspace',deferred:true}
   ],
   Runtime:[
     {id:'event.changed',name:'Event prose.changed',own:'app payload · host gateway'},
@@ -273,18 +284,23 @@ function renderCats(){
 }
 function renderContribs(){
   const el=$('#contribs');el.innerHTML='';
-  CATALOG[category].forEach(item=>{
+  const all=Object.values(CATALOG).flat();
+  const v1Count=all.filter(i=>!i.deferred).length;
+  const deferredCount=all.length-v1Count;
+  const catItems=CATALOG[category];
+  const liveCount=catItems.filter(i=>!i.deferred).length;
+  const catDeferred=catItems.length-liveCount;
+  catItems.forEach(item=>{
     const d=document.createElement('div');
-    d.className='contrib'+(appEnabled?'':' removed');
+    d.className='contrib'+(appEnabled?(item.deferred?' deferred':''):' removed');
     d.innerHTML=`<div><span class="name">${item.name}</span><span class="id">${item.id}</span></div><div class="own">${item.deferred?'<span class="tag">v1.1</span> ':''}${item.own}</div>`;
     el.append(d);
   });
-  const total=Object.values(CATALOG).reduce((n,l)=>n+l.length,0);
   $('#previewNote').textContent=appEnabled
-    ? `${total} contributions registered. Prose view renders inside host chrome with tokens, focus, and keymap scope.`
-    : 'Disabled: all contributions, handlers, subscriptions, and tasks unregistered. The entity ref now renders the generic card.';
+    ? `${v1Count} v1 contributions registered; ${deferredCount} v1.1 items are deferred and rejected by the v1 validator.`
+    : 'Disabled: all v1 contributions, handlers, subscriptions, and tasks unregistered. Deferred items were never registered. The entity ref now renders the generic card.';
   $('#preview').innerHTML=appEnabled
-    ? `<span class="muted">${category} · prose app contributed</span><br>${category==='Views'?'DocumentView · focused pane':'Contribution active on host surface'}`
+    ? `<span class="muted">${category} · ${liveCount} v1 active${catDeferred?` · ${catDeferred} deferred to v1.1`:''}</span><br>${liveCount?(category==='Views'?'DocumentView · focused pane':category==='Chrome'?'Host-rendered pane chrome descriptors active':'v1 contribution active on host surface'):'No v1 contributions in this category; see aside for deferred v1.1 types'}`
     : `<span class="muted">generic card fallback</span><br>prose:document 01J8Z9V6K4Q2<br><span class="muted">Open in prose (unavailable)</span>`;
 }
 $('#toggleApp').onclick=()=>{
@@ -293,8 +309,8 @@ $('#toggleApp').onclick=()=>{
   $('#toggleApp').textContent=appEnabled?'App enabled':'App disabled';
   renderContribs();
   setTrace(appEnabled
-    ? 'App enabled: every declared contribution registers from the manifest catalog.'
-    : 'App disabled: contributions unregistered completely. Cross-app refs still resolve as EntityRef and render the generic card.');
+    ? 'App enabled: only v1 contributions register from the manifest; deferred v1.1 items stay unregistered and rejected.'
+    : 'App disabled: v1 contributions unregistered completely. Cross-app refs still resolve as EntityRef and render the generic card.');
 };
 let store='v1';
 let schema=1;
@@ -339,22 +355,28 @@ $('#proseDep').onclick=()=>{
 
 const BASE_CHECKS=[
   {id:'manifest',name:'Manifest and registry',ok:true,detail:'ids unique, capabilities declared'},
+  {id:'catalog',name:'v1 catalog cut validator',ok:true,detail:'deferred v1.1 types rejected with named release'},
   {id:'adapters',name:'Command adapters and envelopes',ok:true,detail:'help, --json, exit codes'},
   {id:'parity',name:'GUI / CLI / agent parity',ok:true,detail:'same result, revision, events'},
   {id:'state',name:'State contract',ok:true,detail:'revision, conflict, commit events'},
   {id:'disable',name:'Contribution disable is complete',ok:true,detail:'no leaked handlers or tasks'},
   {id:'tokens',name:'Token and UI smoke',ok:true,detail:'tokens, a11y, reduced motion'},
+  {id:'nativeWell',name:'Native well contract',ok:true,detail:'host well frame, token snapshot bridge, focus handoff'},
   {id:'locale',name:'Locale and layout',ok:true,detail:'no overflow, labels update'}
 ];
 $('#run').onclick=()=>{
   const breakToken=$('#breakToken').checked;
   const breakLabel=$('#breakLabel').checked;
   const breakEnvelope=$('#breakEnvelope').checked;
+  const breakDeferred=$('#breakDeferred').checked;
+  const breakNativeWell=$('#breakNativeWell').checked;
   const checks=BASE_CHECKS.map(c=>({...c}));
   const set=(id,ok,detail)=>{const c=checks.find(x=>x.id===id);c.ok=ok;c.detail=detail;};
   if(breakEnvelope) set('adapters',false,'mutating call returned missing envelope');
   if(breakToken) set('tokens',false,'off-token color #ff00aa in view');
   if(breakLabel) set('tokens',false,'icon button has no accessible name');
+  if(breakDeferred) set('catalog',false,'chromeSlots declared in v1 manifest; deferred to v1.1');
+  if(breakNativeWell) set('nativeWell',false,'native element paints own frame and ignores theme snapshot');
   const failed=checks.filter(c=>!c.ok).length;
   $('#checks').innerHTML=checks.map(c=>
     `<div class="check ${c.ok?'pass':'fail'}"><span class="mark">${c.ok?'pass':'fail'}</span><span>${c.name}</span><span class="detail">${c.detail}</span></div>`
@@ -362,12 +384,13 @@ $('#run').onclick=()=>{
   $('#score').textContent=failed?`${failed} check${failed===1?'':'s'} failed. Fix before review or CI merge.`:`${checks.length}/${checks.length} checks passed. The fixture app is conformant.`;
   setTrace(failed
     ? `Conformance suite failed ${failed} check${failed===1?'':'s'}. The kit rejects the fixture with actionable detail.`
-    : 'Conformance suite passed. Manifest, command parity, state, disable, tokens, a11y, and locale are green.');
+    : 'Conformance suite passed. Manifest, v1 catalog, command parity, state, disable, tokens, a11y, native well, and locale are green.');
 };
-$('#breakToken').onchange=$('#breakLabel').onchange=$('#breakEnvelope').onchange=()=>{
-  const any=$('#breakToken').checked||$('#breakLabel').checked||$('#breakEnvelope').checked;
+const syncFixture=()=>{
+  const any=['breakToken','breakLabel','breakEnvelope','breakDeferred','breakNativeWell'].some(id=>$('#'+id).checked);
   setTrace(any?'Fixture broken. Run the suite to see which check fails.':'Fixture restored. Run the suite again.');
 };
+$('#breakToken').onchange=$('#breakLabel').onchange=$('#breakEnvelope').onchange=$('#breakDeferred').onchange=$('#breakNativeWell').onchange=syncFixture;
 
 function setTrace(text){$('#trace').textContent=text;}
 $('#theme').onclick=()=>{
