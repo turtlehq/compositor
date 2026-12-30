@@ -16,6 +16,7 @@
   } from '../../src/vendor/horizon-core.js'
   import { contentRectForPane, easeTab } from '../../src/vendor/formula-motion.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
+  import { tick as hapticTick } from '../../src/haptics.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from './scroll-motion.js'
   import { curveByName, groupSlidePlan, sampleGroupSlide } from './group-motion.js'
   import { HL_GLASS, HL_NESTED, HORIZON_METRICS, MOTION } from './palette.js'
@@ -751,6 +752,7 @@ Component {
     focusPane(pane.id)
     menuPaneId = null
     if (pane.config.activeTabIndex === idx) return
+    hapticTick('detent')
     startGroupSlide(pane, pane.config.activeTabIndex, idx)
     pendingReveal.add(pane.id)
     const next = cloneConfig(config)

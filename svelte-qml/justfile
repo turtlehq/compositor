@@ -9,7 +9,7 @@ vm_dir := "vm-" + vm + ":svelte-qml/"
 # Qt's QML runner: qml6 on Arch, qml in Homebrew's Qt 6.
 qml := `command -v qml6 || command -v qml || echo qml6`
 
-# Where Qt finds the plugin that `just glass` builds.
+# Where Qt finds the plugins that `just glass` and `just haptic` build.
 export QML_IMPORT_PATH := justfile_directory() / "dist/native" + if env_var_or_default("QML_IMPORT_PATH", "") == "" { "" } else { ":" + env_var("QML_IMPORT_PATH") }
 
 default:
@@ -35,24 +35,52 @@ test-glass: glass
     APP=test/qml/GlassApp.svelte OUT_DIR=dist/glass node build.mjs
     QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM=1 dist/native-build/sqglass-test -input test/qml/tst_glass.qml
 
+# Trackpad ticks through `turtle-haptic` as the QML module SvelteQml.Haptic.
+# Needs CMake, Ninja and Qt Qml; without them the wrapper simply stays off.
+haptic:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v cmake >/dev/null && command -v ninja >/dev/null || exit 0
+    [ -f dist/haptic-native-build/build.ninja ] || cmake -S native/haptic -B dist/haptic-native-build -G Ninja >/dev/null
+    cmake --build dist/haptic-native-build
+
+# The native Haptic type: defaults, validation, and a real detached process.
+test-haptic: haptic
+    QT_QPA_PLATFORM=offscreen qmltestrunner -input test/qml/tst_haptic.qml
+
 # Open the window on this machine (macOS: `brew install qt`).
 # `--no-glass` or SVELTE_QML_NO_GLASS=1 draws plain panels, for parity with the browser.
-local *args: glass build
+# `--no-haptic` turns off trackpad ticks; they are a no-op off Linux anyway.
+local *args: glass haptic build
     #!/usr/bin/env bash
     set -uo pipefail
     extra=()
+    flags=()
     if [[ " {{args}} " == *" --no-glass "* ]] || [[ "${SVELTE_QML_NO_GLASS:-}" == "1" ]]; then
-        extra=(-- --no-glass)
+        flags+=(--no-glass)
+    fi
+    if [[ " {{args}} " == *" --no-haptic "* ]] || [[ "${SVELTE_QML_NO_HAPTIC:-}" == "1" ]]; then
+        flags+=(--no-haptic)
+    fi
+    if [ ${#flags[@]} -gt 0 ]; then
+        extra=(-- "${flags[@]}")
     fi
     QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml "${extra[@]}"
 
 # Hot reload on this machine: live-swap on save, stop when the window closes.
-local-dev *args: glass build
+local-dev *args: glass haptic build
     #!/usr/bin/env bash
     set -uo pipefail
     extra=()
+    flags=()
     if [[ " {{args}} " == *" --no-glass "* ]] || [[ "${SVELTE_QML_NO_GLASS:-}" == "1" ]]; then
-        extra=(-- --no-glass)
+        flags+=(--no-glass)
+    fi
+    if [[ " {{args}} " == *" --no-haptic "* ]] || [[ "${SVELTE_QML_NO_HAPTIC:-}" == "1" ]]; then
+        flags+=(--no-haptic)
+    fi
+    if [ ${#flags[@]} -gt 0 ]; then
+        extra=(-- "${flags[@]}")
     fi
     node build.mjs --watch &
     trap 'kill $! 2>/dev/null' EXIT
@@ -61,7 +89,7 @@ local-dev *args: glass build
 # Default local session: devtools hub + inspector window, web preview, main.qml showcase.
 # One checkout only — multiple watchers; shares dist/ like local-dev.
 # `--no-glass` puts QML and the browser on the same plain panels.
-run *args: glass build build-web
+run *args: glass haptic build build-web
     node devtools/run.mjs --web --showcase {{args}}
 
 # Devtools hub + inspector only (same as `pnpm devtools`).
@@ -69,14 +97,23 @@ devtools *args:
     node devtools/run.mjs {{args}}
 
 # Web + main.qml parity without devtools (lighter than `run`).
-local-dual *args: glass build build-web
+local-dual *args: glass haptic build build-web
     #!/usr/bin/env bash
     set -uo pipefail
     extra=()
-    web="http://127.0.0.1:4173/web.html"
+    flags=()
+    query=""
     if [[ " {{args}} " == *" --no-glass "* ]] || [[ "${SVELTE_QML_NO_GLASS:-}" == "1" ]]; then
-        extra=(-- --no-glass)
-        web="${web}?no-glass"
+        flags+=(--no-glass)
+        query="?no-glass"
+    fi
+    if [[ " {{args}} " == *" --no-haptic "* ]] || [[ "${SVELTE_QML_NO_HAPTIC:-}" == "1" ]]; then
+        flags+=(--no-haptic)
+        query="${query}${query:+&}no-haptic"
+    fi
+    web="http://127.0.0.1:4173/web.html${query}"
+    if [ ${#flags[@]} -gt 0 ]; then
+        extra=(-- "${flags[@]}")
     fi
     node build.mjs --watch &
     pid_qml=$!
@@ -214,17 +251,17 @@ examples:
     node scripts/example.mjs --list
 
 # Open one example in Qt with hot reload. `just example` lists names. `--web` serves the browser.
-example *args: glass
+example *args: glass haptic
     node scripts/example.mjs {{args}}
 
 # Horizon flat-layout stage in Qt (panes + resizing, ADR-0012).
-horizon *args:
+horizon *args: haptic
     APP=examples/horizon/App.svelte OUT_DIR=dist/horizon node build.mjs
     QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} examples/horizon/main.qml -- {{args}}
 
 # Live interactive Horizon session: 1440x900 Qt window with 150ms hot-reload, Cmd+Shift+C picker,
 # devtools RPC hub (127.0.0.1:4320) so agents can drive tests live on screen, + web preview (:4175).
-horizon-dev:
+horizon-dev: haptic
     #!/usr/bin/env bash
     set -uo pipefail
     out="dist/horizon-devtools"

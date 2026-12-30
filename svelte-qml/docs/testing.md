@@ -18,6 +18,8 @@ How we catch regressions on **Node (mock renderer)**, **QV4 (real Qt JS engine)*
 
 For a side-by-side look on a Mac, `just run --no-glass` turns off Apple glass and the browser frost, so both hosts draw the plain panel. `just test-glass` still uses the plugin.
 
+`just test-haptic` builds and tests the native `SvelteQml.Haptic` module on any host. Real ticks run on Linux through `turtle-haptic` with the udev rule; elsewhere they are a no-op.
+
 `just selftest` on the VM is the same Counter + Bits hop as `local-selftest`, synced via `just sync`.
 
 ## In the VM

@@ -170,7 +170,7 @@ async function openSpecial(id, web, rest) {
 	return waitForExit(child);
 }
 
-async function openExample(entry, { web, noGlass, rest }) {
+async function openExample(entry, { web, noGlass, noHaptic, rest }) {
 	if (entry.id === 'agent' || entry.id === 'horizon') {
 		return openSpecial(entry.id, web, rest);
 	}
@@ -178,7 +178,8 @@ async function openExample(entry, { web, noGlass, rest }) {
 	const env = { APP: entry.app, OUT_DIR: outDir };
 	await rm(join(project, outDir), { recursive: true, force: true });
 	if (web) {
-		const url = `http://127.0.0.1:${webPort}${webPath}${noGlass ? '?no-glass' : ''}`;
+		const query = [noGlass && 'no-glass', noHaptic && 'no-haptic'].filter(Boolean).join('&');
+		const url = `http://127.0.0.1:${webPort}${webPath}${query ? `?${query}` : ''}`;
 		console.log(`web preview: ${url}`);
 		const server = spawnNode(['build.mjs', '--web', '--watch', '--serve'], { ...env, PORT: String(webPort) });
 		return runOwned([server], server);
@@ -189,6 +190,7 @@ async function openExample(entry, { web, noGlass, rest }) {
 	await waitRev(outDir, watch);
 	const extra = [];
 	if (noGlass) extra.push('--no-glass');
+	if (noHaptic) extra.push('--no-haptic');
 	extra.push(...rest);
 	const window = spawn(qml, extra.length ? ['examples/explore.qml', '--', ...extra] : ['examples/explore.qml'], {
 		cwd: project,
@@ -207,7 +209,8 @@ async function openExample(entry, { web, noGlass, rest }) {
 const argv = process.argv.slice(2);
 const web = argv.includes('--web');
 const noGlass = argv.includes('--no-glass') || process.env.SVELTE_QML_NO_GLASS === '1';
-const rest = argv.filter((arg) => arg !== '--web' && arg !== '--no-glass' && arg !== '--list');
+const noHaptic = argv.includes('--no-haptic') || process.env.SVELTE_QML_NO_HAPTIC === '1';
+const rest = argv.filter((arg) => arg !== '--web' && arg !== '--no-glass' && arg !== '--no-haptic' && arg !== '--list');
 const rows = await catalog();
 
 if (argv.includes('--list') || rest.length === 0) {
@@ -222,4 +225,4 @@ if (!entry) {
 	process.exit(1);
 }
 
-process.exit(await openExample(entry, { web, noGlass, rest: rest.slice(1) }));
+process.exit(await openExample(entry, { web, noGlass, noHaptic, rest: rest.slice(1) }));

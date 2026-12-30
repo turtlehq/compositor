@@ -17,11 +17,21 @@ const withWeb = argv.includes('--web');
 const withShowcase = argv.includes('--showcase');
 const noOpen = argv.includes('--no-open') || process.env.SVELTE_QML_NO_BROWSER === '1';
 const noGlass = argv.includes('--no-glass') || process.env.SVELTE_QML_NO_GLASS === '1';
+const noHaptic = argv.includes('--no-haptic') || process.env.SVELTE_QML_NO_HAPTIC === '1';
 const appArg = argv.find((a) => !a.startsWith('--'));
 const webPort = Number(process.env.PORT) || 4173;
 const webHost = process.env.SERVE_HOST || '127.0.0.1';
-const webUrl = `http://${webHost === '0.0.0.0' ? '127.0.0.1' : webHost}:${webPort}/web.html${noGlass ? '?no-glass' : ''}`;
-const qmlGlassArgs = noGlass ? ['--', '--no-glass'] : [];
+const query = [noGlass && 'no-glass', noHaptic && 'no-haptic'].filter(Boolean).join('&');
+const webUrl = `http://${webHost === '0.0.0.0' ? '127.0.0.1' : webHost}:${webPort}/web.html${query ? `?${query}` : ''}`;
+const qmlFlags = [noGlass && '--no-glass', noHaptic && '--no-haptic'].filter(Boolean);
+const qmlParityArgs = qmlFlags.length ? ['--', ...qmlFlags] : [];
+const devtoolsArgs = [
+	'devtools/main.qml',
+	...(noGlass ? ['--no-glass'] : []),
+	...(noHaptic ? ['--no-haptic'] : []),
+	'--',
+	outDir,
+];
 
 async function findQml() {
 	for (const name of ['qml6', 'qml']) {
@@ -133,7 +143,7 @@ const qmlEnv = {
 
 await waitRev(outDir);
 // The folder has to stay last: devtools/main.qml reads it from the end of the arguments.
-devtoolsWindow = spawn(qml, noGlass ? ['devtools/main.qml', '--no-glass', '--', outDir] : ['devtools/main.qml', '--', outDir], {
+devtoolsWindow = spawn(qml, devtoolsArgs, {
 	cwd: project,
 	stdio: 'inherit',
 	env: { ...process.env, ...qmlEnv },
@@ -142,7 +152,7 @@ devtoolsWindow.on('exit', (code) => finish(code ?? 0));
 
 if (withShowcase) {
 	await waitRev('dist');
-	showcaseWindow = spawn(qml, ['main.qml', ...qmlGlassArgs], {
+	showcaseWindow = spawn(qml, ['main.qml', ...qmlParityArgs], {
 		cwd: project,
 		stdio: 'inherit',
 		env: { ...process.env, ...qmlEnv },
@@ -152,6 +162,6 @@ if (withShowcase) {
 
 const lines = [`devtools hub: http://127.0.0.1:${hubPort()}`];
 if (withWeb) lines.push(`web preview: ${webUrl}${noOpen ? '' : ' (opening in browser)'}`);
-if (withShowcase) lines.push(`showcase: main.qml (QML parity, no DEVTOOLS bundle)${noGlass ? ', plain panels' : ''}`);
+if (withShowcase) lines.push(`showcase: main.qml (QML parity, no DEVTOOLS bundle)${noGlass ? ', plain panels' : ''}${noHaptic ? ', no haptics' : ''}`);
 console.log(lines.join('\n'));
 console.log('Close the devtools window to stop all processes.');

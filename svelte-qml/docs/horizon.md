@@ -67,6 +67,11 @@ MCP server (`.mcp.json`, `devtools/mcp.mjs`) drives the live window: `tree` then
 `screenshot` is for appearance (offscreen Qt drops shadows/blur). `main.qml`
 also accepts `--shot PATH` and `--bench`.
 
+Desk switches, tab switches, and the pin toggle tick the trackpad through
+`src/haptics.js` and the native `SvelteQml.Haptic` plugin (`native/haptic`,
+built by `just haptic`). On Linux that runs `turtle-haptic` (needs the udev
+rule); elsewhere and in the browser it is a no-op. `--no-haptic` disables it.
+
 ## Tests
 
 | Gate | Covers |

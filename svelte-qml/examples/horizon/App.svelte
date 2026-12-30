@@ -35,6 +35,7 @@
   import GlassPlate from './GlassPlate.svelte'
   import { Input } from '../../src/ui/index.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
+  import { tick as hapticTick } from '../../src/haptics.js'
   import { loadExtraSettings } from './settings-extra.js'
   import {
     applyHorizonPalette,
@@ -659,6 +660,7 @@
 
   function switchDesk(index, cause = 'pointer') {
     if (index === activeDesk || index < 0 || index >= DESK_COUNT) return
+    hapticTick('detent')
     if (wsAnimRaf) {
       cancelAnimationFrame(wsAnimRaf)
       wsAnimRaf = 0
@@ -985,6 +987,7 @@
       finishPendingUnpin()
       return
     }
+    hapticTick('toggle')
     if (!pinOpen || pinExiting) {
       ensurePinConfig()
       if (pinMode === 'dock') stageApi?.captureBefore('pointer')

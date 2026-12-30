@@ -27,6 +27,7 @@ Trellis-tracked product repo. Agent context: `.trellis/agents/AGENTS.md` (after 
 - `src/markdown` — the `Markdown` component and its parser; `src/runs.js` is formatted text inside one `<text>`. Tests: `test/markdown.test.mjs`
 - `src/ui` — styled components with shadcn-svelte's names (Button, Input, Sheet, Sidebar…), made of `src/bits`: `docs/ui.md`. Tests: `test/sidebar.test.mjs`
 - `just glass` / `just test-glass` — the Mac plugin behind the `glass` and `above-glass` classes (`native/glass`), and its tests with real panels; `local` and `run` build it first
+- `just haptic` / `just test-haptic` — the `SvelteQml.Haptic` plugin (`native/haptic`) behind trackpad ticks; Horizon uses it through `src/haptics.js` (no-op off Linux). `--no-haptic` / `SVELTE_QML_NO_HAPTIC=1` turns ticks off; `local` and `run` build it first
 - `just dev` / `just vm-run` — QML window in the `vm-svelte-qml` VM
 
 Use one of `just run`, `local-dev`, or `dev` per checkout at a time: they share `dist/`.

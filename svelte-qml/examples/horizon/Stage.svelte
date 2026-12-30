@@ -13,6 +13,7 @@
   } from '#platform'
   import { PRESS_ICON_MOTION } from '../../src/bits/mount-motion.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
+  import { tick as hapticTick } from '../../src/haptics.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from './scroll-motion.js'
   import { shouldSnapLayout } from './group-motion.js'
   import {
@@ -2212,6 +2213,7 @@ Component {
   function activateTab(paneConfig, idx, cause = 'pointer') {
     focusedPaneId = paneConfig.id
     if (paneConfig.activeTabIndex === idx) return
+    hapticTick('detent')
     pendingRevealPanes.add(paneConfig.id)
     // Keyboard tab switching is tab-local: use the same animated tab path as pointer.
     captureBefore(cause === 'keyboard' ? 'pointer' : cause)
