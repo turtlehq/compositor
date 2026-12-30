@@ -17,7 +17,7 @@
   import { tick as hapticTick } from '../../src/haptics.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from './scroll-motion.js'
   import { curveByName, shouldSnapLayout } from './group-motion.js'
-  import { easeTab } from './formula-sheet.js'
+  import { easeTab, formulaSheetRevision, subscribeFormulaSheet } from './formula-sheet.js'
   import {
     resolveTabMotion,
     createTabSlideTrack,
@@ -203,7 +203,14 @@
   })
   const effectiveHoverMs = $derived(effectiveMotion === 'full' ? motionCfg.hoverMs : 0)
   // Tab-row motion follows the resolved content-slide duration/curve on this surface.
-  const tabMotion = $derived(resolveTabMotion(effectiveMotion, motionCfg, { curveName: motionCfg.tabCurve }))
+  let formulaRev = $state(formulaSheetRevision())
+  $effect(() => subscribeFormulaSheet((rev) => {
+    formulaRev = rev
+  }))
+  const tabMotion = $derived.by(() => {
+    formulaRev
+    return resolveTabMotion(effectiveMotion, motionCfg, { curveName: motionCfg.tabCurve })
+  })
   const structuralSnap = $derived(effectiveMotion !== 'full' || systemReduced)
 
   // Material tokens: glass (default) uses clear fg-alpha surfaces + lit rim over

@@ -275,7 +275,7 @@ horizon-dev *args: haptic
     pid_hub=$!
     DEVTOOLS=1 APP=examples/horizon/App.svelte OUT_DIR="$out" node build.mjs --watch &
     pid_qml=$!
-    APP=examples/horizon/App.svelte OUT_DIR=dist/horizon PORT="$port" node build.mjs --web --watch --serve &
+    DEVTOOLS=1 APP=examples/horizon/App.svelte OUT_DIR=dist/horizon PORT="$port" node build.mjs --web --watch --serve &
     pid_web=$!
     cleanup() {
         kill "$pid_hub" "$pid_qml" "$pid_web" 2>/dev/null || true

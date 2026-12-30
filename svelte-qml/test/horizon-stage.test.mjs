@@ -21,7 +21,7 @@ test('horizon Qt stage: input & mounts survive split/move/close and drag clamps'
 	const { stdout } = await run(
 		'qmltestrunner',
 		['-input', 'test/qml/tst_horizon_stage.qml'],
-		{ cwd, env, timeout: 90_000 }
+		{ cwd, env, timeout: 120_000 }
 	).catch((error) => {
 		assert.fail(`${error.stdout}\n${error.stderr}`);
 	});

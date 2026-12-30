@@ -36,7 +36,16 @@
   import {
     computeTabFlipDeltas
   } from '../../src/vendor/formula-motion.js'
-  import { easeLayout } from './formula-sheet.js'
+  import {
+    easeLayout,
+    formulaSheetRevision,
+    readSheet,
+    resetFormulas,
+    sampleNamedCurve,
+    setFormula,
+    subscribeFormulaSheet
+  } from './formula-sheet.js'
+  import { installHorizonFormulaDevtools } from '#horizon-formula-devtools'
   import Stage from './Stage.svelte'
   import SettingsDialog from './SettingsDialog.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
@@ -586,7 +595,15 @@
   const effectiveMotion = $derived(resolveEffectiveMotion(motionTier, systemReduced))
   const effectiveHoverMs = $derived(effectiveMotion === 'full' ? motionOptions.hoverMs : 0)
   // Workspace tab-row motion follows the resolved content-slide duration/curve.
-  const tabMotion = $derived(resolveTabMotion(effectiveMotion, motionOptions, { curveName: motionOptions.tabCurve }))
+  let formulaRev = $state(formulaSheetRevision())
+  const tabMotion = $derived.by(() => {
+    formulaRev
+    return resolveTabMotion(effectiveMotion, motionOptions, { curveName: motionOptions.tabCurve })
+  })
+  const formulaProbeSnappy = $derived.by(() => {
+    formulaRev
+    return sampleNamedCurve('snappy', 0.5)
+  })
   const structuralSnap = $derived(effectiveMotion !== 'full' || systemReduced)
 
   // Bottom-center debug stats.
@@ -787,6 +804,40 @@
     })
     return () => off?.()
   })
+
+  $effect(() => subscribeFormulaSheet((rev) => {
+    formulaRev = rev
+  }))
+
+  installHorizonFormulaDevtools()
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    window.horizonFormulas = {
+      sheet: (path) => readSheet(path),
+      setFormula: (path, expression) => setFormula(path, expression),
+      resetFormulas: (path) => resetFormulas(path)
+    }
+  }
+
+  function applyFormulaSnappyLinear() {
+    setFormula('curves.snappy', '$t')
+  }
+  function applyFormulaInvalid() {
+    setFormula('curves.snappy', '$unknown($t)')
+  }
+  function applyFormulaDuration() {
+    setFormula('tree.tabsMove.durationMs', '240')
+  }
+  function applyFormulaReset() {
+    resetFormulas()
+  }
+
+  function onFormulaCmdKey(ev) {
+    const key = String(ev.key || '').toLowerCase()
+    if (key === 'l') applyFormulaSnappyLinear()
+    else if (key === 'i') applyFormulaInvalid()
+    else if (key === 'd') applyFormulaDuration()
+    else if (key === 'r') applyFormulaReset()
+  }
 
   function attachRoot(node) {
     rootNode = node
@@ -3459,6 +3510,13 @@
   objectName="horizon-root"
   class={`relative flex flex-col w-full h-full pt-[6px] pb-[6px] gap-[6px] bg-[${HL.layer0}] overflow-hidden`}
   oncontextmenu={(ev) => contextWorkspaceMenu(ev)}>
+  <text objectName="formula-probe-snappy" class="absolute w-0 h-0 opacity-0 pointer-events-none">{formulaProbeSnappy.toFixed(6)}</text>
+  <text objectName="formula-probe-duration" class="absolute w-0 h-0 opacity-0 pointer-events-none">{String(tabMotion.durationMs)}</text>
+  <box
+    objectName="formula-cmd"
+    tabindex={0}
+    class="absolute left-0 top-0 w-px h-px opacity-0"
+    onkeydown={onFormulaCmdKey}></box>
   {#if isGlass}
     <image
       objectName="wallpaper"

@@ -89,7 +89,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => finish(0));
 spawnNode(['build.mjs', '--watch'], { DEVTOOLS: '1', APP: app, OUT_DIR: outDir });
 
 if (withWeb) {
-	spawnNode(['build.mjs', '--web', '--watch', '--serve']);
+	spawnNode(['build.mjs', '--web', '--watch', '--serve'], { DEVTOOLS: '1' });
 	void waitForWeb(webUrl).then((ok) => {
 		if (!ok) {
 			console.warn(`web preview not ready yet: ${webUrl}`);

@@ -79,6 +79,44 @@ export const tools = [
 			'What the person picked in the devtools window: id, tag, classes, source, where it is used, and its box. Call this when someone says "this", "the selected one", or "make it wider" without naming an id.',
 		inputSchema: { type: 'object', properties: {} },
 		annotations: { readOnlyHint: true }
+	},
+	{
+		name: 'sheet',
+		description:
+			'Read the Horizon runtime formula sheet: source defaults, live overrides, revision, and curve samples. Optional path returns one leaf such as curves.snappy or tree.tabsMove.durationMs. Fails with a clear error if Horizon has not registered the command in this build.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				path: { type: 'string', description: 'Optional leaf path, for example curves.snappy.' }
+			}
+		},
+		annotations: { readOnlyHint: true }
+	},
+	{
+		name: 'setFormula',
+		description:
+			'Compile and apply one kernel-fn formula override. On success the next animation or evaluation uses the new value. Invalid patches return structured errors and keep the last-good sheet.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				path: { type: 'string', description: 'Leaf path, for example curves.snappy or tree.tabsMove.durationMs.' },
+				expression: { type: 'string', description: 'kernel-fn expression, for example $bezier($t, 0.2, 0, 0, 1) or 240.' }
+			},
+			required: ['path', 'expression']
+		},
+		annotations: { readOnlyHint: false }
+	},
+	{
+		name: 'resetFormulas',
+		description:
+			'Clear one live formula override, or every override when path is omitted. Restores source defaults and persisted settings. Qt overrides are session-only; web also clears localStorage key horizon-formula-sheet:v1.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				path: { type: 'string', description: 'Optional leaf path to reset. Omit to reset every live override.' }
+			}
+		},
+		annotations: { readOnlyHint: false }
 	}
 ];
 

@@ -6,7 +6,8 @@
     "#platform": {
       "browser": "./src/platform-web.js",
       "default": "./src/platform.js"
-    }
+    },
+    "#horizon-formula-devtools": "./examples/horizon/formula-devtools-stub.js"
   },
   "scripts": {
     "build": "node build.mjs",

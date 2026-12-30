@@ -94,6 +94,11 @@ haptics are a no-op in the browser; the web host loads Tailwind from its CDN
 (needs network). The root SvelteKit host (`just dev`) is a separate legacy
 renderer, not the Horizon target.
 
+Runtime formula overrides (`sheet` / `setFormula` / `resetFormulas`) register
+only in `DEVTOOLS=1` builds. Web persists those overrides under
+`horizon-formula-sheet:v1` in localStorage, separate from settings. Qt has no
+`localStorage`, so Qt overrides last for the current session only.
+
 **Every Horizon change must work in both targets.** Shared Svelte/JS edits cover
 most behavior, but a change is not done until the browser target is verified
 too. When touching platform APIs, CSS/token publication, or renderer classes,
@@ -113,7 +118,7 @@ Record intentional Qt/web differences here instead of letting them drift.
 | `just horizon-fast [test...]` | Fast loop while iterating: builds once, runs pure Horizon helper tests plus the named QML stage test(s) (sharded by `horizon-check`). Skip visual/browser gates until the final pass. |
 | `just horizon-check --stage [test...]` | Builds and runs the QML stage suite offscreen, sharded across up to 4 `qmltestrunner` processes by default (`--jobs 1` for serial, `--jobs N` to tune). The suite has ~60 cases: resize clamps, tab split/move/close, drag/drop, pin overlay/morph, workspace slide/retarget, settings, groups, responsive shell, context menus, motion controls. |
 | `node --test test/horizon-stage.test.mjs` | Serial wrapper around `qmltestrunner -input test/qml/tst_horizon_stage.qml` offscreen. Skips if `qmltestrunner` is absent. |
-| `node --test test/horizon-*.test.mjs` | Pure helpers (`motion`, `group-motion`, `scroll-motion`, `pin-morph`, `palette`, `settings-*`, `formula-motion`) plus parity/keyframe/fixture suites. Fixture parity reads `horizon-contract` from the resolved `horizon-layout` root and skips when absent. |
+| `node --test test/horizon-*.test.mjs` | Pure helpers (`motion`, `group-motion`, `scroll-motion`, `pin-morph`, `palette`, `settings-*`, `formula-motion`, `formula-sheet`) plus parity/keyframe/fixture suites. Fixture parity reads `horizon-contract` from the resolved `horizon-layout` root and skips when absent. |
 | `just test` / `just test-vm [name]` | All unit tests; VM is the recommended Linux gate (one at a time). |
 | `just test-qml-mounts`, `just local-selftest`, `pnpm run agent:smoke` | QML mount/smoke gates. Spread/attribute changes also follow `.cursor/rules/svelte-qml-verification.mdc`. |
 | `just test-horizon-web` | Horizon web-target Playwright spec (`e2e/horizon-web.spec.ts`): pane fullscreen (header icon, menu, context menu, shortcut, Escape, nested groups), 24px tab sizing, borderless toolbar field, hide-tab-bar/hide-toolbar settings, animated toolbar presence, pane-level app sidebars (including open/close animation), tab/workspace reveal-underneath + FLIP/pill/clone motion and reduced/instant tiers, and the keyboard/pin flows in Chromium. |

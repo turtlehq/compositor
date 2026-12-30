@@ -2811,5 +2811,39 @@ Item {
             tryVerify(() => selectedTabIn(find("tabs-p-main")) === "tab-" + order[1], 1000,
                       "inserted tab becomes active")
         }
+
+        function applyFormulaCmd(key) {
+            const cmd = find("formula-cmd")
+            verify(cmd !== null, "formula command target is mounted")
+            cmd.forceActiveFocus()
+            tryVerify(() => cmd.activeFocus, 800, "formula command target takes focus")
+            keyClick(key)
+            wait(40)
+        }
+
+        function test_formulaSheetLiveEditInvalidFallbackAndReset() {
+            const snappy = find("formula-probe-snappy")
+            const duration = find("formula-probe-duration")
+            verify(snappy !== null && duration !== null, "formula probes are mounted")
+            const baseline = snappy.text
+            compare(duration.text, "170")
+
+            applyFormulaCmd(Qt.Key_L)
+            tryVerify(() => find("formula-probe-snappy").text === "0.500000", 1000,
+                      "linear snappy override changes the next sample without reload")
+
+            applyFormulaCmd(Qt.Key_I)
+            compare(find("formula-probe-snappy").text, "0.500000",
+                    "invalid patch leaves the last-good curve active")
+
+            applyFormulaCmd(Qt.Key_D)
+            tryVerify(() => find("formula-probe-duration").text === "240", 1000,
+                      "tree duration override applies live")
+
+            applyFormulaCmd(Qt.Key_R)
+            tryVerify(() => find("formula-probe-snappy").text === baseline, 1000,
+                      "reset restores the source snappy sample")
+            compare(find("formula-probe-duration").text, "170")
+        }
     }
 }

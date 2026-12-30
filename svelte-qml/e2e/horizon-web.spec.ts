@@ -1169,3 +1169,78 @@ test('hover dwell shows insert affordances for pane gutters and tab gaps on the 
 
 	expect(errors).toEqual([]);
 });
+
+test('formula sheet live edit, invalid fallback, reset, and persistence on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	await expect(at(page, 'formula-probe-snappy')).toHaveText(/0\.\d+/);
+	const baseline = await at(page, 'formula-probe-snappy').textContent();
+	await expect(at(page, 'formula-probe-duration')).toHaveText('170');
+
+	const api = () =>
+		page.evaluate(() => (window as unknown as { horizonFormulas?: unknown }).horizonFormulas != null);
+	expect(await api()).toBe(true);
+
+	const linear = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonFormulas: { setFormula: (path: string, expression: string) => { ok: boolean } };
+			}
+		).horizonFormulas.setFormula('curves.snappy', '$t')
+	);
+	expect(linear.ok).toBe(true);
+	await expect(at(page, 'formula-probe-snappy')).toHaveText('0.500000');
+
+	const invalid = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonFormulas: {
+					setFormula: (path: string, expression: string) => { ok: boolean; errors: { error: string }[] };
+				};
+			}
+		).horizonFormulas.setFormula('curves.snappy', '$unknown($t)')
+	);
+	expect(invalid.ok).toBe(false);
+	expect(invalid.errors[0].error.length).toBeGreaterThan(0);
+	await expect(at(page, 'formula-probe-snappy')).toHaveText('0.500000');
+
+	const duration = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonFormulas: { setFormula: (path: string, expression: string) => { ok: boolean } };
+			}
+		).horizonFormulas.setFormula('tree.tabsMove.durationMs', '240')
+	);
+	expect(duration.ok).toBe(true);
+	await expect(at(page, 'formula-probe-duration')).toHaveText('240');
+
+	const stored = await page.evaluate(() => localStorage.getItem('horizon-formula-sheet:v1'));
+	expect(stored).toContain('curves.snappy');
+	expect(stored).not.toContain('horizon-settings-extra');
+
+	await page.reload();
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+	await expect(at(page, 'formula-probe-snappy')).toHaveText('0.500000');
+	await expect(at(page, 'formula-probe-duration')).toHaveText('240');
+
+	const reset = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonFormulas: { resetFormulas: () => { ok: boolean } };
+			}
+		).horizonFormulas.resetFormulas()
+	);
+	expect(reset.ok).toBe(true);
+	await expect(at(page, 'formula-probe-snappy')).toHaveText(baseline ?? '');
+	await expect(at(page, 'formula-probe-duration')).toHaveText('170');
+	const cleared = await page.evaluate(() => localStorage.getItem('horizon-formula-sheet:v1'));
+	expect(cleared).toBeNull();
+
+	expect(errors).toEqual([]);
+});

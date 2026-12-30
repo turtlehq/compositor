@@ -18,7 +18,7 @@
     toggleMaximizedView,
   } from '../../src/vendor/horizon-core.js'
   import { contentRectForPane } from '../../src/vendor/formula-motion.js'
-  import { easeTab } from './formula-sheet.js'
+  import { easeTab, formulaSheetRevision, subscribeFormulaSheet } from './formula-sheet.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
   import { tick as hapticTick } from '../../src/haptics.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from './scroll-motion.js'
@@ -604,7 +604,14 @@
   })
   const effectiveHoverMs = $derived(effectiveMotion === 'full' ? motionCfg.hoverMs : 0)
   // Tab-row motion follows the resolved content-slide duration/curve on this surface.
-  const tabMotion = $derived(resolveTabMotion(effectiveMotion, motionCfg, { curveName: motionCfg.tabCurve }))
+  let formulaRev = $state(formulaSheetRevision())
+  $effect(() => subscribeFormulaSheet((rev) => {
+    formulaRev = rev
+  }))
+  const tabMotion = $derived.by(() => {
+    formulaRev
+    return resolveTabMotion(effectiveMotion, motionCfg, { curveName: motionCfg.tabCurve })
+  })
   const structuralSnap = $derived(effectiveMotion !== 'full' || systemReduced)
   let pendingBefore = $state(null)
   let stableBefore = null

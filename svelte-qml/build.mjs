@@ -13,6 +13,25 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HELPER, keepLastAssignments } from './tail-calls.mjs';
 
+const formulaDevtoolsStub = fileURLToPath(new URL('./examples/horizon/formula-devtools-stub.js', import.meta.url));
+const formulaDevtoolsQml = fileURLToPath(new URL('./examples/horizon/formula-devtools-qml.js', import.meta.url));
+const formulaDevtoolsWeb = fileURLToPath(new URL('./examples/horizon/formula-devtools-web.js', import.meta.url));
+
+function formulaDevtoolsPlugin(kind) {
+	return {
+		name: 'horizon-formula-devtools',
+		setup(b) {
+			b.onResolve({ filter: /^#horizon-formula-devtools$/ }, () => ({
+				path: !devtoolsMode
+					? formulaDevtoolsStub
+					: kind === 'web'
+						? formulaDevtoolsWeb
+						: formulaDevtoolsQml
+			}));
+		}
+	};
+}
+
 const execFileAsync = promisify(execFile);
 const renderer = fileURLToPath(new URL('./src/renderer.js', import.meta.url));
 const rendererWeb = fileURLToPath(new URL('./src/renderer-web.js', import.meta.url));
@@ -258,7 +277,7 @@ const options = {
 		['fetch', 'Headers', 'Response', 'AbortController', 'AbortSignal', 'TextDecoder'].map((name) => [`globalThis.${name}`, name])
 	),
 	inject: ['src/globals.js', 'src/proxy.js'],
-	plugins: [svelte, attachments, tailCalls, hotReload],
+	plugins: [formulaDevtoolsPlugin('qml'), svelte, attachments, tailCalls, hotReload],
 	logLevel: 'info'
 };
 
@@ -354,7 +373,7 @@ if (webMode) {
 		platform: 'browser',
 		target: 'es2022',
 		conditions: ['svelte-custom-renderer', 'browser', 'production'],
-		plugins: [makeSveltePlugin(rendererWeb, platformWeb), ...(watchMode ? [webReload] : [])],
+		plugins: [formulaDevtoolsPlugin('web'), makeSveltePlugin(rendererWeb, platformWeb), ...(watchMode ? [webReload] : [])],
 		logLevel: 'info'
 	};
 
