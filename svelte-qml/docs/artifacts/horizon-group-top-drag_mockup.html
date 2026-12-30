@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Horizon — Group Top Drag (TRL-11 design mock)</title>
+<style>
+:root{--l0:#0a0909;--l1:#161414;--l2:#242120;--l3:#363331;--active:#464341;--pop:#1f1d1c;--border:#5e5854;--fg:#ece7e2;--muted:#9a918a;--accent:#5ab6f8;--danger:#f06a62;--r:10px;--t:4px}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--l0);color:var(--fg);font:12px/1.35 system-ui,sans-serif}
+.stage{height:100%;padding:6px;display:flex;flex-direction:column;gap:6px}
+.bar{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:11px}.bar button{background:var(--l2);color:var(--fg);border:1px solid var(--border);border-radius:var(--t);padding:4px 8px;cursor:pointer}
+.grid{flex:1;position:relative;display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--l1);border:1px solid #4a4542;border-radius:16px;padding:6px;min-height:360px}
+.pane{position:relative;background:var(--l2);border-radius:var(--r);padding:6px;display:flex;flex-direction:column;gap:6px;min-width:0;transition:opacity 140ms ease}
+.pane::after{content:"";position:absolute;inset:0;border:1px solid var(--border);border-radius:var(--r);pointer-events:none}
+.pane.source{opacity:.55}.pane.over{outline:2px solid var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 8%,var(--l2))}
+.tabbar{display:flex;align-items:center;gap:4px;height:24px;min-width:0}
+.tab{height:24px;padding:0 8px;border-radius:4px;border:1px solid var(--border);display:flex;align-items:center;gap:4px;color:var(--muted);white-space:nowrap}.tab.active{background:var(--active);color:var(--fg);border-color:#6a635e}
+.grip{flex:1;height:24px;border-radius:4px;cursor:grab;border:1px dashed transparent}.grip:hover{border-color:#5e5854;background:#2a2726}.grip:active{cursor:grabbing}
+.content{flex:1;border-radius:4px;border:1px solid #3b3735;background:var(--l3);padding:8px;color:var(--muted)}
+.ghost{position:fixed;pointer-events:none;z-index:10;border:1px solid var(--accent);background:rgba(70,67,65,.88);border-radius:var(--r);padding:6px;opacity:0;transition:opacity 80ms ease;box-shadow:0 12px 32px rgba(0,0,0,.35);font-size:11px}
+.ghost.show{opacity:1}.ghost.bad{border-color:var(--danger);background:rgba(240,106,98,.16)}
+.hint{position:absolute;pointer-events:none;border:1px solid var(--accent);background:rgba(90,182,248,.16);border-radius:8px;opacity:0;transition:opacity 80ms ease}.hint.show{opacity:1}
+.shake{animation:shake .34s linear}@keyframes shake{0%,100%{translate:0}20%{translate:-3px}40%{translate:3px}60%{translate:-2px}80%{translate:2px}}
+.note{padding:0 2px;color:var(--muted);font-size:11px}
+</style></head>
+<body>
+<div class="stage">
+  <div class="bar"><b style="color:var(--fg)">Group drag mock</b><button id="reset">Reset</button><span>Drag the empty top-bar area (grip) of a pane onto the other pane edge; Esc cancels.</span></div>
+  <div class="grid" id="grid">
+    <section class="pane" data-id="p-main">
+      <div class="tabbar"><div class="tab active">Editor</div><div class="tab">Notes</div><div class="grip" aria-label="Drag group"></div><div class="tab">⋯</div></div>
+      <div class="content">Main group · tabs + nested groups move together</div>
+    </section>
+    <section class="pane" data-id="p-right">
+      <div class="tabbar"><div class="tab active">Preview</div><div class="grip" aria-label="Drag group"></div><div class="tab">⋯</div></div>
+      <div class="content">Target group · drop near edge to split</div>
+    </section>
+    <div class="hint" id="hint"></div>
+  </div>
+  <div class="note">Drop hints use accent edge glow; invalid drops use danger + 340ms shake. Ghost follows pointer with no pane reflow until commit.</div>
+</div>
+<div class="ghost" id="ghost">Editor + Notes</div>
+<script>
+let drag=null;
+const grid=document.getElementById('grid'), ghost=document.getElementById('ghost'), hint=document.getElementById('hint');
+const paneById=id=>grid.querySelector(`.pane[data-id="${id}"]`);
+function clear(){ grid.querySelectorAll('.pane').forEach(p=>p.classList.remove('source','over')); hint.classList.remove('show'); ghost.classList.remove('show','bad'); }
+function start(e, pane){ drag={pane, startX:e.clientX, startY:e.clientY, active:false}; pane.querySelector('.grip').setPointerCapture?.(e.pointerId); e.preventDefault(); }
+document.querySelectorAll('.pane .grip').forEach(g=>{
+  g.addEventListener('pointerdown', e=>start(e, g.closest('.pane')));
+});
+window.addEventListener('pointermove', e=>{
+  if(!drag) return;
+  const dx=e.clientX-drag.startX, dy=e.clientY-drag.startY;
+  if(!drag.active && Math.hypot(dx,dy)<4) return;
+  if(!drag.active){ drag.active=true; drag.pane.classList.add('source'); ghost.classList.add('show'); ghost.style.width=drag.pane.offsetWidth+'px'; ghost.style.height=drag.pane.offsetHeight+'px'; }
+  ghost.style.left=(e.clientX+16)+'px'; ghost.style.top=(e.clientY+16)+'px';
+  const target=[...grid.querySelectorAll('.pane')].find(p=>p!==drag.pane && p.getBoundingClientRect().toJSON().x<=e.clientX && e.clientX<=p.getBoundingClientRect().right && e.clientY>=p.getBoundingClientRect().y && e.clientY<=p.getBoundingClientRect().bottom);
+  grid.querySelectorAll('.pane').forEach(p=>p.classList.remove('over'));
+  hint.classList.remove('show'); ghost.classList.remove('bad');
+  drag.target=target; drag.side=null;
+  if(target){
+    const r=target.getBoundingClientRect(); const fx=(e.clientX-r.left)/r.width;
+    drag.side=fx<.25?'left':fx>.75?'right':null;
+    if(drag.side){
+      target.classList.add('over'); hint.classList.add('show');
+      hint.style.left=(drag.side==='left'?r.left:r.right-16)+'px'; hint.style.top=r.top+'px'; hint.style.width='16px'; hint.style.height=r.height+'px';
+    } else { target.classList.add('over'); }
+  }
+});
+window.addEventListener('pointerup', ()=>{
+  if(!drag) return;
+  const d=drag; drag=null;
+  if(d.active && d.target){
+    clear();
+    if(d.side){
+      const t=d.target; const r=t.getBoundingClientRect(); const s=d.pane.getBoundingClientRect();
+      d.pane.style.position='absolute'; d.pane.style.left=(t===grid.children[0]?s.left:r.right+6)+'px'; d.pane.style.top=r.top+'px'; d.pane.style.width=(r.width/2-3)+'px'; d.pane.style.height=r.height+'px'; d.pane.style.zIndex=2;
+      t.style.marginLeft=(r.width/2+3)+'px';
+    }
+  } else clear();
+});
+window.addEventListener('keydown', e=>{ if(e.key==='Escape'&&drag){ drag=null; clear(); }});
+document.getElementById('reset').onclick=()=>{ drag=null; clear(); document.querySelectorAll('.pane').forEach(p=>p.removeAttribute('style')); grid.children[0].removeAttribute('style'); };
+</script>
+</body></html>

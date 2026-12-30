@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> Hidden
+    Hidden --> Dock: open dock
+    Hidden --> Modal: open modal
+    Dock --> Morphing: toggle mode
+    Modal --> Morphing: toggle mode
+    Morphing --> Dock: t>=280ms
+    Morphing --> Modal: t>=280ms
+    Morphing --> Morphing: retarget from sampled rect
+    Dock --> Exiting: close
+    Modal --> Exiting: close
+    Exiting --> Hidden: 160ms
+    Exiting --> Morphing: reopen cancels timer

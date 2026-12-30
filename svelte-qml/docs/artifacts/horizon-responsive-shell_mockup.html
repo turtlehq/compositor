@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Horizon — Responsive Shell (TRL-7 design mock)</title>
+<style>
+:root {
+  --layer0:#0a0909; --layer1:#161414; --layer2:#242120; --layer3:#363331;
+  --active:#464341; --popover:#1f1d1c; --border:#4a4542; --border-strong:#5e5854;
+  --fg:#ece7e2; --muted:#9a918a; --accent:#5ab6f8;
+  --r-shell:16px; --r-panel:10px; --r-inner:4px; --pad:6px; --gap:4px;
+}
+* { box-sizing: border-box; }
+html,body { margin:0; height:100%; background:#050505; color:var(--fg); font:12px/1.35 system-ui,sans-serif; }
+.stage { min-height:100%; display:flex; flex-direction:column; padding:var(--pad); gap:var(--pad); background:var(--layer0); }
+.toolbar { display:flex; gap:8px; align-items:center; color:var(--muted); font-size:11px; }
+.toolbar button { background:var(--layer2); color:var(--fg); border:1px solid var(--border); border-radius:var(--r-inner); padding:4px 8px; cursor:pointer; }
+.toolbar button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+.shell { flex:1; display:flex; flex-direction:column; gap:var(--pad); min-height:0; }
+.topbar { display:flex; align-items:center; justify-content:space-between; height:28px; }
+.stats { color:var(--muted); font-size:11px; }
+.ghost { width:28px; height:28px; display:grid; place-items:center; border:0; border-radius:var(--r-inner); background:transparent; color:var(--muted); cursor:pointer; }
+.ghost:hover { background:var(--layer3); color:var(--fg); }
+.body-row { position:relative; flex:1; display:flex; gap:var(--pad); min-height:320px; }
+.sidebar { width:220px; border-radius:var(--r-shell); background:var(--layer1); border:1px solid var(--border); padding:6px; display:flex; flex-direction:column; gap:4px; }
+.search { height:24px; border-radius:10px; border:1px solid var(--border); background:var(--layer3); padding:0 8px 0 26px; color:var(--fg); font-size:11px; }
+.workspace { flex:1; border-radius:var(--r-shell); border:1px solid var(--border); background:var(--layer1); padding:6px; display:grid; grid-template-columns:1fr 1fr; gap:6px; min-width:0; }
+.pane { position:relative; border-radius:var(--r-panel); background:var(--layer2); padding:6px; min-height:180px; }
+/* Border drawn inside the same box, inset 0.5px, so right/bottom never clip */
+.pane::after { content:""; position:absolute; inset:.5px; border:1px solid var(--border-strong); border-radius:9.5px; pointer-events:none; }
+.pane.focused::after { border-color:var(--accent); }
+.tabs { display:flex; gap:4px; height:24px; }
+.tab { display:flex; align-items:center; gap:4px; height:24px; padding:0 8px; border-radius:4px; border:1px solid var(--border); color:var(--muted); }
+.tab.active { border-color:var(--border-strong); background:var(--active); color:var(--fg); }
+.tab.collapsed { width:24px; padding:0; justify-content:center; }
+.content { margin-top:8px; color:var(--muted); font-size:11px; }
+.bottom { display:flex; align-items:center; height:28px; gap:4px; }
+.spacer { flex:1; }
+.ws { display:flex; gap:4px; }
+.ws button { height:24px; padding:0 8px; border-radius:4px; border:1px solid var(--border); background:transparent; color:var(--muted); font-size:11px; }
+.ws button.active { background:var(--active); color:var(--fg); }
+.ws button.collapsed { width:24px; padding:0; }
+.pin-scrim { position:absolute; inset:0; background:rgba(0,0,0,.45); opacity:0; pointer-events:none; transition:opacity 160ms ease; }
+.pin-scrim.open { opacity:1; pointer-events:auto; }
+.pin { position:absolute; left:50%; top:50%; width:66%; height:62%; border-radius:var(--r-panel); border:1px solid var(--border-strong); background:var(--popover); padding:8px; opacity:0; transform:translate(-50%,-50%) scale(.98) translateY(8px); transition:opacity 200ms ease-out, transform 200ms ease-out; pointer-events:none; }
+.pin.open { opacity:1; transform:translate(-50%,-50%) scale(1) translateY(0); pointer-events:auto; }
+.pin.exiting { transition-duration:160ms; opacity:0; transform:translate(-50%,-50%) scale(.98) translateY(4px); }
+.mobile .sidebar, .tablet .sidebar { position:absolute; left:6px; top:6px; bottom:6px; z-index:5; transform:translateX(-110%); transition:transform 180ms ease-out; }
+.mobile .sidebar.open, .tablet .sidebar.open { transform:none; }
+.tablet .workspace, .mobile .workspace { grid-template-columns:1fr; }
+.mobile .stats { display:none; }
+.mobile .pin { width:calc(100% - 12px); height:calc(100% - 12px); }
+.mobile .ws button:not(.active) { width:24px; padding:0; font-size:0; }
+.legend { color:var(--muted); font-size:11px; padding:0 2px; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="toolbar">
+    <span>Viewport:</span>
+    <button data-mode="desktop" aria-pressed="true" onclick="setMode('desktop')">Desktop ≥1024</button>
+    <button data-mode="tablet" aria-pressed="false" onclick="setMode('tablet')">Tablet 640–1023</button>
+    <button data-mode="mobile" aria-pressed="false" onclick="setMode('mobile')">Mobile &lt;640</button>
+    <span style="margin-left:auto"><button id="pinBtn" onclick="togglePin()">Open pin dialog</button></span>
+  </div>
+  <div class="shell" id="shell">
+    <div class="topbar">
+      <button class="ghost" aria-label="Toggle navigator" onclick="toggleSidebar()">◧</button>
+      <span class="stats">Leaf views: 4 · Max mount: 1 · 3 panes · 4 tabs</span>
+      <button class="ghost" aria-label="Toggle inspector">◨</button>
+    </div>
+    <div class="body-row">
+      <aside class="sidebar" id="sidebar" data-design-note="tablet/mobile overlay drawer; desktop in-flow">
+        <input class="search" aria-label="Search navigator" placeholder="Search navigator…" />
+        <div class="tab active">◧ Explorer</div>
+        <div class="tab">◇ Search</div>
+        <div class="tab">{} Editor</div>
+      </aside>
+      <main class="workspace" id="workspace">
+        <section class="pane focused">
+          <div class="tabs"><div class="tab active">Editor</div><div class="tab collapsed">N</div></div>
+          <div class="content">Pane L2 · focused accent border · bottom/right borders inset in box</div>
+        </section>
+        <section class="pane">
+          <div class="tabs"><div class="tab active">Preview</div><div class="tab collapsed">L</div></div>
+          <div class="content">Pane L2 · hairline border test</div>
+        </section>
+        <section class="pane">
+          <div class="tabs"><div class="tab active">Terminal</div></div>
+          <div class="content">Pane L2 · flush terminal content</div>
+        </section>
+        <section class="pane">
+          <div class="tabs"><div class="tab active">Notes</div><div class="tab collapsed">Q</div></div>
+          <div class="content">Pane L2 · collapsed tab close hidden until active</div>
+        </section>
+      </main>
+      <div class="pin-scrim" id="scrim" onclick="togglePin()"></div>
+      <div class="pin" id="pin" role="dialog" aria-label="Pinned overlay">
+        <div class="tabs"><div class="tab active">Quick Note</div><div class="tab collapsed">+</div></div>
+        <div class="content">Pin morphs in/out with scale + translateY. Exit 160ms ease-in.</div>
+      </div>
+    </div>
+    <div class="bottom">
+      <div class="legend">🐢</div>
+      <div class="spacer"></div>
+      <div class="ws" aria-label="Workspaces">
+        <button class="active">● Demo</button>
+        <button class="collapsed">◆</button>
+        <button class="collapsed">▤</button>
+      </div>
+      <div class="spacer"></div>
+      <button class="ghost" aria-label="Settings">⚙</button>
+    </div>
+  </div>
+  <div class="legend">Mock only: click viewport buttons, toggle navigator, open/close pin. Border test cards show all four edges intact.</div>
+</div>
+<script>
+const stage = document.getElementById('stage');
+function setMode(mode) {
+  stage.dataset.mode = mode;
+  stage.classList.toggle('mobile', mode === 'mobile');
+  stage.classList.toggle('tablet', mode === 'tablet');
+  document.querySelectorAll('.toolbar [data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+}
+function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+let pinTimer = 0;
+function togglePin(force) {
+  const pin = document.getElementById('pin');
+  const scrim = document.getElementById('scrim');
+  const open = force ?? !pin.classList.contains('open');
+  clearTimeout(pinTimer);
+  if (open) {
+    pin.classList.remove('exiting'); pin.classList.add('open'); scrim.classList.add('open');
+    document.getElementById('pinBtn').textContent = 'Close pin dialog';
+  } else {
+    pin.classList.add('exiting');
+    pinTimer = setTimeout(() => { pin.classList.remove('open','exiting'); scrim.classList.remove('open'); }, 160);
+    document.getElementById('pinBtn').textContent = 'Open pin dialog';
+  }
+}
+</script>
+</body>
+</html>

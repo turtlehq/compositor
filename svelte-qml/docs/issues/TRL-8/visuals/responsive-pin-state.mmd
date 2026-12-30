@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Entering: open pin (full motion)
+    Closed --> Open: open pin (reduced/none)
+    Entering --> Open: 200ms ease-out settle
+    Open --> Exiting: close pin (full motion)
+    Open --> Closed: close pin (reduced/none)
+    Exiting --> Closed: 160ms timer complete + unmount
+    Exiting --> Entering: reopen mid-exit cancels timer

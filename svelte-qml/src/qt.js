@@ -1,0 +1,99 @@
+// Browser globals Svelte's client runtime expects, built on QML. The QML
+// global object is read-only, so these are not installed as globals: the
+// build injects them in place of free references (see build.mjs).
+let parking = null;
+
+// An invisible item that holds every item not currently in the scene, and
+// parents the Timers below.
+export function holder() {
+	if (!parking) throw new Error('svelte-qml: call start() before rendering');
+	return parking;
+}
+
+export function setHolder(item) {
+	parking = item;
+}
+
+// V4 has no globalThis. Svelte only probes it for browser objects (document,
+// window) and keeps a little bookkeeping on it, so an empty object will do.
+const globals = {};
+export { globals as globalThis };
+
+// Qt runs each promise callback as an event of its own, and may draw a frame or handle a press
+// between two of them. New elements were then seen, and pressed, where they are before layout.
+// So these run together, with the ones they queue, as in a browser.
+let queued = [];
+
+function runQueued() {
+	for (let i = 0; i < queued.length; i++) {
+		try {
+			queued[i]();
+		} catch (error) {
+			// Qt drops an error thrown in a promise, and Svelte renders in one: without
+			// this, a component that fails to mount just doesn't appear.
+			console.error(`svelte-qml: ${error?.stack ? `${error}\n${error.stack}` : error}`);
+		}
+	}
+	queued = [];
+}
+
+export function queueMicrotask(fn) {
+	if (queued.push(fn) === 1) Promise.resolve().then(runQueued);
+}
+
+let nextId = 1;
+const timers = new Map();
+
+function timer(fn, ms, repeat, args) {
+	const id = nextId++;
+	const t = Qt.createQmlObject('import QtQuick\nTimer {}', holder(), 'svelte-qml:timer');
+	t.interval = Math.max(0, ms | 0);
+	t.repeat = repeat;
+	t.triggered.connect(() => {
+		if (!repeat) clear(id);
+		fn(...args);
+	});
+	timers.set(id, t);
+	t.start();
+	return id;
+}
+
+function clear(id) {
+	const t = timers.get(id);
+	if (!t) return;
+	timers.delete(id);
+	t.stop();
+	t.destroy();
+}
+
+export function clearAllTimers() {
+	for (const id of [...timers.keys()]) clear(id);
+}
+
+export function setTimeout(fn, ms = 0, ...args) {
+	return timer(fn, ms, false, args);
+}
+
+export function setInterval(fn, ms = 0, ...args) {
+	return timer(fn, ms, true, args);
+}
+
+export { clear as clearTimeout, clear as clearInterval };
+
+// What cancels each request in flight; see net/fetch.js.
+export const openRequests = new Set();
+
+export function cancelAllRequests() {
+	for (const cancel of [...openRequests]) cancel();
+}
+
+export function requestAnimationFrame(fn) {
+	return timer(() => fn(Date.now()), 16, false, []);
+}
+
+export { clear as cancelAnimationFrame };
+
+/** A font whose letters are all as wide. Only Linux and Android know the name `monospace`. */
+export function monoFamily() {
+	return { osx: 'Menlo', ios: 'Menlo', windows: 'Consolas' }[Qt.platform?.os] ?? 'monospace';
+}

@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "autoRunOnStop": true,
+  "dualRenderer": true,
+  "staticCheck": "pnpm check",
+  "smoke": "scripts/agent-smoke.mjs",
+  "uiGlobs": [
+    "src/**/*.svelte",
+    "src/**/*.js",
+    "src/*.js",
+    "examples/**",
+    "main.qml",
+    "test/qml/**"
+  ],
+  "excludeGlobs": [
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/*.d.ts",
+    "devtools/**"
+  ]
+}

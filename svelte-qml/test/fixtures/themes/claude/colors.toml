@@ -1,0 +1,32 @@
+# Generated from shell-builder-prototype preset "claude" (dark mode)
+mode = "dark"
+
+accent = "#d97757"
+selection = "#3e3e38"
+muted = "#97968c"
+
+background = "#262624"
+dark_background = "#1f1e1d"
+darker_background = "#111110"
+lighter_background = "#30302e"
+
+foreground = "#c3c0b6"
+dark_foreground = "#7c7b73"
+light_foreground = "#c0bdb3"
+bright_foreground = "#f5f4ee"
+
+red = "#f94f4d"
+yellow = "#c9a733"
+orange = "#d0734d"
+green = "#6ac279"
+cyan = "#00c3c5"
+blue = "#6caefe"
+magenta = "#9c87f5"
+brown = "#84503b"
+
+bright_red = "#fa6f6d"
+bright_yellow = "#d3b758"
+bright_green = "#85cd91"
+bright_cyan = "#2ececf"
+bright_blue = "#86bdfe"
+bright_magenta = "#ae9df7"

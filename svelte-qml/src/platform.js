@@ -1,0 +1,362 @@
+// Cross-platform runtime contract — QML implementation (Phase 1B §3.2).
+// Layer 2 libraries import `#platform` and never branch on QML vs Web.
+import {
+	dispatchEvent,
+	getActiveNode as _getActiveNode,
+	getEventStage,
+	mapPointToStage,
+	onWindowKeyDown,
+	onWindowPointerDown,
+	releasePointerCapture,
+	setActiveNode,
+	setPointerCapture
+} from './events.js';
+import { giveFocus } from './glass.js';
+import { keyWasLast } from './keys.js';
+import { getViewportSize, onLayoutFlush, onViewportResize, paddings } from './layout.js';
+import { holder } from './qt.js';
+import { collectSubtreeText, elementById } from './a11y.js';
+import { opens } from './runs.js';
+
+export { onViewportResize, onWindowKeyDown, onWindowPointerDown, setPointerCapture, releasePointerCapture };
+
+export function focus(node) {
+	if (!node) return;
+	const target = node.textInput ?? node.item;
+	if (!target) return;
+	if (typeof target.forceActiveFocus === 'function') {
+		giveFocus(target);
+	} else if ('focus' in target) {
+		target.focus = true;
+	}
+	setActiveNode(node);
+}
+
+/** An attachment: a press on the node leaves the focus where it is, as every press does in Qt. */
+export function keepFocus() {}
+
+export function blur(node) {
+	if (!node) return;
+	const target = node.textInput ?? node.item;
+	if (target && 'focus' in target) target.focus = false;
+	if (_getActiveNode() === node) setActiveNode(null);
+}
+
+export function getActiveNode() {
+	return _getActiveNode();
+}
+
+/** Whether the focus is on a node because of a key, as `:focus-visible` says in browsers. */
+export function isFocusVisible() {
+	return keyWasLast();
+}
+
+export function getRect(node) {
+	const item = node?.item;
+	if (!item) return { x: 0, y: 0, width: 0, height: 0 };
+	const { clientX, clientY } = mapPointToStage(item, 0, 0);
+	return {
+		x: clientX,
+		y: clientY,
+		width: item.width || 0,
+		height: item.height || 0
+	};
+}
+
+/** How big a node is, before any scaling, such as while a panel grows. */
+export function getSize(node) {
+	return { width: node?.item?.width || 0, height: node?.item?.height || 0 };
+}
+
+/** Where a pointer event was, on the same scale as `getRect`. */
+export function pointOf(ev) {
+	return { x: ev.clientX ?? 0, y: ev.clientY ?? 0 };
+}
+
+/** Calls `fn` when `node` changes size, or something moves on the page. */
+export function onMoved(node, fn) {
+	return onLayoutFlush(fn);
+}
+
+export function textOf(node) {
+	return collectSubtreeText(node);
+}
+
+/** How far a node is scrolled, how far it can go, and how big the view and its content are. */
+export function getScroll(node) {
+	const view = node?.scrollView;
+	const viewW = view?.width || 0;
+	const viewH = view?.height || 0;
+	const contentW = view?.contentWidth || 0;
+	const contentH = view?.contentHeight || 0;
+	return {
+		x: view?.contentX || 0,
+		y: view?.contentY || 0,
+		maxX: Math.max(0, contentW - viewW),
+		max: Math.max(0, contentH - viewH),
+		viewW,
+		viewH,
+		contentW,
+		contentH
+	};
+}
+
+export function setScroll(node, y) {
+	if (node?.scrollView) node.scrollView.contentY = Math.max(0, Math.min(getScroll(node).max, y));
+}
+
+export function setScrollX(node, x) {
+	if (node?.scrollView) node.scrollView.contentX = Math.max(0, Math.min(getScroll(node).maxX, x));
+}
+
+export function onScroll(node, fn) {
+	const view = node?.scrollView;
+	view?.contentYChanged?.connect(fn);
+	view?.contentXChanged?.connect(fn);
+	const off = onLayoutFlush(fn);
+	return () => {
+		// The view can be gone before this.
+		try {
+			view?.contentYChanged?.disconnect(fn);
+			view?.contentXChanged?.disconnect(fn);
+		} catch {}
+		off();
+	};
+}
+
+/** Calls `fn` when the wheel turns over a node, on QML and the web alike. */
+export function onWheelOver(node, fn) {
+	const item = node?.item;
+	if (!item || typeof Qt === 'undefined' || typeof Qt.createQmlObject !== 'function') {
+		return () => {};
+	}
+	let handler;
+	try {
+		handler = Qt.createQmlObject(
+			`import QtQuick
+			WheelHandler {
+				acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+				acceptedModifiers: Qt.KeyboardModifierMask
+				signal turned(real px, real py, real ax, real ay, int mods)
+				onWheel: (event) => {
+					turned(event.pixelDelta.x, event.pixelDelta.y, event.angleDelta.x, event.angleDelta.y, event.modifiers)
+				}
+			}`,
+			item,
+			'svelte-qml:wheel'
+		);
+	} catch {
+		return () => {};
+	}
+	const onTurned = (px, py, ax, ay, mods) => {
+		// Trackpads report pixelDelta; a notched mouse wheel reports angleDelta
+		// (120 per notch). Normalize both to CSS-like pixel deltas.
+		let deltaX = px;
+		let deltaY = py;
+		if (Math.abs(deltaX) < 0.01 && Math.abs(deltaY) < 0.01) {
+			deltaX = ax / 2;
+			deltaY = ay / 2;
+		}
+		const event = {
+			type: 'wheel',
+			target: node,
+			currentTarget: node,
+			deltaX,
+			deltaY,
+			deltaMode: 0,
+			shiftKey: (mods & 0x02000000) !== 0,
+			ctrlKey: (mods & 0x04000000) !== 0,
+			altKey: (mods & 0x08000000) !== 0,
+			metaKey: (mods & 0x10000000) !== 0,
+			defaultPrevented: false,
+			preventDefault() {
+				this.defaultPrevented = true;
+			},
+			stopPropagation() {}
+		};
+		fn(event);
+	};
+	handler.turned.connect(onTurned);
+	return () => {
+		try {
+			handler.turned.disconnect(onTurned);
+		} catch {}
+		try {
+			handler.destroy();
+		} catch {}
+	};
+}
+
+/** What is selected in a text field. Both ends are the same where only the caret is. */
+export function getCaret(node) {
+	const input = node?.textInput;
+	// With nothing selected, Qt still gives the ends of what was selected last.
+	if (!input?.selectedText) return { start: input?.cursorPosition ?? 0, end: input?.cursorPosition ?? 0 };
+	return { start: input.selectionStart, end: input.selectionEnd };
+}
+
+export function setCaret(node, start, end = start) {
+	const input = node?.textInput;
+	if (!input) return;
+	if (start === end) {
+		input.deselect();
+		input.cursorPosition = start;
+	} else input.select(start, end);
+}
+
+/** Calls `fn` when the caret moves, or what is selected changes. */
+export function onCaretMoved(node, fn) {
+	const input = node?.textInput;
+	const signals = [input?.cursorPositionChanged, input?.selectedTextChanged];
+	for (const signal of signals) signal?.connect(fn);
+	return () => {
+		// The field can be gone before this.
+		try {
+			for (const signal of signals) signal?.disconnect(fn);
+		} catch {}
+	};
+}
+
+/** Puts a text in a field, whatever was typed. It doesn't count as input. */
+export function setFieldText(node, text) {
+	if (node?.textInput && node.textInput.text !== text) node.textInput.text = text;
+}
+
+/** The space between the edge of a node and its content. */
+export function getPadding(node) {
+	return paddings(node);
+}
+
+export function getViewport() {
+	const stage = getEventStage();
+	if (stage && stage.width > 0) {
+		return { width: stage.width, height: stage.height || 0 };
+	}
+	return getViewportSize();
+}
+
+export function contains(parent, child) {
+	if (!parent || !child) return false;
+	let cur = child;
+	while (cur) {
+		if (cur === parent) return true;
+		cur = cur.parent;
+	}
+	return false;
+}
+
+export function scrollIntoView(node) {
+	if (!node?.item) return;
+	// Find nearest ancestor with a scrollView (Flickable)
+	let anc = node.parent;
+	while (anc && !anc.scrollView) anc = anc.parent;
+	if (!anc?.scrollView) return;
+
+	const fl = anc.scrollView;
+	const item = node.item;
+	const viewH = fl.height || anc.item?.height || 0;
+	const viewW = fl.width || anc.item?.width || 0;
+
+	// Map to Flickable content coordinates so nested items scroll correctly.
+	let top;
+	let left;
+	if (typeof item.mapToItem === 'function') {
+		const p = item.mapToItem(fl.contentItem, 0, 0);
+		top = p.y;
+		left = p.x;
+	} else {
+		top = item.y;
+		left = item.x;
+	}
+	const bottom = top + (item.height || 0);
+	const right = left + (item.width || 0);
+
+	if (viewH > 0) {
+		const curY = fl.contentY || 0;
+		const maxY = Math.max(0, (fl.contentHeight || 0) - viewH);
+		if (top < curY) fl.contentY = Math.max(0, top);
+		else if (bottom > curY + viewH) fl.contentY = Math.min(maxY, bottom - viewH);
+	}
+	if (viewW > 0) {
+		const curX = fl.contentX || 0;
+		const maxX = Math.max(0, (fl.contentWidth || 0) - viewW);
+		if (left < curX) fl.contentX = Math.max(0, left);
+		else if (right > curX + viewW) fl.contentX = Math.min(maxX, right - viewW);
+	}
+}
+
+export function getFocusableDescendants(root) {
+	const out = [];
+	const walk = (node) => {
+		if (!node) return;
+		for (const child of node.children ?? []) {
+			if (child.type !== 'element') continue;
+			if (child.disabled || child.item?.visible === false) continue;
+			const ti = child.attributes?.tabindex;
+			const tiNum = ti !== undefined && ti !== null ? Number(ti) : null;
+			const role = child.attributes?.role;
+			const isFocusable =
+				child.name === 'input' ||
+				child.name === 'textarea' ||
+				child.name === 'button' ||
+				role === 'button' ||
+				(tiNum !== null && Number.isFinite(tiNum) && tiNum >= 0);
+			if (isFocusable && (tiNum === null ? true : tiNum >= 0)) out.push(child);
+			walk(child);
+		}
+	};
+	walk(root);
+	return out;
+}
+
+/** Where relative fetch URLs point. Call it once, when the app starts. */
+export { setBaseUrl } from './net/url.js';
+
+/** How a language writes dates: src/dates. */
+export { dateFormat } from './dates/format-qt.js';
+
+export { getSystemTheme, getTheme, onThemeChange, setTheme } from './theme/theme.js';
+
+/** Put text on the clipboard. */
+export function copyText(text) {
+	// Not a TextEdit: that copies HTML too, and Qt on Android then pastes nothing.
+	const field = Qt.createQmlObject('import QtQuick\nTextInput { visible: false }', holder(), 'svelte-qml:clipboard');
+	field.text = text;
+	field.selectAll();
+	field.copy();
+	field.destroy();
+}
+
+/** Does what pressing a label for `id` does: focuses a field, clicks anything else. */
+export function pressLabel(id) {
+	const target = elementById(id);
+	if (!target || target.disabled) return;
+	focus(target);
+	if (!target.textInput) dispatchEvent(target, 'click', { button: 0, buttons: 0 });
+}
+
+/** Calls `done` with whether a picture could be loaded. Returns a function that stops it. */
+export function loadImage(src, done) {
+	const image = Qt.createQmlObject('import QtQuick\nImage { visible: false; asynchronous: true }', holder(), 'svelte-qml:image');
+	let over = false;
+	const stop = () => {
+		if (over) return;
+		over = true;
+		image.destroy();
+	};
+	const check = () => {
+		const { status } = image; // 1 is Ready, 3 is Error
+		if (over || (status !== 1 && status !== 3)) return;
+		stop();
+		done(status === 1);
+	};
+	image.statusChanged.connect(check);
+	image.source = src;
+	check();
+	return stop;
+}
+
+/** Opens a web page or an email in the app the system has for it. */
+export function openUrl(href) {
+	if (opens(href)) Qt.openUrlExternally(href);
+}

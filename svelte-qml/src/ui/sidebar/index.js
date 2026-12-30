@@ -1,0 +1,25 @@
+// The parts of shadcn-svelte's sidebar, with the same names.
+export { default as Provider } from './Provider.svelte';
+export { default as Root } from './Root.svelte';
+export { default as Inset } from './Inset.svelte';
+export { default as Header } from './Header.svelte';
+export { default as Footer } from './Footer.svelte';
+export { default as Content } from './Content.svelte';
+export { default as Group } from './Group.svelte';
+export { default as GroupLabel } from './GroupLabel.svelte';
+export { default as GroupAction } from './GroupAction.svelte';
+export { default as GroupContent } from './GroupContent.svelte';
+export { default as Menu } from './Menu.svelte';
+export { default as MenuItem } from './MenuItem.svelte';
+export { default as MenuButton } from './MenuButton.svelte';
+export { default as MenuAction } from './MenuAction.svelte';
+export { default as MenuBadge } from './MenuBadge.svelte';
+export { default as MenuSkeleton } from './MenuSkeleton.svelte';
+export { default as MenuSub } from './MenuSub.svelte';
+export { default as MenuSubItem } from './MenuSubItem.svelte';
+export { default as MenuSubButton } from './MenuSubButton.svelte';
+export { default as Input } from './Input.svelte';
+export { default as Separator } from './Separator.svelte';
+export { default as Trigger } from './Trigger.svelte';
+export { default as Rail } from './Rail.svelte';
+export { useSidebar } from './context.svelte.js';
