@@ -95,7 +95,8 @@ haptics are a no-op in the browser; the web host loads Tailwind from its CDN
 renderer, not the Horizon target.
 
 Runtime formula overrides (`sheet` / `setFormula` / `resetFormulas`) register
-only in `DEVTOOLS=1` builds. Web persists those overrides under
+only in `DEVTOOLS=1` builds. The web hook owns `window.horizonFormulas`; a
+default web build leaves that global unset. Web persists those overrides under
 `horizon-formula-sheet:v1` in localStorage, separate from settings. Qt has no
 `localStorage`, so Qt overrides last for the current session only.
 

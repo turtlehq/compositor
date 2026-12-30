@@ -11,3 +11,9 @@ TRL-23 geometry tokens and the TRL-25 animation-tree sweep are out of scope for 
 ## 2026-12-30 · executor · QML live-edit path
 
 The stage live-edit test now focuses a zero-size `formula-cmd` target and sends L/I/D/R. Probe texts stay mounted at zero size. Covering click targets are gone so QML window hit-testing can reach nested menus.
+
+## 2026-12-30 · executor · web DEVTOOLS gate
+
+`window.horizonFormulas` is installed only by the web DEVTOOLS hook. The inline App assignment is gone. Horizon web e2e builds `dist/horizon-e2e` with `DEVTOOLS=1` and a default `dist/horizon-e2e-prod` bundle that must leave the global unset.
+
+`test_deeplyNestedGroupsRenderInteractAndCleanUp` and `test_keyboardDeleteSkipsExitClone` fail at `efc940b4` as well. Baseline write-up: `docs/bugs/2026-12-30-horizon-qml-nested-menu-and-keyboard-clone.md`.

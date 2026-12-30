@@ -39,7 +39,6 @@
   import {
     easeLayout,
     formulaSheetRevision,
-    readSheet,
     resetFormulas,
     sampleNamedCurve,
     setFormula,
@@ -810,13 +809,6 @@
   }))
 
   installHorizonFormulaDevtools()
-  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
-    window.horizonFormulas = {
-      sheet: (path) => readSheet(path),
-      setFormula: (path, expression) => setFormula(path, expression),
-      resetFormulas: (path) => resetFormulas(path)
-    }
-  }
 
   function applyFormulaSnappyLinear() {
     setFormula('curves.snappy', '$t')

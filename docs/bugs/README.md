@@ -19,6 +19,7 @@ One file per fixed bug, so agents can learn from each other's mistakes. **Skim t
 | 2026-12-30 | [Horizon pane wells and sidebars sat 1px down/right inside bordered cards](2026-12-30-horizon-pane-well-border-offset.md) | QML absolute children start inside the parent border; subtract `borderWidth` from content rects that already include it |
 | 2026-12-30 | [Horizon tab motion left outgoing views stuck and nested groups stacked underneath leaves](2026-12-30-horizon-tab-motion-stuck-outgoing-and-nested-stacking.md) | Share one slide track; drop on frame-done and key timers by `startedAt`; publish nested slides so Stage raises the enclosing host; recover pill snapshots from pre-transition state |
 | 2026-12-30 | [Horizon vendor core drifted after merge and every commit](2026-12-30-horizon-vendor-core-drift-and-merge-regression.md) | Check core smoke tests after history merges; stamp vendor bundles with the committed source subtree hash, not whole-repo HEAD |
+| 2026-12-30 | [Horizon QML nested menu and keyboard-delete clone already fail at efc940b4](2026-12-30-horizon-qml-nested-menu-and-keyboard-clone.md) | Rebuild named QML failures against the claimed-clean baseline before calling them a new regression |
 
 ## Writing one
 

@@ -6,8 +6,11 @@ test.use({ actionTimeout: 8_000 });
 
 test.beforeAll(() => {
 	execFileSync(process.execPath, ['build.mjs', '--web'], {
-		env: { ...process.env, APP: 'examples/horizon/App.svelte', OUT_DIR: 'dist/horizon-e2e' }
+		env: { ...process.env, DEVTOOLS: '1', APP: 'examples/horizon/App.svelte', OUT_DIR: 'dist/horizon-e2e' }
 	});
+	const prodEnv = { ...process.env, APP: 'examples/horizon/App.svelte', OUT_DIR: 'dist/horizon-e2e-prod' };
+	delete prodEnv.DEVTOOLS;
+	execFileSync(process.execPath, ['build.mjs', '--web'], { env: prodEnv });
 });
 
 test.beforeEach(async ({ page }) => {
@@ -1243,4 +1246,16 @@ test('formula sheet live edit, invalid fallback, reset, and persistence on the w
 	expect(cleared).toBeNull();
 
 	expect(errors).toEqual([]);
+});
+
+test('default web build leaves horizonFormulas unset', async ({ page }) => {
+	await page.route('**/dist/horizon/web.mjs*', (route) =>
+		route.fulfill({ path: 'dist/horizon-e2e-prod/web.mjs', contentType: 'text/javascript' })
+	);
+	await page.goto('/examples/horizon/web.html');
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+	const exposed = await page.evaluate(
+		() => (window as unknown as { horizonFormulas?: unknown }).horizonFormulas != null
+	);
+	expect(exposed).toBe(false);
 });
