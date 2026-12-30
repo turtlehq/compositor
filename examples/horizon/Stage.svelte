@@ -54,6 +54,7 @@
     dragLandingRect,
     sampleDragSettle,
   } from './drag-morph.js'
+  import { computeGroupDragPreview } from './drag-preview.js'
   import GroupContent from './GroupContent.svelte'
   import { HL, HL_GLASS, HORIZON_METRICS, MOTION } from './palette.js'
   import {
@@ -205,11 +206,34 @@
   let liveGhostViewHost = null
   let liveGhostViewSource = null
   let liveGhostViewId = ''
-  let liveGhostWell = $state({ x: 0, y: 0, w: 0, h: 0 })
+  let liveGhostGeom = $state(null)
   let liveGhostActive = $state(false)
   let liveGhostFailed = $state(false)
   const ghostFreeFollow = $derived(Boolean(groupGhost && !groupGhost.preview && !groupGhost.blocked))
   const ghostFallbackReady = $derived(!ghostFreeFollow || liveGhostFailed)
+  const liveGhostWell = $derived.by(() => {
+    if (!groupGhost || !liveGhostGeom) return { x: 0, y: 0, w: 0, h: 0 }
+    const sx = Math.max(0, groupGhost.w - 2) / Math.max(1, liveGhostGeom.paneW - 1)
+    const sy = Math.max(0, groupGhost.h - 2) / Math.max(1, liveGhostGeom.paneH - 1)
+    return {
+      x: 1 + liveGhostGeom.x * sx,
+      y: 1 + liveGhostGeom.y * sy,
+      w: Math.max(0, liveGhostGeom.w * sx),
+      h: Math.max(0, liveGhostGeom.h * sy),
+    }
+  })
+  // Prospective post-drop layout shown while a dragged pane hovers an edge/center.
+  let dragPreviewTargets = $state.raw(null) // Map<paneId, Rect> | null
+  let dragPreviewGhostRect = $state.raw(null) // post-drop landing rect for chassis
+  let dragPreviewKey = ''
+  let dragPreviewPanes = $state(new Map()) // paneId -> current wrapper rect
+  let dragPreviewViews = $state(new Map()) // viewId -> current content rect
+  let dragPreviewSourceRect = $state(null) // moving source pane rect while previewing
+  let dragPreviewSourceSpring = null
+  const dragPreviewPaneSprings = new Map()
+  const dragPreviewViewSprings = new Map()
+  let dragPreviewRaf = 0
+  let dragPreviewLastTs = 0
   let liveAnnouncement = $state('')
   let activeDragCapture = null
   let focusedPaneId = $state(null)
@@ -291,6 +315,20 @@
       cancelFrame(scrollRaf)
       scrollRaf = 0
     }
+    if (dragPreviewRaf) {
+      cancelFrame(dragPreviewRaf)
+      dragPreviewRaf = 0
+    }
+    dragPreviewLastTs = 0
+    dragPreviewPaneSprings.clear()
+    dragPreviewViewSprings.clear()
+    dragPreviewSourceSpring = null
+    dragPreviewTargets = null
+    dragPreviewGhostRect = null
+    dragPreviewKey = ''
+    dragPreviewSourceRect = null
+    dragPreviewPanes = new Map()
+    dragPreviewViews = new Map()
     reflowLastTs = 0
     pillLastTs = 0
     livePaneSprings.clear()
@@ -355,6 +393,7 @@
     liveGhostViewId = ''
     liveGhostActive = false
     liveGhostFailed = false
+    liveGhostGeom = null
     for (const c of [comp, viewComp]) {
       if (!c) continue
       try {
@@ -407,13 +446,13 @@ ShaderEffectSource {
       view.sourceItem = viewSource
       view.sourceRect = Qt.rect(0, 0, viewSource.width, viewSource.height)
       const well = contentRect(pane)
-      const sx = pane.w > 1 ? (pane.w - 2) / (pane.w - 1) : 1
-      const sy = pane.h > 1 ? (pane.h - 2) / (pane.h - 1) : 1
-      liveGhostWell = {
-        x: 1 + (well.x - pane.x) * sx,
-        y: 1 + (well.y - pane.y) * sy,
-        w: Math.max(0, well.w * sx),
-        h: Math.max(0, well.h * sy),
+      liveGhostGeom = {
+        paneW: pane.w,
+        paneH: pane.h,
+        x: well.x - pane.x,
+        y: well.y - pane.y,
+        w: well.w,
+        h: well.h,
       }
       liveGhostComp = face
       liveGhostHost = faceHost
@@ -436,8 +475,9 @@ ShaderEffectSource {
     const faceHost = ghostFaceHostNode?.item ?? null
     const viewHost = ghostViewHostNode?.item ?? null
     const paneId = dragState?.isGroupDrag && dragState.active ? dragState.sourcePaneId : null
+    const previewingSource = Boolean(dragPreviewTargets && dragPreviewSourceRect)
     const shouldLive = Boolean(
-      host && faceHost && viewHost && paneId && groupGhost && !groupGhost.preview && !groupGhost.blocked && effectiveMotion === 'full',
+      host && faceHost && viewHost && paneId && groupGhost && effectiveMotion === 'full' && !previewingSource,
     )
     if (!shouldLive) {
       disposeLiveGhost()
@@ -810,6 +850,48 @@ Component {
       }
     }
     return { ids, ownerMap, totalTabs: ids.length }
+  })
+
+  // Preview targets for other panes while a whole pane is dragged over an edge/center.
+  const dragPreviewSourceVisible = $derived(
+    Boolean(dragPreviewTargets && dragPreviewSourceRect),
+  )
+  const renderPaneList = $derived.by(() => {
+    if (!dragPreviewTargets && !dragPreviewSourceRect) return solved.paneList
+    const sourceId =
+      dragPreviewSourceRect && dragState?.isGroupDrag && dragState.active
+        ? dragState.sourcePaneId
+        : null
+    return solved.paneList.map((pane) => {
+      if (sourceId && pane.id === sourceId && dragPreviewSourceRect) {
+        return {
+          ...pane,
+          x: dragPreviewSourceRect.x,
+          y: dragPreviewSourceRect.y,
+          w: dragPreviewSourceRect.w,
+          h: dragPreviewSourceRect.h,
+        }
+      }
+      const rect = dragPreviewTargets?.get(pane.id)
+      return rect ? { ...pane, x: rect.x, y: rect.y, w: rect.w, h: rect.h } : pane
+    })
+  })
+
+  // Rendering-side owner map mirrors renderPaneList (logic keeps using viewOwnership).
+  const renderViewOwnerMap = $derived.by(() => {
+    const ownerMap = new Map()
+    for (let i = 0; i < renderPaneList.length; i++) {
+      const pane = renderPaneList[i]
+      for (let t = 0; t < pane.config.tabs.length; t++) {
+        const vid = pane.config.tabs[t]
+        ownerMap.set(vid, {
+          pane,
+          tabIndex: t,
+          isActive: t === pane.config.activeTabIndex,
+        })
+      }
+    }
+    return ownerMap
   })
 
   // Flattened leaf views inside groups (any nesting depth) in stage coordinates.
@@ -1943,6 +2025,8 @@ Component {
   // Frame-0 synchronous fallback from `pendingBefore` so newly mounted/moved panes
   // never flash at their final unclipped rect between microtasks in Qt or Web.
   function resolvePaneClipBox(pane) {
+    const preview = dragPreviewPanes.get(pane.id)
+    if (preview) return { x: preview.x, y: preview.y, w: preview.w, h: preview.h, active: true }
     const active = reflowPanes.get(pane.id)
     if (active) return active
     if (!pendingBefore) return null
@@ -1966,6 +2050,8 @@ Component {
 
   function resolveViewClipBox(viewId, owner, toRect) {
     if (!owner || !owner.isActive) return null
+    const preview = dragPreviewViews.get(viewId)
+    if (preview) return { x: preview.x, y: preview.y, w: preview.w, h: preview.h, active: true }
     const active = reflowViews.get(viewId)
     if (active) return active
     if (!pendingBefore) return null
@@ -2203,11 +2289,303 @@ Component {
     }
   }
 
+  // ── Prospective pane reflow while a dragged pane hovers an edge/center ──
+  function rectsClose(a, b) {
+    return (
+      Math.abs(a.x - b.x) < 0.4 &&
+      Math.abs(a.y - b.y) < 0.4 &&
+      Math.abs(a.w - b.w) < 0.4 &&
+      Math.abs(a.h - b.h) < 0.4
+    )
+  }
+
+  function stopDragPreviewAnim() {
+    if (dragPreviewRaf) {
+      cancelFrame(dragPreviewRaf)
+      dragPreviewRaf = 0
+    }
+    dragPreviewLastTs = 0
+    dragPreviewPaneSprings.clear()
+    dragPreviewViewSprings.clear()
+    dragPreviewSourceSpring = null
+    dragPreviewPanes = new Map()
+    dragPreviewViews = new Map()
+  }
+
+  function clearDragPreviewNow() {
+    stopDragPreviewAnim()
+    dragPreviewTargets = null
+    dragPreviewGhostRect = null
+    dragPreviewKey = ''
+    dragPreviewSourceRect = null
+  }
+
+  function releaseDragPreview() {
+    if (
+      !dragPreviewTargets &&
+      !dragPreviewSourceRect &&
+      !dragPreviewSourceSpring &&
+      dragPreviewPaneSprings.size === 0 &&
+      dragPreviewViewSprings.size === 0
+    ) {
+      dragPreviewKey = ''
+      return
+    }
+    dragPreviewTargets = null
+    dragPreviewGhostRect = null
+    dragPreviewKey = ''
+    dragPreviewSourceRect = null
+    dragPreviewSourceSpring = null
+    if (effectiveMotion !== 'full') {
+      clearDragPreviewNow()
+      return
+    }
+    for (const [paneId, current] of [...dragPreviewPanes]) {
+      if (dragPreviewPaneSprings.has(paneId)) continue
+      const pane = solved.paneList.find((p) => p.id === paneId)
+      if (!pane) continue
+      if (rectsClose(current, pane)) continue
+      dragPreviewPaneSprings.set(paneId, createSpringRectState(current))
+    }
+    for (const [viewId, current] of [...dragPreviewViews]) {
+      if (dragPreviewViewSprings.has(viewId)) continue
+      const owner = viewOwnership.ownerMap.get(viewId)
+      if (!owner?.pane) continue
+      if (rectsClose(current, contentRect(owner.pane))) continue
+      dragPreviewViewSprings.set(viewId, createSpringRectState(current))
+    }
+    const nextPanes = new Map()
+    for (const [id, rect] of dragPreviewPanes) if (dragPreviewPaneSprings.has(id)) nextPanes.set(id, rect)
+    dragPreviewPanes = nextPanes
+    const nextViews = new Map()
+    for (const [id, rect] of dragPreviewViews) if (dragPreviewViewSprings.has(id)) nextViews.set(id, rect)
+    dragPreviewViews = nextViews
+    if (dragPreviewPaneSprings.size === 0 && dragPreviewViewSprings.size === 0) {
+      dragPreviewPanes = new Map()
+      dragPreviewViews = new Map()
+      dragPreviewLastTs = 0
+      return
+    }
+    if (!dragPreviewRaf) {
+      dragPreviewLastTs = nowMs()
+      dragPreviewRaf = requestFrame(stepDragPreview)
+    }
+  }
+
+  function stepDragPreview() {
+    dragPreviewRaf = 0
+    const now = nowMs()
+    const dt = dragPreviewLastTs > 0 ? Math.min(0.05, (now - dragPreviewLastTs) / 1000) : 0.016
+    dragPreviewLastTs = now
+    const moveSpec = resolveAnimationLeaf('panesMove', effectiveMotion, 'pointer')
+    const params = springParamsForCurve(moveSpec.curve)
+    const activeTargets = dragPreviewTargets
+    const nextPanes = new Map(dragPreviewPanes)
+    const nextViews = new Map(dragPreviewViews)
+
+    for (const [paneId, pst] of [...dragPreviewPaneSprings]) {
+      const pane = solved.paneList.find((p) => p.id === paneId)
+      if (!pane) {
+        dragPreviewPaneSprings.delete(paneId)
+        if (!activeTargets) nextPanes.delete(paneId)
+        continue
+      }
+      const target =
+        (activeTargets && activeTargets.get(paneId)) || { x: pane.x, y: pane.y, w: pane.w, h: pane.h }
+      const res = stepSpringRect(pst, target, dt, params)
+      if (res.settled) {
+        dragPreviewPaneSprings.delete(paneId)
+        if (activeTargets && activeTargets.has(paneId)) nextPanes.set(paneId, { ...target })
+        else nextPanes.delete(paneId)
+      } else {
+        dragPreviewPaneSprings.set(paneId, res.state)
+        nextPanes.set(paneId, { x: res.rect.x, y: res.rect.y, w: res.rect.w, h: res.rect.h })
+      }
+    }
+
+    for (const [viewId, vst] of [...dragPreviewViewSprings]) {
+      const owner = viewOwnership.ownerMap.get(viewId)
+      const ownerPane = owner?.pane
+      if (!ownerPane) {
+        dragPreviewViewSprings.delete(viewId)
+        if (!activeTargets) nextViews.delete(viewId)
+        continue
+      }
+      let targetView
+      if (activeTargets) {
+        const tr = activeTargets.get(ownerPane.id)
+        if (!tr) {
+          dragPreviewViewSprings.delete(viewId)
+          nextViews.delete(viewId)
+          continue
+        }
+        targetView = contentRect({ ...ownerPane, x: tr.x, y: tr.y, w: tr.w, h: tr.h })
+      } else {
+        targetView = contentRect(ownerPane)
+      }
+      const res = stepSpringRect(vst, targetView, dt, params)
+      if (res.settled) {
+        dragPreviewViewSprings.delete(viewId)
+        if (activeTargets && activeTargets.has(ownerPane.id)) {
+          const tr = activeTargets.get(ownerPane.id)
+          nextViews.set(viewId, contentRect({ ...ownerPane, x: tr.x, y: tr.y, w: tr.w, h: tr.h }))
+        } else nextViews.delete(viewId)
+      } else {
+        dragPreviewViewSprings.set(viewId, res.state)
+        nextViews.set(viewId, { x: res.rect.x, y: res.rect.y, w: res.rect.w, h: res.rect.h })
+      }
+    }
+
+    if (dragPreviewSourceSpring && activeTargets && dragPreviewGhostRect) {
+      const sres = stepSpringRect(dragPreviewSourceSpring, dragPreviewGhostRect, dt, params)
+      if (sres.settled) {
+        dragPreviewSourceRect = { ...dragPreviewGhostRect }
+        dragPreviewSourceSpring = null
+      } else {
+        dragPreviewSourceSpring = sres.state
+        dragPreviewSourceRect = { x: sres.rect.x, y: sres.rect.y, w: sres.rect.w, h: sres.rect.h }
+      }
+    }
+
+    dragPreviewPanes = nextPanes
+    dragPreviewViews = nextViews
+    if (
+      dragPreviewPaneSprings.size > 0 ||
+      dragPreviewViewSprings.size > 0 ||
+      dragPreviewSourceSpring
+    ) {
+      dragPreviewRaf = requestFrame(stepDragPreview)
+    } else {
+      dragPreviewLastTs = 0
+      if (!dragPreviewTargets) {
+        dragPreviewPanes = new Map()
+        dragPreviewViews = new Map()
+      }
+    }
+  }
+
+  function applyDragPreviewForHover(hover) {
+    if (
+      !dragState?.isGroupDrag ||
+      dragState.sourceKind !== 'outer' ||
+      mobileStage ||
+      !hover ||
+      hover.blocked ||
+      !hover.pane ||
+      hover.pane.groupId ||
+      (hover.kind !== 'edge' && hover.kind !== 'center')
+    ) {
+      releaseDragPreview()
+      return
+    }
+    const key = `${dragState.sourcePaneId}|${hover.pane.id}|${hover.kind}|${hover.side ?? ''}`
+    if (dragPreviewTargets && dragPreviewKey === key) return
+    const layoutSize = {
+      width: Math.max(0, stageSize.width - Math.max(0, rightInset)),
+      height: stageSize.height,
+    }
+    const result = computeGroupDragPreview({
+      config,
+      sourcePaneId: dragState.sourcePaneId,
+      hover,
+      tabIds: dragState.tabIds,
+      activeTabId: dragState.activeTabId,
+      layoutSize,
+      layoutOpts: {
+        gap,
+        outerPadding,
+        minPaneW: mobileStage ? Math.min(minPaneW, 120) : minPaneW,
+        minPaneH: mobileStage ? Math.min(minPaneH, 80) : minPaneH,
+        resizerHitSize,
+      },
+    })
+    if (!result) {
+      releaseDragPreview()
+      return
+    }
+    if (effectiveMotion !== 'full') {
+      if (dragPreviewRaf) {
+        cancelFrame(dragPreviewRaf)
+        dragPreviewRaf = 0
+      }
+      dragPreviewLastTs = 0
+      dragPreviewPaneSprings.clear()
+      dragPreviewViewSprings.clear()
+      dragPreviewPanes = new Map()
+      dragPreviewViews = new Map()
+      dragPreviewKey = key
+      dragPreviewTargets = result.targets
+      dragPreviewGhostRect = result.ghostRect
+      dragPreviewSourceSpring = null
+      dragPreviewSourceRect = { ...result.ghostRect }
+      return
+    }
+
+    if (!dragPreviewSourceRect) {
+      const srcPane = solved.paneList.find((p) => p.id === dragState.sourcePaneId)
+      const initial =
+        groupGhost && groupGhost.preview === false
+          ? { x: groupGhost.x, y: groupGhost.y, w: groupGhost.w, h: groupGhost.h }
+          : srcPane
+            ? { x: srcPane.x, y: srcPane.y, w: srcPane.w, h: srcPane.h }
+            : { ...result.ghostRect }
+      dragPreviewSourceRect = initial
+      dragPreviewSourceSpring = rectsClose(initial, result.ghostRect)
+        ? null
+        : createSpringRectState(initial)
+    } else if (!dragPreviewSourceSpring && !rectsClose(dragPreviewSourceRect, result.ghostRect)) {
+      dragPreviewSourceSpring = createSpringRectState(dragPreviewSourceRect)
+    }
+
+    dragPreviewKey = key
+    dragPreviewTargets = result.targets
+    dragPreviewGhostRect = result.ghostRect
+
+    const nextPanes = new Map(dragPreviewPanes)
+    const nextViews = new Map(dragPreviewViews)
+    for (let i = 0; i < solved.paneList.length; i++) {
+      const pane = solved.paneList[i]
+      const target = result.targets.get(pane.id)
+      if (!target) continue
+      const current = dragPreviewPanes.get(pane.id) ?? { x: pane.x, y: pane.y, w: pane.w, h: pane.h }
+      if (!dragPreviewPaneSprings.has(pane.id)) {
+        if (!rectsClose(current, target)) {
+          dragPreviewPaneSprings.set(pane.id, createSpringRectState(current))
+          nextPanes.set(pane.id, current)
+        }
+      } else if (!nextPanes.has(pane.id)) {
+        nextPanes.set(pane.id, current)
+      }
+      const activeId = pane.config.tabs[pane.config.activeTabIndex]
+      if (!activeId) continue
+      const targetView = contentRect({ ...pane, x: target.x, y: target.y, w: target.w, h: target.h })
+      const currentView = dragPreviewViews.get(activeId) ?? contentRect(pane)
+      if (!dragPreviewViewSprings.has(activeId)) {
+        if (!rectsClose(currentView, targetView)) {
+          dragPreviewViewSprings.set(activeId, createSpringRectState(currentView))
+          nextViews.set(activeId, currentView)
+        }
+      } else if (!nextViews.has(activeId)) {
+        nextViews.set(activeId, currentView)
+      }
+    }
+    dragPreviewPanes = nextPanes
+    dragPreviewViews = nextViews
+    if (
+      (dragPreviewPaneSprings.size > 0 || dragPreviewViewSprings.size > 0 || dragPreviewSourceSpring) &&
+      !dragPreviewRaf
+    ) {
+      dragPreviewLastTs = nowMs()
+      dragPreviewRaf = requestFrame(stepDragPreview)
+    }
+  }
+
   function cancelTabDrag(opts) {
     const current = dragState
     const optsObj = opts && typeof opts === 'object' && !opts.currentTarget ? opts : {}
     const shouldSettle = Boolean(
       !optsObj.discard &&
+      !optsObj.skipSettle &&
       current?.isGroupDrag &&
       current.active &&
       groupGhost &&
@@ -2224,6 +2602,7 @@ Component {
     if (isPinOverlay) onPinDragCancel?.()
     dragState = null
     updateGhostTarget(null)
+    if (!optsObj.keepPreview) releaseDragPreview()
     if (shouldSettle && settleRect) {
       settleGroupGhost(settleRect, {
         blocked: Boolean(optsObj.blocked),
@@ -2483,13 +2862,16 @@ Component {
       if (active && srcPane) {
         const label = dragState.sourceGroup.tabs[paneActiveIndex(dragState.sourceGroup)] ?? 'Group'
         const preview = Boolean(hover && (hover.kind === 'edge' || hover.kind === 'center'))
-        if (!preview && !hover?.blocked) {
-          ensureLiveGhost(
-            dragState.sourcePaneId,
-            ghostFaceHostNode?.item ?? null,
-            ghostViewHostNode?.item ?? null,
-          )
-        }
+        ensureLiveGhost(
+          dragState.sourcePaneId,
+          ghostFaceHostNode?.item ?? null,
+          ghostViewHostNode?.item ?? null,
+        )
+        applyDragPreviewForHover(hover)
+        const chassisHover =
+          preview && dragPreviewGhostRect && hover
+            ? { ...hover, ghostRect: dragPreviewGhostRect }
+            : hover
         updateDragGhost(
           {
             rect: dragChassisTargetRect(
@@ -2497,7 +2879,7 @@ Component {
               dragState.grabPaneX ?? dragState.grabOffsetX ?? 0,
               dragState.grabPaneY ?? dragState.grabOffsetY ?? 0,
               { x: px, y: py },
-              hover,
+              chassisHover,
             ),
             label,
             blocked: Boolean(hover?.blocked),
@@ -2602,13 +2984,20 @@ Component {
         return
       }
     }
+    const hadPreview = Boolean(dragPreviewTargets)
+    const previewGhostRect = dragPreviewGhostRect
     const willLand = Boolean(
       current.active && current.hover && !current.hover.blocked && config?.root,
     )
     const settleOpts =
       current.isGroupDrag && current.active
         ? willLand
-          ? { settleTo: dragLandingRect(current.hover, gap), blocked: false }
+          ? {
+              settleTo: previewGhostRect ?? dragLandingRect(current.hover, gap),
+              blocked: false,
+              keepPreview: hadPreview,
+              skipSettle: hadPreview,
+            }
           : { blocked: Boolean(current.hover?.blocked) }
         : { discard: true }
     cancelTabDrag(settleOpts)
@@ -2619,13 +3008,31 @@ Component {
           ? 'Group move blocked'
           : 'Group moved'
     }
-    if (!current.active || !current.hover || !config?.root) return
+    if (!current.active || !current.hover || !config?.root) {
+      if (hadPreview) clearDragPreviewNow()
+      return
+    }
     if (current.hover.blocked) {
       shakeTargetPane(current.hover.pane)
       return
     }
     const targetIsGroup = Boolean(current.hover.pane.groupId)
     if (current.sourceKind !== 'group' && !targetIsGroup) {
+      if (hadPreview) {
+        // The other panes are already at their post-drop rects; skip the
+        // old-layout reflow so they do not jump back before settling.
+        pendingBefore = null
+        const res = commitDropHover({
+          config,
+          source: current.sourceGroup,
+          hover: current.hover,
+          tabIds: current.tabIds,
+          activeTabId: current.activeTabId,
+        })
+        if (res.committed) bumpConfig()
+        clearDragPreviewNow()
+        return
+      }
       captureBefore('pointer')
       const res = commitDropHover({
         config,
@@ -2638,6 +3045,7 @@ Component {
       else pendingBefore = null
       return
     }
+    if (hadPreview) clearDragPreviewNow()
     onCrossBoundaryDrop?.({
       sourceKind: current.sourceKind,
       sourceGroupId: current.sourceGroupId,
@@ -2781,7 +3189,7 @@ Component {
   {/each}
 
   <!-- Layer 1: Flat keyed panes (Translate + Clip outer wrapper, final-size inner card) -->
-  {#each solved.paneList as pane (pane.id)}
+  {#each renderPaneList as pane (pane.id)}
     {@const pClip = resolvePaneClipBox(pane)}
     {@const isShaking = shakeState && shakeState.paneId === pane.id}
     {@const shakeDx = isShaking ? shakeState.dx : 0}
@@ -2797,6 +3205,13 @@ Component {
     )}
     {@const isPaneEntering = isPaneEnteringNow(pane.id)}
     {@const paneFocused = effectiveFocusedPaneId === pane.id}
+    {@const isPreviewSource = Boolean(
+      dragPreviewSourceVisible &&
+        dragPreviewSourceRect &&
+        dragState?.isGroupDrag &&
+        dragState.active &&
+        dragState.sourcePaneId === pane.id,
+    )}
     {@const well = contentRect(pane)}
     {@const faceBg = isGlass ? HL_GLASS.layer2 : HL.layer2}
     {@const faceBorder = isShaking
@@ -2830,7 +3245,7 @@ Component {
     {@const collapseActiveTab = compactHeader && collapseInactiveTabs}
     <box
       objectName={`pane-${pane.id}`}
-      class={`absolute rounded-[10px] overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config && (groupGhost?.preview || groupGhost?.blocked) && !liveGhostActive ? 'opacity-55' : 'opacity-100'}`}
+      class={`absolute rounded-[10px] overflow-hidden transition-opacity duration-150 ease-out ${isPreviewSource ? 'z-[8000]' : ''} ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config && (groupGhost?.preview || groupGhost?.blocked) && !liveGhostActive && !isPreviewSource ? 'opacity-55' : 'opacity-100'}`}
       x={px}
       y={py}
       width={pw}
@@ -3008,7 +3423,7 @@ Component {
 
   <!-- Layer 2: Flat keyed view hosts across outer panes + nested groups (m:1) -->
   {#each renderedViewIds as viewId (viewId)}
-    {@const owner = viewOwnership.ownerMap.get(viewId)}
+    {@const owner = renderViewOwnerMap.get(viewId)}
     {@const nested = nestedLeafViews.get(viewId)}
     {@const isNestedLeaf = !owner && Boolean(nested)}
     {@const rect = isNestedLeaf ? nested.rect : owner ? contentRect(owner.pane) : { x: 0, y: 0, w: 0, h: 0 }}
@@ -3088,7 +3503,7 @@ Component {
     y={groupGhost ? groupGhost.y : 0}
     width={groupGhost ? groupGhost.w : 0}
     height={groupGhost ? groupGhost.h : 0}
-    visible={liveGhostActive && Boolean(groupGhost)}>
+    visible={!dragPreviewSourceVisible && liveGhostActive && Boolean(groupGhost)}>
     {#if liveGhostActive && isGlass && backdropSrc && groupGhost}
       <image
         src={backdropSrc}
@@ -3125,15 +3540,18 @@ Component {
     <box
       {@attach attachGhostSurface}
       objectName="group-drag-ghost"
+      visible={!dragPreviewSourceVisible}
       x={groupGhost.x}
       y={groupGhost.y}
       width={groupGhost.w}
       height={groupGhost.h}
       opacity={groupGhost.opacity ?? 1}
       class={`absolute z-[8000] pointer-events-none rounded-[10px] border overflow-hidden px-2 py-1 ${groupGhost.blocked
-        ? 'border-[var(--hl-tone-danger)] bg-[var(--hl-tone-danger)]/16'
+        ? `border-[var(--hl-tone-danger)] ${liveGhostActive ? 'bg-transparent' : 'bg-[var(--hl-tone-danger)]/16'}`
         : groupGhost.preview
-          ? 'border-[var(--hl-accent)] bg-[var(--hl-accent)]/16'
+          ? liveGhostActive
+            ? 'border-[var(--hl-accent)] bg-transparent'
+            : 'border-[var(--hl-accent)] bg-[var(--hl-accent)]/16'
           : liveGhostActive
             ? 'border-[var(--hl-accent)] bg-transparent'
             : ghostFallbackReady

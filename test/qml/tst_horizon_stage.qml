@@ -1561,19 +1561,34 @@ Item {
                 const tracked = find("group-drag-ghost")
                 return tracked !== null && Math.abs(tracked.x - trackX - 60) < 3 && Math.abs(tracked.y - trackY - 40) < 3
             }, 120, "free follow tracks pointer 1:1 without trailing lerp")
-            // Hover another pane's left edge: chassis morphs to that drop preview rect.
+            // Hover another pane's left edge: chassis morphs to the post-drop
+            // landing rect, swaps the live mirror for the real source pane in
+            // that slot, and neighbors reflow to the prospective layout.
             const target = find("pane-p-top")
+            const targetBeforeX = target.x
+            const targetBeforeW = target.width
+            const botBefore = find("pane-p-bot")
+            const botBeforeW = botBefore.width
             const edgePt = target.mapToItem(stage, 6, target.height / 2)
             mouseMove(stage, edgePt.x, edgePt.y)
-            wait(260)
+            wait(320)
             const morphed = find("group-drag-ghost")
             verify(morphed !== null, "chassis stays mounted over drop target")
-            verify(Math.abs(morphed.width - target.width / 2) < 6, "chassis morphs to half-pane drop preview: " + morphed.width + " vs " + (target.width / 2))
+            verify(find("drag-live-content") === null && find("drag-live-view") === null, "preview swaps live mirror for real source pane at the slot")
+            const previewTarget = find("pane-p-top")
+            const previewSource = find("pane-p-main")
+            verify(Math.abs(previewSource.width - previewTarget.width) < 6, "source pane reflows to post-drop landing width: " + previewSource.width + " vs " + previewTarget.width)
+            verify(Math.abs(previewSource.x + previewSource.width - previewTarget.x) < 16, "source pane lands in the new split slot beside the target: " + (previewSource.x + previewSource.width) + " vs " + previewTarget.x)
+            verify(previewTarget.x > targetBeforeX + 20, "target pane shifts right to make room: " + previewTarget.x + " vs " + targetBeforeX)
+            const previewBot = find("pane-p-bot")
+            verify(previewBot.width > botBeforeW * 1.5, "neighbor pane reflows wider during drag preview: " + previewBot.width + " vs " + botBeforeW)
+            verify(Math.abs(previewTarget.width - targetBeforeW) > 1 || Math.abs(previewBot.width - botBeforeW) > 1, "preview layout differs from resting layout")
             verify(find("drop-ghost") === null, "edge hover uses chassis instead of a second drop ghost")
             keyClick(Qt.Key_Escape)
             wait(30)
             verify(find("group-drag-ghost") !== null, "chassis stays mounted while settling back")
-            tryVerify(() => find("group-drag-ghost") === null, 700, "chassis clears after cancel settle")
+            tryVerify(() => find("group-drag-ghost") === null, 900, "chassis clears after cancel settle")
+            tryVerify(() => Math.abs(find("pane-p-bot").width - botBeforeW) < 2 && Math.abs(find("pane-p-top").x - targetBeforeX) < 2, 900, "neighbors restore after cancel")
             verify(find("drag-live-content") === null && find("drag-live-view") === null, "live mirrors disposed after cancel")
             verify(find("pane-p-main") !== null, "cancel keeps group in place")
             verify(find("mount-v-main").text === "m:1", "mount survives cancel")
