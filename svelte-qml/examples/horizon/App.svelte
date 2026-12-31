@@ -3742,7 +3742,7 @@
 <box
   {@attach attachRoot}
   objectName="horizon-root"
-  class={`relative flex flex-row w-full h-full pt-[6px] pb-[6px] gap-[6px] pl-[6px] pr-[6px] bg-[${HL.layer0}] overflow-hidden`}
+  class={`relative flex flex-row w-full h-full pt-[6px] pb-[6px] pl-[6px] pr-[6px] bg-[${HL.layer0}] overflow-hidden`}
   oncontextmenu={(ev) => contextWorkspaceMenu(ev)}>
   <text objectName="formula-probe-snappy" class="absolute w-0 h-0 opacity-0 pointer-events-none">{formulaProbeSnappy.toFixed(6)}</text>
   <text objectName="formula-probe-duration" class="absolute w-0 h-0 opacity-0 pointer-events-none">{String(tabMotion.durationMs)}</text>
@@ -3763,7 +3763,7 @@
   {/if}
 
   <!-- Workbench wrapper: lens rail frames top bar, navigator, and stage; right sidebar stays outside. -->
-  <box objectName="workbench-shell" class="relative flex flex-row flex-1 min-h-0 min-w-0 w-full gap-[6px]">
+  <box objectName="workbench-shell" class="relative flex flex-row flex-1 min-h-0 min-w-0">
     <box
       objectName="shell-rail"
       aria-label="Lenses"
@@ -4159,6 +4159,28 @@
         width={wsRect.w}
         height={wsRect.h} />
     {/if}
+    {#if lensOutgoing}
+      <box
+        objectName="lens-outgoing"
+        aria-hidden="true"
+        class={`absolute left-0 top-0 w-full h-full flex flex-col pointer-events-none ${lensOutgoingPx ? `translate-y-[${lensOutgoingPx}px]` : ''}`}>
+        {#if lensOutgoing.workbench && lensOutgoing.config}
+          <WorkspaceSnapshot
+            config={lensOutgoing.config}
+            {viewTitles}
+            {material}
+            {rim}
+            {hideTabBar} />
+        {:else}
+          <box class="relative flex flex-col flex-1 items-center justify-center">
+            <text class="text-sm font-medium text-[var(--hl-fg)]">{lensOutgoing.label}</text>
+          </box>
+        {/if}
+      </box>
+    {/if}
+    <box
+      objectName="lens-incoming"
+      class={`relative flex flex-col flex-1 min-h-0 min-w-0 w-full ${lensIncomingPx ? `translate-y-[${lensIncomingPx}px]` : ''}`}>
     <!-- Workspace deck: the outgoing workspace slides out and the incoming one
          slides in from the opposite edge, x-translated with ease-out-circ. -->
     <box
@@ -4230,6 +4252,7 @@
           class="text-sm font-medium text-[var(--hl-fg)]">{activeLensDef.label}</text>
       </box>
     {/if}
+    </box>
 
     {#if activeLens === 'workbench'}
     <!-- Pin overlay: scrim (modal) + chassis hosting a full nested layout stage -->
@@ -4319,14 +4342,17 @@
     {/if}
 
   </box>
+      </box>
+    </box>
+  </box>
 
-  {#if (rightOpen || rightW > 0.5) && activeLens === 'workbench'}
+  {#if rightOpen || rightW > 0.5}
     <box objectName="sidebar-right-slot" class={`relative shrink-0 h-full ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : rightW}>
     <box
       {@attach attachSidebar('right')}
       objectName="sidebar-right"
       tabindex={0}
-      width={rightPanelW}
+      width={rightSidebarW}
       class={`absolute right-0 top-0 h-full flex flex-col rounded-[10px] overflow-hidden z-40 ${sidebarLook}`}
       oncontextmenu={(ev) => contextRegionMenu(ev, 'inspector')}>
       {#if isGlass}
@@ -4341,11 +4367,18 @@
         <box class={`absolute pointer-events-none rounded-[10px] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
         <box class={`absolute pointer-events-none rounded-[10px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
       {/if}
-      <box width={rightPanelW} class="relative flex flex-col h-full overflow-hidden">
+      <box width={rightSidebarW} class="relative flex flex-col h-full overflow-hidden">
         <box class="flex flex-row items-center justify-between gap-2 px-3 h-9 shrink-0">
-          <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Inspector</text>
-          <text class="text-[10px] text-[var(--hl-muted)]">{`${pinTabCount} pinned`}</text>
+          <text objectName="sidebar-right-title" class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">{activeLens === 'agent' ? 'Turtle' : 'Inspector'}</text>
+          <text class="text-[10px] text-[var(--hl-muted)]">{activeLens === 'agent' ? 'Agent' : `${pinTabCount} pinned`}</text>
         </box>
+        {#if activeLens === 'agent'}
+          <box objectName="agent-panel" class="relative flex flex-col flex-1 items-center justify-center gap-2 px-4 text-center">
+            <icon name={AGENT_LENS.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
+            <text objectName="agent-panel-label" class="text-sm font-medium text-[var(--hl-fg)]">Turtle agent</text>
+            <text class="text-xs text-[var(--hl-muted)]">Ask anything about your workspace.</text>
+          </box>
+        {:else}
         <scroll class="flex flex-col flex-1 min-h-0 gap-4 px-3 pb-3 scrollbar-none">
           <box class="flex flex-col gap-1">
             <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Stage</text>
@@ -4420,6 +4453,7 @@
             </box>
           </box>
         </scroll>
+        {/if}
       </box>
     </box>
     <box
@@ -4437,7 +4471,6 @@
     </box>
     </box>
   {/if}
-  </box>
 
 
   {#if navDrag && navDrag.active}

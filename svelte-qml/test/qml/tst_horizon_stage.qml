@@ -2879,18 +2879,37 @@ Item {
             compare(find("formula-probe-duration").text, "170")
         }
 
-        function test_shellRailSwitchesLensesAndOpensWindow() {
+        function test_shellRailSwitchesLensesAndCreatesCustomLens() {
+            verify(find("workbench-shell") !== null, "workbench wrapper is mounted")
             verify(find("shell-rail") !== null, "lens rail is mounted")
-            for (const id of ["workbench", "inbox", "calendar", "notes", "library"]) {
+            for (const id of ["agent", "workbench", "inbox", "calendar", "notes", "library"]) {
                 verify(find("rail-" + id) !== null, "rail button exists: " + id)
                 verify(find("rail-" + id).visible, "rail button is visible: " + id)
             }
+            const railPt = find("shell-rail").mapToItem(stage, 0, 0)
+            const barPt = find("telemetry-bar").mapToItem(stage, 0, 0)
+            const wsPt = find("workspace-area").mapToItem(stage, 0, 0)
+            verify(railPt.x < barPt.x, "rail frames the workbench to the left of the top bar")
+            verify(Math.abs(railPt.y - barPt.y) < 1.5, "rail starts at the top of the workbench")
+            const railBottom = railPt.y + find("shell-rail").height
+            const wsBottom = wsPt.y + find("workspace-area").height
+            verify(railBottom >= wsBottom - 1.5, "rail spans down alongside the workspace area")
+
             const leftWasOpen = find("sidebar-left") !== null
             if (!leftWasOpen) click("btn-sidebar-left")
             tryVerify(() => find("sidebar-left") !== null && find("nav-search") !== null, 1200,
                       "workbench sidebar opens with navigator search")
             verify(find("workspace-deck").visible, "workbench deck is visible")
             verify(find("pane-p-main").visible, "workbench pane is visible")
+
+            const rightWasOpen = find("sidebar-right") !== null
+            if (!rightWasOpen) click("btn-sidebar-right")
+            tryVerify(() => find("sidebar-right") !== null && find("sidebar-right-slot").width > 200, 1200,
+                      "agent right sidebar opens")
+            const shellRight = find("workbench-shell").mapToItem(stage, 0, 0).x
+                + find("workbench-shell").width
+            const rightPt = find("sidebar-right").mapToItem(stage, 0, 0)
+            verify(rightPt.x >= shellRight - 1, "right sidebar stays outside the workbench wrapper")
 
             click("rail-inbox")
             tryVerify(() => find("lens-sidebar-label") !== null && find("lens-main-label") !== null, 1000,
@@ -2899,18 +2918,53 @@ Item {
             compare(find("lens-main-label").text, "Inbox", "inbox main label")
             verify(find("sidebar-left") !== null && find("sidebar-left").visible,
                    "left sidebar stays mounted for the active lens")
+            verify(find("sidebar-right") !== null && find("sidebar-right").visible,
+                   "right sidebar persists across lenses")
+            compare(find("sidebar-right-title").text, "Inspector", "right sidebar keeps inspector title")
             compare(find("workspace-deck").visible, false, "workbench deck hides outside workbench")
             compare(find("nav-search"), null, "workbench navigator search hides outside workbench")
             verify(find("telemetry-bar") !== null && find("telemetry-bar").visible,
                    "top bar remains visible outside workbench")
 
             const tabsBefore = collectPrefix("tab-v-").length
-            click("rail-new-window")
+            click("rail-new-lens")
+            tryVerify(() => find("rail-custom-1") !== null && find("lens-main-label") !== null, 1000,
+                      "plus creates and selects a custom lens")
+            compare(find("lens-main-label").text, "New lens", "custom lens main label")
+            compare(find("lens-sidebar-label").text, "New lens", "custom lens sidebar label")
+            verify(find("workspace-deck").visible === false, "custom lens replaces the workbench deck")
+            compare(collectPrefix("tab-v-").length, tabsBefore, "plus does not add a workspace tab")
+
+            click("rail-workbench")
             tryVerify(() => find("workspace-deck").visible && find("pane-p-main").visible, 1200,
-                      "new window intent returns to workbench")
-            tryVerify(() => collectPrefix("tab-v-").length === tabsBefore + 1, 1200,
-                      "new window intent adds a workspace tab")
-            tryVerify(() => find("nav-search") !== null, 1000, "workbench navigator returns")
+                      "workbench returns before traversal")
+            keyClick(Qt.Key_Down, Qt.MetaModifier | Qt.AltModifier)
+            tryVerify(() => find("lens-main-label") !== null && find("lens-main-label").text === "Inbox",
+                      1000, "Super+Alt+Down traverses to the next lens")
+            keyClick(Qt.Key_Up, Qt.MetaModifier | Qt.AltModifier)
+            tryVerify(() => find("workspace-deck").visible && find("pane-p-main").visible, 1200,
+                      "Super+Alt+Up returns to workbench")
+
+            click("rail-agent")
+            tryVerify(() => find("sidebar-right") !== null && find("agent-panel-label") !== null, 1200,
+                      "agent lens opens the Turtle right sidebar fullscreen")
+            compare(find("sidebar-right-title").text, "Turtle", "agent sidebar title")
+            compare(find("workspace-deck").visible, false, "agent lens hides the workspace deck")
+            verify(find("rail-agent").visible, "rail stays visible in agent fullscreen")
+            tryVerify(() => find("sidebar-right").width > root.width * 0.5, 1200,
+                      "agent sidebar expands fullscreen")
+
+            click("rail-inbox")
+            tryVerify(() => find("lens-main-label") !== null && find("lens-main-label").text === "Inbox",
+                      1000, "agent lens returns to the previous lens")
+            tryVerify(() => find("sidebar-right") !== null && find("sidebar-right").width < root.width * 0.5,
+                      1200, "right sidebar contracts back to sidebar width")
+            compare(find("sidebar-right-title").text, "Inspector", "right sidebar returns to inspector")
+
+            click("rail-workbench")
+            tryVerify(() => find("workspace-deck").visible && find("nav-search") !== null, 1200,
+                      "workbench returns")
+            if (!rightWasOpen) click("btn-sidebar-right")
             if (!leftWasOpen) click("btn-sidebar-left")
         }
     }

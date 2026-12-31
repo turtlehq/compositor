@@ -1173,24 +1173,48 @@ test('hover dwell shows insert affordances for pane gutters and tab gaps on the 
 	expect(errors).toEqual([]);
 });
 
-test('shell rail switches lenses and opens a new window tab on the web target', async ({ page }) => {
+test('shell rail frames the workbench, persists the agent sidebar, and creates custom lenses on the web target', async ({
+	page
+}) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	page.on('console', (message) => {
 		if (message.type() === 'error') errors.push(message.text());
 	});
 
+	await expect(at(page, 'workbench-shell')).toBeVisible();
 	await expect(at(page, 'shell-rail')).toBeVisible();
-	for (const id of ['workbench', 'inbox', 'calendar', 'notes', 'library']) {
+	for (const id of ['agent', 'workbench', 'inbox', 'calendar', 'notes', 'library']) {
 		await expect(at(page, `rail-${id}`)).toBeVisible();
 	}
 	await expect(at(page, 'rail-workbench')).toHaveAttribute('aria-current', 'page');
 	await expect(at(page, 'workspace-deck')).toBeVisible();
 	await expect(at(page, 'pane-p-main')).toBeVisible();
 
+	const railBox = await at(page, 'shell-rail').boundingBox();
+	const barBox = await at(page, 'telemetry-bar').boundingBox();
+	const wsBox = await at(page, 'workspace-area').boundingBox();
+	expect(railBox).not.toBeNull();
+	expect(barBox).not.toBeNull();
+	expect(wsBox).not.toBeNull();
+	expect(railBox!.x).toBeLessThan(barBox!.x);
+	expect(railBox!.y).toBeCloseTo(barBox!.y, 0);
+	expect(railBox!.y + railBox!.height).toBeGreaterThanOrEqual(wsBox!.y + wsBox!.height - 1);
+
 	await at(page, 'btn-sidebar-left').click();
 	await expect(at(page, 'sidebar-left')).toBeVisible();
 	await expect(at(page, 'nav-search')).toBeVisible();
+	await at(page, 'btn-sidebar-right').click();
+	await expect(at(page, 'sidebar-right')).toBeVisible();
+	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeGreaterThan(200);
+	await expect
+		.poll(async () => {
+			const shellBox = await at(page, 'workbench-shell').boundingBox();
+			const rightBox = await at(page, 'sidebar-right').boundingBox();
+			if (!shellBox || !rightBox) return false;
+			return rightBox.x >= shellBox.x + shellBox.width - 1;
+		})
+		.toBe(true);
 
 	await at(page, 'rail-inbox').click();
 	await expect(at(page, 'rail-inbox')).toHaveAttribute('aria-current', 'page');
@@ -1198,6 +1222,8 @@ test('shell rail switches lenses and opens a new window tab on the web target', 
 	await expect(at(page, 'lens-sidebar-label')).toHaveText('Inbox');
 	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');
 	await expect(at(page, 'sidebar-left')).toBeVisible();
+	await expect(at(page, 'sidebar-right')).toBeVisible();
+	await expect(at(page, 'sidebar-right-title')).toHaveText('Inspector');
 	await expect(at(page, 'workspace-deck')).toBeHidden();
 	await expect(at(page, 'pane-p-main')).toBeHidden();
 	await expect(at(page, 'nav-search')).toHaveCount(0);
@@ -1205,12 +1231,54 @@ test('shell rail switches lenses and opens a new window tab on the web target', 
 
 	const tabs = at(page, 'tabs-p-main').locator('[role="tab"]');
 	const tabsBefore = await tabs.count();
-	await at(page, 'rail-new-window').click();
-	await expect(at(page, 'rail-workbench')).toHaveAttribute('aria-current', 'page');
+	await at(page, 'rail-new-lens').click();
+	await expect(at(page, 'rail-custom-1')).toBeVisible();
+	await expect(at(page, 'rail-custom-1')).toHaveAttribute('aria-current', 'page');
+	await expect(at(page, 'lens-main-label')).toHaveText('New lens');
+	await expect(at(page, 'lens-sidebar-label')).toHaveText('New lens');
+	await expect(at(page, 'workspace-deck')).toBeHidden();
+	await expect(tabs).toHaveCount(tabsBefore);
+
+	await at(page, 'rail-workbench').click();
 	await expect(at(page, 'workspace-deck')).toBeVisible();
-	await expect(at(page, 'pane-p-main')).toBeVisible();
-	await expect(at(page, 'nav-search')).toBeVisible();
-	await expect(tabs).toHaveCount(tabsBefore + 1);
+	await page.keyboard.press('Meta+Alt+ArrowDown');
+	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');
+	await expect(at(page, 'rail-inbox')).toHaveAttribute('aria-current', 'page');
+	await page.keyboard.press('Meta+Alt+ArrowUp');
+	await expect(at(page, 'workspace-deck')).toBeVisible();
+	await expect(at(page, 'rail-workbench')).toHaveAttribute('aria-current', 'page');
+
+	await page.waitForTimeout(250);
+	await at(page, 'horizon-root').dispatchEvent('wheel', {
+		deltaY: 100,
+		metaKey: true,
+		bubbles: true,
+		cancelable: true
+	});
+	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');
+	await page.waitForTimeout(250);
+	await at(page, 'horizon-root').dispatchEvent('wheel', {
+		deltaY: -100,
+		metaKey: true,
+		bubbles: true,
+		cancelable: true
+	});
+	await expect(at(page, 'workspace-deck')).toBeVisible();
+
+	await at(page, 'rail-agent').click();
+	await expect(at(page, 'rail-agent')).toHaveAttribute('aria-current', 'page');
+	await expect(at(page, 'sidebar-right')).toBeVisible();
+	await expect(at(page, 'sidebar-right-title')).toHaveText('Turtle');
+	await expect(at(page, 'agent-panel-label')).toHaveText('Turtle agent');
+	await expect(at(page, 'workspace-deck')).toBeHidden();
+	await expect(at(page, 'rail-agent')).toBeVisible();
+	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeGreaterThan(800);
+
+	await at(page, 'rail-inbox').click();
+	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');
+	await expect(at(page, 'sidebar-right')).toBeVisible();
+	await expect(at(page, 'sidebar-right-title')).toHaveText('Inspector');
+	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeLessThan(400);
 
 	expect(errors).toEqual([]);
 });
