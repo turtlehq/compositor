@@ -2594,6 +2594,25 @@ Item {
             verify(find("tab-v-main") !== null, "tab returns after reloads")
         }
 
+        function test_hotReloadThenModifierKeyDoesNotCrash() {
+            const tab = find("tab-v-main")
+            verify(tab !== null, "view tab exists")
+            tab.forceActiveFocus()
+            tryVerify(() => tab.activeFocus, 800, "tab takes focus")
+
+            // Hot reload remounts in the same turn as teardown. The keys listener
+            // can come back as Window.activeFocusItem under a wrapper that is not
+            // === listener; forwarding keys onto itself then crashes on Alt.
+            host.source = ""
+            host.setSource(Qt.resolvedUrl("../../dist/horizon-stage-test/Host.qml"), { stage: stage, parking: parking })
+            tryVerify(() => find("pane-p-main") !== null && find("tab-v-main") !== null, 5000, "reload mounts")
+            wait(40)
+            keyPress(Qt.Key_Alt)
+            keyRelease(Qt.Key_Alt)
+            wait(40)
+            verify(find("tab-v-main") !== null, "stage survives Alt after reload")
+        }
+
         function test_workspacePlusAndDebugStats() {
             // Top-right FPS / frame-time readout fills in after its sampling window.
             verify(hasAncestor(find("fps-stats"), find("telemetry-bar")),

@@ -46,7 +46,13 @@ export function followFocus(root, stage) {
 				}
 				return list
 			}
-			function hear(item) { item.Keys.forwardTo = others(item).concat([listener]) }
+			function hear(item) {
+				// After a remount, Window.activeFocusItem can be this listener under a
+				// wrapper that is not === listener. Forwarding keys to ourselves stores a
+				// dangling target and the next key crashes in QQuickKeysAttached.
+				if (!item || item === listener || typeof item.keyDown === "function") return
+				item.Keys.forwardTo = others(item).concat([listener])
+			}
 			// An item on glass can be gone before this hears that it lost the focus.
 			function leave(item) { if (item && item.Keys) item.Keys.forwardTo = others(item) }
 		}`,
@@ -134,6 +140,8 @@ export function followFocus(root, stage) {
 		ring.target = shown ? target.item : null;
 	}
 
+	const isKeysListener = (item) => item && (item === listener || typeof item.keyDown === "function");
+
 	function follow() {
 		const item = listener.focused;
 		if (item === heard) return;
@@ -141,7 +149,7 @@ export function followFocus(root, stage) {
 		heard = null;
 		held = null;
 
-		if (item === listener) {
+		if (isKeysListener(item)) {
 			target = root;
 			setActiveNode(null);
 		} else if (item && isInside(item, stage)) {
@@ -266,7 +274,7 @@ export function followFocus(root, stage) {
 		if (heard) listener.leave(heard);
 		// Let go of the focus before the items go: a destroyed item left as
 		// Window.activeFocusItem is a stale QML pointer for the next mount to read.
-		if (listener.focused && listener.focused !== listener) listener.focused.focus = false;
+		if (listener.focused && !isKeysListener(listener.focused)) listener.focused.focus = false;
 		listener.focus = false;
 		listener.destroy();
 	};
