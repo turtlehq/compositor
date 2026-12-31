@@ -694,13 +694,15 @@
   const rightFullscreenSlotW = $derived(
     Math.max(
       rightPanelW + SIDEBAR_GUTTER,
-      rootSize.width - ROOT_PAD * 2 - RAIL_FRAME_W - (leftOpen ? leftPanelW + SIDEBAR_GUTTER : 0)
+      rootSize.width - ROOT_PAD - RAIL_FRAME_W - (leftOpen ? leftPanelW + SIDEBAR_GUTTER : 0)
     )
   )
   const rightSidebarW = $derived(
-    activeLens === 'agent' || rightW > rightPanelW + SIDEBAR_GUTTER + 0.5
-      ? Math.max(0, rightW - SIDEBAR_GUTTER)
-      : rightPanelW
+    activeLens === 'agent'
+      ? Math.max(0, rightW)
+      : rightW > rightPanelW + SIDEBAR_GUTTER + 0.5
+        ? Math.max(0, rightW - SIDEBAR_GUTTER)
+        : rightPanelW
   )
 
   const isGlass = $derived(material === 'glass')

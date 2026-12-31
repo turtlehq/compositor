@@ -2909,7 +2909,8 @@ Item {
 
             const rightWasOpen = find("sidebar-right") !== null
             if (!rightWasOpen) click("btn-sidebar-right")
-            tryVerify(() => find("sidebar-right") !== null && find("sidebar-right-slot").width > 200, 1200,
+            tryVerify(() => find("sidebar-right") !== null
+                        && find("sidebar-right-slot").width > find("sidebar-right").width + 5, 1200,
                       "agent right sidebar opens")
             const shellRight = find("workbench-shell").mapToItem(stage, 0, 0).x
                 + find("workbench-shell").width
@@ -2958,6 +2959,16 @@ Item {
             verify(find("telemetry-bar") !== null && find("telemetry-bar").visible,
                    "agent lens keeps the top bar visible")
             verify(find("rail-agent").visible, "rail stays visible in agent fullscreen")
+            tryVerify(() => find("sidebar-right").width > root.width * 0.5, 1200,
+                      "agent sidebar expands fullscreen")
+            tryVerify(() => {
+                const left = find("sidebar-left")
+                const right = find("sidebar-right")
+                if (!left || !right || !left.visible) return false
+                const leftPt = left.mapToItem(stage, 0, 0)
+                const rightPt = right.mapToItem(stage, 0, 0)
+                return Math.abs(rightPt.x - (leftPt.x + left.width) - 6) < 1.5
+            }, 1200, "agent sidebar settles at the shared gutter")
             const agentTopPt = find("telemetry-bar").mapToItem(stage, 0, 0)
             const agentRailPt = find("shell-rail").mapToItem(stage, 0, 0)
             verify(agentTopPt.x > agentRailPt.x, "agent top bar sits right of the rail")
@@ -2969,8 +2980,8 @@ Item {
                    && agentTopRightPt.x + agentTopRightW
                       <= agentTopPt.x + find("telemetry-bar").width + 1,
                    "agent sidebar sits under the top bar")
-            tryVerify(() => find("sidebar-right").width > root.width * 0.5, 1200,
-                      "agent sidebar expands fullscreen")
+            verify(Math.abs(root.width - (agentTopRightPt.x + agentTopRightW) - 6) < 1.5,
+                   "agent sidebar keeps the root inset on the right")
             verify(find("sidebar-left") !== null && find("sidebar-left").visible,
                    "agent lens keeps the shared lens sidebar mounted")
             verify(find("agent-history") !== null && find("agent-history").visible,
@@ -2992,6 +3003,8 @@ Item {
             verify(agentLeftPt.x + find("sidebar-left").width
                    <= find("sidebar-right").mapToItem(stage, 0, 0).x + 1,
                    "agent panel does not overlap the shared left sidebar")
+            verify(Math.abs(agentTopRightPt.x - (agentLeftPt.x + find("sidebar-left").width) - 6) < 1.5,
+                   "agent sidebar keeps the same 6px gutter beside the shared sidebar")
 
             click("rail-inbox")
             tryVerify(() => find("lens-main-label") !== null && find("lens-main-label").text === "Inbox",

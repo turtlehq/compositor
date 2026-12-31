@@ -1279,7 +1279,17 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	await expect(at(page, 'workspace-deck')).toBeHidden();
 	await expect(at(page, 'rail-agent')).toBeVisible();
 	await expect(at(page, 'telemetry-bar')).toBeVisible();
-	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeGreaterThan(800);
+	await expect
+		.poll(async () => {
+			const leftBox = await at(page, 'sidebar-left').boundingBox();
+			const rightDisplayBox = await at(page, 'sidebar-right').boundingBox();
+			if (!leftBox || !rightDisplayBox) return false;
+			return (
+				rightDisplayBox.width > 800 &&
+				Math.abs(leftBox.x + leftBox.width + 6 - rightDisplayBox.x) < 1
+			);
+		})
+		.toBe(true);
 	const agentTopBox = await at(page, 'telemetry-bar').boundingBox();
 	const agentRightBox = await at(page, 'sidebar-right').boundingBox();
 	expect(agentTopBox).not.toBeNull();
@@ -1289,6 +1299,10 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	expect(agentRightBox!.x + agentRightBox!.width).toBeLessThanOrEqual(
 		agentTopBox!.x + agentTopBox!.width + 1
 	);
+	const agentRootBox = await at(page, 'horizon-root').boundingBox();
+	expect(agentRootBox).not.toBeNull();
+	expect(agentRootBox!.x + agentRootBox!.width - (agentRightBox!.x + agentRightBox!.width)).toBeCloseTo(6, 0);
+	expect(agentRootBox!.y + agentRootBox!.height - (agentRightBox!.y + agentRightBox!.height)).toBeCloseTo(6, 0);
 	await expect(at(page, 'sidebar-left')).toBeVisible();
 	await expect(at(page, 'agent-history')).toBeVisible();
 	await expect(at(page, 'agent-shell')).toHaveCount(0);
