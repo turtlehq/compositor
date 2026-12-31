@@ -1200,6 +1200,12 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	expect(railBox!.x).toBeLessThan(barBox!.x);
 	expect(railBox!.y).toBeCloseTo(barBox!.y, 0);
 	expect(railBox!.y + railBox!.height).toBeGreaterThanOrEqual(wsBox!.y + wsBox!.height - 1);
+	const libraryBox = await at(page, 'rail-library').boundingBox();
+	const newLensBox = await at(page, 'rail-new-lens').boundingBox();
+	expect(libraryBox).not.toBeNull();
+	expect(newLensBox).not.toBeNull();
+	expect(newLensBox!.y).toBeGreaterThanOrEqual(libraryBox!.y + libraryBox!.height);
+	expect(newLensBox!.y - (libraryBox!.y + libraryBox!.height)).toBeLessThanOrEqual(10);
 
 	await at(page, 'btn-sidebar-left').click();
 	await expect(at(page, 'sidebar-left')).toBeVisible();
@@ -1273,6 +1279,15 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	await expect(at(page, 'workspace-deck')).toBeHidden();
 	await expect(at(page, 'rail-agent')).toBeVisible();
 	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeGreaterThan(800);
+	await expect(at(page, 'agent-history')).toBeVisible();
+	await expect(at(page, 'agent-history-title')).toHaveText('History');
+	await expect(at(page, 'agent-history-item-1')).toBeVisible();
+	const historyBox = await at(page, 'agent-history').boundingBox();
+	const agentPanelBox = await at(page, 'agent-panel').boundingBox();
+	expect(historyBox).not.toBeNull();
+	expect(agentPanelBox).not.toBeNull();
+	expect(historyBox!.x).toBeLessThan(agentPanelBox!.x);
+	expect(historyBox!.width).toBeGreaterThanOrEqual(200);
 
 	await at(page, 'rail-inbox').click();
 	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');

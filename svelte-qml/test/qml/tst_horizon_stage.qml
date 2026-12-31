@@ -2894,6 +2894,11 @@ Item {
             const railBottom = railPt.y + find("shell-rail").height
             const wsBottom = wsPt.y + find("workspace-area").height
             verify(railBottom >= wsBottom - 1.5, "rail spans down alongside the workspace area")
+            const libraryPt = find("rail-library").mapToItem(stage, 0, 0)
+            const newLensPt = find("rail-new-lens").mapToItem(stage, 0, 0)
+            const libraryBottom = libraryPt.y + find("rail-library").height
+            verify(newLensPt.y >= libraryBottom, "new lens button sits below the lens icons")
+            verify(newLensPt.y - libraryBottom <= 8, "new lens button sits directly under the lens icons")
 
             const leftWasOpen = find("sidebar-left") !== null
             if (!leftWasOpen) click("btn-sidebar-left")
@@ -2953,6 +2958,13 @@ Item {
             verify(find("rail-agent").visible, "rail stays visible in agent fullscreen")
             tryVerify(() => find("sidebar-right").width > root.width * 0.5, 1200,
                       "agent sidebar expands fullscreen")
+            verify(find("agent-history") !== null && find("agent-history").visible,
+                   "agent lens mounts the conversation history left sidebar")
+            compare(find("agent-history-title").text, "History", "agent history sidebar title")
+            verify(find("agent-history-item-1") !== null, "agent history lists a conversation")
+            verify(find("agent-history").mapToItem(stage, 0, 0).x
+                   < find("agent-panel").mapToItem(stage, 0, 0).x,
+                   "agent history sidebar sits left of the agent panel")
 
             click("rail-inbox")
             tryVerify(() => find("lens-main-label") !== null && find("lens-main-label").text === "Inbox",

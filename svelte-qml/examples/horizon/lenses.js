@@ -3,6 +3,13 @@
 
 export const AGENT_LENS = { id: 'agent', label: 'Agent', icon: 'message-square' }
 
+export const AGENT_CONVERSATIONS = [
+  'Workspace overview',
+  'Pane layout questions',
+  'Recent notes',
+  'Calendar planning'
+]
+
 export const LENSES = [
   { id: 'workbench', label: 'Workbench', icon: 'panels-top-left' },
   { id: 'inbox', label: 'Inbox', icon: 'mail' },

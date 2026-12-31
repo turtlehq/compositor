@@ -71,7 +71,7 @@
   import { shortcutKey } from './key-chords.js'
   import { insertPaneAtGutter } from './insert-affordance.js'
   import { loadExtraSettings, saveExtraSettings } from './settings-extra.js'
-  import { AGENT_LENS, LENSES, lensById } from './lenses.js'
+  import { AGENT_CONVERSATIONS, AGENT_LENS, LENSES, lensById } from './lenses.js'
   import {
     applyHorizonPalette,
     applyHorizonCssVars,
@@ -703,8 +703,11 @@
   const inTitlebar = $derived(Boolean(titlebarOverlay && titlebarOverlay.height > 0))
   const titlebarBarClass = $derived(
     inTitlebar
-      ? `pl-[${titlebarOverlay.left}px]`
+      ? `pl-[${Math.max(0, titlebarOverlay.left - RAIL_FRAME_W)}px]`
       : ''
+  )
+  const railTopInset = $derived(
+    inTitlebar ? Math.max(4, titlebarOverlay.height - 6) : 4
   )
   const mobileShell = $derived(rootSize.width < 640)
   const compactShell = $derived(rootSize.width < 1024)
@@ -3767,7 +3770,7 @@
     <box
       objectName="shell-rail"
       aria-label="Lenses"
-      class="relative flex flex-col items-center gap-1 shrink-0 h-full w-10 pr-[6px] py-1">
+      class={`relative flex flex-col items-center gap-1 shrink-0 h-full w-10 pr-[6px] pb-1 pt-[${railTopInset}px]`}>
       <button
         objectName="rail-agent"
         aria-label="Agent lens"
@@ -3805,7 +3808,6 @@
             class={`w-3.5 h-3.5 shrink-0 ${activeLens === lens.id ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
         </button>
       {/each}
-      <box class="flex-1 min-h-0" />
       <button
         objectName="rail-new-lens"
         aria-label="New lens"
@@ -3813,6 +3815,7 @@
         onclick={createCustomLens}>
         <icon name="plus" class="w-3.5 h-3.5 shrink-0 text-[var(--hl-muted)]" />
       </button>
+      <box class="flex-1 min-h-0" />
     </box>
     <box
       objectName="workbench-main"
@@ -4373,10 +4376,30 @@
           <text class="text-[10px] text-[var(--hl-muted)]">{activeLens === 'agent' ? 'Agent' : `${pinTabCount} pinned`}</text>
         </box>
         {#if activeLens === 'agent'}
-          <box objectName="agent-panel" class="relative flex flex-col flex-1 items-center justify-center gap-2 px-4 text-center">
-            <icon name={AGENT_LENS.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
-            <text objectName="agent-panel-label" class="text-sm font-medium text-[var(--hl-fg)]">Turtle agent</text>
-            <text class="text-xs text-[var(--hl-muted)]">Ask anything about your workspace.</text>
+          <box objectName="agent-shell" class="relative flex flex-row flex-1 min-h-0 min-w-0">
+            <box
+              objectName="agent-history"
+              class={`flex flex-col shrink-0 w-[220px] min-h-0 border-r ${isGlass ? `border-[${HL_GLASS.borderSubtle}]` : 'border-[var(--hl-frame)]/35'}`}>
+              <box class="flex flex-row items-center justify-between h-9 px-3 shrink-0">
+                <text objectName="agent-history-title" class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">History</text>
+              </box>
+              <scroll class="flex flex-col flex-1 min-h-0 gap-0.5 px-2 pb-2 scrollbar-none">
+                {#each AGENT_CONVERSATIONS as title, i (title)}
+                  <button
+                    objectName={`agent-history-item-${i + 1}`}
+                    aria-label={`Conversation: ${title}`}
+                    class={`flex flex-row items-center gap-2 w-full h-8 px-2 rounded-[6px] shrink-0 ${i === 0 ? (isGlass ? `bg-[${HL_GLASS.layer3muted}]` : 'bg-[var(--hl-layer3muted)]') : isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}>
+                    <icon name={AGENT_LENS.icon} class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
+                    <text class={`text-[11px] truncate ${i === 0 ? 'text-[var(--hl-fg)] font-medium' : 'text-[var(--hl-muted)]'}`}>{title}</text>
+                  </button>
+                {/each}
+              </scroll>
+            </box>
+            <box objectName="agent-panel" class="relative flex flex-col flex-1 min-h-0 min-w-0 items-center justify-center gap-2 px-4 text-center">
+              <icon name={AGENT_LENS.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
+              <text objectName="agent-panel-label" class="text-sm font-medium text-[var(--hl-fg)]">Turtle agent</text>
+              <text class="text-xs text-[var(--hl-muted)]">Ask anything about your workspace.</text>
+            </box>
           </box>
         {:else}
         <scroll class="flex flex-col flex-1 min-h-0 gap-4 px-3 pb-3 scrollbar-none">
