@@ -1278,7 +1278,17 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	await expect(at(page, 'agent-panel-label')).toHaveText('Turtle agent');
 	await expect(at(page, 'workspace-deck')).toBeHidden();
 	await expect(at(page, 'rail-agent')).toBeVisible();
+	await expect(at(page, 'telemetry-bar')).toBeVisible();
 	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeGreaterThan(800);
+	const agentTopBox = await at(page, 'telemetry-bar').boundingBox();
+	const agentRightBox = await at(page, 'sidebar-right').boundingBox();
+	expect(agentTopBox).not.toBeNull();
+	expect(agentRightBox).not.toBeNull();
+	expect(agentRightBox!.y).toBeGreaterThanOrEqual(agentTopBox!.y + agentTopBox!.height - 1);
+	expect(agentRightBox!.x).toBeGreaterThan(agentTopBox!.x);
+	expect(agentRightBox!.x + agentRightBox!.width).toBeLessThanOrEqual(
+		agentTopBox!.x + agentTopBox!.width + 1
+	);
 	await expect(at(page, 'sidebar-left')).toBeVisible();
 	await expect(at(page, 'agent-history')).toBeVisible();
 	await expect(at(page, 'agent-shell')).toHaveCount(0);
@@ -1290,6 +1300,7 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	expect(sharedSidebarBox).not.toBeNull();
 	expect(historyBox).not.toBeNull();
 	expect(agentPanelBox).not.toBeNull();
+	expect(sharedSidebarBox!.y).toBeGreaterThanOrEqual(agentTopBox!.y + agentTopBox!.height - 1);
 	expect(historyBox!.x).toBeGreaterThanOrEqual(sharedSidebarBox!.x - 1);
 	expect(historyBox!.x + historyBox!.width).toBeLessThanOrEqual(
 		sharedSidebarBox!.x + sharedSidebarBox!.width + 1

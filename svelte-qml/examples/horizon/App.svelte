@@ -259,6 +259,7 @@
   const SIDEBAR_MAX_W = 560
   const RAIL_FRAME_W = 46
   const ROOT_PAD = 6
+  const AGENT_RIGHT_SLOT_TOP = ROOT_PAD + 24 + SIDEBAR_GUTTER
 
   // Status-bar mini-card control (mockup .ctrl-btn): 28px tall, radius 4, subtle plate.
   const STATUS_BTN_LABEL =
@@ -3835,7 +3836,7 @@
       <!-- Top workspace bar (logo, navigator toggle, workspace tabs, stats, settings, inspector toggle) -->
       <box
         objectName="telemetry-bar"
-    class={`relative flex flex-row items-center gap-1 h-6 min-h-[24px] shrink-0 pl-1 pr-[6px] min-w-0 cursor-default ${titlebarBarClass} ${activeLens === 'agent' ? 'hidden' : ''}`}
+    class={`relative flex flex-row items-center gap-1 h-6 min-h-[24px] shrink-0 pl-1 pr-[6px] min-w-0 cursor-default ${titlebarBarClass}`}
     oncontextmenu={(ev) => contextRegionMenu(ev, 'bottom')}
     onpointerdown={titlebarPointerDown}
     onpointermove={titlebarPointerMove}
@@ -4379,7 +4380,7 @@
   </box>
 
   {#if rightOpen || rightW > 0.5}
-    <box objectName="sidebar-right-slot" class={`relative shrink-0 h-full ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : rightW}>
+    <box objectName="sidebar-right-slot" class={`${activeLens === 'agent' && !compactShell ? `absolute right-[${ROOT_PAD}px] top-[${AGENT_RIGHT_SLOT_TOP}px] bottom-[${ROOT_PAD}px] z-30` : 'relative shrink-0 h-full'} ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : rightW}>
     <box
       {@attach attachSidebar('right')}
       objectName="sidebar-right"

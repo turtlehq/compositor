@@ -2955,7 +2955,20 @@ Item {
                       "agent lens opens the Turtle right sidebar fullscreen")
             compare(find("sidebar-right-title").text, "Turtle", "agent sidebar title")
             compare(find("workspace-deck").visible, false, "agent lens hides the workspace deck")
+            verify(find("telemetry-bar") !== null && find("telemetry-bar").visible,
+                   "agent lens keeps the top bar visible")
             verify(find("rail-agent").visible, "rail stays visible in agent fullscreen")
+            const agentTopPt = find("telemetry-bar").mapToItem(stage, 0, 0)
+            const agentRailPt = find("shell-rail").mapToItem(stage, 0, 0)
+            verify(agentTopPt.x > agentRailPt.x, "agent top bar sits right of the rail")
+            const agentTopRightPt = find("sidebar-right").mapToItem(stage, 0, 0)
+            const agentTopRightW = find("sidebar-right").width
+            verify(agentTopPt.y + find("telemetry-bar").height <= agentTopRightPt.y + 1,
+                   "agent sidebar sits below the top bar")
+            verify(agentTopRightPt.x > agentTopPt.x
+                   && agentTopRightPt.x + agentTopRightW
+                      <= agentTopPt.x + find("telemetry-bar").width + 1,
+                   "agent sidebar sits under the top bar")
             tryVerify(() => find("sidebar-right").width > root.width * 0.5, 1200,
                       "agent sidebar expands fullscreen")
             verify(find("sidebar-left") !== null && find("sidebar-left").visible,
@@ -2964,6 +2977,8 @@ Item {
                    "agent lens puts conversation history in the shared left sidebar")
             compare(find("agent-shell"), null, "agent lens has no embedded history sidebar")
             const agentLeftPt = find("sidebar-left").mapToItem(stage, 0, 0)
+            verify(agentLeftPt.y >= agentTopPt.y + find("telemetry-bar").height - 1,
+                   "shared agent sidebar sits below the top bar")
             const agentHistoryPt = find("agent-history").mapToItem(stage, 0, 0)
             verify(agentHistoryPt.x >= agentLeftPt.x - 1
                    && agentHistoryPt.x + find("agent-history").width
