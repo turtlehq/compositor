@@ -1173,6 +1173,48 @@ test('hover dwell shows insert affordances for pane gutters and tab gaps on the 
 	expect(errors).toEqual([]);
 });
 
+test('shell rail switches lenses and opens a new window tab on the web target', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	await expect(at(page, 'shell-rail')).toBeVisible();
+	for (const id of ['workbench', 'inbox', 'calendar', 'notes', 'library']) {
+		await expect(at(page, `rail-${id}`)).toBeVisible();
+	}
+	await expect(at(page, 'rail-workbench')).toHaveAttribute('aria-current', 'page');
+	await expect(at(page, 'workspace-deck')).toBeVisible();
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+
+	await at(page, 'btn-sidebar-left').click();
+	await expect(at(page, 'sidebar-left')).toBeVisible();
+	await expect(at(page, 'nav-search')).toBeVisible();
+
+	await at(page, 'rail-inbox').click();
+	await expect(at(page, 'rail-inbox')).toHaveAttribute('aria-current', 'page');
+	await expect(at(page, 'rail-workbench')).not.toHaveAttribute('aria-current', 'page');
+	await expect(at(page, 'lens-sidebar-label')).toHaveText('Inbox');
+	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');
+	await expect(at(page, 'sidebar-left')).toBeVisible();
+	await expect(at(page, 'workspace-deck')).toBeHidden();
+	await expect(at(page, 'pane-p-main')).toBeHidden();
+	await expect(at(page, 'nav-search')).toHaveCount(0);
+	await expect(at(page, 'telemetry-bar')).toBeVisible();
+
+	const tabs = at(page, 'tabs-p-main').locator('[role="tab"]');
+	const tabsBefore = await tabs.count();
+	await at(page, 'rail-new-window').click();
+	await expect(at(page, 'rail-workbench')).toHaveAttribute('aria-current', 'page');
+	await expect(at(page, 'workspace-deck')).toBeVisible();
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+	await expect(at(page, 'nav-search')).toBeVisible();
+	await expect(tabs).toHaveCount(tabsBefore + 1);
+
+	expect(errors).toEqual([]);
+});
+
 test('formula sheet live edit, invalid fallback, reset, and persistence on the web target', async ({
 	page
 }) => {

@@ -2845,5 +2845,40 @@ Item {
                       "reset restores the source snappy sample")
             compare(find("formula-probe-duration").text, "170")
         }
+
+        function test_shellRailSwitchesLensesAndOpensWindow() {
+            verify(find("shell-rail") !== null, "lens rail is mounted")
+            for (const id of ["workbench", "inbox", "calendar", "notes", "library"]) {
+                verify(find("rail-" + id) !== null, "rail button exists: " + id)
+                verify(find("rail-" + id).visible, "rail button is visible: " + id)
+            }
+            const leftWasOpen = find("sidebar-left") !== null
+            if (!leftWasOpen) click("btn-sidebar-left")
+            tryVerify(() => find("sidebar-left") !== null && find("nav-search") !== null, 1200,
+                      "workbench sidebar opens with navigator search")
+            verify(find("workspace-deck").visible, "workbench deck is visible")
+            verify(find("pane-p-main").visible, "workbench pane is visible")
+
+            click("rail-inbox")
+            tryVerify(() => find("lens-sidebar-label") !== null && find("lens-main-label") !== null, 1000,
+                      "inbox lens mounts sidebar and main placeholders")
+            compare(find("lens-sidebar-label").text, "Inbox", "inbox sidebar label")
+            compare(find("lens-main-label").text, "Inbox", "inbox main label")
+            verify(find("sidebar-left") !== null && find("sidebar-left").visible,
+                   "left sidebar stays mounted for the active lens")
+            compare(find("workspace-deck").visible, false, "workbench deck hides outside workbench")
+            compare(find("nav-search"), null, "workbench navigator search hides outside workbench")
+            verify(find("telemetry-bar") !== null && find("telemetry-bar").visible,
+                   "top bar remains visible outside workbench")
+
+            const tabsBefore = collectPrefix("tab-v-").length
+            click("rail-new-window")
+            tryVerify(() => find("workspace-deck").visible && find("pane-p-main").visible, 1200,
+                      "new window intent returns to workbench")
+            tryVerify(() => collectPrefix("tab-v-").length === tabsBefore + 1, 1200,
+                      "new window intent adds a workspace tab")
+            tryVerify(() => find("nav-search") !== null, 1000, "workbench navigator returns")
+            if (!leftWasOpen) click("btn-sidebar-left")
+        }
     }
 }

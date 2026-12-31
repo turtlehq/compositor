@@ -67,6 +67,7 @@
   import { shortcutKey } from './key-chords.js'
   import { insertPaneAtGutter } from './insert-affordance.js'
   import { loadExtraSettings, saveExtraSettings } from './settings-extra.js'
+  import { LENSES, lensById } from './lenses.js'
   import {
     applyHorizonPalette,
     applyHorizonCssVars,
@@ -569,6 +570,8 @@
   const sidebarNodes = { left: null, right: null }
   const sidebarMeasures = { left: null, right: null }
   let navSearch = $state('')
+  let activeLens = $state('workbench')
+  const activeLensDef = $derived(lensById(activeLens))
   let navCollapsed = $state(new Set())
   let navSelectedId = $state('v-main')
   // Keyboard focus reveals the row actions that hover reveals with the pointer.
@@ -937,6 +940,21 @@
     }
   }
 
+  function selectLens(id) {
+    if (!id || activeLens === id) return
+    activeLens = id
+    navSearch = ''
+  }
+
+  function openWindowIntent() {
+    activeLens = 'workbench'
+    navSearch = ''
+    const focusedId = stageApi?.getFocusedPaneId?.()
+    let pane = focusedId && config.root ? findPaneById(config.root, focusedId) : null
+    if (!pane && config.root) pane = findFirstTabGroup(config.root)
+    if (pane) handleAddTab(pane)
+  }
+
   function onSidebarResizeDown(side, ev) {
     if (ev.button !== undefined && ev.button !== 0) return
     if (sidebarAnims[side]) {
@@ -1002,6 +1020,7 @@
   }
 
   function switchDesk(index, cause = 'pointer') {
+    activeLens = 'workbench'
     if (index === activeDesk || index < 0 || index >= desks.length) return
     hapticTick('detent')
     if (wsAnimRaf) {
@@ -3662,8 +3681,40 @@
       <icon name="panel-right" class={`w-3 h-3 ${rightOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
     </button>
   </box>
-  <!-- Middle shell row: [Navigator sidebar] [Workspace area] [Inspector sidebar] -->
+  <!-- Middle shell row: [Lens rail] [Lens sidebar] [Workspace area] [Inspector sidebar] -->
   <box class="relative flex flex-row flex-1 min-h-0 min-w-0 w-full px-[6px]">
+    <box
+      objectName="shell-rail"
+      aria-label="Lenses"
+      class="relative flex flex-col items-center gap-1 shrink-0 h-full w-10 pr-[6px] py-1">
+      {#each LENSES as lens (lens.id)}
+        <button
+          objectName={`rail-${lens.id}`}
+          aria-label={`${lens.label} lens`}
+          aria-current={activeLens === lens.id ? 'page' : undefined}
+          class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === lens.id
+            ? isGlass
+              ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]`
+              : 'border-[var(--hl-frame)]/55 bg-[var(--hl-tab-active-bg)]'
+            : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
+          onclick={() => selectLens(lens.id)}>
+          {#if activeLens === lens.id}
+            <box class="absolute left-[-4px] top-[7px] w-[2px] h-[18px] rounded-full bg-[var(--hl-accent)]" />
+          {/if}
+          <icon
+            name={lens.icon}
+            class={`w-3.5 h-3.5 shrink-0 ${activeLens === lens.id ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
+        </button>
+      {/each}
+      <box class="flex-1 min-h-0" />
+      <button
+        objectName="rail-new-window"
+        aria-label="New window intent"
+        class={`flex items-center justify-center w-8 h-8 rounded-[7px] border border-transparent shrink-0 ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
+        onclick={openWindowIntent}>
+        <icon name="plus" class="w-3.5 h-3.5 shrink-0 text-[var(--hl-muted)]" />
+      </button>
+    </box>
     {#if leftOpen || leftW > 0.5}
       <box objectName="sidebar-left-slot" class={`relative shrink-0 h-full ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : leftW}>
       <box
@@ -3686,6 +3737,7 @@
           <box class={`absolute pointer-events-none rounded-[10px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
         {/if}
         <box width={leftPanelW} class="relative flex flex-col h-full overflow-hidden">
+          {#if activeLens === 'workbench'}
           <!-- Search is the top of the pane: no Navigator header above it; matches tab-row inset and height. -->
           <box class="flex flex-row items-center px-[6px] h-9 shrink-0">
             <box class="relative flex flex-row flex-1 min-w-0">
@@ -3810,6 +3862,15 @@
               {/if}
             {/each}
           </scroll>
+          {:else}
+          <box
+            objectName="lens-sidebar-placeholder"
+            class="relative flex flex-col flex-1 items-center justify-center min-h-0 px-3">
+            <text
+              objectName="lens-sidebar-label"
+              class="text-xs font-medium text-[var(--hl-fg)]">{activeLensDef.label}</text>
+          </box>
+          {/if}
         </box>
       </box>
       <box
@@ -3834,7 +3895,7 @@
     objectName="workspace-area"
     oncontextmenu={(ev) => contextWorkspaceMenu(ev)}
     class="relative flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden bg-transparent">
-    {#if isGlass && hasPanes}
+    {#if isGlass && hasPanes && activeLens === 'workbench'}
       <!-- Frosted backdrop: blurred, saturated wallpaper aligned 1:1 with the sharp L0 bed. -->
       <image
         objectName="wallpaper-blur"
@@ -3854,7 +3915,9 @@
     {/if}
     <!-- Workspace deck: the outgoing workspace slides out and the incoming one
          slides in from the opposite edge, x-translated with ease-out-circ. -->
-    <box class="relative flex flex-col flex-1 min-h-0 min-w-0 w-full overflow-hidden">
+    <box
+      objectName="workspace-deck"
+      class={`relative flex flex-col flex-1 min-h-0 min-w-0 w-full overflow-hidden ${activeLens === 'workbench' ? '' : 'hidden'}`}>
       {#if wsOutgoing}
         <box
           objectName="workspace-outgoing"
@@ -3912,6 +3975,17 @@
       </box>
     </box>
 
+    {#if activeLens !== 'workbench'}
+      <box
+        objectName="lens-main-placeholder"
+        class="relative flex flex-col flex-1 min-h-0 min-w-0 w-full items-center justify-center">
+        <text
+          objectName="lens-main-label"
+          class="text-sm font-medium text-[var(--hl-fg)]">{activeLensDef.label}</text>
+      </box>
+    {/if}
+
+    {#if activeLens === 'workbench'}
     <!-- Pin overlay: scrim (modal) + chassis hosting a full nested layout stage -->
     <box
       objectName="pin-scrim"
@@ -3995,10 +4069,11 @@
         {/if}
       </box>
     {/if}
+    {/if}
 
   </box>
 
-  {#if rightOpen || rightW > 0.5}
+  {#if (rightOpen || rightW > 0.5) && activeLens === 'workbench'}
     <box objectName="sidebar-right-slot" class={`relative shrink-0 h-full ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : rightW}>
     <box
       {@attach attachSidebar('right')}
