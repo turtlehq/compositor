@@ -9,4 +9,5 @@ export * from './operations.ts';
 export * from './dropHover.ts';
 export * from './resize.ts';
 export * from './contract.ts';
+export * from './grouping.ts';
 

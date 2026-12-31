@@ -9,6 +9,7 @@
     computeTabFlipDeltas,
     equalizeSplitRatio,
     ensureTabGroupIds,
+    isPaneGrouped,
     nudgeSplitRatio,
     PANE_KEYBOARD_NUDGE_STEP,
     pointerToSplitRatio,
@@ -164,7 +165,7 @@
       const progress = Math.max(0, Math.min(1, entry.progress))
       return { height: Math.max(0, entry.baseHeight * progress), progress }
     }
-    const active = Number(tabBarHeight) > 0
+    const active = Number(tabBarHeight) > 0 && isPaneGrouped(pane?.config)
     return { height: active ? Number(tabBarHeight) : 0, progress: active ? 1 : 0 }
   }
 
@@ -364,7 +365,7 @@
     const activeHeight = Number(tabBarHeight) > 0 ? Number(tabBarHeight) : 0
     for (let i = 0; i < panes.length; i++) {
       const pane = panes[i]
-      const present = activeHeight > 0
+      const present = activeHeight > 0 && isPaneGrouped(pane.config)
       const prev = tabbarPresence.get(pane.id)
       const baseHeight = present ? activeHeight : prev?.baseHeight ?? (activeHeight || HORIZON_METRICS.tabBarHeight)
       if (!tabbarInitialized || !prev) {
@@ -1922,6 +1923,7 @@ Component {
     const fromIdx = p.activeTabIndex
     p.tabs.push(newId)
     p.activeTabIndex = p.tabs.length - 1
+    if (p.tabs.length > 1 && p.grouped === false) delete p.grouped
     startNestedTabSlide({ ...pane, config: p }, fromIdx, p.activeTabIndex)
     onGroupConfigChange?.(groupId, next)
   }

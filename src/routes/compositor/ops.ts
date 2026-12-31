@@ -79,7 +79,8 @@ export async function createPane(
 	await graph.upsertEntity(paneId, 'Pane', {
 		tabs: [...tabs],
 		activeTab: activeTab ?? tabs[0] ?? null,
-		locked: false
+		locked: false,
+		grouped: true
 	});
 	return paneId;
 }
@@ -239,6 +240,7 @@ export async function splitPane(
 		{ e: npid, a: 'tabs', v: tabs },
 		{ e: npid, a: 'activeTab', v: tabs[0] ?? null },
 		{ e: npid, a: 'locked', v: false },
+		{ e: npid, a: 'grouped', v: true },
 		{ e: npid, a: 'createdAt', v: now() }
 	];
 	const deleteFacts: { e: string; a: string; v: unknown }[] = [];
@@ -516,6 +518,7 @@ export async function wrapTabInGroup(
 		{ e: childPaneId, a: 'tabs', v: [surfaceId] },
 		{ e: childPaneId, a: 'activeTab', v: surfaceId },
 		{ e: childPaneId, a: 'locked', v: false },
+		{ e: childPaneId, a: 'grouped', v: true },
 		{ e: childPaneId, a: 'createdAt', v: now() },
 		{ e: groupSurfaceId, a: 'type', v: 'Surface' },
 		{ e: groupSurfaceId, a: 'kind', v: 'group' },
@@ -715,6 +718,7 @@ export async function unpinSurface(
 			{ e: landedPaneId, a: 'tabs', v: destTabs },
 			{ e: landedPaneId, a: 'activeTab', v: surfaceId }
 		);
+		if (destTabs.length > 1) facts.push({ e: landedPaneId, a: 'grouped', v: true });
 	} else {
 		landedPaneId = newId('pane');
 		facts.push(
@@ -722,6 +726,7 @@ export async function unpinSurface(
 			{ e: landedPaneId, a: 'tabs', v: [surfaceId] },
 			{ e: landedPaneId, a: 'activeTab', v: surfaceId },
 			{ e: landedPaneId, a: 'locked', v: false },
+			{ e: landedPaneId, a: 'grouped', v: true },
 			{ e: landedPaneId, a: 'createdAt', v: now() },
 			{ e: sid, a: 'root', v: landedPaneId }
 		);

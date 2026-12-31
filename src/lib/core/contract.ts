@@ -235,7 +235,7 @@ export interface EntitySpec {
 export const ENTITIES: readonly EntitySpec[] = [
 	{ id: 'Surface', layer: 'L0.root', states: ['material:solid|glass', 'rim:hairline|lit'], geometry: 'viewport' },
 	{ id: 'Pane', layer: 'L2.pane', states: ['focused', 'containsFocus', 'shakeError', 'clipping'], geometry: 'solver PaneRect' },
-	{ id: 'TabGroup', layer: 'L2.pane', states: ['locked', 'activeIsGroup'], geometry: 'PaneRect (state container)' },
+	{ id: 'TabGroup', layer: 'L2.pane', states: ['locked', 'grouped', 'activeIsGroup'], geometry: 'PaneRect (state container)' },
 	{ id: 'Tab', layer: 'L2.pane', states: ['active', 'collapsed', 'dragSource', 'hover', 'entering', 'exiting'], geometry: 'flex row: max 168×28, gap 4' },
 	{ id: 'ViewHost', layer: 'L3.content', states: ['visible', 'focused', 'sliding'], geometry: 'contentRectForPane' },
 	{ id: 'Resizer', layer: 'resizer-layer', states: ['active'], geometry: 'gutters ±4px = 14px mock / 12px core' },
@@ -412,7 +412,7 @@ export function computeFixtureGeometry(
 		const c = contentRectForPane(p, {
 			panePadding: LAYOUT_TOKENS.pad,
 			borderWidth: LAYOUT_TOKENS.borderWidth,
-			tabBarHeight: LAYOUT_TOKENS.tabH,
+			tabBarHeight: p.config.grouped === false ? 0 : LAYOUT_TOKENS.tabH,
 			headerGap: LAYOUT_TOKENS.pad,
 			...opts
 		});

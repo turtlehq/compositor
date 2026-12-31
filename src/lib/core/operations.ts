@@ -12,7 +12,14 @@ import {
 	type SplitConfig,
 	type TabGroupConfig
 } from './types.ts';
-import { buildNodeParentMap, cloneConfig, nodeConfigType, simplifyTabGroup } from './utils.ts';
+import { leavePaneGroup, togglePaneGrouping } from './grouping.ts';
+import {
+	buildNodeParentMap,
+	cloneConfig,
+	ensureTabGroupIds,
+	nodeConfigType,
+	simplifyTabGroup
+} from './utils.ts';
 
 /** A directional command used by split operations and the layout handle. */
 export type PaneDirection = 'left' | 'right' | 'up' | 'down';
@@ -785,6 +792,7 @@ export function addPaneToLayout(
 
 	anchor.tabs = asTabIds([...anchor.tabs, newViewId]);
 	anchor.activeTabIndex = anchor.tabs.length - 1;
+	if (anchor.tabs.length > 1 && anchor.grouped === false) delete anchor.grouped;
 	return next;
 }
 
@@ -975,6 +983,8 @@ export interface LayoutHandle {
 	selectAdjacentTab(delta: -1 | 1): void;
 	moveActiveTab(delta: -1 | 1): void;
 	appendActivePane(): void;
+	toggleActivePaneGroup(): void;
+	leaveActivePaneGroup(): void;
 	getActivePaneTabId(): Id | null;
 	focusActiveTab(): void;
 	focusAdjacentPane(direction: PaneDirection): void;
@@ -998,6 +1008,8 @@ export interface LayoutHandleDeps {
 	getGroupLayout?: (groupId: string) => LayoutConfig | undefined | null;
 	setGroupLayout?: (groupId: string, layout: LayoutConfig) => void;
 	getActiveGroupViewId?: () => string | null;
+	/** Live pane size for dissolve / leave-group. Defaults to 1024×620. */
+	getPaneSize?: (paneId: Id) => { width: number; height: number } | null;
 }
 
 /**
@@ -1021,6 +1033,24 @@ export function createLayoutHandle(deps: LayoutHandleDeps): LayoutHandle {
 		deps.setActiveTabId?.(result.newViewId);
 		deps.setConfig(result.config);
 		deps.focusView?.(result.newViewId);
+	};
+
+	const groupingTarget = () => {
+		const viewId = deps.getActiveTabId();
+		if (!viewId) return null;
+		const scope = resolveLayoutScopeForView(
+			deps.getConfig(),
+			viewId,
+			deps.getGroupLayout,
+			deps.getActiveGroupViewId?.() ?? null
+		);
+		if (!scope?.layout.root) return null;
+		const layout = cloneConfig(scope.layout);
+		if (layout.root) ensureTabGroupIds(layout.root, scope.layout.root);
+		const pane = findTabGroupForViewId(layout.root, viewId);
+		if (!pane?.id) return null;
+		const size = deps.getPaneSize?.(pane.id) ?? { width: 1024, height: 620 };
+		return { viewId, groupId: scope.groupId, layout, paneId: pane.id, size };
 	};
 
 	return {
@@ -1096,6 +1126,30 @@ export function createLayoutHandle(deps: LayoutHandleDeps): LayoutHandle {
 			deps.setActiveTabId?.(newViewId);
 			deps.setConfig(next);
 			deps.focusView?.(newViewId);
+		},
+		toggleActivePaneGroup() {
+			const target = groupingTarget();
+			if (!target) return;
+			const next = togglePaneGrouping(target.layout, target.paneId, {
+				paneWidth: target.size.width,
+				paneHeight: target.size.height
+			});
+			if (!next) return;
+			if (target.groupId && deps.setGroupLayout) deps.setGroupLayout(target.groupId, next);
+			else deps.setConfig(next);
+		},
+		leaveActivePaneGroup() {
+			const target = groupingTarget();
+			if (!target) return;
+			const next = leavePaneGroup(target.layout, target.paneId, {
+				paneWidth: target.size.width,
+				paneHeight: target.size.height
+			});
+			if (!next) return;
+			if (target.groupId && deps.setGroupLayout) deps.setGroupLayout(target.groupId, next);
+			else deps.setConfig(next);
+			deps.setActiveTabId?.(target.viewId);
+			deps.focusView?.(target.viewId);
 		},
 		focusActiveTab() {
 			const id = deps.getActiveTabId();

@@ -222,6 +222,7 @@ export function areConfigsEquivalent(config1: LayoutConfig, config2: LayoutConfi
 	): boolean => {
 		if (tabGroup1.id && tabGroup2.id && tabGroup1.id !== tabGroup2.id) return false;
 		if ((tabGroup1.locked ?? false) !== (tabGroup2.locked ?? false)) return false;
+		if ((tabGroup1.grouped !== false) !== (tabGroup2.grouped !== false)) return false;
 		if (tabGroup1.activeTabIndex !== tabGroup2.activeTabIndex) return false;
 		if (tabGroup1.tabs.length !== tabGroup2.tabs.length) return false;
 		for (let i = 0; i < tabGroup1.tabs.length; i++) {
@@ -264,6 +265,7 @@ export function mirrorActiveTabIndices(dst: LayoutConfig, src: LayoutConfig): bo
 			const fromGroup = from as TabGroupConfig;
 			const toGroup = to as TabGroupConfig;
 			if ((fromGroup.locked ?? false) !== (toGroup.locked ?? false)) return false;
+			if ((fromGroup.grouped !== false) !== (toGroup.grouped !== false)) return false;
 			if (fromGroup.tabs.length !== toGroup.tabs.length) return false;
 			const liveIds = new Set(toGroup.tabs);
 			if (liveIds.size !== toGroup.tabs.length) return false;
@@ -335,6 +337,12 @@ export function validateConfig<V>(
 		if (tabGroup.activeTabIndex < 0 || tabGroup.activeTabIndex >= tabGroup.tabs.length) {
 			throw new Error('activeTabIndex out of range');
 		}
+		if (tabGroup.grouped !== undefined && typeof tabGroup.grouped !== 'boolean') {
+			throw new Error('tabGroup.grouped must be a boolean');
+		}
+		if (tabGroup.grouped === false && tabGroup.tabs.length !== 1) {
+			throw new Error('ungrouped panes must hold exactly one tab');
+		}
 		for (const id of tabGroup.tabs) {
 			if (!views.get(id)) throw new Error(`unknown tab id "${id}"`);
 			if (seenIds.has(id)) throw new Error(`duplicate tab id "${id}"`);
@@ -402,7 +410,7 @@ function parseSplitConfig(object: unknown, path: string): SplitConfig {
 
 function parseTabGroupConfig(object: unknown, path: string): TabGroupConfig {
 	if (typeof object !== 'object' || object === null) throw new Error(`${path}: expected an object`);
-	const { id, tabs, activeTabIndex, locked } = object as Record<string, unknown>;
+	const { id, tabs, activeTabIndex, locked, grouped } = object as Record<string, unknown>;
 	if (id !== undefined && (typeof id !== 'string' || id.length === 0))
 		throw new Error(`${path}.id: expected a non-empty string`);
 	if (!Array.isArray(tabs) || tabs.length < 1)
@@ -411,11 +419,16 @@ function parseTabGroupConfig(object: unknown, path: string): TabGroupConfig {
 		throw new Error(`${path}.activeTabIndex: expected a number`);
 	if (locked !== undefined && typeof locked !== 'boolean')
 		throw new Error(`${path}.locked: expected a boolean`);
+	if (grouped !== undefined && typeof grouped !== 'boolean')
+		throw new Error(`${path}.grouped: expected a boolean`);
+	if (grouped === false && tabs.length !== 1)
+		throw new Error(`${path}.grouped: ungrouped panes must hold exactly one tab`);
 	return {
 		...(typeof id === 'string' ? { id: parseId(id, `${path}.id`) } : {}),
 		tabs: tabs.map((t, i) => parseId(t, `${path}.tabs[${i}]`)) as [Id, ...Id[]],
 		activeTabIndex,
-		...(typeof locked === 'boolean' ? { locked } : {})
+		...(typeof locked === 'boolean' ? { locked } : {}),
+		...(grouped === false ? { grouped: false } : {})
 	};
 }
 
@@ -460,7 +473,8 @@ export function cloneConfig(config: LayoutConfig): LayoutConfig {
 			...(tabGroup.id ? { id: tabGroup.id } : {}),
 			tabs: [...tabGroup.tabs] as [Id, ...Id[]],
 			activeTabIndex: tabGroup.activeTabIndex,
-			...(typeof tabGroup.locked === 'boolean' ? { locked: tabGroup.locked } : {})
+			...(typeof tabGroup.locked === 'boolean' ? { locked: tabGroup.locked } : {}),
+			...(tabGroup.grouped === false ? { grouped: false } : {})
 		};
 	};
 

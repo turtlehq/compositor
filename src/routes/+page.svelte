@@ -673,6 +673,7 @@
 		const id = createPane();
 		tabGroup.tabs.push(id);
 		tabGroup.activeTabIndex = tabGroup.tabs.length - 1;
+		if (tabGroup.tabs.length > 1 && tabGroup.grouped === false) delete tabGroup.grouped;
 		const frame = floatingFrameById(frameId);
 		if (frame) frame.activeView = id;
 	}
@@ -1219,6 +1220,7 @@
 		const id = createPane();
 		tabGroup.tabs.push(id);
 		tabGroup.activeTabIndex = tabGroup.tabs.length - 1;
+		if (tabGroup.tabs.length > 1 && tabGroup.grouped === false) delete tabGroup.grouped;
 	}
 
 	function handleRenameTab(tabId: Id, title: string) {

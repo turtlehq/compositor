@@ -1361,6 +1361,20 @@ Item {
             verify(find("tab-v-main") !== null && find("tab-v-notes") !== null, "both tabs remain mounted in their own panes")
         }
 
+        function test_superGTogglesPaneGrouping() {
+            click("tab-v-top")
+            tryVerify(() => find("tabbar-p-top") !== null, 800, "one-tab p-top starts grouped with a tab bar")
+            keyClick(Qt.Key_G, Qt.MetaModifier)
+            tryVerify(() => find("tabbar-p-top") === null, 1000, "Super+G ungroups p-top and hides the tab bar")
+            verify(find("pane-well-p-top") !== null, "ungrouped pane keeps its content well")
+            keyClick(Qt.Key_G, Qt.MetaModifier)
+            tryVerify(() => find("tabbar-p-top") !== null, 1000, "Super+G regroups p-top and restores the tab bar")
+            click("tab-v-main")
+            keyClick(Qt.Key_G, Qt.MetaModifier)
+            tryVerify(() => find("pane-count").text === "4 panes", 1500, "Super+G on a multi-tab pane dissolves into sibling panes")
+            verify(find("tabbar-p-main") !== null, "dissolved panes start grouped")
+        }
+
         function test_crossBoundaryTabDragIntoAndOutOfGroup() {
             // Create a group in p-main (active Group tab with two nested panes).
             click("pane-menu-p-main")

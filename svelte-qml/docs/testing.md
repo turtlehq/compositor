@@ -15,7 +15,7 @@ How we catch regressions on **Node (mock renderer)**, **QV4 (real Qt JS engine)*
 | QML headless smoke | `just local-selftest` | Counter increments, then Bits tab landmark (`main.qml --selftest`) |
 | QML touch | `just test-touch` | Scroll + touch on `test/qml/TouchApp.svelte` |
 | Web e2e | `pnpm test:e2e` | Bits dropdown in Chromium (DOM only) |
-| Horizon web | `just test-horizon-web` | Horizon web target in Chromium: pane fullscreen from the pane header icon, menu, context menu, shortcut, Escape, and nested groups; 24px tab sizing, borderless toolbar field, hide tab bar/toolbar, animated toolbar presence, pane-level app sidebars beside content with animated open/close; formula sheet live edit, invalid fallback, reset, and `horizon-formula-sheet:v1` persistence on a `DEVTOOLS=1` web build, plus a default web build that leaves `window.horizonFormulas` unset (`e2e/horizon-web.spec.ts`) |
+| Horizon web | `just test-horizon-web` | Horizon web target in Chromium: pane fullscreen from the pane header icon, menu, context menu, shortcut, Escape, and nested groups; 24px tab sizing, borderless toolbar field, hide tab bar/toolbar, animated toolbar presence, pane-level app sidebars beside content with animated open/close; Super+G pane grouping; formula sheet live edit, invalid fallback, reset, and `horizon-formula-sheet:v1` persistence on a `DEVTOOLS=1` web build, plus a default web build that leaves `window.horizonFormulas` unset (`e2e/horizon-web.spec.ts`) |
 
 For a side-by-side look on a Mac, `just showcase --no-glass` turns off Apple glass and the browser frost, so both hosts draw the plain panel. `just test-glass` still uses the plugin.
 

@@ -182,7 +182,7 @@ function contentRectForPane(paneRect, opts = {}) {
 function hitTestLayout(panes, point, opts = {}) {
   const panePadding = opts.panePadding !== void 0 ? opts.panePadding : DEFAULT_GAP;
   const borderWidth = opts.borderWidth !== void 0 ? opts.borderWidth : 1;
-  const tabBarHeight = opts.tabBarHeight !== void 0 ? opts.tabBarHeight : 28;
+  const rawTabBar = opts.tabBarHeight !== void 0 ? opts.tabBarHeight : 28;
   const headerGap = opts.headerGap !== void 0 ? opts.headerGap : DEFAULT_GAP;
   const toolbarSide = opts.toolbarSide !== void 0 ? opts.toolbarSide : "top";
   const edgeRatio = opts.edgeRatio !== void 0 ? opts.edgeRatio : 0.25;
@@ -196,6 +196,7 @@ function hitTestLayout(panes, point, opts = {}) {
     }
   }
   if (!target) return null;
+  const tabBarHeight = typeof rawTabBar === "function" ? rawTabBar(target) : rawTabBar;
   const tabBottom = target.y + borderWidth + panePadding + tabBarHeight;
   if (tabBarHeight > 0 && point.y <= tabBottom) {
     return { kind: "tabbar", paneId: target.id, pane: target };
@@ -928,6 +929,7 @@ function areConfigsEquivalent(config1, config2) {
     var _a2, _b2;
     if (tabGroup1.id && tabGroup2.id && tabGroup1.id !== tabGroup2.id) return false;
     if (((_a2 = tabGroup1.locked) != null ? _a2 : false) !== ((_b2 = tabGroup2.locked) != null ? _b2 : false)) return false;
+    if (tabGroup1.grouped !== false !== (tabGroup2.grouped !== false)) return false;
     if (tabGroup1.activeTabIndex !== tabGroup2.activeTabIndex) return false;
     if (tabGroup1.tabs.length !== tabGroup2.tabs.length) return false;
     for (let i = 0; i < tabGroup1.tabs.length; i++) {
@@ -959,6 +961,7 @@ function mirrorActiveTabIndices(dst, src) {
       const fromGroup = from;
       const toGroup = to;
       if (((_a = fromGroup.locked) != null ? _a : false) !== ((_b = toGroup.locked) != null ? _b : false)) return false;
+      if (fromGroup.grouped !== false !== (toGroup.grouped !== false)) return false;
       if (fromGroup.tabs.length !== toGroup.tabs.length) return false;
       const liveIds = new Set(toGroup.tabs);
       if (liveIds.size !== toGroup.tabs.length) return false;
@@ -1006,6 +1009,12 @@ function validateConfig(config, views, options = {}) {
     }
     if (tabGroup.activeTabIndex < 0 || tabGroup.activeTabIndex >= tabGroup.tabs.length) {
       throw new Error("activeTabIndex out of range");
+    }
+    if (tabGroup.grouped !== void 0 && typeof tabGroup.grouped !== "boolean") {
+      throw new Error("tabGroup.grouped must be a boolean");
+    }
+    if (tabGroup.grouped === false && tabGroup.tabs.length !== 1) {
+      throw new Error("ungrouped panes must hold exactly one tab");
     }
     for (const id of tabGroup.tabs) {
       if (!views.get(id)) throw new Error(`unknown tab id "${id}"`);
@@ -1062,7 +1071,7 @@ function parseSplitConfig(object, path) {
 }
 function parseTabGroupConfig(object, path) {
   if (typeof object !== "object" || object === null) throw new Error(`${path}: expected an object`);
-  const { id, tabs, activeTabIndex, locked } = object;
+  const { id, tabs, activeTabIndex, locked, grouped } = object;
   if (id !== void 0 && (typeof id !== "string" || id.length === 0))
     throw new Error(`${path}.id: expected a non-empty string`);
   if (!Array.isArray(tabs) || tabs.length < 1)
@@ -1071,10 +1080,14 @@ function parseTabGroupConfig(object, path) {
     throw new Error(`${path}.activeTabIndex: expected a number`);
   if (locked !== void 0 && typeof locked !== "boolean")
     throw new Error(`${path}.locked: expected a boolean`);
-  return __spreadValues(__spreadProps(__spreadValues({}, typeof id === "string" ? { id: parseId(id, `${path}.id`) } : {}), {
+  if (grouped !== void 0 && typeof grouped !== "boolean")
+    throw new Error(`${path}.grouped: expected a boolean`);
+  if (grouped === false && tabs.length !== 1)
+    throw new Error(`${path}.grouped: ungrouped panes must hold exactly one tab`);
+  return __spreadValues(__spreadValues(__spreadProps(__spreadValues({}, typeof id === "string" ? { id: parseId(id, `${path}.id`) } : {}), {
     tabs: tabs.map((t, i) => parseId(t, `${path}.tabs[${i}]`)),
     activeTabIndex
-  }), typeof locked === "boolean" ? { locked } : {});
+  }), typeof locked === "boolean" ? { locked } : {}), grouped === false ? { grouped: false } : {});
 }
 function parseId(object, path) {
   if (!object || typeof object !== "string")
@@ -1104,12 +1117,172 @@ function cloneConfig(config) {
     };
   };
   const cloneTabGroupConfig = (tabGroup) => {
-    return __spreadValues(__spreadProps(__spreadValues({}, tabGroup.id ? { id: tabGroup.id } : {}), {
+    return __spreadValues(__spreadValues(__spreadProps(__spreadValues({}, tabGroup.id ? { id: tabGroup.id } : {}), {
       tabs: [...tabGroup.tabs],
       activeTabIndex: tabGroup.activeTabIndex
-    }), typeof tabGroup.locked === "boolean" ? { locked: tabGroup.locked } : {});
+    }), typeof tabGroup.locked === "boolean" ? { locked: tabGroup.locked } : {}), tabGroup.grouped === false ? { grouped: false } : {});
   };
   return __spreadValues(__spreadValues(__spreadValues(__spreadValues({}, config.root ? { root: cloneNodeConfig(config.root) } : {}), config.maximizedView ? { maximizedView: config.maximizedView } : {}), config.maximizeMode ? { maximizeMode: config.maximizeMode } : {}), config.popouts && config.popouts.length > 0 ? { popouts: [...config.popouts] } : {});
+}
+
+// src/lib/core/grouping.ts
+function paneMidpoint(parent) {
+  var _a, _b;
+  return (((_a = parent.parent.splitPoints[parent.index - 1]) != null ? _a : 0) + ((_b = parent.parent.splitPoints[parent.index]) != null ? _b : 1)) / 2;
+}
+function isPaneGrouped(pane) {
+  return !pane || pane.grouped !== false;
+}
+function paneTabBarHeight(pane, baseHeight) {
+  return isPaneGrouped(pane) ? Math.max(0, Number(baseHeight) || 0) : 0;
+}
+function findPaneById(node, paneId) {
+  if (!node) return null;
+  if (nodeConfigType(node) === "tabGroup") {
+    const group = node;
+    return group.id === paneId ? group : null;
+  }
+  const split = node;
+  for (let i = 0; i < split.views.length; i++) {
+    const found = findPaneById(split.views[i], paneId);
+    if (found) return found;
+  }
+  return null;
+}
+function markGrouped(pane) {
+  if (pane.grouped === false) delete pane.grouped;
+}
+function markUngrouped(pane) {
+  pane.grouped = false;
+  pane.activeTabIndex = 0;
+}
+function groupPaneIfNeeded(pane) {
+  if (pane.tabs.length > 1) markGrouped(pane);
+}
+function nearestPaneSide(pane, point) {
+  const dLeft = point.x - pane.x;
+  const dRight = pane.x + pane.w - point.x;
+  const dTop = point.y - pane.y;
+  const dBottom = pane.y + pane.h - point.y;
+  let minD = dLeft;
+  let side = "left";
+  if (dRight < minD) {
+    minD = dRight;
+    side = "right";
+  }
+  if (dTop < minD) {
+    minD = dTop;
+    side = "top";
+  }
+  if (dBottom < minD) {
+    side = "bottom";
+  }
+  return side;
+}
+function fitCount(span, min, gap) {
+  return Math.floor((span + gap) / (min + gap));
+}
+function dissolvePaneGroup(config, paneId, opts) {
+  if (!config.root) return null;
+  const next = cloneConfig(config);
+  const pane = findPaneById(next.root, paneId);
+  if (!pane || pane.tabs.length < 2) return null;
+  const gap = opts.gap !== void 0 ? opts.gap : 6;
+  const minPaneW = opts.minPaneW !== void 0 ? opts.minPaneW : 180;
+  const minPaneH = opts.minPaneH !== void 0 ? opts.minPaneH : 120;
+  let dir = opts.paneWidth >= opts.paneHeight ? "horizontal" : "vertical";
+  let fit = fitCount(dir === "horizontal" ? opts.paneWidth : opts.paneHeight, dir === "horizontal" ? minPaneW : minPaneH, gap);
+  if (fit < 2) {
+    dir = dir === "horizontal" ? "vertical" : "horizontal";
+    fit = fitCount(dir === "horizontal" ? opts.paneWidth : opts.paneHeight, dir === "horizontal" ? minPaneW : minPaneH, gap);
+    if (fit < 2) return null;
+  }
+  const tabsCopy = [...pane.tabs];
+  const k = Math.min(tabsCopy.length, fit);
+  const parentMap = next.root ? buildNodeParentMap(next.root) : /* @__PURE__ */ new Map();
+  const parent = parentMap.get(pane);
+  const children = [];
+  const splitPoints = [];
+  for (let i = 0; i < k; i++) {
+    const chunk = i === k - 1 ? tabsCopy.slice(i) : [tabsCopy[i]];
+    if (i === 0) {
+      pane.tabs = chunk;
+      pane.activeTabIndex = 0;
+      markGrouped(pane);
+      children.push(pane);
+    } else {
+      children.push({ tabs: chunk, activeTabIndex: 0 });
+    }
+    if (i < k - 1) splitPoints.push(Number(((i + 1) / k).toFixed(4)));
+  }
+  const newSplit = {
+    direction: dir,
+    views: children,
+    splitPoints
+  };
+  if (parent) parent.parent.views[parent.index] = newSplit;
+  else next.root = newSplit;
+  ensureTabGroupIds(next.root, config.root);
+  return next;
+}
+function togglePaneGrouping(config, paneId, opts) {
+  if (!config.root) return null;
+  const pane = findPaneById(config.root, paneId);
+  if (!pane) return null;
+  if (!isPaneGrouped(pane)) {
+    const next2 = cloneConfig(config);
+    const target2 = findPaneById(next2.root, paneId);
+    if (!target2) return null;
+    markGrouped(target2);
+    return next2;
+  }
+  if (pane.tabs.length > 1) return dissolvePaneGroup(config, paneId, opts);
+  const next = cloneConfig(config);
+  const target = findPaneById(next.root, paneId);
+  if (!target || target.tabs.length !== 1) return null;
+  markUngrouped(target);
+  return next;
+}
+function leavePaneGroup(config, paneId, opts) {
+  if (!config.root) return null;
+  const next = cloneConfig(config);
+  const pane = findPaneById(next.root, paneId);
+  if (!pane || pane.tabs.length < 2) return null;
+  const gap = opts.gap !== void 0 ? opts.gap : 6;
+  const minPaneW = opts.minPaneW !== void 0 ? opts.minPaneW : 180;
+  const minPaneH = opts.minPaneH !== void 0 ? opts.minPaneH : 120;
+  const canH = fitCount(opts.paneWidth, minPaneW, gap) >= 2;
+  const canV = fitCount(opts.paneHeight, minPaneH, gap) >= 2;
+  if (!canH && !canV) return null;
+  const dir = canH && opts.paneWidth >= opts.paneHeight ? "horizontal" : canV ? "vertical" : "horizontal";
+  const activeIndex = pane.activeTabIndex;
+  const tabId = pane.tabs[activeIndex];
+  pane.tabs.splice(activeIndex, 1);
+  pane.activeTabIndex = Math.min(activeIndex, pane.tabs.length - 1);
+  markGrouped(pane);
+  const moved = { tabs: [tabId], activeTabIndex: 0 };
+  const parentMap = next.root ? buildNodeParentMap(next.root) : /* @__PURE__ */ new Map();
+  const parent = parentMap.get(pane);
+  if (parent) {
+    if (parent.parent.direction === dir) {
+      parent.parent.views.splice(parent.index + 1, 0, moved);
+      parent.parent.splitPoints.splice(parent.index, 0, paneMidpoint(parent));
+    } else {
+      parent.parent.views[parent.index] = {
+        direction: dir,
+        views: [pane, moved],
+        splitPoints: [0.5]
+      };
+    }
+  } else {
+    next.root = {
+      direction: dir,
+      views: [pane, moved],
+      splitPoints: [0.5]
+    };
+  }
+  ensureTabGroupIds(next.root, config.root);
+  return next;
 }
 
 // src/lib/core/operations.ts
@@ -1172,7 +1345,7 @@ function collectTabViewIds(config) {
   walk(config.root);
   return ids;
 }
-function paneMidpoint(parent) {
+function paneMidpoint2(parent) {
   var _a, _b;
   return (((_a = parent.parent.splitPoints[parent.index - 1]) != null ? _a : 0) + ((_b = parent.parent.splitPoints[parent.index]) != null ? _b : 1)) / 2;
 }
@@ -1224,7 +1397,7 @@ function splitSingleTabGroupInLayout(config, tabGroup, direction, newViewId, opt
   } else {
     const insertIndex = parent.index + (isFirst ? 0 : 1);
     parent.parent.views.splice(insertIndex, 0, newGroup);
-    parent.parent.splitPoints.splice(parent.index, 0, paneMidpoint(parent));
+    parent.parent.splitPoints.splice(parent.index, 0, paneMidpoint2(parent));
   }
   if (config.root) repairSplitPoints(config.root, options);
   return { config, newViewId };
@@ -1289,7 +1462,7 @@ function splitViewInLayout(config, viewId, direction, options = {}) {
   } else if (parent) {
     const insertIndex = parent.index + (isCurrentTabFirst ? 0 : 1);
     parent.parent.views.splice(insertIndex, 0, newTabGroup);
-    parent.parent.splitPoints.splice(parent.index, 0, paneMidpoint(parent));
+    parent.parent.splitPoints.splice(parent.index, 0, paneMidpoint2(parent));
   }
   if (next.root) repairSplitPoints(next.root, options);
   return next;
@@ -1607,6 +1780,7 @@ function addPaneToLayout(config, activeTabId, newViewId) {
   if (!anchor) return next;
   anchor.tabs = asTabIds([...anchor.tabs, newViewId]);
   anchor.activeTabIndex = anchor.tabs.length - 1;
+  if (anchor.tabs.length > 1 && anchor.grouped === false) delete anchor.grouped;
   return next;
 }
 var PANE_KEYBOARD_NUDGE_STEP = 0.05;
@@ -1733,6 +1907,24 @@ function createLayoutHandle(deps) {
     deps.setConfig(result.config);
     (_d = deps.focusView) == null ? void 0 : _d.call(deps, result.newViewId);
   };
+  const groupingTarget = () => {
+    var _a, _b, _c, _d;
+    const viewId = deps.getActiveTabId();
+    if (!viewId) return null;
+    const scope = resolveLayoutScopeForView(
+      deps.getConfig(),
+      viewId,
+      deps.getGroupLayout,
+      (_b = (_a = deps.getActiveGroupViewId) == null ? void 0 : _a.call(deps)) != null ? _b : null
+    );
+    if (!(scope == null ? void 0 : scope.layout.root)) return null;
+    const layout = cloneConfig(scope.layout);
+    if (layout.root) ensureTabGroupIds(layout.root, scope.layout.root);
+    const pane = findTabGroupForViewId(layout.root, viewId);
+    if (!(pane == null ? void 0 : pane.id)) return null;
+    const size = (_d = (_c = deps.getPaneSize) == null ? void 0 : _c.call(deps, pane.id)) != null ? _d : { width: 1024, height: 620 };
+    return { viewId, groupId: scope.groupId, layout, paneId: pane.id, size };
+  };
   return {
     getActivePaneTabId: () => deps.getActiveTabId(),
     closeActiveTab() {
@@ -1806,6 +1998,31 @@ function createLayoutHandle(deps) {
       (_c = deps.setActiveTabId) == null ? void 0 : _c.call(deps, newViewId);
       deps.setConfig(next);
       (_d = deps.focusView) == null ? void 0 : _d.call(deps, newViewId);
+    },
+    toggleActivePaneGroup() {
+      const target = groupingTarget();
+      if (!target) return;
+      const next = togglePaneGrouping(target.layout, target.paneId, {
+        paneWidth: target.size.width,
+        paneHeight: target.size.height
+      });
+      if (!next) return;
+      if (target.groupId && deps.setGroupLayout) deps.setGroupLayout(target.groupId, next);
+      else deps.setConfig(next);
+    },
+    leaveActivePaneGroup() {
+      var _a, _b;
+      const target = groupingTarget();
+      if (!target) return;
+      const next = leavePaneGroup(target.layout, target.paneId, {
+        paneWidth: target.size.width,
+        paneHeight: target.size.height
+      });
+      if (!next) return;
+      if (target.groupId && deps.setGroupLayout) deps.setGroupLayout(target.groupId, next);
+      else deps.setConfig(next);
+      (_a = deps.setActiveTabId) == null ? void 0 : _a.call(deps, target.viewId);
+      (_b = deps.focusView) == null ? void 0 : _b.call(deps, target.viewId);
     },
     focusActiveTab() {
       var _a;
@@ -1886,10 +2103,14 @@ function computeTabInsertSlot(pointX, stripRect, tabRects, fallbackSlotX) {
 }
 function computeDropHover(input) {
   const borderWidth = input.borderWidth !== void 0 ? input.borderWidth : 1;
+  const rawTabBar = input.tabBarHeight;
   const hit = hitTestLayout(input.panes, input.point, {
     panePadding: input.panePadding,
     borderWidth,
-    tabBarHeight: input.tabBarHeight,
+    tabBarHeight: (pane2) => {
+      const base = typeof rawTabBar === "function" ? rawTabBar(pane2) : rawTabBar;
+      return isPaneGrouped(pane2.config) ? base : 0;
+    },
     toolbarHeight: input.toolbarHeight,
     toolbarSide: input.toolbarSide
   });
@@ -1915,8 +2136,14 @@ function computeDropHover(input) {
       blocked: false
     };
   }
-  if (hit.kind === "edge") {
-    const side = hit.side;
+  let kind = hit.kind === "toolbar" ? "center" : hit.kind;
+  let side = hit.kind === "edge" ? hit.side : void 0;
+  if (kind === "center" && !isPaneGrouped(pane.config)) {
+    kind = "edge";
+    side = nearestPaneSide(pane, input.point);
+  }
+  if (kind === "edge") {
+    if (!side) return null;
     if (pane.config === input.sourceTabGroup && (input.dragMode === "group" || input.sourceTabGroup.tabs.length <= input.dragTabCount)) {
       return null;
     }
@@ -1985,6 +2212,7 @@ function commitDropHover(input) {
     } else {
       simplifyTabGroup(source, nodeParentMap, input.config);
     }
+    groupPaneIfNeeded(dest);
     const targetIdx = hover.kind === "tabbar" ? hover.tabIndex !== void 0 ? hover.tabIndex : dest.tabs.length : dest.tabs.length;
     const insertAt = Math.min(Math.max(0, targetIdx), dest.tabs.length);
     dest.tabs.splice(insertAt, 0, ...tabIds);
@@ -2010,13 +2238,14 @@ function commitDropHover(input) {
     } else {
       simplifyTabGroup(source, nodeParentMap, input.config);
     }
+    if (source.tabs.length > 1) groupPaneIfNeeded(source);
     const updatedParentMap = input.config.root ? buildNodeParentMap(input.config.root) : /* @__PURE__ */ new Map();
     const parent = updatedParentMap.get(dest);
     if (parent) {
       if (parent.parent.direction === splitDirection) {
         const insertIndex = parent.index + (isAfter ? 1 : 0);
         parent.parent.views.splice(insertIndex, 0, movedGroup);
-        parent.parent.splitPoints.splice(parent.index, 0, paneMidpoint(parent));
+        parent.parent.splitPoints.splice(parent.index, 0, paneMidpoint2(parent));
       } else {
         parent.parent.views[parent.index] = {
           direction: splitDirection,
@@ -2239,7 +2468,7 @@ var LAYER_STACK = [
 var ENTITIES = [
   { id: "Surface", layer: "L0.root", states: ["material:solid|glass", "rim:hairline|lit"], geometry: "viewport" },
   { id: "Pane", layer: "L2.pane", states: ["focused", "containsFocus", "shakeError", "clipping"], geometry: "solver PaneRect" },
-  { id: "TabGroup", layer: "L2.pane", states: ["locked", "activeIsGroup"], geometry: "PaneRect (state container)" },
+  { id: "TabGroup", layer: "L2.pane", states: ["locked", "grouped", "activeIsGroup"], geometry: "PaneRect (state container)" },
   { id: "Tab", layer: "L2.pane", states: ["active", "collapsed", "dragSource", "hover", "entering", "exiting"], geometry: "flex row: max 168\xD728, gap 4" },
   { id: "ViewHost", layer: "L3.content", states: ["visible", "focused", "sliding"], geometry: "contentRectForPane" },
   { id: "Resizer", layer: "resizer-layer", states: ["active"], geometry: "gutters \xB14px = 14px mock / 12px core" },
@@ -2320,7 +2549,7 @@ function computeFixtureGeometry(fixture, opts = {}) {
     const c = contentRectForPane(p, __spreadValues({
       panePadding: LAYOUT_TOKENS.pad,
       borderWidth: LAYOUT_TOKENS.borderWidth,
-      tabBarHeight: LAYOUT_TOKENS.tabH,
+      tabBarHeight: p.config.grouped === false ? 0 : LAYOUT_TOKENS.tabH,
       headerGap: LAYOUT_TOKENS.pad
     }, opts));
     return { paneId: p.id, x: c.x + stage.x, y: c.y + stage.y, w: c.w, h: c.h };
@@ -2385,6 +2614,7 @@ export {
   createLayoutHandle,
   createSpringRectState,
   cubicBezier,
+  dissolvePaneGroup,
   dropTargetType,
   easeLayout,
   easeOutExpo,
@@ -2395,25 +2625,31 @@ export {
   fibonacciPaneDirection,
   fibonacciSplitPointForDirection,
   findFirstTabGroup,
+  findPaneById,
   findTabGroupForViewId,
   flattenTabNavigationOrder,
   focusAdjacentPaneInLayout,
   getNodeDepth,
+  groupPaneIfNeeded,
   hitTestLayout,
   inferPaneEntrySide,
   insertViewAfterInLayout,
   isGroupViewId,
   isMaximizedForView,
+  isPaneGrouped,
   layoutPaneRectsChanged,
+  leavePaneGroup,
   lerpRect,
   minSpanForNode,
   mirrorActiveTabIndices,
   moveActiveTabInLayout,
+  nearestPaneSide,
   nodeConfigType,
   nodeContainsViewId,
   nudgeActivePaneSizeInLayout,
   nudgeSplitRatio,
-  paneMidpoint,
+  paneMidpoint2 as paneMidpoint,
+  paneTabBarHeight,
   parseLayoutConfig,
   pointerToSplitRatio,
   primaryActiveTabId,
@@ -2443,6 +2679,7 @@ export {
   toGroupId,
   toGroupViewId,
   toggleMaximizedView,
+  togglePaneGrouping,
   validateConfig,
   viewsShareTabGroup,
   wrapViewInGroupInLayout

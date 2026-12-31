@@ -100,7 +100,8 @@ function buildNode(graph: GraphClient, id: string): NodeConfig | null {
 			id: id as Id,
 			tabs,
 			activeTabIndex: index >= 0 ? index : 0,
-			locked: Boolean(node.locked)
+			locked: Boolean(node.locked),
+			...(node.grouped === false ? { grouped: false } : {})
 		} as unknown as TabGroupConfig;
 	}
 

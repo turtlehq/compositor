@@ -52,6 +52,7 @@
     computeDropHover,
     computeLayoutRects,
     ensureTabGroupIds,
+    isPaneGrouped,
     equalizeSplitRatio,
     inferPaneEntrySide,
     nudgeSplitRatio,
@@ -1099,8 +1100,9 @@ Component {
   // Where the pane actions menu sits in stage coordinates, and how tall it is.
   function paneMenuMetrics(mp) {
     const menuRows =
-      7 +
+      8 +
       (onUngroupTabs && mp.config.tabs.length > 1 ? 1 : 0) +
+      (onUngroupTabs && mp.config.tabs.length === 1 ? 1 : 0) +
       (!isPinOverlay && onPinActiveTab ? 1 : 0) +
       (isPinOverlay && onUnpinActive ? 1 : 0) +
       (onNewGroupTab ? 1 : 0)
@@ -1179,7 +1181,7 @@ Component {
       const progress = Math.max(0, Math.min(1, entry.progress))
       return { height: Math.max(0, entry.baseHeight * progress), progress }
     }
-    const active = Number(tabBarHeight) > 0
+    const active = Number(tabBarHeight) > 0 && isPaneGrouped(pane?.config)
     return { height: active ? Number(tabBarHeight) : 0, progress: active ? 1 : 0 }
   }
 
@@ -1414,7 +1416,7 @@ Component {
     const activeHeight = Number(tabBarHeight) > 0 ? Number(tabBarHeight) : 0
     for (let i = 0; i < panes.length; i++) {
       const pane = panes[i]
-      const present = activeHeight > 0
+      const present = activeHeight > 0 && isPaneGrouped(pane.config)
       const prev = tabbarPresence.get(pane.id)
       const baseHeight = present ? activeHeight : prev?.baseHeight ?? (activeHeight || HORIZON_METRICS.tabBarHeight)
       if (!tabbarInitialized || !prev) {
@@ -2146,6 +2148,32 @@ Component {
       captureBefore,
       triggerShake: (paneId) => triggerPaneShake(paneId),
       getFocusedPaneId: () => effectiveFocusedPaneId,
+      getFocusedGroupingPane: () => {
+        const outerId = effectiveFocusedPaneId
+        let pane = null
+        for (let i = 0; i < solved.paneList.length; i++) {
+          if (solved.paneList[i].id === outerId) pane = solved.paneList[i]
+        }
+        if (!pane) return null
+        let groupId = null
+        for (let depth = 0; depth < 12; depth++) {
+          const viewId = pane.config.tabs[pane.config.activeTabIndex]
+          if (!viewId || !groupLayouts[viewId]) break
+          groupId = viewId
+          const nestedId = nestedFocusByGroup[groupId]
+          let nested = null
+          for (let i = 0; i < nestedPaneTargets.length; i++) {
+            const cand = nestedPaneTargets[i]
+            if (cand.groupId === groupId && (!nestedId || cand.id === nestedId)) {
+              nested = cand
+              if (nestedId && cand.id === nestedId) break
+            }
+          }
+          if (!nested) break
+          pane = nested
+        }
+        return { paneId: pane.id, groupId, w: pane.w, h: pane.h }
+      },
       getPaneRect: (paneId) => {
         if (!paneId || !stageNode) return null
         const sr = getRect(stageNode)
@@ -4243,6 +4271,15 @@ Component {
           onclick={() => { const pid = mp.id; menuPaneId = null; onUngroupTabs(pid) }}>
           <text class={`text-xs whitespace-nowrap ${canUngroup ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`}>Ungroup Tabs</text>
           <text class={`text-[10px] font-mono shrink-0 whitespace-nowrap ${canUngroup ? 'text-[var(--hl-muted)]' : 'text-[var(--hl-tone-danger)]'}`}>{canUngroup ? `${mp.config.tabs.length} tabs` : 'min'}</text>
+        </button>
+      {/if}
+      {#if onUngroupTabs && mp && mp.config.tabs.length === 1}
+        <button
+          objectName="pane-menu-toggle-group"
+          class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
+          onclick={() => { const pid = mp.id; menuPaneId = null; onUngroupTabs(pid) }}>
+          <text class="text-xs whitespace-nowrap text-[var(--hl-fg)]">{isPaneGrouped(mp.config) ? 'Ungroup Pane' : 'Group Pane'}</text>
+          <text class="text-[10px] font-mono shrink-0 whitespace-nowrap text-[var(--hl-muted)]">⌘G</text>
         </button>
       {/if}
       <button

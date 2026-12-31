@@ -6,6 +6,7 @@
     getRect,
     onMoved,
     onViewportResize,
+    onWheelOver,
     onWindowKeyDown,
     pointOf,
     releasePointerCapture,
@@ -27,7 +28,10 @@
     findFirstTabGroup,
     findTabGroupForViewId,
     isMaximizedForView,
+    isPaneGrouped,
+    leavePaneGroup,
     paneMidpoint,
+    togglePaneGrouping,
     removeViewFromLayout,
     resolveEffectiveMotion,
     splitNewPaneInLayout,
@@ -67,7 +71,7 @@
   import { shortcutKey } from './key-chords.js'
   import { insertPaneAtGutter } from './insert-affordance.js'
   import { loadExtraSettings, saveExtraSettings } from './settings-extra.js'
-  import { LENSES, lensById } from './lenses.js'
+  import { AGENT_LENS, LENSES, lensById } from './lenses.js'
   import {
     applyHorizonPalette,
     applyHorizonCssVars,
@@ -253,6 +257,7 @@
   const SIDEBAR_GUTTER = 6
   const SIDEBAR_MIN_W = 180
   const SIDEBAR_MAX_W = 560
+  const RAIL_FRAME_W = 46
 
   // Status-bar mini-card control (mockup .ctrl-btn): 28px tall, radius 4, subtle plate.
   const STATUS_BTN_LABEL =
@@ -571,7 +576,11 @@
   const sidebarMeasures = { left: null, right: null }
   let navSearch = $state('')
   let activeLens = $state('workbench')
-  const activeLensDef = $derived(lensById(activeLens))
+  let customLenses = $state([])
+  let customLensSeq = 0
+  const lenses = $derived([...LENSES, ...customLenses])
+  const railLenses = $derived([AGENT_LENS, ...lenses])
+  const activeLensDef = $derived(lensById(activeLens, lenses))
   let navCollapsed = $state(new Set())
   let navSelectedId = $state('v-main')
   // Keyboard focus reveals the row actions that hover reveals with the pointer.
@@ -617,6 +626,15 @@
   let wsIncomingX = $state(0)
   let wsOutgoingX = $state(0)
   let wsAnimRaf = 0
+
+  // Lens switch transition: vertical slide in the main lens area.
+  let lensOutgoing = $state(null)
+  let lensIncomingY = $state(0)
+  let lensOutgoingY = $state(0)
+  let lensAnimRaf = 0
+  let lensWheelAccum = 0
+  let lensWheelAt = 0
+  let lensWheelTimer = 0
 
   // Workspace tab motion mirrors Stage's window tabs: FLIP siblings, spring pill,
   // and a short pop-in for new workspaces.
@@ -668,6 +686,17 @@
   const wsWidthPx = $derived(Math.max(0, wsRect.w))
   const incomingX = $derived(Math.abs(wsIncomingX) > 0.0001 ? Math.round(wsIncomingX * wsWidthPx * 1000) / 1000 : 0)
   const outgoingX = $derived(Math.abs(wsOutgoingX) > 0.0001 ? Math.round(wsOutgoingX * wsWidthPx * 1000) / 1000 : 0)
+  const lensHeightPx = $derived(Math.max(1, wsRect.h))
+  const lensIncomingPx = $derived(Math.abs(lensIncomingY) > 0.0001 ? Math.round(lensIncomingY * 100) / 100 : 0)
+  const lensOutgoingPx = $derived(Math.abs(lensOutgoingY) > 0.0001 ? Math.round(lensOutgoingY * 100) / 100 : 0)
+  const rightFullscreenSlotW = $derived(
+    Math.max(rightPanelW + SIDEBAR_GUTTER, rootSize.width - RAIL_FRAME_W - SIDEBAR_GUTTER)
+  )
+  const rightSidebarW = $derived(
+    activeLens === 'agent' || rightW > rightPanelW + SIDEBAR_GUTTER + 0.5
+      ? Math.max(0, rightW - SIDEBAR_GUTTER)
+      : rightPanelW
+  )
 
   const isGlass = $derived(material === 'glass')
   let titlebarOverlay = $state(getTitlebarOverlay())
@@ -838,8 +867,10 @@
     rootNode = node
     measureShell()
     const off = onMoved(node, measureShell)
+    const offWheel = onWheelOver(node, onLensWheel)
     return () => {
       off?.()
+      offWheel?.()
       if (rootNode === node) rootNode = null
     }
   }
@@ -932,7 +963,13 @@
     const willOpen = side === 'left' ? !leftOpen : !rightOpen
     if (side === 'left') leftOpen = willOpen
     else rightOpen = willOpen
-    const panelW = side === 'left' ? leftPanelW : rightPanelW
+    if (side === 'right' && activeLens === 'agent' && !willOpen) {
+      activeLens = 'workbench'
+      navSearch = ''
+      stopLensTransition()
+    }
+    const panelW =
+      side === 'left' ? leftPanelW : activeLens === 'agent' && willOpen ? rightFullscreenSlotW : rightPanelW
     animateSidebar(side, willOpen ? panelW + SIDEBAR_GUTTER : 0)
     if (compactShell) {
       if (willOpen) queueMicrotask(() => { const n = sidebarNodes[side]; if (n) focus(n) })
@@ -940,19 +977,131 @@
     }
   }
 
-  function selectLens(id) {
-    if (!id || activeLens === id) return
-    activeLens = id
-    navSearch = ''
+  function stopLensTransition() {
+    if (lensAnimRaf) {
+      cancelFrame(lensAnimRaf)
+      lensAnimRaf = 0
+    }
+    lensOutgoing = null
+    lensIncomingY = 0
+    lensOutgoingY = 0
   }
 
-  function openWindowIntent() {
-    activeLens = 'workbench'
+  function selectLens(id, list = railLenses) {
+    if (!id || activeLens === id) return
+    if (!list.some((lens) => lens.id === id)) return
+    const oldId = activeLens
+    const oldIdx = list.findIndex((lens) => lens.id === oldId)
+    const nextIdx = list.findIndex((lens) => lens.id === id)
+    const outgoingDef = activeLensDef
+    const prevIncoming = lensHeightPx > 0 ? lensIncomingY / lensHeightPx : 0
+    activeLens = id
     navSearch = ''
-    const focusedId = stageApi?.getFocusedPaneId?.()
-    let pane = focusedId && config.root ? findPaneById(config.root, focusedId) : null
-    if (!pane && config.root) pane = findFirstTabGroup(config.root)
-    if (pane) handleAddTab(pane)
+    if (id === 'agent') {
+      if (!rightOpen) rightOpen = true
+      animateSidebar('right', rightFullscreenSlotW)
+    } else if (rightOpen) {
+      animateSidebar('right', rightPanelW + SIDEBAR_GUTTER)
+    }
+    const animated =
+      !tabMotion.snap &&
+      effectiveMotion === 'full' &&
+      oldId !== 'agent' &&
+      id !== 'agent' &&
+      oldIdx >= 0 &&
+      nextIdx >= 0 &&
+      lensHeightPx > 0
+    if (!animated) {
+      stopLensTransition()
+      return
+    }
+    if (lensAnimRaf) {
+      cancelFrame(lensAnimRaf)
+      lensAnimRaf = 0
+    }
+    const plan = slidePlan({ activeIndex: oldIdx, incomingX: prevIncoming, nextIndex: nextIdx })
+    lensOutgoing = {
+      id: oldId,
+      label: outgoingDef.label,
+      workbench: oldId === 'workbench',
+      config: oldId === 'workbench' && config?.root ? cloneConfig(config) : null
+    }
+    lensIncomingY = plan.incomingStartX * lensHeightPx
+    lensOutgoingY = plan.outgoingStartX * lensHeightPx
+    const startedAt = nowMs()
+    const durationMs = tabMotion.durationMs
+    const curve = tabMotion.curve
+    const step = () => {
+      const frame = slideFrame({
+        startIncomingX: plan.incomingStartX,
+        startOutgoingX: plan.outgoingStartX,
+        endOutgoingX: plan.outgoingEndX,
+        elapsedMs: nowMs() - startedAt,
+        durationMs,
+        curve
+      })
+      lensIncomingY = frame.incomingX * lensHeightPx
+      lensOutgoingY = frame.outgoingX * lensHeightPx
+      if (!frame.done) {
+        lensAnimRaf = requestFrame(step)
+      } else {
+        lensAnimRaf = 0
+        lensIncomingY = 0
+        lensOutgoingY = 0
+        lensOutgoing = null
+      }
+    }
+    step()
+  }
+
+  function stepLens(delta) {
+    const list = railLenses
+    const idx = list.findIndex((lens) => lens.id === activeLens)
+    if (idx < 0) return
+    const next = Math.max(0, Math.min(list.length - 1, idx + delta))
+    if (next === idx) return
+    selectLens(list[next].id)
+  }
+
+  function createCustomLens() {
+    const existing = railLenses
+    customLensSeq += 1
+    const id = `custom-${customLensSeq}`
+    const lens = {
+      id,
+      label: customLensSeq === 1 ? 'New lens' : `New lens ${customLensSeq}`,
+      icon: 'search',
+      custom: true
+    }
+    customLenses = [...customLenses, lens]
+    selectLens(id, [...existing, lens])
+  }
+
+  let lensWheelSwitchAt = 0
+  function onLensWheel(ev) {
+    const cmdMod = ev.metaKey || ev.ctrlKey
+    if (!cmdMod || ev.altKey) return
+    const dy = ev.deltaY || 0
+    if (Math.abs(dy) < 0.5) return
+    ev.preventDefault?.()
+    const now = nowMs()
+    if (now - lensWheelAt > 180) lensWheelAccum = 0
+    lensWheelAt = now
+    lensWheelAccum += dy
+    if (lensWheelTimer) {
+      clockClearTimeout(lensWheelTimer)
+      lensWheelTimer = 0
+    }
+    lensWheelTimer = clockSetTimeout(() => {
+      lensWheelAccum = 0
+      lensWheelTimer = 0
+    }, 160)
+    if (Math.abs(lensWheelAccum) >= 36 && now - lensWheelSwitchAt >= 200) {
+      const dir = lensWheelAccum > 0 ? 1 : -1
+      lensWheelAccum = 0
+      lensWheelSwitchAt = now
+      stepLens(dir)
+    }
   }
 
   function onSidebarResizeDown(side, ev) {
@@ -1020,7 +1169,7 @@
   }
 
   function switchDesk(index, cause = 'pointer') {
-    activeLens = 'workbench'
+    if (activeLens !== 'workbench') selectLens('workbench')
     if (index === activeDesk || index < 0 || index >= desks.length) return
     hapticTick('detent')
     if (wsAnimRaf) {
@@ -1518,6 +1667,7 @@
       const prev = config.root
       dest.tabs.push(job.viewId)
       dest.activeTabIndex = dest.tabs.length - 1
+      if (dest.tabs.length > 1 && dest.grouped === false) delete dest.grouped
       ensureTabGroupIds(config.root, prev)
       config = { ...config }
     }
@@ -1688,6 +1838,7 @@
     const group = findFirstTabGroup(nextPin.root)
     group.tabs.push(viewId)
     group.activeTabIndex = group.tabs.length - 1
+    if (group.tabs.length > 1 && group.grouped === false) delete group.grouped
     pinConfig = nextPin
     if (!wasOpen) presentPinOpen(sourceRect)
   }
@@ -1735,6 +1886,7 @@
       const prev = config.root
       dest.tabs.push(viewId)
       dest.activeTabIndex = dest.tabs.length - 1
+      if (dest.tabs.length > 1 && dest.grouped === false) delete dest.grouped
       ensureTabGroupIds(config.root, prev)
       config = { ...config }
     }
@@ -1756,6 +1908,7 @@
     viewIcons = { ...viewIcons, [newId]: 'file' }
     paneConfig.tabs.splice(at, 0, newId)
     paneConfig.activeTabIndex = at
+    if (paneConfig.tabs.length > 1 && paneConfig.grouped === false) delete paneConfig.grouped
     pinConfig = { ...pinConfig }
     pinStageApi?.animateNewTab?.(paneConfig.id, fromIdx, at)
     return true
@@ -2006,7 +2159,7 @@
       const tabApi = pinOpen && pinStageApi ? pinStageApi : stageApi
       // Qt swaps Ctrl/Meta on macOS: Command arrives as ctrlKey there.
       const cmdMod = ev.metaKey || ev.ctrlKey
-      // Super+Alt+Left/Right switches workspaces (checked before the plain cmd branch).
+      // Super+Alt+Left/Right switches workspaces; Up/Down traverses lenses.
       if (cmdMod && ev.altKey) {
         if (k === 'ArrowLeft') {
           ev.preventDefault?.()
@@ -2018,10 +2171,30 @@
           switchDesk(activeDesk + 1, 'pointer')
           return
         }
+        if (k === 'ArrowUp') {
+          ev.preventDefault?.()
+          stepLens(-1)
+          return
+        }
+        if (k === 'ArrowDown') {
+          ev.preventDefault?.()
+          stepLens(1)
+          return
+        }
+        if (k === 'g' || k === 'G') {
+          ev.preventDefault?.()
+          handleLeavePaneGroup()
+          return
+        }
         return
       }
       const cmd = cmdMod && !ev.altKey
       if (cmd) {
+        if (k === 'g' || k === 'G') {
+          ev.preventDefault?.()
+          handleTogglePaneGroup()
+          return
+        }
         if (k === '/') {
           ev.preventDefault?.()
           togglePinOpen()
@@ -2362,6 +2535,7 @@
     viewIcons = { ...viewIcons, [newId]: 'file' }
     paneConfig.tabs.splice(at, 0, newId)
     paneConfig.activeTabIndex = at
+    if (paneConfig.tabs.length > 1 && paneConfig.grouped === false) delete paneConfig.grouped
     config = { ...config }
     stageApi?.animateNewTab?.(paneConfig.id, fromIdx, at)
     return true
@@ -2502,6 +2676,7 @@
     ensureTabGroupIds(nextBase.root, baseCfg.root)
     pane.tabs.push(gid)
     pane.activeTabIndex = pane.tabs.length - 1
+    if (pane.tabs.length > 1 && pane.grouped === false) delete pane.grouped
     if (parentGroupId) {
       groupLayouts = { ...groupLayouts, [gid]: childLayout, [parentGroupId]: nextBase }
     } else {
@@ -2543,6 +2718,7 @@
     ensureTabGroupIds(nextBase.root, baseCfg.root)
     pane.tabs.push(gid)
     pane.activeTabIndex = pane.tabs.length - 1
+    if (pane.tabs.length > 1 && pane.grouped === false) delete pane.grouped
     if (parentGroupId) {
       groupLayouts = { ...groupLayouts, [gid]: childLayout, [parentGroupId]: nextBase }
     } else {
@@ -2673,6 +2849,7 @@
     const insertAt = Math.max(0, Math.min(rawInsert, dest.tabs.length))
     dest.tabs.splice(insertAt, 0, ...tabIds)
     dest.activeTabIndex = insertAt + activeIdx
+    if (dest.tabs.length > 1 && dest.grouped === false) delete dest.grouped
     ensureTabGroupIds(cfg.root)
     return true
   }
@@ -2818,55 +2995,87 @@
     groupLayouts = nextGroups
   }
 
-  function handleUngroupTabs(paneId) {
-    if (!config.root) return
-    const solved = computeLayoutRects(config.root, { width: 1024, height: 620 }, HORIZON_METRICS)
-    const pr = solved.paneList.find((p) => p.id === paneId)
-    if (!pr || !pr.config || pr.config.tabs.length < 2) return
-    const g = HORIZON_METRICS.gap
-    const fitFor = (dir) =>
-      Math.floor(
-        ((dir === 'horizontal' ? pr.w : pr.h) + g) /
-          ((dir === 'horizontal' ? HORIZON_METRICS.minPaneW : HORIZON_METRICS.minPaneH) + g)
-      )
-    let dir = pr.w >= pr.h ? 'horizontal' : 'vertical'
-    let fit = fitFor(dir)
-    if (fit < 2) {
-      const alt = dir === 'horizontal' ? 'vertical' : 'horizontal'
-      const altFit = fitFor(alt)
-      if (altFit < 2) {
-        stageApi?.triggerShake(paneId)
-        return
-      }
-      dir = alt
-      fit = altFit
+  function groupingSizeFor(paneId, api) {
+    const rect = api?.getPaneRect?.(paneId)
+    if (rect && rect.w > 0 && rect.h > 0) return { paneWidth: rect.w, paneHeight: rect.h }
+    return { paneWidth: 1024, paneHeight: 620 }
+  }
+
+  function groupingLayoutFor(groupId, pin) {
+    if (groupId) return groupLayouts[groupId] ?? null
+    return pin ? pinConfig : config
+  }
+
+  function applyGroupingLayout(groupId, pin, next) {
+    if (groupId) {
+      groupLayouts = { ...groupLayouts, [groupId]: next }
+      return
     }
-    const next = cloneConfig(config)
-    const pane = findPaneById(next.root, paneId)
-    if (!pane) return
-    const tabsCopy = [...pane.tabs]
-    const k = Math.min(tabsCopy.length, fit)
-    const parentMap = buildNodeParentMap(next.root)
-    const parent = parentMap.get(pane)
-    const children = []
-    const splitPoints = []
-    for (let i = 0; i < k; i++) {
-      const chunk = i === k - 1 ? tabsCopy.slice(i) : [tabsCopy[i]]
-      if (i === 0) {
-        pane.tabs = chunk
-        pane.activeTabIndex = 0
-        children.push(pane)
-      } else {
-        children.push({ tabs: chunk, activeTabIndex: 0 })
-      }
-      if (i < k - 1) splitPoints.push(Number(((i + 1) / k).toFixed(4)))
+    if (pin) pinConfig = next
+    else config = next
+  }
+
+  function groupingOpts(paneId, api) {
+    return {
+      ...groupingSizeFor(paneId, api),
+      gap: HORIZON_METRICS.gap,
+      minPaneW: HORIZON_METRICS.minPaneW,
+      minPaneH: HORIZON_METRICS.minPaneH,
     }
-    const newSplit = { direction: dir, views: children, splitPoints }
-    if (parent) parent.parent.views[parent.index] = newSplit
-    else next.root = newSplit
-    ensureTabGroupIds(next.root, config.root)
-    stageApi?.captureBefore('pointer')
-    config = next
+  }
+
+  function handleUngroupTabs(paneId, groupId = null) {
+    const api = pinOpen && pinStageApi ? pinStageApi : stageApi
+    const layout = groupId
+      ? groupingLayoutFor(groupId, false)
+      : pinOpen && pinStageApi && findPaneById(pinConfig?.root, paneId)
+        ? pinConfig
+        : config
+    if (!layout?.root) return
+    const pane = findPaneById(layout.root, paneId)
+    const next = togglePaneGrouping(layout, paneId, groupingOpts(paneId, api))
+    if (!next) {
+      if (pane && pane.tabs.length > 1) api?.triggerShake?.(paneId)
+      return
+    }
+    api?.captureBefore?.('pointer')
+    if (groupId) applyGroupingLayout(groupId, false, next)
+    else if (layout === pinConfig) applyGroupingLayout(null, true, next)
+    else applyGroupingLayout(null, false, next)
+  }
+
+  function handleTogglePaneGroup() {
+    const api = pinOpen && pinStageApi ? pinStageApi : stageApi
+    const target = api?.getFocusedGroupingPane?.() ?? {
+      paneId: api?.getFocusedPaneId?.(),
+      groupId: null,
+    }
+    if (!target?.paneId) return
+    handleUngroupTabs(target.paneId, target.groupId ?? null)
+  }
+
+  function handleLeavePaneGroup() {
+    const api = pinOpen && pinStageApi ? pinStageApi : stageApi
+    const target = api?.getFocusedGroupingPane?.() ?? {
+      paneId: api?.getFocusedPaneId?.(),
+      groupId: null,
+    }
+    if (!target?.paneId) return
+    const layout = target.groupId
+      ? groupingLayoutFor(target.groupId, false)
+      : pinOpen && pinStageApi && findPaneById(pinConfig?.root, target.paneId)
+        ? pinConfig
+        : config
+    if (!layout?.root) return
+    const next = leavePaneGroup(layout, target.paneId, groupingOpts(target.paneId, api))
+    if (!next) {
+      api?.triggerShake?.(target.paneId)
+      return
+    }
+    api?.captureBefore?.('keyboard')
+    if (target.groupId) applyGroupingLayout(target.groupId, false, next)
+    else if (layout === pinConfig) applyGroupingLayout(null, true, next)
+    else applyGroupingLayout(null, false, next)
   }
 
   function handleGroupPinView(groupId, paneId, viewId) {
@@ -2888,6 +3097,7 @@
     const grp = findFirstTabGroup(nextPin.root)
     grp.tabs.push(viewId)
     grp.activeTabIndex = grp.tabs.length - 1
+    if (grp.tabs.length > 1 && grp.grouped === false) delete grp.grouped
     pinConfig = nextPin
     if (!wasOpen) presentPinOpen(sourceRect)
   }
@@ -3023,6 +3233,7 @@
     if (!p) return
     p.tabs.push(newId)
     p.activeTabIndex = p.tabs.length - 1
+    if (p.tabs.length > 1 && p.grouped === false) delete p.grouped
     ensureTabGroupIds(next.root, gcfg.root)
     handleGroupConfigChange(groupId, next)
   }
@@ -3442,6 +3653,12 @@
           label: 'New Group Tab',
           icon: 'layers',
           onSelect: () => handleNewGroupTab(info.paneId, info.groupId, null)
+        },
+        {
+          id: 'ctx-toggle-group',
+          label: isPaneGrouped(pane) ? (pane.tabs.length > 1 ? 'Ungroup Tabs' : 'Ungroup Pane') : 'Group Pane',
+          icon: 'layers',
+          onSelect: () => handleUngroupTabs(info.paneId, info.groupId ?? null)
         }
       ])
       return
@@ -3449,6 +3666,12 @@
 
     openContextMenuAt(info.x, info.y, 'Tab settings', [
       { id: 'ctx-new-tab', label: 'New Tab', icon: 'plus', onSelect: () => contextAddTab(info.groupId, pane) },
+      {
+        id: 'ctx-toggle-group-bar',
+        label: isPaneGrouped(pane) ? (pane.tabs.length > 1 ? 'Ungroup Tabs' : 'Ungroup Pane') : 'Group Pane',
+        icon: 'layers',
+        onSelect: () => handleUngroupTabs(info.paneId, info.groupId ?? null)
+      },
       {
         id: 'ctx-new-group',
         label: 'New Group Tab',
@@ -3519,7 +3742,7 @@
 <box
   {@attach attachRoot}
   objectName="horizon-root"
-  class={`relative flex flex-col w-full h-full pt-[6px] pb-[6px] gap-[6px] bg-[${HL.layer0}] overflow-hidden`}
+  class={`relative flex flex-row w-full h-full pt-[6px] pb-[6px] gap-[6px] pl-[6px] pr-[6px] bg-[${HL.layer0}] overflow-hidden`}
   oncontextmenu={(ev) => contextWorkspaceMenu(ev)}>
   <text objectName="formula-probe-snappy" class="absolute w-0 h-0 opacity-0 pointer-events-none">{formulaProbeSnappy.toFixed(6)}</text>
   <text objectName="formula-probe-duration" class="absolute w-0 h-0 opacity-0 pointer-events-none">{String(tabMotion.durationMs)}</text>
@@ -3539,9 +3762,64 @@
       class="absolute object-cover pointer-events-none" />
   {/if}
 
-  <!-- Top workspace bar (logo, navigator toggle, workspace tabs, stats, settings, inspector toggle) -->
-  <box
-    objectName="telemetry-bar"
+  <!-- Workbench wrapper: lens rail frames top bar, navigator, and stage; right sidebar stays outside. -->
+  <box objectName="workbench-shell" class="relative flex flex-row flex-1 min-h-0 min-w-0 w-full gap-[6px]">
+    <box
+      objectName="shell-rail"
+      aria-label="Lenses"
+      class="relative flex flex-col items-center gap-1 shrink-0 h-full w-10 pr-[6px] py-1">
+      <button
+        objectName="rail-agent"
+        aria-label="Agent lens"
+        aria-current={activeLens === 'agent' ? 'page' : undefined}
+        class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === 'agent'
+          ? isGlass
+            ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]`
+            : 'border-[var(--hl-frame)]/55 bg-[var(--hl-tab-active-bg)]'
+          : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
+        onclick={() => selectLens('agent')}>
+        {#if activeLens === 'agent'}
+          <box class="absolute left-[-4px] top-[7px] w-[2px] h-[18px] rounded-full bg-[var(--hl-accent)]" />
+        {/if}
+        <icon
+          name={AGENT_LENS.icon}
+          class={`w-3.5 h-3.5 shrink-0 ${activeLens === 'agent' ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
+      </button>
+      <box class="w-5 h-px shrink-0 my-[2px] bg-[var(--hl-frame)]/45" />
+      {#each lenses as lens (lens.id)}
+        <button
+          objectName={`rail-${lens.id}`}
+          aria-label={`${lens.label} lens`}
+          aria-current={activeLens === lens.id ? 'page' : undefined}
+          class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === lens.id
+            ? isGlass
+              ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]`
+              : 'border-[var(--hl-frame)]/55 bg-[var(--hl-tab-active-bg)]'
+            : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
+          onclick={() => selectLens(lens.id)}>
+          {#if activeLens === lens.id}
+            <box class="absolute left-[-4px] top-[7px] w-[2px] h-[18px] rounded-full bg-[var(--hl-accent)]" />
+          {/if}
+          <icon
+            name={lens.icon}
+            class={`w-3.5 h-3.5 shrink-0 ${activeLens === lens.id ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
+        </button>
+      {/each}
+      <box class="flex-1 min-h-0" />
+      <button
+        objectName="rail-new-lens"
+        aria-label="New lens"
+        class={`flex items-center justify-center w-8 h-8 rounded-[7px] border border-transparent shrink-0 ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
+        onclick={createCustomLens}>
+        <icon name="plus" class="w-3.5 h-3.5 shrink-0 text-[var(--hl-muted)]" />
+      </button>
+    </box>
+    <box
+      objectName="workbench-main"
+      class={`relative flex flex-col flex-1 min-h-0 min-w-0 gap-[6px] ${activeLens === 'agent' ? 'hidden' : ''}`}>
+      <!-- Top workspace bar (logo, navigator toggle, workspace tabs, stats, settings, inspector toggle) -->
+      <box
+        objectName="telemetry-bar"
     class={`relative flex flex-row items-center gap-1 h-6 min-h-[24px] shrink-0 pl-1 pr-[6px] min-w-0 cursor-default ${titlebarBarClass}`}
     oncontextmenu={(ev) => contextRegionMenu(ev, 'bottom')}
     onpointerdown={titlebarPointerDown}
@@ -3681,40 +3959,8 @@
       <icon name="panel-right" class={`w-3 h-3 ${rightOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
     </button>
   </box>
-  <!-- Middle shell row: [Lens rail] [Lens sidebar] [Workspace area] [Inspector sidebar] -->
-  <box class="relative flex flex-row flex-1 min-h-0 min-w-0 w-full px-[6px]">
-    <box
-      objectName="shell-rail"
-      aria-label="Lenses"
-      class="relative flex flex-col items-center gap-1 shrink-0 h-full w-10 pr-[6px] py-1">
-      {#each LENSES as lens (lens.id)}
-        <button
-          objectName={`rail-${lens.id}`}
-          aria-label={`${lens.label} lens`}
-          aria-current={activeLens === lens.id ? 'page' : undefined}
-          class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === lens.id
-            ? isGlass
-              ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]`
-              : 'border-[var(--hl-frame)]/55 bg-[var(--hl-tab-active-bg)]'
-            : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
-          onclick={() => selectLens(lens.id)}>
-          {#if activeLens === lens.id}
-            <box class="absolute left-[-4px] top-[7px] w-[2px] h-[18px] rounded-full bg-[var(--hl-accent)]" />
-          {/if}
-          <icon
-            name={lens.icon}
-            class={`w-3.5 h-3.5 shrink-0 ${activeLens === lens.id ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
-        </button>
-      {/each}
-      <box class="flex-1 min-h-0" />
-      <button
-        objectName="rail-new-window"
-        aria-label="New window intent"
-        class={`flex items-center justify-center w-8 h-8 rounded-[7px] border border-transparent shrink-0 ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-        onclick={openWindowIntent}>
-        <icon name="plus" class="w-3.5 h-3.5 shrink-0 text-[var(--hl-muted)]" />
-      </button>
-    </box>
+  <!-- Middle row: [Lens sidebar] [Workspace area] -->
+  <box class="relative flex flex-row flex-1 min-h-0 min-w-0 w-full">
     {#if leftOpen || leftW > 0.5}
       <box objectName="sidebar-left-slot" class={`relative shrink-0 h-full ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : leftW}>
       <box
@@ -3971,7 +4217,7 @@
           onGroupPinView={handleGroupPinView}
           onGroupSplitView={handleGroupSplitView}
           onCrossBoundaryDrop={handleCrossBoundaryDrop}
-          onUngroupTabs={handleUngroupTabs} />
+          onUngroupTabs={(paneId) => handleUngroupTabs(paneId)} />
       </box>
     </box>
 
@@ -4036,6 +4282,7 @@
           onSplitPane={handlePinSplitPane}
           onInsertPaneAtGutter={handlePinInsertPaneAtGutter}
           onAddTab={handlePinAddTab}
+          onUngroupTabs={(paneId) => handleUngroupTabs(paneId)}
           onCloseTab={handlePinCloseTab}
           onClosePane={applyPinClosePane}
           onRequestClosePane={requestClosePane}

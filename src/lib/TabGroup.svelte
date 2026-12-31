@@ -597,13 +597,7 @@
 		}
 		const target = event.target as HTMLElement | null;
 		if (target?.closest('button, input')) return;
-		onPointerTabDragStart(
-			event,
-			config,
-			[tabId],
-			'tab',
-			event.currentTarget as HTMLElement
-		);
+		onPointerTabDragStart(event, config, [tabId], 'tab', event.currentTarget as HTMLElement);
 	}
 
 	function handleBarPointerDown(event: PointerEvent) {
@@ -703,6 +697,7 @@
 		void collapseInactiveTabs;
 		void singleTabFullWidth;
 		void hideTabBar;
+		void config.grouped;
 		schedulePillSync(!pillPlaced || !shouldAnimateTab(motion));
 	});
 
@@ -856,7 +851,7 @@
 	}}
 	onfocusin={() => onActivate?.(config)}
 >
-	{#if !hideTabBar}
+	{#if !hideTabBar && config.grouped !== false}
 		<div class="{baseClass}__tab-bar">
 			{#if tabCycleButtons && config.tabs.length > 1}
 				<div class="{baseClass}__tab-cycle">
@@ -899,168 +894,210 @@
 					data-overflow-right={overflowRight > 0 ? 'true' : undefined}
 				>
 					<!-- Tab list - roving tabindex on active tab, arrow-key navigation on container. -->
-				<div
-					bind:this={tabsEl}
-					role="tablist"
-					aria-label="Pane tabs"
-					tabindex={config.tabs.length === 0 ? 0 : undefined}
-					class="{baseClass}__tabs"
-					onkeydown={handleKeyDown}
-					onwheel={handleTabsWheel}
-				>
-					{#if onPointerTabDragStart}
-						<div
-							class="{baseClass}__active-pill{pill.animate
-								? ''
-								: ` ${baseClass}__active-pill--snap`}"
-							aria-hidden="true"
-							style={pill.visible
-								? `transform: translate3d(${pill.x}px, 0, 0); width: ${pill.w}px;`
-								: 'opacity: 0;'}
-						></div>
-					{/if}
-					{#each config.tabs as tabId, index (tabId)}
-						{@const tab = views.get(tabId)}
-						{@const isActive = index === config.activeTabIndex}
-						{@const isFirst = index === 0}
-						{@const isPrevActive = index > 0 && config.activeTabIndex === index - 1}
-						{@const panelExists = mountedViewIds
-							? mountedViewIds.has(tabId)
-							: keepAlive
-								? visitedTabs.has(tabId)
-								: isActive}
-						{#if showDragChrome}
+					<div
+						bind:this={tabsEl}
+						role="tablist"
+						aria-label="Pane tabs"
+						tabindex={config.tabs.length === 0 ? 0 : undefined}
+						class="{baseClass}__tabs"
+						onkeydown={handleKeyDown}
+						onwheel={handleTabsWheel}
+					>
+						{#if onPointerTabDragStart}
 							<div
-								class="{baseClass}__tab-drop-hint {baseClass}__tab-drop-hint--{index}{hoverData
-									?.target.tabIndex === index
-									? ` ${baseClass}__tab-drop-hint--hover`
-									: ''}"
+								class="{baseClass}__active-pill{pill.animate
+									? ''
+									: ` ${baseClass}__active-pill--snap`}"
 								aria-hidden="true"
-							></div>
-							<div
-								class="{baseClass}__tab-drop-zone {baseClass}__tab-drop-zone--{index}"
-								aria-hidden="true"
-								ondragenter={(event) => handleDragOver(event, { tabIndex: index })}
-								ondragover={(event) => handleDragOver(event, { tabIndex: index })}
-								ondragleave={handleDragLeave}
+								style={pill.visible
+									? `transform: translate3d(${pill.x}px, 0, 0); width: ${pill.w}px;`
+									: 'opacity: 0;'}
 							></div>
 						{/if}
-						<!-- Visual chip; the inner [role=tab] owns keyboard activation. -->
-						<!-- svelte-ignore a11y_click_events_have_key_events -->
-						<!-- svelte-ignore a11y_no_static_element_interactions -->
-						<div
-							class="{baseClass}__tab{isActive ? ` ${baseClass}__tab--active` : ''}"
-							role="presentation"
-							data-view-id={tabId}
-							data-tone={tab?.tone ?? 'accent'}
-							data-busy={tab?.busy ? 'true' : undefined}
-							data-hl-group={tab?.isGroup ? '' : undefined}
-							data-tab-inactive={!isActive ? '' : undefined}
-							data-hl-tab-collapsed={collapseInactiveTabs && !isActive && rename?.tabId !== tabId
-								? ''
-								: undefined}
-							data-hl-tab-first={isFirst ? '' : undefined}
-							data-hl-prev-active={isPrevActive ? '' : undefined}
-							data-hl-dragging-source={draggingTabIds?.has(tabId) ? 'true' : undefined}
-							data-hl-enter={tabEnterMarks.has(tabId) ? '' : undefined}
-							title={collapseInactiveTabs && !isActive ? tab?.title : undefined}
-							onanimationend={(event) => onTabEnterAnimationEnd(tabId, event)}
-							draggable={!onPointerTabDragStart && !disableDrag && !config.locked}
-							onpointerdown={(event) => handleTabPointerDown(event, tabId)}
-							onauxclick={(event) => {
-								if (event.button === 1 && onCloseTab && tab?.closable !== false) {
-									event.preventDefault();
-									event.stopPropagation();
-									void requestCloseTab(tabId, 'pointer');
-								}
-							}}
-							ondragstart={(event) => startTabDrag(event, [tabId])}
-							onclick={() => {
-								config.activeTabIndex = index;
-								onActivate?.(config);
-							}}
-							ondblclick={() => beginRename(tabId)}
-						>
+						{#each config.tabs as tabId, index (tabId)}
+							{@const tab = views.get(tabId)}
+							{@const isActive = index === config.activeTabIndex}
+							{@const isFirst = index === 0}
+							{@const isPrevActive = index > 0 && config.activeTabIndex === index - 1}
+							{@const panelExists = mountedViewIds
+								? mountedViewIds.has(tabId)
+								: keepAlive
+									? visitedTabs.has(tabId)
+									: isActive}
+							{#if showDragChrome}
+								<div
+									class="{baseClass}__tab-drop-hint {baseClass}__tab-drop-hint--{index}{hoverData
+										?.target.tabIndex === index
+										? ` ${baseClass}__tab-drop-hint--hover`
+										: ''}"
+									aria-hidden="true"
+								></div>
+								<div
+									class="{baseClass}__tab-drop-zone {baseClass}__tab-drop-zone--{index}"
+									aria-hidden="true"
+									ondragenter={(event) => handleDragOver(event, { tabIndex: index })}
+									ondragover={(event) => handleDragOver(event, { tabIndex: index })}
+									ondragleave={handleDragLeave}
+								></div>
+							{/if}
+							<!-- Visual chip; the inner [role=tab] owns keyboard activation. -->
+							<!-- svelte-ignore a11y_click_events_have_key_events -->
+							<!-- svelte-ignore a11y_no_static_element_interactions -->
 							<div
-								id="{effectiveUid}-tab-{index}"
-								role="tab"
-								aria-selected={isActive}
-								aria-controls={panelExists ? `${effectiveUid}-panel-${index}` : undefined}
-								aria-busy={tab?.busy ? 'true' : undefined}
-								class="{baseClass}__tab-hit"
+								class="{baseClass}__tab{isActive ? ` ${baseClass}__tab--active` : ''}"
+								role="presentation"
 								data-view-id={tabId}
-								tabindex={isActive ? 0 : -1}
-								onclick={(event) => {
-									event.stopPropagation();
+								data-tone={tab?.tone ?? 'accent'}
+								data-busy={tab?.busy ? 'true' : undefined}
+								data-hl-group={tab?.isGroup ? '' : undefined}
+								data-tab-inactive={!isActive ? '' : undefined}
+								data-hl-tab-collapsed={collapseInactiveTabs && !isActive && rename?.tabId !== tabId
+									? ''
+									: undefined}
+								data-hl-tab-first={isFirst ? '' : undefined}
+								data-hl-prev-active={isPrevActive ? '' : undefined}
+								data-hl-dragging-source={draggingTabIds?.has(tabId) ? 'true' : undefined}
+								data-hl-enter={tabEnterMarks.has(tabId) ? '' : undefined}
+								title={collapseInactiveTabs && !isActive ? tab?.title : undefined}
+								onanimationend={(event) => onTabEnterAnimationEnd(tabId, event)}
+								draggable={!onPointerTabDragStart && !disableDrag && !config.locked}
+								onpointerdown={(event) => handleTabPointerDown(event, tabId)}
+								onauxclick={(event) => {
+									if (event.button === 1 && onCloseTab && tab?.closable !== false) {
+										event.preventDefault();
+										event.stopPropagation();
+										void requestCloseTab(tabId, 'pointer');
+									}
+								}}
+								ondragstart={(event) => startTabDrag(event, [tabId])}
+								onclick={() => {
 									config.activeTabIndex = index;
 									onActivate?.(config);
 								}}
-								ondblclick={(event) => {
-									event.stopPropagation();
-									beginRename(tabId);
-								}}
-								onkeydown={(event) => handleTabActivateKey(event, index)}
+								ondblclick={() => beginRename(tabId)}
 							>
-								{#if tab?.busy}
-									<span class="{baseClass}__tab-spinner" aria-hidden="true"></span>
-								{:else if tab?.icon}
-									<span class="{baseClass}__tab-icon" aria-hidden="true">
-										{@render tab.icon()}
-									</span>
-								{:else if collapseInactiveTabs}
-									<span class="{baseClass}__tab-mark" aria-hidden="true">{tabMark(tab?.title)}</span
-									>
-								{/if}
-								<div class="{baseClass}__tab-label">
-									<div class="{baseClass}__tab-label-inner">
-										{#if rename?.tabId === tabId}
-											<input
-												class="{baseClass}__tab-rename"
-												bind:this={renameInput}
-												bind:value={rename.draft}
-												aria-label="Rename tab"
-												onclick={(event) => event.stopPropagation()}
-												ondblclick={(event) => event.stopPropagation()}
-												onkeydown={(event) => {
-													event.stopPropagation();
-													if (event.key === 'Enter') {
-														event.preventDefault();
-														commitRename();
-													} else if (event.key === 'Escape') {
-														event.preventDefault();
-														cancelRename();
-													}
-												}}
-												onblur={commitRename}
-											/>
-										{:else}
-											<span class="{baseClass}__tab-title">{tab?.title}</span>
-										{/if}
-										{#if tab?.badge !== undefined && tab?.badge !== ''}
-											<span class="{baseClass}__tab-badge">{tab.badge}</span>
-										{/if}
+								<div
+									id="{effectiveUid}-tab-{index}"
+									role="tab"
+									aria-selected={isActive}
+									aria-controls={panelExists ? `${effectiveUid}-panel-${index}` : undefined}
+									aria-busy={tab?.busy ? 'true' : undefined}
+									class="{baseClass}__tab-hit"
+									data-view-id={tabId}
+									tabindex={isActive ? 0 : -1}
+									onclick={(event) => {
+										event.stopPropagation();
+										config.activeTabIndex = index;
+										onActivate?.(config);
+									}}
+									ondblclick={(event) => {
+										event.stopPropagation();
+										beginRename(tabId);
+									}}
+									onkeydown={(event) => handleTabActivateKey(event, index)}
+								>
+									{#if tab?.busy}
+										<span class="{baseClass}__tab-spinner" aria-hidden="true"></span>
+									{:else if tab?.icon}
+										<span class="{baseClass}__tab-icon" aria-hidden="true">
+											{@render tab.icon()}
+										</span>
+									{:else if collapseInactiveTabs}
+										<span class="{baseClass}__tab-mark" aria-hidden="true"
+											>{tabMark(tab?.title)}</span
+										>
+									{/if}
+									<div class="{baseClass}__tab-label">
+										<div class="{baseClass}__tab-label-inner">
+											{#if rename?.tabId === tabId}
+												<input
+													class="{baseClass}__tab-rename"
+													bind:this={renameInput}
+													bind:value={rename.draft}
+													aria-label="Rename tab"
+													onclick={(event) => event.stopPropagation()}
+													ondblclick={(event) => event.stopPropagation()}
+													onkeydown={(event) => {
+														event.stopPropagation();
+														if (event.key === 'Enter') {
+															event.preventDefault();
+															commitRename();
+														} else if (event.key === 'Escape') {
+															event.preventDefault();
+															cancelRename();
+														}
+													}}
+													onblur={commitRename}
+												/>
+											{:else}
+												<span class="{baseClass}__tab-title">{tab?.title}</span>
+											{/if}
+											{#if tab?.badge !== undefined && tab?.badge !== ''}
+												<span class="{baseClass}__tab-badge">{tab.badge}</span>
+											{/if}
+										</div>
 									</div>
 								</div>
-							</div>
-							{#if expandedSingleTabInlineChrome && isActive}
-								<div
-									class="{baseClass}__tab-toolbar"
-									role="presentation"
-									onclick={(event) => event.stopPropagation()}
-									ondblclick={(event) => event.stopPropagation()}
-								>
-									{#if inlinePaneChrome && ((tab?.tabControls?.length ?? 0) > 0 || activeTabControls.length > 0)}
-										<div class="{baseClass}__tab-controls">
+								{#if expandedSingleTabInlineChrome && isActive}
+									<div
+										class="{baseClass}__tab-toolbar"
+										role="presentation"
+										onclick={(event) => event.stopPropagation()}
+										ondblclick={(event) => event.stopPropagation()}
+									>
+										{#if inlinePaneChrome && ((tab?.tabControls?.length ?? 0) > 0 || activeTabControls.length > 0)}
+											<div class="{baseClass}__tab-controls">
+												{#each tab?.tabControls ?? [] as control (control)}
+													<span class="{baseClass}__tab-control">
+														{@render control(tabId)}
+													</span>
+												{/each}
+												{#each activeTabControls as control (control)}
+													<span class="{baseClass}__tab-control">
+														{@render control(tabId)}
+													</span>
+												{/each}
+											</div>
+										{/if}
+										{#if inlinePaneChrome && onCloseTab && tab?.closable !== false}
+											<button
+												type="button"
+												class="{baseClass}__tab-close"
+												aria-label={tab?.title ? `Close tab: ${tab.title}` : 'Close tab'}
+												title="Close tab"
+												onclick={(event) => {
+													event.stopPropagation();
+													void requestCloseTab(tabId, 'pointer');
+												}}
+												ondblclick={(event) => event.stopPropagation()}
+											>
+												<Icon name="x" size={12} strokeWidth={2} />
+											</button>
+										{/if}
+										<div class="{baseClass}__tab-bar-actions {baseClass}__tab-bar-actions--in-tab">
+											{@render trailingBarActions()}
+										</div>
+									</div>
+								{:else}
+									{#if inlinePaneChrome && ((tab?.tabControls?.length ?? 0) > 0 || (isActive && activeTabControls.length > 0))}
+										<div
+											class="{baseClass}__tab-controls"
+											role="presentation"
+											onclick={(event) => event.stopPropagation()}
+											ondblclick={(event) => event.stopPropagation()}
+										>
 											{#each tab?.tabControls ?? [] as control (control)}
 												<span class="{baseClass}__tab-control">
 													{@render control(tabId)}
 												</span>
 											{/each}
-											{#each activeTabControls as control (control)}
-												<span class="{baseClass}__tab-control">
-													{@render control(tabId)}
-												</span>
-											{/each}
+											{#if isActive}
+												{#each activeTabControls as control (control)}
+													<span class="{baseClass}__tab-control">
+														{@render control(tabId)}
+													</span>
+												{/each}
+											{/if}
 										</div>
 									{/if}
 									{#if inlinePaneChrome && onCloseTab && tab?.closable !== false}
@@ -1078,69 +1115,28 @@
 											<Icon name="x" size={12} strokeWidth={2} />
 										</button>
 									{/if}
-									<div class="{baseClass}__tab-bar-actions {baseClass}__tab-bar-actions--in-tab">
-										{@render trailingBarActions()}
-									</div>
-								</div>
-							{:else}
-								{#if inlinePaneChrome && ((tab?.tabControls?.length ?? 0) > 0 || (isActive && activeTabControls.length > 0))}
-									<div
-										class="{baseClass}__tab-controls"
-										role="presentation"
-										onclick={(event) => event.stopPropagation()}
-										ondblclick={(event) => event.stopPropagation()}
-									>
-										{#each tab?.tabControls ?? [] as control (control)}
-											<span class="{baseClass}__tab-control">
-												{@render control(tabId)}
-											</span>
-										{/each}
-										{#if isActive}
-											{#each activeTabControls as control (control)}
-												<span class="{baseClass}__tab-control">
-													{@render control(tabId)}
-												</span>
-											{/each}
-										{/if}
-									</div>
 								{/if}
-								{#if inlinePaneChrome && onCloseTab && tab?.closable !== false}
-									<button
-										type="button"
-										class="{baseClass}__tab-close"
-										aria-label={tab?.title ? `Close tab: ${tab.title}` : 'Close tab'}
-										title="Close tab"
-										onclick={(event) => {
-											event.stopPropagation();
-											void requestCloseTab(tabId, 'pointer');
-										}}
-										ondblclick={(event) => event.stopPropagation()}
-									>
-										<Icon name="x" size={12} strokeWidth={2} />
-									</button>
-								{/if}
-							{/if}
-						</div>
-					{/each}
-					{#if showDragChrome}
-						<div
-							class="{baseClass}__tab-drop-hint {baseClass}__tab-drop-hint--{config.tabs
-								.length} {baseClass}__tab-drop-hint--end{hoverData?.target.tabIndex ===
-							config.tabs.length
-								? ` ${baseClass}__tab-drop-hint--hover`
-								: ''}"
-							aria-hidden="true"
-						></div>
-						<div
-							class="{baseClass}__tab-drop-zone {baseClass}__tab-drop-zone--{config.tabs
-								.length} {baseClass}__tab-drop-zone--end"
-							aria-hidden="true"
-							ondragenter={(event) => handleDragOver(event, { tabIndex: config.tabs.length })}
-							ondragover={(event) => handleDragOver(event, { tabIndex: config.tabs.length })}
-							ondragleave={handleDragLeave}
-						></div>
-					{/if}
-				</div>
+							</div>
+						{/each}
+						{#if showDragChrome}
+							<div
+								class="{baseClass}__tab-drop-hint {baseClass}__tab-drop-hint--{config.tabs
+									.length} {baseClass}__tab-drop-hint--end{hoverData?.target.tabIndex ===
+								config.tabs.length
+									? ` ${baseClass}__tab-drop-hint--hover`
+									: ''}"
+								aria-hidden="true"
+							></div>
+							<div
+								class="{baseClass}__tab-drop-zone {baseClass}__tab-drop-zone--{config.tabs
+									.length} {baseClass}__tab-drop-zone--end"
+								aria-hidden="true"
+								ondragenter={(event) => handleDragOver(event, { tabIndex: config.tabs.length })}
+								ondragover={(event) => handleDragOver(event, { tabIndex: config.tabs.length })}
+								ondragleave={handleDragLeave}
+							></div>
+						{/if}
+					</div>
 
 					{#if closingTabs.length > 0}
 						{#each closingTabs as clone (clone.key)}

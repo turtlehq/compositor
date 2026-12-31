@@ -50,6 +50,7 @@
 		type ResizerRect
 	} from './rectSolver.ts';
 	import { commitDropHover, computeDropHover, type DropHoverResult } from './core/dropHover.ts';
+	import { isPaneGrouped, paneTabBarHeight } from './core/grouping.ts';
 	import {
 		applySplitRatio,
 		equalizeSplitRatio,
@@ -1310,11 +1311,16 @@
 		);
 	}
 
+	function tabBarHeightForPane(pane: PaneRect): number {
+		if (hideTabBar) return 0;
+		return paneTabBarHeight(pane.config, metrics.tabBarH);
+	}
+
 	function contentRectForActivePane(p: PaneRect): Rect {
 		return contentRectForPane(p, {
 			panePadding: surface === 'card' ? 0 : metrics.gap,
 			borderWidth: 1,
-			tabBarHeight: hideTabBar ? 0 : metrics.tabBarH,
+			tabBarHeight: tabBarHeightForPane(p),
 			headerGap: surface === 'card' ? 0 : metrics.gap,
 			toolbarHeight: hasToolbarForActivePane(p) ? metrics.toolbarH : 0,
 			contentInsetSide: surface === 'card' && cardContentInset ? metrics.cardGap : 0,
@@ -2005,7 +2011,7 @@
 
 	function dragBodyRectForPane(pane: PaneRect): { x: number; y: number; w: number; h: number } {
 		const pad = surface === 'card' ? 0 : metrics.gap;
-		const tabOffset = hideTabBar ? 0 : 1 + pad + metrics.tabBarH;
+		const tabOffset = hideTabBar || !isPaneGrouped(pane.config) ? 0 : 1 + pad + metrics.tabBarH;
 		return {
 			x: pane.x,
 			y: pane.y + tabOffset,
@@ -2273,7 +2279,11 @@
 								? contentRectForPane(owner.pane, {
 										panePadding: surface === 'card' ? 0 : metrics.gap,
 										borderWidth: 1,
-										tabBarHeight: hideTabBar ? 0 : metrics.tabBarH,
+										tabBarHeight: owner
+											? tabBarHeightForPane(owner.pane)
+											: hideTabBar
+												? 0
+												: metrics.tabBarH,
 										headerGap: surface === 'card' ? 0 : metrics.gap,
 										toolbarHeight: hasToolbarForActivePane(owner.pane) ? metrics.toolbarH : 0,
 										contentInsetSide: surface === 'card' && cardContentInset ? metrics.cardGap : 0,

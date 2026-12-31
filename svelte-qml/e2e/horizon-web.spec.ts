@@ -1301,3 +1301,26 @@ test('default web build leaves horizonFormulas unset', async ({ page }) => {
 	);
 	expect(exposed).toBe(false);
 });
+
+test('Super+G toggles pane grouping and hides the ungrouped tab bar', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	await expect(at(page, 'tabbar-p-top')).toBeVisible();
+	await at(page, 'tab-v-top').click();
+	await page.keyboard.press('Meta+g');
+	await expect(at(page, 'tabbar-p-top')).toHaveCount(0);
+	await expect(at(page, 'pane-well-p-top')).toBeVisible();
+	await page.keyboard.press('Meta+g');
+	await expect(at(page, 'tabbar-p-top')).toBeVisible();
+
+	await at(page, 'tab-v-main').click();
+	await page.keyboard.press('Meta+g');
+	await expect(at(page, 'pane-count')).toHaveText('4 panes');
+	await expect(at(page, 'tabbar-p-main')).toBeVisible();
+
+	expect(errors).toEqual([]);
+});

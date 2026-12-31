@@ -1,12 +1,14 @@
 // Pure-TS, QV4-safe (ES2020) pointer drop decision logic (ADR-0010, ADR-0012).
 // Renderers measure their own tabs and pass stage-local rectangles in.
 
+import { groupPaneIfNeeded, isPaneGrouped, nearestPaneSide } from './grouping.ts';
 import { paneMidpoint } from './operations.ts';
 import {
 	canSplitRect,
 	hitTestLayout,
 	type PaneRect,
 	type Rect,
+	type TabBarHeightOption,
 	type ToolbarHeightOption,
 	type ToolbarSide
 } from './rectSolver.ts';
@@ -35,7 +37,7 @@ export interface DropHoverInput {
 	dragTabCount: number;
 	panePadding: number;
 	borderWidth?: number;
-	tabBarHeight: number;
+	tabBarHeight: TabBarHeightOption;
 	gap: number;
 	minPaneW: number;
 	minPaneH: number;
@@ -101,10 +103,14 @@ export function computeTabInsertSlot(
  */
 export function computeDropHover(input: DropHoverInput): DropHoverResult | null {
 	const borderWidth = input.borderWidth !== undefined ? input.borderWidth : 1;
+	const rawTabBar = input.tabBarHeight;
 	const hit = hitTestLayout(input.panes, input.point, {
 		panePadding: input.panePadding,
 		borderWidth,
-		tabBarHeight: input.tabBarHeight,
+		tabBarHeight: (pane) => {
+			const base = typeof rawTabBar === 'function' ? rawTabBar(pane) : rawTabBar;
+			return isPaneGrouped(pane.config) ? base : 0;
+		},
 		toolbarHeight: input.toolbarHeight,
 		toolbarSide: input.toolbarSide
 	});
@@ -133,8 +139,16 @@ export function computeDropHover(input: DropHoverInput): DropHoverResult | null 
 		};
 	}
 
-	if (hit.kind === 'edge') {
-		const side = hit.side;
+	let kind: 'tabbar' | 'edge' | 'center' = hit.kind === 'toolbar' ? 'center' : hit.kind;
+	let side = hit.kind === 'edge' ? hit.side : undefined;
+	// Ungrouped panes have no tab strip; a body drop splits instead of joining.
+	if (kind === 'center' && !isPaneGrouped(pane.config)) {
+		kind = 'edge';
+		side = nearestPaneSide(pane, input.point);
+	}
+
+	if (kind === 'edge') {
+		if (!side) return null;
 		// Do not split a single-tab pane (or whole-group drag) onto itself.
 		if (
 			pane.config === input.sourceTabGroup &&
@@ -158,7 +172,7 @@ export function computeDropHover(input: DropHoverInput): DropHoverResult | null 
 		return { pane, kind: 'edge', side, ghostRect, blocked };
 	}
 
-	// Center drop merges into another pane.
+	// Center drop merges into another grouped pane.
 	if (pane.config === input.sourceTabGroup) return null;
 	return {
 		pane,
@@ -238,6 +252,7 @@ export function commitDropHover(input: DropCommitInput): DropCommitResult {
 			simplifyTabGroup(source, nodeParentMap, input.config);
 		}
 
+		groupPaneIfNeeded(dest);
 		const targetIdx =
 			hover.kind === 'tabbar'
 				? hover.tabIndex !== undefined
@@ -270,6 +285,7 @@ export function commitDropHover(input: DropCommitInput): DropCommitResult {
 		} else {
 			simplifyTabGroup(source, nodeParentMap, input.config);
 		}
+		if (source.tabs.length > 1) groupPaneIfNeeded(source);
 
 		const updatedParentMap = input.config.root
 			? buildNodeParentMap(input.config.root)

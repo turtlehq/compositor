@@ -105,3 +105,9 @@ Negative / costs:
 - `src/lib/HorizonLayout.svelte` — window keydown handler and popout lifecycle.
 - `src/routes/demoState.svelte.ts` — demo persistence keys.
 - `src/routes/WorkspaceBar.svelte` — the workspace (desktop) strip and its actions.
+
+## Addenda
+
+### 2026-12-30: pane grouping is not a nested group
+
+[ADR-0020](./0020-pane-grouping-grammar.md) adds grouped versus ungrouped as pane state. A grouped pane shows a tab bar. An ungrouped pane hides it. Nested `group:` layouts in this ADR stay layouts within a layout. The two nouns stay separate.

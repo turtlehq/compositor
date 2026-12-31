@@ -40,6 +40,12 @@ export interface TabGroupConfig {
 	// When true, the group's tabs cannot be dragged out and other tabs cannot
 	// be dropped into it. Persisted through cloneConfig/parseLayoutConfig.
 	locked?: boolean;
+
+	/**
+	 * Pane grouping (ADR-0020). Omitted or `true` means grouped and shows the
+	 * tab bar. `false` means ungrouped: one tab, no tab bar.
+	 */
+	grouped?: boolean;
 }
 
 export type NodeConfig = SplitConfig | TabGroupConfig;

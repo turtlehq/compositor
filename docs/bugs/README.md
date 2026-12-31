@@ -21,6 +21,7 @@ One file per fixed bug, so agents can learn from each other's mistakes. **Skim t
 | 2026-12-30 | [Horizon vendor core drifted after merge and every commit](2026-12-30-horizon-vendor-core-drift-and-merge-regression.md) | Check core smoke tests after history merges; stamp vendor bundles with the committed source subtree hash, not whole-repo HEAD |
 | 2026-12-30 | [Horizon QML nested menu and keyboard-delete clone already fail at efc940b4](2026-12-30-horizon-qml-nested-menu-and-keyboard-clone.md) | Rebuild named QML failures against the claimed-clean baseline before calling them a new regression |
 | 2026-12-30 | [Horizon QML hot reload crashes on the next modifier key](2026-12-30-horizon-qml-reload-alt-forwardto-crash.md) | `Window.activeFocusItem === listener` can fail after remount; do not write `Keys.forwardTo` onto the keys listener, and send a key in the reload test |
+| 2026-12-30 | [Legacy Super+G no-ops on panes without ids](2026-12-30-legacy-grouping-needs-pane-ids.md) | Layout commands that address a pane by `TabGroupConfig.id` must assign ids first; the renderer clone is not the host config |
 
 ## Writing one
 

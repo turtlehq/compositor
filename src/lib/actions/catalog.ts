@@ -142,6 +142,26 @@ export function buildLayoutActionCatalog(options: LayoutActionOptions): ActionDe
 	);
 
 	push({
+		id: 'pane.toggleGroup',
+		label: 'Toggle pane grouping',
+		category: 'layout',
+		chord: chord('pane.toggleGroup', { modifier: 'mod', key: 'g' }),
+		allowInContent: true,
+		keywords: ['group', 'ungroup', 'tab bar'],
+		run: () => layout()?.toggleActivePaneGroup()
+	});
+
+	push({
+		id: 'pane.leaveGroup',
+		label: 'Leave pane group',
+		category: 'layout',
+		chord: chord('pane.leaveGroup', { modifier: 'mod+alt', key: 'g' }),
+		allowInContent: true,
+		keywords: ['group', 'split', 'extract'],
+		run: () => layout()?.leaveActivePaneGroup()
+	});
+
+	push({
 		id: 'layout.splitRight',
 		label: 'Split right',
 		category: 'layout',

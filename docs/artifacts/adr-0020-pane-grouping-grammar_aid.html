@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ADR-0020 · Grouped by default, or ungrouped with no tab bar?</title>
+  <!--
+  Aid chrome: Turtle brand tokens, inlined from ~/turtle/company/brand/system/.
+  Product stage: Horizon --hl-* tokens matching DESIGN.md layers.
+  Companion to docs/adr/0020-pane-grouping-grammar.md.
+  A model of grouping state, not the running Stage.
+-->
+  <style>
+    :root {
+      color-scheme: light dark;
+      --grey-1: light-dark(#fbfbfb, #0c0c0c);
+      --grey-3: light-dark(#f5f5f5, #1a1a1a);
+      --grey-5: light-dark(#e0e0e0, #2e2e2e);
+      --grey-8: light-dark(#6b6b6b, #8f8f8f);
+      --grey-9: light-dark(#5c5c5c, #aeaeae);
+      --grey-11: light-dark(#161616, #fafafa);
+      --bg: var(--grey-1);
+      --bg-weak: var(--grey-3);
+      --text-strong: var(--grey-11);
+      --text: var(--grey-9);
+      --text-weak: var(--grey-8);
+      --border: var(--grey-5);
+      --link: light-dark(#3b5cf6, #4f8bff);
+      --brand: light-dark(#4f8a74, #7cbfa6);
+      --mono: "OpenMono", "Turtle Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --ease-out: cubic-bezier(.23, 1, .32, 1);
+      --hl-layer-0: light-dark(#ebebeb, #0c0c0c);
+      --hl-layer-1: light-dark(#e4e4e4, #141414);
+      --hl-layer-2: light-dark(#f5f5f5, #191919);
+      --hl-layer-3: light-dark(#fafafa, #222222);
+      --hl-layer-3-muted: light-dark(#efefef, #1c1c1c);
+      --hl-tab-active-bg: light-dark(#ffffff, #2b2b2b);
+      --hl-fg: light-dark(#161616, #fafafa);
+      --hl-muted: light-dark(#6b6b6b, #8f8f8f);
+      --hl-border-subtle: light-dark(#e0e0e0, #2e2e2e);
+      --hl-frame: light-dark(#c9c9c9, #444444);
+      --hl-pad: 6px;
+      --hl-tab-gap: 4px;
+      --hl-tab-h: 24px;
+      --hl-radius: 4px;
+      --hl-radius-2: 10px;
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.55 var(--sans)
+    }
+
+    main {
+      max-width: 1080px;
+      margin: auto;
+      padding: 24px 20px 48px
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 14px
+    }
+
+    h1 {
+      font: 600 19px var(--mono);
+      color: var(--text-strong);
+      margin: 0
+    }
+
+    p {
+      margin: 0 0 12px;
+      max-width: 74ch
+    }
+
+    .thesis {
+      color: var(--text-weak);
+      font-size: 14px
+    }
+
+    button {
+      font: 13px var(--mono);
+      color: var(--text-strong);
+      background: none;
+      border: 1px solid var(--border);
+      padding: 6px 11px;
+      cursor: pointer;
+      border-radius: 0
+    }
+
+    button[aria-pressed="true"] {
+      background: var(--text-strong);
+      color: var(--bg);
+      border-color: var(--text-strong)
+    }
+
+    button:hover {
+      border-color: var(--text-weak)
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--link);
+      outline-offset: 2px
+    }
+
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px
+    }
+
+    .label {
+      font: 11px var(--mono);
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: var(--text-weak);
+      margin: 0 0 6px
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(240px, .9fr);
+      gap: 20px;
+      align-items: start
+    }
+
+    @media (max-width:860px) {
+      .layout {
+        grid-template-columns: 1fr
+      }
+    }
+
+    .panel {
+      border: 1px solid var(--border);
+      padding: 14px;
+      background: var(--bg-weak)
+    }
+
+    .stage {
+      background: var(--hl-layer-0);
+      padding: var(--hl-pad);
+      min-height: 280px;
+      display: flex;
+      gap: var(--hl-pad);
+    }
+
+    .pane {
+      flex: 1;
+      min-width: 0;
+      background: var(--hl-layer-2);
+      border: 1px solid var(--hl-frame);
+      border-radius: var(--hl-radius-2);
+      padding: var(--hl-pad);
+      display: flex;
+      flex-direction: column;
+      gap: var(--hl-pad);
+      cursor: pointer;
+      transition: border-color 150ms var(--ease-out);
+    }
+
+    .pane.focused {
+      border-color: var(--text-strong)
+    }
+
+    .tabs {
+      display: flex;
+      gap: var(--hl-tab-gap);
+      min-height: var(--hl-tab-h);
+      align-items: stretch;
+    }
+
+    .tab {
+      font: 11px var(--mono);
+      color: var(--hl-muted);
+      background: var(--hl-layer-3-muted);
+      border: 1px solid var(--hl-border-subtle);
+      border-radius: var(--hl-radius);
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      height: var(--hl-tab-h);
+    }
+
+    .tab.active {
+      color: var(--hl-fg);
+      background: var(--hl-tab-active-bg);
+      border-color: var(--hl-frame);
+    }
+
+    .well {
+      flex: 1;
+      background: var(--hl-layer-3);
+      border: 1px solid var(--hl-frame);
+      border-radius: var(--hl-radius);
+      padding: 10px;
+      color: var(--hl-fg);
+      font: 13px var(--sans);
+      min-height: 140px;
+    }
+
+    .meta {
+      font: 12px var(--mono);
+      color: var(--text-weak);
+      margin: 0
+    }
+
+    .note {
+      margin: 10px 0 0;
+      font: 12.5px var(--mono);
+      color: var(--text-strong);
+      min-height: 3.2em;
+      border-left: 2px solid var(--link);
+      padding-left: 10px
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 8px;
+      font: 12px var(--mono)
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top
+    }
+
+    th {
+      font-weight: 400;
+      color: var(--text-weak)
+    }
+
+    td {
+      color: var(--text-strong)
+    }
+
+    .legend {
+      font-size: 12px;
+      color: var(--text-weak);
+      margin-top: 10px
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <header>
+      <h1>ADR-0020 · Pane grouping grammar</h1>
+      <p class="thesis">Grouped is the default. Ungrouped panes hide the tab bar. Nested groups stay a different noun.
+      </p>
+    </header>
+    <div class="bar" role="toolbar" aria-label="Grouping commands">
+      <button type="button" id="focus-left">Focus left</button>
+      <button type="button" id="focus-right">Focus right</button>
+      <button type="button" id="toggle">Super+G</button>
+      <button type="button" id="add-tab">Add tab</button>
+      <button type="button" id="reset">Reset default</button>
+    </div>
+    <div class="layout">
+      <div>
+        <p class="label">Horizon stage</p>
+        <div class="stage" id="stage"></div>
+        <p class="legend">Aid chrome uses Turtle tokens. The stage uses Horizon layers. Click a pane to focus it, then
+          Super+G.</p>
+      </div>
+      <aside class="panel">
+        <p class="label">Focused pane</p>
+        <p class="meta" id="status"></p>
+        <p class="note" id="note"></p>
+        <table>
+          <thead>
+            <tr>
+              <th>State</th>
+              <th>Bar</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Grouped, one tab</td>
+              <td>Shown (default)</td>
+            </tr>
+            <tr>
+              <td>Grouped, many tabs</td>
+              <td>Shown</td>
+            </tr>
+            <tr>
+              <td>Ungrouped</td>
+              <td>Hidden</td>
+            </tr>
+            <tr>
+              <td>Nested group</td>
+              <td>Own inner layout</td>
+            </tr>
+          </tbody>
+        </table>
+      </aside>
+    </div>
+  </main>
+  <script>
+    const stage = document.getElementById('stage');
+    const status = document.getElementById('status');
+    const note = document.getElementById('note');
+
+    let focus = 'left';
+    let panes = {
+      left: { grouped: true, tabs: ['Notes'], active: 0 },
+      right: { grouped: true, tabs: ['Browser'], active: 0 }
+    };
+
+    function render() {
+      stage.replaceChildren();
+      for (const id of ['left', 'right']) {
+        const pane = panes[id];
+        const el = document.createElement('div');
+        el.className = 'pane' + (focus === id ? ' focused' : '');
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+        el.setAttribute('aria-pressed', focus === id ? 'true' : 'false');
+        el.setAttribute('aria-label', id + ' pane, ' + (pane.grouped ? 'grouped' : 'ungrouped'));
+        el.addEventListener('click', () => { focus = id; render(); });
+        if (pane.grouped) {
+          const tabs = document.createElement('div');
+          tabs.className = 'tabs';
+          pane.tabs.forEach((title, i) => {
+            const tab = document.createElement('div');
+            tab.className = 'tab' + (i === pane.active ? ' active' : '');
+            tab.textContent = title;
+            tabs.appendChild(tab);
+          });
+          el.appendChild(tabs);
+        }
+        const well = document.createElement('div');
+        well.className = 'well';
+        well.textContent = pane.tabs[pane.active];
+        el.appendChild(well);
+        stage.appendChild(el);
+      }
+      const pane = panes[focus];
+      status.textContent = focus + ' · ' + (pane.grouped ? 'grouped' : 'ungrouped') + ' · ' + pane.tabs.length + ' tab' + (pane.tabs.length === 1 ? '' : 's');
+      note.textContent = pane.grouped
+        ? (pane.tabs.length > 1
+          ? 'Super+G dissolves this group into sibling panes. Each result starts grouped.'
+          : 'Super+G ungroups this pane and hides the tab bar. The view keeps the reclaimed height.')
+        : 'This pane is ungrouped, so it has no tab bar. Super+G groups it again. Adding a tab also groups it.';
+    }
+
+    document.getElementById('focus-left').onclick = () => { focus = 'left'; render(); };
+    document.getElementById('focus-right').onclick = () => { focus = 'right'; render(); };
+    document.getElementById('reset').onclick = () => {
+      focus = 'left';
+      panes = {
+        left: { grouped: true, tabs: ['Notes'], active: 0 },
+        right: { grouped: true, tabs: ['Browser'], active: 0 }
+      };
+      render();
+    };
+    document.getElementById('add-tab').onclick = () => {
+      const pane = panes[focus];
+      const n = pane.tabs.length + 1;
+      pane.tabs.push(focus === 'left' ? 'Notes ' + n : 'Tab ' + n);
+      pane.active = pane.tabs.length - 1;
+      pane.grouped = true;
+      render();
+    };
+    document.getElementById('toggle').onclick = () => {
+      const pane = panes[focus];
+      if (!pane.grouped) {
+        pane.grouped = true;
+        render();
+        return;
+      }
+      if (pane.tabs.length === 1) {
+        pane.grouped = false;
+        render();
+        return;
+      }
+      const kept = pane.tabs[pane.active];
+      const rest = pane.tabs.filter((_, i) => i !== pane.active);
+      panes[focus] = { grouped: true, tabs: [kept], active: 0 };
+      const other = focus === 'left' ? 'right' : 'left';
+      panes[other] = { grouped: true, tabs: rest.length ? rest : ['Empty'], active: 0 };
+      render();
+    };
+
+    render();
+  </script>
+</body>
+
+</html>

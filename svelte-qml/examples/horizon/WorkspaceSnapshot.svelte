@@ -3,7 +3,7 @@
   // slide layer. It renders pane cards and tab labels only — no Stage, no
   // interactive controls, no objectNames, no accessibility roles.
   import { getSize, onMoved } from '#platform'
-  import { computeLayoutRects, ensureTabGroupIds } from '../../src/vendor/horizon-core.js'
+  import { computeLayoutRects, ensureTabGroupIds, isPaneGrouped } from '../../src/vendor/horizon-core.js'
   import { HL, HL_GLASS, HORIZON_METRICS } from './palette.js'
 
   let { config = null, viewTitles = {}, material = 'glass', rim = 'lit', hideTabBar = false } = $props()
@@ -47,12 +47,16 @@
   })
 
   const inset = HORIZON_METRICS.borderWidth + HORIZON_METRICS.panePadding
-  const wellTop = $derived(inset + (hideTabBar ? 0 : HORIZON_METRICS.tabBarHeight + HORIZON_METRICS.headerGap))
+  function paneShowsBar(pane) {
+    return !hideTabBar && isPaneGrouped(pane.config)
+  }
 </script>
 
 <box {@attach attach} class="relative w-full h-full overflow-hidden pointer-events-none">
   {#each solved.paneList as pane (pane.id)}
     {@const activeId = pane.config.tabs[pane.config.activeTabIndex] ?? pane.config.tabs[0] ?? ''}
+    {@const showBar = paneShowsBar(pane)}
+    {@const wellTop = inset + (showBar ? HORIZON_METRICS.tabBarHeight + HORIZON_METRICS.headerGap : 0)}
     <box
       class={`absolute rounded-[10px] border ${isGlass ? `border-[${HL_GLASS.borderLayer2}] bg-[${HL_GLASS.layer2}]` : 'border-[var(--hl-frame)]/40 bg-[var(--hl-layer2)]'}`}
       x={pane.x}
@@ -62,7 +66,7 @@
       {#if isLitRim}
         <box class={`absolute top-0 left-2 right-2 h-px pointer-events-none bg-[${HL_GLASS.rimTop}]`} />
       {/if}
-      {#if !hideTabBar}
+      {#if showBar}
         <box class="absolute flex flex-row items-center gap-1 px-2" x={inset} y={inset} width={Math.max(0, pane.w - inset * 2)} height={HORIZON_METRICS.tabBarHeight}>
           <text class={`text-[11px] truncate ${isGlass ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-fg)]'}`}>{viewTitles[activeId] ?? activeId}</text>
         </box>

@@ -27,6 +27,7 @@ export interface GraphView {
 	tabs?: string[];
 	activeTab?: string | null;
 	locked?: boolean;
+	grouped?: boolean;
 	frameOrder?: string[];
 	focusedFrame?: string | null;
 	projectionSeeded?: boolean;

@@ -88,10 +88,13 @@ export type HitZone =
 /** Chrome height for one pane, or a fixed number shared by every pane. */
 export type ToolbarHeightOption = number | ((pane: PaneRect) => number);
 
+/** Tab-bar height for one pane, or a fixed number shared by every pane. */
+export type TabBarHeightOption = number | ((pane: PaneRect) => number);
+
 export interface HitTestOptions {
 	panePadding?: number;
 	borderWidth?: number;
-	tabBarHeight?: number;
+	tabBarHeight?: TabBarHeightOption;
 	headerGap?: number;
 	/** 0 means no toolbar; a function lets each pane have its own active-tab toolbar. */
 	toolbarHeight?: ToolbarHeightOption;
@@ -318,7 +321,7 @@ export function hitTestLayout(
 ): HitZone | null {
 	const panePadding = opts.panePadding !== undefined ? opts.panePadding : DEFAULT_GAP;
 	const borderWidth = opts.borderWidth !== undefined ? opts.borderWidth : 1;
-	const tabBarHeight = opts.tabBarHeight !== undefined ? opts.tabBarHeight : 28;
+	const rawTabBar = opts.tabBarHeight !== undefined ? opts.tabBarHeight : 28;
 	const headerGap = opts.headerGap !== undefined ? opts.headerGap : DEFAULT_GAP;
 	const toolbarSide = opts.toolbarSide !== undefined ? opts.toolbarSide : 'top';
 	const edgeRatio = opts.edgeRatio !== undefined ? opts.edgeRatio : 0.25;
@@ -334,6 +337,7 @@ export function hitTestLayout(
 	}
 	if (!target) return null;
 
+	const tabBarHeight = typeof rawTabBar === 'function' ? rawTabBar(target) : rawTabBar;
 	const tabBottom = target.y + borderWidth + panePadding + tabBarHeight;
 	if (tabBarHeight > 0 && point.y <= tabBottom) {
 		return { kind: 'tabbar', paneId: target.id, pane: target };
