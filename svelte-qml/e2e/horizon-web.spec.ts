@@ -1279,14 +1279,22 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	await expect(at(page, 'workspace-deck')).toBeHidden();
 	await expect(at(page, 'rail-agent')).toBeVisible();
 	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeGreaterThan(800);
+	await expect(at(page, 'sidebar-left')).toBeVisible();
 	await expect(at(page, 'agent-history')).toBeVisible();
+	await expect(at(page, 'agent-shell')).toHaveCount(0);
 	await expect(at(page, 'agent-history-title')).toHaveText('History');
 	await expect(at(page, 'agent-history-item-1')).toBeVisible();
+	const sharedSidebarBox = await at(page, 'sidebar-left').boundingBox();
 	const historyBox = await at(page, 'agent-history').boundingBox();
 	const agentPanelBox = await at(page, 'agent-panel').boundingBox();
+	expect(sharedSidebarBox).not.toBeNull();
 	expect(historyBox).not.toBeNull();
 	expect(agentPanelBox).not.toBeNull();
-	expect(historyBox!.x).toBeLessThan(agentPanelBox!.x);
+	expect(historyBox!.x).toBeGreaterThanOrEqual(sharedSidebarBox!.x - 1);
+	expect(historyBox!.x + historyBox!.width).toBeLessThanOrEqual(
+		sharedSidebarBox!.x + sharedSidebarBox!.width + 1
+);
+	expect(sharedSidebarBox!.x + sharedSidebarBox!.width).toBeLessThanOrEqual(agentPanelBox!.x + 1);
 	expect(historyBox!.width).toBeGreaterThanOrEqual(200);
 
 	await at(page, 'rail-inbox').click();

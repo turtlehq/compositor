@@ -2958,13 +2958,25 @@ Item {
             verify(find("rail-agent").visible, "rail stays visible in agent fullscreen")
             tryVerify(() => find("sidebar-right").width > root.width * 0.5, 1200,
                       "agent sidebar expands fullscreen")
+            verify(find("sidebar-left") !== null && find("sidebar-left").visible,
+                   "agent lens keeps the shared lens sidebar mounted")
             verify(find("agent-history") !== null && find("agent-history").visible,
-                   "agent lens mounts the conversation history left sidebar")
+                   "agent lens puts conversation history in the shared left sidebar")
+            compare(find("agent-shell"), null, "agent lens has no embedded history sidebar")
+            const agentLeftPt = find("sidebar-left").mapToItem(stage, 0, 0)
+            const agentHistoryPt = find("agent-history").mapToItem(stage, 0, 0)
+            verify(agentHistoryPt.x >= agentLeftPt.x - 1
+                   && agentHistoryPt.x + find("agent-history").width
+                      <= agentLeftPt.x + find("sidebar-left").width + 1,
+                   "agent history lives inside the shared sidebar")
             compare(find("agent-history-title").text, "History", "agent history sidebar title")
             verify(find("agent-history-item-1") !== null, "agent history lists a conversation")
-            verify(find("agent-history").mapToItem(stage, 0, 0).x
-                   < find("agent-panel").mapToItem(stage, 0, 0).x,
-                   "agent history sidebar sits left of the agent panel")
+            const agentPanelPt = find("agent-panel").mapToItem(stage, 0, 0)
+            verify(agentLeftPt.x + find("sidebar-left").width <= agentPanelPt.x + 1,
+                   "shared agent sidebar sits left of the agent panel")
+            verify(agentLeftPt.x + find("sidebar-left").width
+                   <= find("sidebar-right").mapToItem(stage, 0, 0).x + 1,
+                   "agent panel does not overlap the shared left sidebar")
 
             click("rail-inbox")
             tryVerify(() => find("lens-main-label") !== null && find("lens-main-label").text === "Inbox",

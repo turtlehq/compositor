@@ -258,6 +258,7 @@
   const SIDEBAR_MIN_W = 180
   const SIDEBAR_MAX_W = 560
   const RAIL_FRAME_W = 46
+  const ROOT_PAD = 6
 
   // Status-bar mini-card control (mockup .ctrl-btn): 28px tall, radius 4, subtle plate.
   const STATUS_BTN_LABEL =
@@ -690,7 +691,10 @@
   const lensIncomingPx = $derived(Math.abs(lensIncomingY) > 0.0001 ? Math.round(lensIncomingY * 100) / 100 : 0)
   const lensOutgoingPx = $derived(Math.abs(lensOutgoingY) > 0.0001 ? Math.round(lensOutgoingY * 100) / 100 : 0)
   const rightFullscreenSlotW = $derived(
-    Math.max(rightPanelW + SIDEBAR_GUTTER, rootSize.width - RAIL_FRAME_W - SIDEBAR_GUTTER)
+    Math.max(
+      rightPanelW + SIDEBAR_GUTTER,
+      rootSize.width - ROOT_PAD * 2 - RAIL_FRAME_W - (leftOpen ? leftPanelW + SIDEBAR_GUTTER : 0)
+    )
   )
   const rightSidebarW = $derived(
     activeLens === 'agent' || rightW > rightPanelW + SIDEBAR_GUTTER + 0.5
@@ -974,6 +978,9 @@
     const panelW =
       side === 'left' ? leftPanelW : activeLens === 'agent' && willOpen ? rightFullscreenSlotW : rightPanelW
     animateSidebar(side, willOpen ? panelW + SIDEBAR_GUTTER : 0)
+    if (side === 'left' && activeLens === 'agent' && rightOpen) {
+      animateSidebar('right', rightFullscreenSlotW)
+    }
     if (compactShell) {
       if (willOpen) queueMicrotask(() => { const n = sidebarNodes[side]; if (n) focus(n) })
       else { const t = sidebarToggleNodes[side]; if (t) focus(t) }
@@ -1002,6 +1009,10 @@
     navSearch = ''
     if (id === 'agent') {
       if (!rightOpen) rightOpen = true
+      if (!leftOpen) {
+        leftOpen = true
+        animateSidebar('left', leftPanelW + SIDEBAR_GUTTER)
+      }
       animateSidebar('right', rightFullscreenSlotW)
     } else if (rightOpen) {
       animateSidebar('right', rightPanelW + SIDEBAR_GUTTER)
@@ -1135,6 +1146,7 @@
       if (next === leftPanelW) return
       leftPanelW = next
       leftW = next + SIDEBAR_GUTTER
+      if (activeLens === 'agent' && rightOpen) rightW = rightFullscreenSlotW
     } else {
       if (next === rightPanelW) return
       rightPanelW = next
@@ -3819,11 +3831,11 @@
     </box>
     <box
       objectName="workbench-main"
-      class={`relative flex flex-col flex-1 min-h-0 min-w-0 gap-[6px] ${activeLens === 'agent' ? 'hidden' : ''}`}>
+      class="relative flex flex-col flex-1 min-h-0 min-w-0 gap-[6px]">
       <!-- Top workspace bar (logo, navigator toggle, workspace tabs, stats, settings, inspector toggle) -->
       <box
         objectName="telemetry-bar"
-    class={`relative flex flex-row items-center gap-1 h-6 min-h-[24px] shrink-0 pl-1 pr-[6px] min-w-0 cursor-default ${titlebarBarClass}`}
+    class={`relative flex flex-row items-center gap-1 h-6 min-h-[24px] shrink-0 pl-1 pr-[6px] min-w-0 cursor-default ${titlebarBarClass} ${activeLens === 'agent' ? 'hidden' : ''}`}
     oncontextmenu={(ev) => contextRegionMenu(ev, 'bottom')}
     onpointerdown={titlebarPointerDown}
     onpointermove={titlebarPointerMove}
@@ -4111,6 +4123,23 @@
               {/if}
             {/each}
           </scroll>
+          {:else if activeLens === 'agent'}
+          <box objectName="agent-history" class="relative flex flex-col flex-1 min-h-0">
+            <box class="flex flex-row items-center justify-between h-9 px-3 shrink-0">
+              <text objectName="agent-history-title" class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">History</text>
+            </box>
+            <scroll class="flex flex-col flex-1 min-h-0 gap-0.5 px-2 pb-2 scrollbar-none">
+              {#each AGENT_CONVERSATIONS as title, i (title)}
+                <button
+                  objectName={`agent-history-item-${i + 1}`}
+                  aria-label={`Conversation: ${title}`}
+                  class={`flex flex-row items-center gap-2 w-full h-8 px-2 rounded-[6px] shrink-0 ${i === 0 ? (isGlass ? `bg-[${HL_GLASS.layer3muted}]` : 'bg-[var(--hl-layer3muted)]') : isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}>
+                  <icon name={AGENT_LENS.icon} class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
+                  <text class={`text-[11px] truncate ${i === 0 ? 'text-[var(--hl-fg)] font-medium' : 'text-[var(--hl-muted)]'}`}>{title}</text>
+                </button>
+              {/each}
+            </scroll>
+          </box>
           {:else}
           <box
             objectName="lens-sidebar-placeholder"
@@ -4143,7 +4172,7 @@
     {@attach attachWorkspace}
     objectName="workspace-area"
     oncontextmenu={(ev) => contextWorkspaceMenu(ev)}
-    class="relative flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden bg-transparent">
+    class={`relative flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden bg-transparent ${activeLens === 'agent' ? 'hidden' : ''}`}>
     {#if isGlass && hasPanes && activeLens === 'workbench'}
       <!-- Frosted backdrop: blurred, saturated wallpaper aligned 1:1 with the sharp L0 bed. -->
       <image
@@ -4376,30 +4405,10 @@
           <text class="text-[10px] text-[var(--hl-muted)]">{activeLens === 'agent' ? 'Agent' : `${pinTabCount} pinned`}</text>
         </box>
         {#if activeLens === 'agent'}
-          <box objectName="agent-shell" class="relative flex flex-row flex-1 min-h-0 min-w-0">
-            <box
-              objectName="agent-history"
-              class={`flex flex-col shrink-0 w-[220px] min-h-0 border-r ${isGlass ? `border-[${HL_GLASS.borderSubtle}]` : 'border-[var(--hl-frame)]/35'}`}>
-              <box class="flex flex-row items-center justify-between h-9 px-3 shrink-0">
-                <text objectName="agent-history-title" class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">History</text>
-              </box>
-              <scroll class="flex flex-col flex-1 min-h-0 gap-0.5 px-2 pb-2 scrollbar-none">
-                {#each AGENT_CONVERSATIONS as title, i (title)}
-                  <button
-                    objectName={`agent-history-item-${i + 1}`}
-                    aria-label={`Conversation: ${title}`}
-                    class={`flex flex-row items-center gap-2 w-full h-8 px-2 rounded-[6px] shrink-0 ${i === 0 ? (isGlass ? `bg-[${HL_GLASS.layer3muted}]` : 'bg-[var(--hl-layer3muted)]') : isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}>
-                    <icon name={AGENT_LENS.icon} class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
-                    <text class={`text-[11px] truncate ${i === 0 ? 'text-[var(--hl-fg)] font-medium' : 'text-[var(--hl-muted)]'}`}>{title}</text>
-                  </button>
-                {/each}
-              </scroll>
-            </box>
-            <box objectName="agent-panel" class="relative flex flex-col flex-1 min-h-0 min-w-0 items-center justify-center gap-2 px-4 text-center">
-              <icon name={AGENT_LENS.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
-              <text objectName="agent-panel-label" class="text-sm font-medium text-[var(--hl-fg)]">Turtle agent</text>
-              <text class="text-xs text-[var(--hl-muted)]">Ask anything about your workspace.</text>
-            </box>
+          <box objectName="agent-panel" class="relative flex flex-col flex-1 min-h-0 min-w-0 items-center justify-center gap-2 px-4 text-center">
+            <icon name={AGENT_LENS.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
+            <text objectName="agent-panel-label" class="text-sm font-medium text-[var(--hl-fg)]">Turtle agent</text>
+            <text class="text-xs text-[var(--hl-muted)]">Ask anything about your workspace.</text>
           </box>
         {:else}
         <scroll class="flex flex-col flex-1 min-h-0 gap-4 px-3 pb-3 scrollbar-none">
