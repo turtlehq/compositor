@@ -1,37 +1,45 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Horizon Stage (web)</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<style>
-html, body {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  height: 100%;
-  background: #060606;
-  color: #fafafa;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-}
-#app {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-input:focus { outline: 2px solid #4f8bff; outline-offset: -1px; }
-</style>
-</head>
-<body>
-<div id="app"></div>
-<script type="module" src="/dist/horizon/web.mjs"></script>
-<script>
-if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
-  new EventSource('/__reload').onmessage = () => location.reload();
-}
-</script>
-</body>
-</html>
 
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Horizon Stage (web)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #060606;
+      color: #fafafa;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    input:focus {
+      outline: 2px solid #4f8bff;
+      outline-offset: -1px;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="app"></div>
+  <script type="module" src="/dist/horizon/web.mjs"></script>
+  <script>
+    if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
+      new EventSource('/__reload').onmessage = () => location.reload();
+    }
+  </script>
+</body>
+
+</html>
