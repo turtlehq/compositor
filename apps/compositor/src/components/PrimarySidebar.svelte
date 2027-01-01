@@ -161,6 +161,7 @@
         <box {@attach navAnim.attachRow(`pane:${node.id}`)} class={`relative z-1 flex flex-col ${navSectionBg(node)} ${flipClass(`pane:${node.id}`)}`}>
           <box class="flex flex-row items-center justify-between px-1 h-5 shrink-0">
             <button objectName={`nav-toggle-${node.id}`} class="flex flex-row items-center gap-1" onclick={() => toggleNav(node.id)}>
+              <box class="shrink-0" width={Math.max(0, node.depth ?? 0) * NAV_INDENT} height={1} />
               <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-2.5 h-2.5 text-[var(--hl-muted)]" />
               <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">{node.label}</text>
             </button>
@@ -182,8 +183,10 @@
             class="flex flex-row items-center gap-1.5 flex-1 min-w-0 h-full px-[6px] bg-transparent cursor-grab"
             onclick={() => {
               if (getSkipNextNavClick()) return
-              if (node.kind === 'group') toggleNav(node.id)
-              else activateViewFromNav(node.viewId)
+              if (node.kind === 'group') {
+                toggleNav(node.id)
+                activateViewFromNav(node.viewId)
+              } else activateViewFromNav(node.viewId)
             }}
             onpointerdown={(ev) => onNavRowDown(ev, node.viewId, 'tree')}
             onpointermove={onNavRowMove}

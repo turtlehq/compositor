@@ -18,6 +18,9 @@ export function navSectionBg(node) {
 export function buildNavTree(config, groupLayouts, viewTitles, viewIcons, opts = {}) {
   if (!config?.root) return []
   const hideTabBar = Boolean(opts.hideTabBar)
+  // Pane numbers are unique across the whole tree. Nested group configs each
+  // start from their own first pane, so a local idx would duplicate outer labels.
+  let paneSeq = 0
   const walkConfig = (cfg, prefix, depth) => {
     if (!cfg?.root) return []
     const solvedNav = computeLayoutRects(
@@ -25,13 +28,14 @@ export function buildNavTree(config, groupLayouts, viewTitles, viewIcons, opts =
       depth === 0 ? { width: 1024, height: 620 } : { width: 800, height: 500 },
       HORIZON_METRICS
     )
-    return solvedNav.paneList.map((p, idx) => {
+    return solvedNav.paneList.map((p) => {
       const paneKey = `${prefix}-${p.id}`
       const grouped = p.config.grouped !== false
+      const paneNumber = ++paneSeq
       return {
         kind: 'pane',
         id: paneKey,
-        label: `Pane ${idx + 1}`,
+        label: `Pane ${paneNumber}`,
         depth,
         tabs: p.config.tabs.length,
         grouped,

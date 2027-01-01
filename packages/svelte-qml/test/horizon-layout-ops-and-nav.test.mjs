@@ -76,6 +76,25 @@ test('buildNavTree and flattenNavRows keep pane sections, search, and collapse',
 	assert.equal(searched.some((row) => row.viewId === 'v-top'), false);
 });
 
+test('navigator nests group panes with unique pane labels and depth', () => {
+	const config = {
+		root: { id: 'p-main', tabs: ['v-main', 'g-1'], activeTabIndex: 0 }
+	};
+	const groupLayouts = {
+		'g-1': { root: { id: 'gp-1', tabs: ['inner-a'], activeTabIndex: 0 } }
+	};
+	const titles = { ...INITIAL_TITLES, 'g-1': 'Group', 'inner-a': 'Inner note' };
+	const tree = buildNavTree(config, groupLayouts, titles, INITIAL_ICONS);
+	const rows = flattenNavRows(tree, { selectedId: 'inner-a' });
+	const panes = rows.filter((row) => row.kind === 'pane');
+	assert.equal(panes.length, 2);
+	assert.equal(panes[0].label, 'Pane 1');
+	assert.equal(panes[1].label, 'Pane 2');
+	assert.equal(panes[1].depth, 2);
+	assert.equal(rows.find((row) => row.kind === 'group')?.depth, 1);
+	assert.equal(rows.find((row) => row.viewId === 'inner-a')?.depth, 3);
+});
+
 test('pinned nav helpers unique-collect and filter by title', () => {
 	const pinConfig = { root: { id: 'p-pin', tabs: ['v-main', 'v-notes'], activeTabIndex: 0 } };
 	assert.deepEqual(collectPinnedViewIds(pinConfig), ['v-main', 'v-notes']);
