@@ -1,0 +1,44 @@
+{
+  "name": "@turtle/svelte-qml",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./platform": {
+      "browser": "./src/platform-web.js",
+      "default": "./src/platform.js"
+    },
+    "./*": "./src/*"
+  },
+  "imports": {
+    "#platform": {
+      "browser": "./src/platform-web.js",
+      "default": "./src/platform.js"
+    },
+    "#horizon-formula-devtools": "@turtle/compositor-app/formula-devtools-stub"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "devtools": "node devtools/run.mjs",
+    "dev": "node devtools/run.mjs --web --showcase",
+    "test": "node --test test/*.test.mjs",
+    "check": "node --test test/*.test.mjs && node build.mjs",
+    "agent:smoke": "node scripts/agent-smoke.mjs",
+    "spike-report": "node --test test/dialog-mount-motion.test.mjs",
+    "test:e2e": "playwright test e2e/bits-dropdown.spec.ts",
+    "test:e2e:horizon": "playwright test --config=playwright.horizon.config.js e2e/horizon-web.spec.ts"
+  },
+  "dependencies": {
+    "@internationalized/date": "^3.12.4",
+    "@turtle.tech/compositor": "workspace:*",
+    "@turtle/compositor-app": "workspace:*",
+    "@turtle/formula-motion": "workspace:*",
+    "markdown-it": "^15.2.1",
+    "tailwind-merge": "^2.6.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "acorn": "^8.19.2",
+    "esbuild": "^0.25.0",
+    "svelte": "^5.63.0"
+  }
+}

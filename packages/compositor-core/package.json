@@ -1,0 +1,14 @@
+{
+  "name": "@turtle.tech/compositor",
+  "version": "1.1.0",
+  "type": "module",
+  "description": "Renderer-agnostic flat-layout core for TurtleOS Compositor (Horizon Stage)",
+  "exports": {
+    ".": "./src/index.ts",
+    "./core": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "bun ../../scripts/run-unit-smokes.mjs"
+  },
+  "license": "MIT"
+}

@@ -23,8 +23,7 @@ function collect(dir) {
 }
 
 const files = [
-	...collect(join(root, 'src/lib')),
-	...collect(join(root, 'src/routes/compositor'))
+	...collect(join(root, 'packages/compositor-core/src'))
 ];
 
 if (files.length === 0) {

@@ -1,0 +1,144 @@
+# Horizon Stage map
+
+Horizon is the desktop-shell demo inside `svelte-qml`: workspaces of split panes
+and tabs, a pinned overlay, and settings. It renders in Qt and in the browser.
+This page is the fast orientation; the per-wedge contracts are in
+[`artifacts/`](artifacts/) and the research notes are in
+[`plans/horizon-research-notes.md`](plans/horizon-research-notes.md).
+
+## File map
+
+All paths are under `apps/compositor/` (`apps/compositor/src/App.svelte`, plus `components/`, `controllers/`, `motion/`, `layout/`, `theme/`, `settings/`, `devtools/`, `model/` under `apps/compositor/src/`) unless noted.
+
+| File | Owns |
+| --- | --- |
+| `App.svelte` (~3.6k lines) | App shell and state: desks/workspaces (`desks`, `activeDesk`, `config`, `switchDesk`, `WorkspaceSnapshot`), pin layout mutations (`pinConfig`, `ensurePinConfig`, `handlePin*`), settings (`settingsOpen`, `material`, `rim`, `motionTier`, `motionOptions`, `collapseInactiveTabs`, `hideTabBar`, `hideToolbar`, `themePresetId`, `wallpaperId`), top bars, shortcuts, navigator. Renders the main `<Stage>` and the pin `<Stage>`. Pin overlay animation lives in `pin-controller.svelte.js`. Workspace strip/slide motion lives in `workspace-strip-controller.svelte.js`. |
+| `Stage.svelte` (~3.6k lines) | One stage/workspace: pane/tab layout, resizers and junctions, tab strip/overflow, drag/drop ghosts, tab/view motion, focus and keyboard. Pane tabs default to the 24px workspace-tab height and 11px label; grouped panes show the tab bar even with one tab, ungrouped panes hide it and reclaim the height (ADR-0020; Super+G / Super+Alt+G). The Tabs settings can hide the tab bar or view toolbar on grouped panes and their layout height is reclaimed. App-owned per-view chrome comes from `viewToolbars`/`viewSidebars` (animated toolbar presence and sidebar open/close with `tabGeometryMs` + `tabCurve`; see [`artifacts/horizon-pane-chrome-contract.md`](artifacts/horizon-pane-chrome-contract.md)). Contract fixture/keyframe stages pin `tabBarHeight={28}` for golden geometry. `solved = $derived.by(...)` calls `computeLayoutRects(...)` (plus `stackForMobile` below 640px). Exposes its imperative API through `onStageReady` (`captureBefore`, `getPaneRect`, `getViewRect`, `activateView`, `externalDrag*`, `runAnimated`). |
+| `GroupContent.svelte` (~1.8k lines) | Recursive nested-group pane/tab layout; its own strip scroll, reveal-underneath leaf/group slides on the shared tab-motion clock, nested split/close/drag. Uses the same `computeLayoutRects` and helper modules. |
+| `pane-chrome-presence.js`, `pane-chrome-controller.svelte.js` | Shared pure state transitions and reactive `$state` RAF controller for pane toolbar, tab-bar, and sidebar presence animations across `Stage.svelte` and `GroupContent.svelte`. |
+| `tab-strip-layout.js` | Shared pure tab-strip overflow/scroll math and edge-fade mask color helpers (`TAB_COUNTER_PAD`, `maskAlphaColor`, `measurePaneTabLayout`, `overflowCountsFor`, `computeRevealScroll`, `nextStepScrollTarget`). |
+| `clock-helpers.js`, `view-meta.js`, `resize-controller.svelte.js`, `tab-pill-controller.svelte.js` | Shared virtual-clock + tracked-timer wrapper, view title/icon/favicon lookups, resizer/junction pointer & keyboard controller, and interruptible active-tab pill controller across `Stage.svelte` and `GroupContent.svelte`. |
+| `app-fixtures.js` | Pure desk/pane seed fixtures, toolbar/sidebar descriptors, `parseStartupFlags`, and `makeDeskConfig` factories extracted from `App.svelte`. |
+| `layout-ops.js` | Pure layout lookups and tab insertion (`findPaneById`, `locateView`, `collectGroupSubtreeIds`, `insertTabsIntoConfig`) shared by App pin/workspace handlers. |
+| `nav-tree.js` | Pure navigator tree, search, collapse, and pinned-row helpers (`buildNavTree`, `flattenNavRows`, `collectPinnedViewIds`, `filterPinnedNavRows`). |
+| `pin-controller.svelte.js` | Pin overlay open/close, modal/dock morph, dock resize, scrim/tint, and transfer state. Layout mutations stay in `App.svelte`. |
+| `workspace-strip-controller.svelte.js` | Workspace tab-strip enter/FLIP/pill, deck slide offsets, and button attachment. Desk/config mutation stays in `App.svelte`. |
+| `pane-fullscreen.js` | Pane-fullscreen layout root (`effectivePaneRoot` / `paneFullscreenActive`): Stage and GroupContent solve only the tab group holding `maximizedView` while `maximizeMode === 'pane'`. |
+| `PaneCard.svelte`, `ViewCard.svelte` | Pane chrome and view host; module-level root `mountCounts` make remounts visible to the QML tests (`Mount: 1` must survive moves/splits/group changes). |
+| `toolbars.js`, `ViewToolbar.svelte`, `ViewSidebar.svelte` | App-owned pane chrome contract: `viewToolbars`/`viewSidebars` lookup, `sidebarLayout`, open-state keys, animated toolbar height and sidebar width/gap/opacity presence; toolbar row with left/right sidebar toggles and sidebar cards beside content. Shape and naming are documented in [`artifacts/horizon-pane-chrome-contract.md`](artifacts/horizon-pane-chrome-contract.md). |
+| `GlassPlate.svelte` | Frosted plate used by overlays (blurred wallpaper copy + tint + border), clipped to its bounds. |
+| `SettingsDialog.svelte` + `settings-schema.js`, `settings-extra.js`, `settings-json.js` | Settings UI, canonical schema/sections, localStorage extras (`horizon-settings-extra:v1`), JSON snapshot/apply. Only extras and theme/wallpaper persist; workspaces stay in memory. |
+| `palette.js`, `tokens.js` | `HL` / `HL_GLASS` / `HL_NESTED` tokens, metrics (`HORIZON_METRICS`), semantic motion tokens (`MOTION`), theme/wallpaper selection and CSS vars. On the web, `src/css-vars.js` publishes tokens on the DOM root and `src/web-classes.js` lowers `var(--hl-*)` slash opacity to `color-mix()`. |
+| `workspace-motion.js` | Workspace switch two-card slide plan/frame; `WORKSPACE_SLIDE_MS` aliases the shared `TRANSITION_MS` (170 ms), default `outExpo`, retarget from current x. The runtime drives workspace switches on the resolved `tabMotion` clock (`tabGeometryMs` + `tabCurve`). |
+| `pin-morph.js` | Pin target rect and sampled morph (`pinTargetRect`, `samplePinMorph`); enter 200 ms, morph 280 ms, exit 160 ms. |
+| `scroll-motion.js` | Tab-strip wheel physics (112 px notch, 100–200 ms, pending-destination retarget, `wheelShouldHandle`, `classifyWheel`). |
+| `tab-motion.js`, `group-motion.js`, `group-drag.js`, `junctions.js` | Shared tab-motion resolver and frames (`resolveTabMotion`, enter/FLIP/close/pill/slide frames, `createTabSlideTrack`) plus group slide/snap helpers, pure group relocation/cycle guard, omnidirectional resize junctions. |
+| `main.qml` | Qt window (1440×900) and CLI args: `--seven`, `--overflow`, `--pin`, `--pin-dock`, `--sidebars`, `--group`, `--settings`, `--bench`, `--shot PATH`, `--keep-open`, `--devtools DIR`, `--no-hot-reload`. Polls the bundle `rev.txt` for 150 ms hot reload. |
+| `web.html` | Browser host for the same bundle. |
+
+## Workspace packages (no vendoring)
+
+`apps/compositor/` imports directly from the monorepo workspace packages via Bun workspaces:
+
+- `@turtle.tech/compositor` (`packages/compositor-core/src/index.ts`): shared renderer-agnostic flat-layout core (see `docs/adr/0012-shared-layout-core-and-pane-vantage.md`).
+- `@turtle/formula-motion` (`packages/formula-motion/src/horizon/index.ts`): expression-driven motion engine (`just test-formula-motion`).
+- `@turtle/svelte-qml` (`packages/svelte-qml/`): Svelte 5 cross-platform runtime for Qt/QML and Web.
+
+## Run and inspect
+
+From the repo root (or `packages/svelte-qml/`):
+
+| Command | What it opens |
+| --- | --- |
+| `just run` / `just horizon-dev` | **Use this for Stage work:** Qt window + 150 ms hot reload + devtools hub on `http://127.0.0.1:4320` (`SVELTE_QML_DEVTOOLS_PORT`) + browser preview on `http://127.0.0.1:4175/apps/compositor/web.html` (opens automatically; `--no-browser` / `SVELTE_QML_NO_BROWSER=1` skips). Devtools bundles use the Svelte dev build and are slower — don't benchmark through them. |
+| `just horizon [args]` | Plain Qt window from `dist/horizon`. Forward args, e.g. `just horizon --seven` or `just horizon --bench`. |
+| `just horizon-web` | Browser only, same port 4175. |
+| `just horizon-inspect <cmd>` | One-command live Qt + web inspector (`status`, `tree`, `inspect`, `shot`, `click`, `type`, `sheet`, `web-probe`). |
+| `just impact <file-or-topic>` | Derived impact & provenance lookup: parity twins, imports, governing ADRs/`DESIGN.md`, prior `docs/bugs/` lessons, and exact test commands. |
+
+Use one of these per checkout: they share `dist/horizon`. Hot reload resets
+state; **Alt+R**, or **Reload** in the workspace/status context menus, forces a
+remount. The `svelte-qml-devtools`
+MCP server (`.mcp.json`, `devtools/mcp.mjs`) drives the live window: `tree` then
+`click`/`type` tells you which element really received the event, and
+`screenshot` is for appearance (offscreen Qt drops shadows/blur). `main.qml`
+also accepts `--shot PATH` and `--bench`.
+
+Desk switches, tab switches, and the pin toggle tick the trackpad through
+`src/haptics.js` and the native `SvelteQml.Haptic` plugin (`native/haptic`,
+built by `just haptic`). On Linux that runs `turtle-haptic` (needs the udev
+rule); elsewhere and in the browser it is a no-op. `--no-haptic` disables it.
+
+## Qt and web targets
+
+Both targets render the same `apps/compositor/src/App.svelte`. `build.mjs` builds
+the QML bundle by default; `APP=../../apps/compositor/src/App.svelte OUT_DIR=dist/horizon
+node build.mjs --web` builds `dist/horizon/web.mjs` for
+`apps/compositor/web.html`. The `#platform` import maps to `src/platform.js`
+on QML and `src/platform-web.js` in the browser; keep their exports in sync —
+`test/theme.test.mjs` asserts the same runtime contract.
+
+`just run` (or `just horizon-dev`) starts Qt and serves/auto-opens the web
+preview; `just horizon-web` is browser only. Intentional differences:
+Qt-only `MultiEffect` glass and tab masks are simplified in the browser;
+haptics are a no-op in the browser; the web host loads Tailwind from its CDN
+(needs network). The root SvelteKit host (`just dev`) is a separate legacy
+renderer, not the Horizon target.
+
+Runtime formula overrides (`sheet` / `setFormula` / `resetFormulas`) register
+only in `DEVTOOLS=1` builds. The web hook owns `window.horizonFormulas`; a
+default web build leaves that global unset. Web persists those overrides under
+`horizon-formula-sheet:v1` in localStorage, separate from settings. Qt has no
+`localStorage`, so Qt overrides last for the current session only.
+
+**Every Horizon change must work in both targets.** Shared Svelte/JS edits cover
+most behavior, but a change is not done until the browser target is verified
+too. When touching platform APIs, CSS/token publication, or renderer classes,
+update the web modules (`src/platform-web.js`, `src/css-vars.js`,
+`src/web-classes.js`, `src/renderer-web.js`) alongside the QML path. Run the QML
+gate (`just horizon-check --stage`, plus `--visual` for chrome) **and** a browser
+check (`just test-horizon-web`, or the live preview when inspecting visuals).
+While iterating use `just horizon-fast <test_name>` and
+`pnpm test:e2e:horizon --grep "<case>"`, then run the full gates once. `--stage`
+shards across 4 `qmltestrunner` processes by default; `--jobs N` overrides.
+Record intentional Qt/web differences here instead of letting them drift.
+
+## Tests
+
+| Gate | Covers |
+| --- | --- |
+| `just horizon-fast [test...]` | Fast loop while iterating: builds once, runs pure Horizon helper tests plus the named QML stage test(s) (sharded by `horizon-check`). Skip visual/browser gates until the final pass. |
+| `just verify-static [--with-build]` | Fast `<2s` static ratchets against `.agent/budgets.json`: UI barrel ban, `#platform` export parity, Qt V4 calls, stale doc paths, monolith size/dup counts. |
+| `just horizon-check --stage [test...]` | Builds and runs the QML stage suite offscreen, sharded across up to 4 `qmltestrunner` processes by default (`--jobs 1` for serial, `--jobs N` to tune). The suite has ~60 cases: resize clamps, tab split/move/close, drag/drop, pin overlay/morph, workspace slide/retarget, settings, groups, responsive shell, context menus, motion controls. |
+| `node --test test/horizon-stage.test.mjs` | Serial wrapper around `qmltestrunner -input test/qml/tst_horizon_stage.qml` offscreen. Skips if `qmltestrunner` is absent. |
+| `node --test test/horizon-*.test.mjs` | Pure helpers (`motion`, `group-motion`, `scroll-motion`, `pin-morph`, `palette`, `settings-*`, `formula-motion`, `formula-sheet`, `app-fixtures`, `layout-ops`, `nav-tree`, pane chrome, tab-strip, clock/meta) plus parity/keyframe/fixture suites. Fixture parity reads `horizon-contract` from the resolved `horizon-layout` root and skips when absent. |
+| `just test` / `just test-vm [name]` | All unit tests; VM is the recommended Linux gate (one at a time). |
+| `just test-qml-mounts`, `just local-selftest`, `pnpm run agent:smoke` | QML mount/smoke gates. Spread/attribute changes also follow `.cursor/rules/svelte-qml-verification.mdc`. |
+| `just test-horizon-web` | Horizon web-target Playwright spec (`e2e/horizon-web.spec.ts`): pane fullscreen (header icon, menu, context menu, shortcut, Escape, nested groups), 24px tab sizing, borderless toolbar field, hide-tab-bar/hide-toolbar settings, animated toolbar presence, pane-level app sidebars (including open/close animation), tab/workspace reveal-underneath + FLIP/pill/clone motion and reduced/instant tiers, Super+G pane grouping, and the keyboard/pin flows in Chromium. |
+| `pnpm test:e2e` | Bits DOM parity only — **web-only tests cannot catch QML mount/spread/interaction failures**, so run the QML gate too. |
+
+## Design contracts and history
+
+- Motion/scroll: `docs/artifacts/horizon-motion-parity_design.md` (wheel 112 px,
+  reveal-underneath 170 ms Snappy on the shared tab clock, structural Out Expo reflow, semantic motion tokens) and
+  `docs/plans/horizon-research-notes.md`.
+- Pane chrome: `docs/artifacts/horizon-pane-chrome-contract.md` (per-view
+  `viewToolbars`/`viewSidebars` descriptors, toggle placement, sidebar layout
+  and gap, toolbar/sidebar presence animation, nested-group naming).
+- Other Horizon wedges: `docs/artifacts/horizon-{group-top-drag,pin-morph,responsive-shell,settings-parity,workspace-motion-settings}_design.md` (+ matching `_mockup.html`).
+- Backlog: `docs/plans/horizon-consolidation-and-polish.md`; issue specs/diaries:
+  `docs/issues/TRL-{3,6,7,8,11,12,15,16,19,20,22,26,27}/`.
+- General rules: `docs/testing.md`, `docs/motion.md`, `docs/ui.md`, and the
+  bug-report lessons in repo-root `docs/bugs/README.md` (Qt JS lacks newer
+  array methods, loose text needs `<text>`, classes don't un-apply, etc.).
+
+## QML pitfalls that cost time
+
+- Qt's V4 engine is older than the browser's: no `.at()`, `.findLast()`,
+  `.flatMap()`, or `structuredClone` (see `README.md`).
+- Touch, dialog, popover, wheel, and class-removal quirks are recorded in
+  repo-root `docs/bugs/README.md` and `docs/testing.md` — check them before
+  debugging.
+- Mount tests call `clicked()` directly and pass even when something covers the
+  control; verify dialogs/menus/popovers/focus/blur/transitions with devtools
+  `tree` + `click` + `screenshot` on a real window.

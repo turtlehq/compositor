@@ -1,12 +1,18 @@
-# horizon-layout
+# turtle-ui
 
-Trellis-tracked product repo. Agent context: `.trellis/agents/AGENTS.md` (after `trellis init`).
+Trellis-tracked Bun monorepo for the Turtle UI runtime and applications:
+
+- `packages/svelte-qml/` — Svelte 5 cross-platform runtime (Qt/QML desktop & mobile + Web DOM)
+- `packages/compositor-core/` — `@turtle.tech/compositor`, renderer-agnostic flat-layout core
+- `packages/formula-motion/` — `@turtle/formula-motion`, expression-driven motion engine
+- `apps/compositor/` — Horizon Stage (TurtleOS Compositor), targeting Qt and Web from shared Svelte 5 source
+- `archive/` — archived prototypes and legacy hosts (`legacy-web`, `legacy-desktop`, `ladybird`, `compositor-v0`)
 
 Before building or changing UI, read `DESIGN.md`.
 
 ## Docs spine
 
-- `svelte-qml/docs/horizon.md` — Horizon Stage map (Qt + web targets); short version: skill `svelte-qml-horizon`
+- `packages/svelte-qml/docs/horizon.md` — Compositor / Horizon Stage map (Qt + web targets); short version: skill `svelte-qml-horizon`
 - `docs/adr/` — decisions (ADRs touching layout, state, motion, or UI attach a visual aid/mock in `docs/artifacts/` linked from `Visual:`)
 - `docs/issues/` — issue diaries
 - `docs/bugs/` — bug reports and lessons
@@ -20,8 +26,8 @@ Every bug fix includes a write-up: document the fix and draft a bug report in `d
 
 ## Qt + web parity
 
-Horizon Stage ships as both a Qt desktop app and a web app from the same source under `svelte-qml/examples/horizon/`. Every Horizon change must land in both targets: keep behavior in the shared Svelte/JS modules, mirror platform and renderer work across `svelte-qml/src/platform.js` ↔ `platform-web.js`, `css-vars.js` ↔ `web-classes.js`, and verify the browser as well as Qt. A QML-only check is not enough for a UI change. See `svelte-qml/docs/horizon.md` (Qt and web targets) and `svelte-qml/docs/testing.md`. The legacy SvelteKit/Electrobun hosts (`just dev` / `just desktop`, `src/routes`) are separate; if a user-facing Horizon change also belongs there, mirror it and verify that host too.
+Compositor (`apps/compositor/`) ships as both a Qt desktop app and a web app from the same source. Every change must land in both targets: keep behavior in the shared Svelte/JS modules, mirror platform and renderer work across `packages/svelte-qml/src/platform.js` ↔ `packages/svelte-qml/src/platform-web.js`, `packages/svelte-qml/src/css-vars.js` ↔ `packages/svelte-qml/src/web-classes.js`, and verify the browser as well as Qt. A QML-only check is not enough for a UI change. See `packages/svelte-qml/docs/horizon.md` and `packages/svelte-qml/docs/testing.md`.
 
 ## Commands
 
-`just install` · `just run` — Horizon Stage: Qt window + web preview + devtools (`svelte-qml/justfile`). `just desktop` (Electrobun) and `just dev` (SvelteKit) are the legacy hosts.
+`just install` · `just run` — Compositor: Qt window + web preview + devtools (`justfile`). `just test`, `just verify-static`, `just horizon-check`, `just horizon-fast`, `just horizon-inspect`, `just impact`.

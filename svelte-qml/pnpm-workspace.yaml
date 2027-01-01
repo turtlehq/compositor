@@ -1,3 +1,0 @@
-# esbuild works without its install script; pnpm otherwise fails the install.
-allowBuilds:
-  esbuild: false

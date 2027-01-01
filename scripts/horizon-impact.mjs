@@ -17,9 +17,9 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const HORIZON_DIR = join(REPO_ROOT, 'svelte-qml', 'examples', 'horizon');
-const SQ_SRC_DIR = join(REPO_ROOT, 'svelte-qml', 'src');
-const CORE_DIR = join(REPO_ROOT, 'src', 'lib', 'core');
+const HORIZON_DIR = join(REPO_ROOT, 'apps', 'compositor', 'src');
+const SQ_SRC_DIR = join(REPO_ROOT, 'packages', 'svelte-qml', 'src');
+const CORE_DIR = join(REPO_ROOT, 'packages', 'compositor-core', 'src');
 
 const rawArgs = process.argv.slice(2);
 const asJson = rawArgs.includes('--json');
@@ -37,12 +37,12 @@ Examples:
 }
 
 const PARITY_TWINS = [
-	['svelte-qml/src/platform.js', 'svelte-qml/src/platform-web.js'],
-	['svelte-qml/src/renderer.js', 'svelte-qml/src/renderer-web.js'],
-	['svelte-qml/src/css-vars.js', 'svelte-qml/src/web-classes.js'],
-	['svelte-qml/src/theme/system.js', 'svelte-qml/src/theme/system-web.js'],
-	['svelte-qml/examples/horizon/formula-devtools-qml.js', 'svelte-qml/examples/horizon/formula-devtools-web.js'],
-	['svelte-qml/examples/horizon/Stage.svelte', 'svelte-qml/examples/horizon/GroupContent.svelte']
+	['packages/svelte-qml/src/platform.js', 'packages/svelte-qml/src/platform-web.js'],
+	['packages/svelte-qml/src/renderer.js', 'packages/svelte-qml/src/renderer-web.js'],
+	['packages/svelte-qml/src/css-vars.js', 'packages/svelte-qml/src/web-classes.js'],
+	['packages/svelte-qml/src/theme/system.js', 'packages/svelte-qml/src/theme/system-web.js'],
+	['apps/compositor/src/devtools/formula-devtools-qml.js', 'apps/compositor/src/devtools/formula-devtools-web.js'],
+	['apps/compositor/src/components/Stage.svelte', 'apps/compositor/src/components/GroupContent.svelte']
 ];
 
 const TOPIC_EXPANSIONS = {
@@ -83,9 +83,14 @@ const relOf = (abs) => relative(REPO_ROOT, abs);
 const relSet = new Set(sourceFiles.map(relOf));
 
 function resolveImportSpec(fromAbs, spec) {
-	if (spec === '#platform') return ['svelte-qml/src/platform.js', 'svelte-qml/src/platform-web.js'];
+	if (spec === '#platform') return ['packages/svelte-qml/src/platform.js', 'packages/svelte-qml/src/platform-web.js'];
 	if (spec === '#horizon-formula-devtools') {
-		return ['svelte-qml/examples/horizon/formula-devtools-qml.js', 'svelte-qml/examples/horizon/formula-devtools-web.js'];
+		return ['apps/compositor/src/devtools/formula-devtools-qml.js', 'apps/compositor/src/devtools/formula-devtools-web.js'];
+	}
+	if (spec === '@turtle.tech/compositor') return ['packages/compositor-core/src/index.ts'];
+	if (spec.startsWith('@turtle/svelte-qml/')) {
+		const r = `packages/svelte-qml/src/${spec.slice('@turtle/svelte-qml/'.length)}`;
+		return relSet.has(r) ? [r] : [];
 	}
 	if (!spec.startsWith('.')) return [];
 	const base = resolve(dirname(fromAbs), spec);
@@ -218,7 +223,7 @@ function findDocsAndAdrs(targetFile, keywords) {
 	const docFiles = [
 		join(REPO_ROOT, 'DESIGN.md'),
 		...walk(join(REPO_ROOT, 'docs', 'adr'), (f) => /^\d{4}-.*\.md$/.test(basename(f))),
-		...walk(join(REPO_ROOT, 'svelte-qml', 'docs', 'artifacts'), (f) => /\.md$/.test(f))
+		...walk(join(REPO_ROOT, 'packages', 'svelte-qml', 'docs', 'artifacts'), (f) => /\.md$/.test(f))
 	];
 	const hits = [];
 	for (const abs of docFiles) {
@@ -235,7 +240,7 @@ function findDocsAndAdrs(targetFile, keywords) {
 }
 
 function findTests(targetFile, keywords) {
-	const testDir = join(REPO_ROOT, 'svelte-qml', 'test');
+	const testDir = join(REPO_ROOT, 'packages', 'svelte-qml', 'test');
 	const unitTests = [];
 	const targetBase = targetFile ? basename(targetFile) : null;
 	for (const f of walk(testDir, (p) => /\.test\.mjs$/.test(p))) {
@@ -247,7 +252,7 @@ function findTests(targetFile, keywords) {
 	}
 	unitTests.sort((a, b) => b.score - a.score);
 
-	const qmlPath = join(REPO_ROOT, 'svelte-qml', 'test', 'qml', 'tst_horizon_stage.qml');
+	const qmlPath = join(REPO_ROOT, 'packages', 'svelte-qml', 'test', 'qml', 'tst_horizon_stage.qml');
 	const qmlTests = [];
 	if (existsSync(qmlPath)) {
 		const raw = readFileSync(qmlPath, 'utf8');
@@ -261,7 +266,7 @@ function findTests(targetFile, keywords) {
 		qmlTests.sort((a, b) => b.score - a.score);
 	}
 
-	const e2ePath = join(REPO_ROOT, 'svelte-qml', 'e2e', 'horizon-web.spec.ts');
+	const e2ePath = join(REPO_ROOT, 'packages', 'svelte-qml', 'e2e', 'horizon-web.spec.ts');
 	const e2eTests = [];
 	if (existsSync(e2ePath)) {
 		const raw = readFileSync(e2ePath, 'utf8');
@@ -323,7 +328,7 @@ if (payload.bug_lessons.length) {
 	for (const b of payload.bug_lessons) console.log(`  - ${b.file}: ${b.lesson}`);
 }
 console.log('Test gates:');
-if (tests.unit.length) console.log(`  - unit: node --test ${tests.unit.map((f) => f.replace(/^svelte-qml\//, '')).join(' ')}`);
+if (tests.unit.length) console.log(`  - unit: node --test ${tests.unit.map((f) => f.replace(/^packages\/svelte-qml\//, '')).join(' ')}`);
 if (tests.qml.length) console.log(`  - qml:  just horizon-fast ${tests.qml.join(' ')}`);
 if (tests.e2e.length) console.log(`  - web:  pnpm test:e2e:horizon --grep "${tests.e2e[0].split(' ').slice(0, 5).join(' ')}"`);
 if (!tests.unit.length && !tests.qml.length && !tests.e2e.length) console.log('  - (no direct matches; run just verify-static)');

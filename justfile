@@ -1,59 +1,68 @@
-# turtleOS Stage — the tile-engine library + the compositor host.
-#
-# `just run` opens the Horizon Stage by default: Qt window + browser preview +
-# devtools hub (via svelte-qml). `just desktop` keeps the legacy Electrobun
-# wrapper (docs/adr/0002); `just dev` is the legacy SvelteKit browser host.
+# turtle-ui — monorepo for @turtle/svelte-qml, @turtle.tech/compositor,
+# @turtle/formula-motion, and apps/compositor (Horizon Stage).
 
 default:
     @just --list
 
-# Open Horizon Stage: Qt window + web preview + devtools hub (svelte-qml)
+# Install all workspace dependencies via Bun
+install:
+    bun install
+
+# Open Compositor (Horizon Stage): Qt window + web preview + devtools hub
 run *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    cd "{{justfile_directory()}}/svelte-qml"
+    cd "{{justfile_directory()}}/packages/svelte-qml"
     exec just horizon-dev {{args}}
 
-# Legacy native Electrobun wrapper with Vite HMR (starts Vite if needed)
-desktop:
-    "{{justfile_directory()}}/scripts/stage-dev.sh"
+# Plain Qt window for Compositor
+compositor *args:
+    cd "{{justfile_directory()}}/packages/svelte-qml" && just horizon {{args}}
 
-# Legacy SvelteKit browser dev server only (Vite, no native window)
-dev:
-    pnpm dev
+# Browser-only dev server for Compositor (:4175/apps/compositor/web.html)
+compositor-web:
+    cd "{{justfile_directory()}}/packages/svelte-qml" && just horizon-web
 
-# Legacy Electrobun wrapper when Vite is already running
-desktop-hmr:
-    "{{justfile_directory()}}/scripts/stage-dev.sh"
+# Run all workspace unit tests
+test:
+    bun run test
 
-# Stop a running native wrapper
-stop:
-    #!/usr/bin/env bash
-    pkill -f "turtleOS Stage" 2>/dev/null || true
+# Run layout-core smoke tests
+test-core:
+    bun run test:core
 
-# SPA build the wrapper bundles (adapter-static → desktop/dist)
-build-desktop:
-    pnpm build:desktop
+# Run formula-motion unit tests + typecheck
+test-formula-motion:
+    cd "{{justfile_directory()}}/packages/formula-motion" && bun test && bun run typecheck
 
-# Library gates
-check:
-    pnpm check
+# Run svelte-qml unit tests
+test-svelte-qml:
+    bun run test:svelte-qml
 
-build:
-    pnpm build
+# Run Compositor browser regression checks (Playwright)
+test-compositor-web *args:
+    cd "{{justfile_directory()}}/packages/svelte-qml" && bunx playwright test --config=playwright.horizon.config.js e2e/horizon-web.spec.ts {{args}}
 
-lint:
-    pnpm lint
+# Compositor check loop (build + pure tests; --stage / --visual / --js)
+horizon-check *args:
+    cd "{{justfile_directory()}}/packages/svelte-qml" && node scripts/horizon-check.mjs {{args}}
 
-# Empirical agent ergonomics & static ratchets
-agent-metrics *args:
-    node scripts/agent-telemetry.mjs {{args}}
+# Fast Compositor loop: pure tests + targeted QML stage test(s)
+horizon-fast *args:
+    cd "{{justfile_directory()}}/packages/svelte-qml" && node scripts/horizon-check.mjs --js --stage {{args}}
 
+# Static contract & budget ratchets (<2s; pass --with-build for bundle/warning checks)
 verify-static *args:
-    cd "{{justfile_directory()}}/svelte-qml" && node scripts/verify-static.mjs {{args}}
+    cd "{{justfile_directory()}}/packages/svelte-qml" && node scripts/verify-static.mjs {{args}}
 
+# One-command live Qt + web inspector
 horizon-inspect *args:
-    cd "{{justfile_directory()}}/svelte-qml" && node scripts/horizon-inspect.mjs {{args}}
+    cd "{{justfile_directory()}}/packages/svelte-qml" && node scripts/horizon-inspect.mjs {{args}}
 
+# Derived provenance & impact lookup (twins, ADRs, bug lessons, targeted tests)
 impact *args:
     node scripts/horizon-impact.mjs {{args}}
+
+# Empirical agent ergonomics metrics
+agent-metrics *args:
+    node scripts/agent-telemetry.mjs {{args}}

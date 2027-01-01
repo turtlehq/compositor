@@ -1,0 +1,23 @@
+{
+  "name": "@turtle/formula-motion",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Trellis formula-core as the embedded expression language for compositor animations",
+  "exports": {
+    ".": "./src/horizon/index.ts",
+    "./horizon": "./src/horizon/index.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "bench": "bun scripts/bench.ts",
+    "build:demo": "bun scripts/build-demo.mjs",
+    "demo": "bun run build:demo && bun scripts/serve-demo.mjs",
+    "sync:formula-core": "bun scripts/sync-formula-core.mjs"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}
