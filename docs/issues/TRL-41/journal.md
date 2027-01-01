@@ -9,3 +9,6 @@ Migrated `examples/agent` to shared kit: `MessageScroller` transcript, `Message`
 **Trap:** Agent history QML timing ratchet (`long chat opened quickly`) needed slack after `MessageScroller` mount; do not tighten below 4s without profiling under full `pnpm check`.
 
 **Look at:** `packages/svelte-qml/examples/agent/ReplyBody.svelte`, `reply-body.js`, `test/agent-reply-body.test.mjs`, `test/qml/tst_agent_history.qml`
+## 2027-01-01 — strategist · ship
+
+Reviewer PASS recorded as **TRL-70**; closed **TRL-41** under TRL-36. Wedge committed on `main` at `8093c33f`. Advisory follow-ups (unused `follow.js`, long-chat timing ratchet, fence language edge) not blocking.

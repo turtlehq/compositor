@@ -15,3 +15,6 @@ TRL-38 AC repaired (`test: cd packages/svelte-qml && node --test test/ui-ai.test
 **Trap:** When pipeline blocks on repo-wide `pnpm check`, quarantine named QML failures in `test/qml-baseline.js` and link `docs/bugs/`; do not weaken TRL wedge AC to a bare directory path.
 
 **Look at:** `packages/svelte-qml/test/qml-baseline.js`, `packages/svelte-qml/test/horizon-stage.test.mjs`
+## 2027-01-01 — strategist · ship
+
+Reviewer PASS recorded as **TRL-71**; closed **TRL-38** under TRL-36. Wedge committed on `main` at `8093c33f`. Advisory follow-ups (root justfile recipe path, `autoScroll` initial capture, deeper Qt scroll/copy assertions) not blocking.
