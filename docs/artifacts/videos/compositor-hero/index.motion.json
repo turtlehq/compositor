@@ -1,0 +1,12 @@
+{
+  "duration": 7.2,
+  "assertions": [
+    { "kind": "appearsBy", "selector": "#headline", "bySec": 0.7 },
+    { "kind": "appearsBy", "selector": "#stage-shell", "bySec": 0.8 },
+    { "kind": "before", "a": "#beat-1-pill", "b": "#beat-2-pill" },
+    { "kind": "before", "a": "#beat-2-pill", "b": "#beat-3-pill" },
+    { "kind": "staysInFrame", "selector": "#headline" },
+    { "kind": "staysInFrame", "selector": "#stage-shell" },
+    { "kind": "keepsMoving", "withinSelector": "#root" }
+  ]
+}

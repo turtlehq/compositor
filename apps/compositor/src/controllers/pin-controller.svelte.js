@@ -1,4 +1,4 @@
-import { pointOf, releasePointerCapture, setPointerCapture } from '#platform'
+import { getVirtualClock, pointOf, releasePointerCapture, setPointerCapture } from '#platform'
 import { pinTargetRect as pinMorphTargetRect, samplePinMorph } from '../motion/pin-morph.js'
 
 /**
@@ -62,11 +62,12 @@ export function createPinController(host) {
       onDone?.()
       return
     }
+    const clockNow = () => getVirtualClock()?.now() ?? Date.now()
     const from = { ...pinRect }
-    const startedAt = Date.now()
+    const startedAt = clockNow()
     const dur = opts.duration ?? 280
     const step = () => {
-      const raw = Math.min(1, (Date.now() - startedAt) / dur)
+      const raw = Math.min(1, (clockNow() - startedAt) / dur)
       const sample = samplePinMorph(from, targetGeo, fromScrim, toScrim, raw)
       pinRect = { x: sample.x, y: sample.y, w: sample.w, h: sample.h }
       pinScrim = sample.scrim

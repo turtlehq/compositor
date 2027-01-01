@@ -13,7 +13,7 @@ import {
 	onViewportResize,
 	scheduleLayout
 } from './layout.js';
-import { monoFamily } from './qt.js';
+import { getVirtualClock, monoFamily } from './qt.js';
 import { getThemeToken, registerVarSubscriber, resolveVar, unregisterVarSubscriber } from './css-vars.js';
 import { COLOR_NAMES } from './theme/colors.js';
 import { onMotionChange, prefersReducedMotion } from './theme/motion.js';
@@ -2481,6 +2481,12 @@ function animateProp(element, key, value, duration, easing = 6, delay = 0) {
 	let target = element.item;
 	for (const part of path.slice(0, -1)) target = part === 'translate' ? element.twTranslate : target[part];
 	const prop = path[path.length - 1];
+
+	const vc = getVirtualClock();
+	if (vc && typeof vc.animate === 'function') {
+		vc.animate(element, key, target, prop, value, duration, easing, delay, COLOR_TRANS_PROPS.has(key));
+		return;
+	}
 
 	if (!element.twAnims) element.twAnims = new Map();
 	let entry = element.twAnims.get(key);

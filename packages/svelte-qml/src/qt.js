@@ -14,6 +14,11 @@ export function setHolder(item) {
 	parking = item;
 }
 
+/** Optional deterministic virtual clock injected by clip recorders / test harnesses via `parking._sqClock`. */
+export function getVirtualClock() {
+	return parking && parking._sqClock ? parking._sqClock : null;
+}
+
 // V4 has no globalThis. Svelte only probes it for browser objects (document,
 // window) and keeps a little bookkeeping on it, so an empty object will do.
 const globals = {};
@@ -59,6 +64,8 @@ function timer(fn, ms, repeat, args) {
 }
 
 function clear(id) {
+	const vc = getVirtualClock();
+	if (vc && typeof vc.clearTimer === 'function') vc.clearTimer(id);
 	const t = timers.get(id);
 	if (!t) return;
 	timers.delete(id);
@@ -67,14 +74,24 @@ function clear(id) {
 }
 
 export function clearAllTimers() {
+	const vc = getVirtualClock();
+	if (vc && typeof vc.clearAll === 'function') vc.clearAll();
 	for (const id of [...timers.keys()]) clear(id);
 }
 
 export function setTimeout(fn, ms = 0, ...args) {
+	const vc = getVirtualClock();
+	if (vc && typeof vc.setTimeout === 'function') {
+		return vc.setTimeout(() => fn(...args), ms);
+	}
 	return timer(fn, ms, false, args);
 }
 
 export function setInterval(fn, ms = 0, ...args) {
+	const vc = getVirtualClock();
+	if (vc && typeof vc.setInterval === 'function') {
+		return vc.setInterval(() => fn(...args), ms);
+	}
 	return timer(fn, ms, true, args);
 }
 
@@ -88,6 +105,10 @@ export function cancelAllRequests() {
 }
 
 export function requestAnimationFrame(fn) {
+	const vc = getVirtualClock();
+	if (vc && typeof vc.requestAnimationFrame === 'function') {
+		return vc.requestAnimationFrame(fn);
+	}
 	return timer(() => fn(Date.now()), 16, false, []);
 }
 

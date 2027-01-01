@@ -480,7 +480,7 @@ async function recordWeb({ slug, outDir, slowmo, duration, format, scheme, steps
 }
 
 async function recordQtOffscreen({
-	slug, outDir, fps, slowmo, duration, format, steps, preset, width, height, dpr, maxWidth, pace, zoomMs, cursorMs
+	slug, outDir, fps, slowmo, duration, format, steps, preset, width, height, dpr, maxWidth, pace, uiSpeed, zoomMs, cursorMs
 }) {
 	const targetFps = Math.max(2, Math.min(60, fps));
 	const captureFps = Math.max(2, Math.min(120, Math.round(targetFps * slowmo)));
@@ -499,7 +499,7 @@ async function recordQtOffscreen({
 		writeFileSync(
 			jobPath,
 			JSON.stringify(
-				{ frameDir: tmpDir, fps: captureFps, duration, width, height, dpr, pace, zoomMs, cursorMs, preset, steps },
+				{ frameDir: tmpDir, fps: captureFps, duration, width, height, dpr, pace, uiSpeed, zoomMs, cursorMs, preset, steps },
 				null,
 				2
 			)
@@ -535,6 +535,7 @@ async function recordQtOffscreen({
 						fps: Number(encodeFps.toFixed(1)),
 						slowmo,
 						pace,
+						ui_speed: uiSpeed,
 						events: parsedEvents
 					},
 					null,
@@ -560,6 +561,7 @@ async function recordQtOffscreen({
 			fps: Number(encodeFps.toFixed(1)),
 			slowmo,
 			pace,
+			ui_speed: uiSpeed,
 			duration_ms: Math.round((frames / encodeFps) * 1000),
 			...(eventsFile ? { events: eventsFile } : {}),
 			...files
@@ -605,6 +607,7 @@ async function cmdRecord(flags) {
 	const fps = Math.max(2, Math.min(60, Number(flags.fps || scriptCfg?.fps) || defaultFps));
 	const slowmo = Math.max(1, Math.min(8, Number(flags.slowmo || scriptCfg?.slowmo) || 1));
 	const pace = Math.max(0.25, Math.min(4.0, Number(flags.pace || scriptCfg?.pace) || 1));
+	const uiSpeed = Math.max(0.25, Math.min(3.0, Number(flags['ui-speed'] || scriptCfg?.uiSpeed) || 1));
 	const zoomMs = Math.max(80, Number(flags['zoom-ms'] || scriptCfg?.zoomMs) || 420);
 	const cursorMs = Number(flags['cursor-ms'] || scriptCfg?.cursorMs) || 0;
 	const duration = Math.max(300, Number(flags.duration || scriptCfg?.duration) || 2200);
@@ -617,13 +620,13 @@ async function cmdRecord(flags) {
 				? scriptCfg.steps.map((s) => (typeof s === 'string' ? parseSteps(s)[0] : s)).filter(Boolean)
 				: [];
 	mkdirSync(outDir, { recursive: true });
-	const result = { slug, out_dir: outDir, preset, format, slowmo, pace, steps: steps.length };
+	const result = { slug, out_dir: outDir, preset, format, slowmo, pace, ui_speed: uiSpeed, steps: steps.length };
 	if (target === 'qt' || target === 'both') {
 		result.qt =
 			qtMode === 'live'
 				? await recordQt({ slug, outDir, fps, slowmo, duration, format, steps })
 				: await recordQtOffscreen({
-						slug, outDir, fps, slowmo, duration, format, steps, preset, width, height, dpr, maxWidth, pace, zoomMs, cursorMs
+						slug, outDir, fps, slowmo, duration, format, steps, preset, width, height, dpr, maxWidth, pace, uiSpeed, zoomMs, cursorMs
 					});
 	}
 	if (target === 'web' || target === 'both') {

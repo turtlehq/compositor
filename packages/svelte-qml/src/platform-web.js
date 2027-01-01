@@ -11,6 +11,11 @@ function appOrigin() {
 // Attachments and refs get the renderer's node, events and `activeElement` a DOM element.
 const dom = (node) => (node?.type === 'element' ? node.item : node);
 
+/** Optional deterministic virtual clock attached by headless clip recorders or tests. */
+export function getVirtualClock() {
+	return typeof globalThis !== 'undefined' && globalThis.__SQ_VIRTUAL_CLOCK ? globalThis.__SQ_VIRTUAL_CLOCK : null;
+}
+
 export function focus(node, opts) {
 	dom(node)?.focus?.(opts);
 }

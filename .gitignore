@@ -38,3 +38,5 @@ vite.config.ts.timestamp-*
 rug/
 .trellis/worktrees/
 .local
+.hyperframes/
+.thumbnails/

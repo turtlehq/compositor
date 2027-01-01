@@ -76,7 +76,7 @@ Item {
             clip: true
 
             Item { id: stage; anchors.fill: parent }
-            Item { id: parking; visible: false }
+            Item { id: parking; visible: false; property var _sqClock: null }
             Loader { id: host }
         }
 
@@ -298,6 +298,175 @@ Item {
             tryVerify(function() { return ok }, 4000, "saved frame " + idx)
         }
 
+        function evalQtEasing(type, raw) {
+            const t = Math.max(0, Math.min(1, raw))
+            if (type === 0) return t
+            if (type === 1) return t * t
+            if (type === 2) return 1 - (1 - t) * (1 - t)
+            if (type === 3) return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
+            if (type === 5) return t * t * t
+            if (type === 7) return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+            const u = 1 - t
+            return 1 - u * u * u
+        }
+
+        function createVirtualClock() {
+            let vNow = 1700000000000
+            let nextId = 1
+            const timers = new Map()
+            const rafs = new Map()
+            const tweens = new Map()
+
+            function clearTimer(id) {
+                timers.delete(id)
+                rafs.delete(id)
+            }
+
+            function schedule(fn, ms, repeat) {
+                const id = nextId++
+                const delay = Math.max(0, Number(ms) || 0)
+                timers.set(id, { id, fn, due: vNow + delay, interval: delay, repeat: !!repeat })
+                return id
+            }
+
+            function animate(element, key, target, prop, value, duration, easing, delay, isColor) {
+                if (!target) return
+                const tweenKey = element
+                let byProp = tweens.get(tweenKey)
+                if (!byProp) {
+                    byProp = new Map()
+                    tweens.set(tweenKey, byProp)
+                }
+                const prev = byProp.get(key)
+                if (prev && prev.goal === value) return
+
+                const dur = Math.max(0, Number(duration) || 0)
+                const del = Math.max(0, Number(delay) || 0)
+                if (dur <= 0 && del <= 0) {
+                    byProp.delete(key)
+                    try { target[prop] = value } catch (e) {}
+                    return
+                }
+
+                let fromVal = null
+                let toVal = value
+                try {
+                    fromVal = target[prop]
+                    if (isColor) {
+                        fromVal = Qt.color(fromVal)
+                        toVal = Qt.color(value)
+                    } else {
+                        fromVal = Number(fromVal)
+                        toVal = Number(value)
+                        if (!isFinite(fromVal)) fromVal = toVal
+                    }
+                } catch (e) {
+                    try { target[prop] = value } catch (e2) {}
+                    return
+                }
+
+                byProp.set(key, {
+                    target,
+                    prop,
+                    goal: value,
+                    fromVal,
+                    toVal,
+                    isColor: !!isColor,
+                    easing: Number(easing ?? 6),
+                    startMs: vNow + del,
+                    durMs: dur
+                })
+            }
+
+            function stepTweens() {
+                const deadElements = []
+                tweens.forEach(function(byProp, el) {
+                    const doneKeys = []
+                    byProp.forEach(function(tw, k) {
+                        if (vNow < tw.startMs) return
+                        const raw = tw.durMs <= 0 ? 1 : Math.min(1, (vNow - tw.startMs) / tw.durMs)
+                        const e = evalQtEasing(tw.easing, raw)
+                        try {
+                            if (tw.isColor) {
+                                const c0 = tw.fromVal
+                                const c1 = tw.toVal
+                                tw.target[tw.prop] = Qt.rgba(
+                                    c0.r + (c1.r - c0.r) * e,
+                                    c0.g + (c1.g - c0.g) * e,
+                                    c0.b + (c1.b - c0.b) * e,
+                                    c0.a + (c1.a - c0.a) * e
+                                )
+                            } else {
+                                tw.target[tw.prop] = tw.fromVal + (tw.toVal - tw.fromVal) * e
+                            }
+                        } catch (err) {
+                            doneKeys.push(k)
+                            return
+                        }
+                        if (raw >= 1) doneKeys.push(k)
+                    })
+                    for (let i = 0; i < doneKeys.length; i++) byProp.delete(doneKeys[i])
+                    if (byProp.size === 0) deadElements.push(el)
+                })
+                for (let i = 0; i < deadElements.length; i++) tweens.delete(deadElements[i])
+            }
+
+            function advance(dtMs) {
+                vNow += Math.max(0, Number(dtMs) || 0)
+
+                // Fire due timers (up to 64 passes to prevent runaway intervals)
+                for (let pass = 0; pass < 64; pass++) {
+                    const due = []
+                    timers.forEach(function(t) {
+                        if (t.due <= vNow) due.push(t)
+                    })
+                    if (due.length === 0) break
+                    due.sort(function(a, b) { return a.due - b.due || a.id - b.id })
+                    for (let i = 0; i < due.length; i++) {
+                        const t = due[i]
+                        if (!timers.has(t.id)) continue
+                        if (t.repeat) {
+                            t.due = vNow + Math.max(1, t.interval)
+                        } else {
+                            timers.delete(t.id)
+                        }
+                        try { t.fn() } catch (err) { console.error("vclock timer:", err) }
+                    }
+                }
+
+                // Fire queued animation frames once per virtual frame
+                if (rafs.size > 0) {
+                    const batch = []
+                    rafs.forEach(function(fn, id) { batch.push({ id, fn }) })
+                    rafs.clear()
+                    for (let i = 0; i < batch.length; i++) {
+                        try { batch[i].fn(vNow) } catch (err) { console.error("vclock raf:", err) }
+                    }
+                }
+
+                // Step Tailwind CSS transitions deterministically on the virtual clock
+                stepTweens()
+            }
+
+            return {
+                now: function() { return vNow },
+                setTimeout: function(fn, ms) { return schedule(fn, ms, false) },
+                setInterval: function(fn, ms) { return schedule(fn, ms, true) },
+                clearTimer: clearTimer,
+                clearTimeout: clearTimer,
+                clearInterval: clearTimer,
+                requestAnimationFrame: function(fn) {
+                    const id = nextId++
+                    rafs.set(id, fn)
+                    return id
+                },
+                cancelAnimationFrame: clearTimer,
+                clearAll: function() { timers.clear(); rafs.clear(); tweens.clear() },
+                animate: animate,
+                advance: advance
+            }
+        }
+
         function test_recordClip() {
             const job = readJob()
             const w = job.width || 1280
@@ -306,12 +475,16 @@ Item {
             const pxW = Math.round((w * dpr) / 2) * 2
             const pxH = Math.round((h * dpr) / 2) * 2
             const fps = Math.max(2, Math.min(120, job.fps || 30))
-            const frameMs = Math.max(8, Math.round(1000 / fps))
+            const frameMs = 1000.0 / fps
             const pace = Math.max(0.25, Math.min(4.0, Number(job.pace) || 1.0))
+            const uiSpeed = Math.max(0.25, Math.min(3.0, Number(job.uiSpeed) || 1.0))
             const defaultZoomMs = Math.max(80, Math.round((Number(job.zoomMs) || 420) * pace))
             const explicitCursorMs = Number(job.cursorMs) > 0 ? Math.round(Number(job.cursorMs) * pace) : 0
             const minDuration = Math.max(300, Math.round((job.duration || 2200) * pace))
             const steps = Array.isArray(job.steps) ? job.steps : []
+
+            const virtualClock = createVirtualClock()
+            parking._sqClock = virtualClock
 
             root.marketing = job.preset === "marketing"
             root.captureDpr = dpr
@@ -330,8 +503,14 @@ Item {
             }
 
             host.setSource(Qt.resolvedUrl("../dist/horizon-check/Host.qml"), { stage: stage, parking: parking })
-            tryVerify(function() { return find("pane-p-main") !== null }, 8000, "pane-p-main mounted")
-            wait(250)
+            tryVerify(function() {
+                virtualClock.advance(16)
+                return find("pane-p-main") !== null
+            }, 8000, "pane-p-main mounted")
+            for (let s = 0; s < 16; s++) {
+                virtualClock.advance(16)
+                wait(1)
+            }
 
             let frameIdx = 0
             let elapsedMs = 0
@@ -361,8 +540,9 @@ Item {
 
             function stepOneFrame() {
                 tickAnimations()
+                virtualClock.advance(frameMs * uiSpeed)
+                wait(1)
                 captureFrame(job.frameDir, frameIdx++, pxW, pxH)
-                wait(frameMs)
                 elapsedMs += frameMs
             }
 
@@ -431,7 +611,7 @@ Item {
                     const customMs = durParts[1] ? Math.round(Number(durParts[1]) * pace) : defaultZoomMs
                     if (mainArg === "reset" || mainArg === "1") {
                         startCameraTo(1.0, w / 2, h / 2, customMs)
-                        events.push({ t_ms: elapsedMs, op: "zoom", target: "reset", scale: 1.0, dur_ms: customMs })
+                        events.push({ t_ms: Math.round(elapsedMs), op: "zoom", target: "reset", scale: 1.0, dur_ms: customMs })
                     } else if (mainArg.indexOf("@") !== -1) {
                         const parts = mainArg.split("@")
                         const targetId = parts[0]
@@ -442,11 +622,11 @@ Item {
                         const fx = root.framePad + r.x + r.w / 2
                         const fy = root.framePad + r.y + r.h / 2
                         startCameraTo(scale, fx, fy, customMs)
-                        events.push({ t_ms: elapsedMs, op: "zoom", target: targetId, scale: scale, dur_ms: customMs, rect: r })
+                        events.push({ t_ms: Math.round(elapsedMs), op: "zoom", target: targetId, scale: scale, dur_ms: customMs, rect: r })
                     } else {
                         const scale = Math.max(1.0, Math.min(2.6, Number(mainArg) || 1.3))
                         startCameraTo(scale, w / 2, h / 2, customMs)
-                        events.push({ t_ms: elapsedMs, op: "zoom", target: "center", scale: scale, dur_ms: customMs })
+                        events.push({ t_ms: Math.round(elapsedMs), op: "zoom", target: "center", scale: scale, dur_ms: customMs })
                     }
                     stepOneFrame()
                 } else if (step.op === "hover") {
@@ -455,7 +635,7 @@ Item {
                     const r = rectInStage(el)
                     glideCursorTo(r.x + r.w / 2, r.y + r.h / 2)
                     mouseMove(el, el.width / 2, el.height / 2)
-                    events.push({ t_ms: elapsedMs, op: "hover", target: step.arg, rect: r })
+                    events.push({ t_ms: Math.round(elapsedMs), op: "hover", target: step.arg, rect: r })
                     stepOneFrame()
                 } else if (step.op === "drag") {
                     const parts = String(step.arg).split("->")
@@ -473,7 +653,7 @@ Item {
                     glideCursorTo(sx, sy)
                     mousePress(stage, sx, sy, Qt.LeftButton)
                     root.cursorScale = 0.88
-                    events.push({ t_ms: elapsedMs, op: "drag", target: parts[0].trim(), to: parts[1].trim(), rect: fr, toRect: tr })
+                    events.push({ t_ms: Math.round(elapsedMs), op: "drag", target: parts[0].trim(), to: parts[1].trim(), rect: fr, toRect: tr })
                     const dragFrames = Math.max(4, Math.round((340 * pace) / frameMs))
                     for (let d = 1; d <= dragFrames; d++) {
                         const e = easeOutCubic(d / dragFrames)
@@ -494,14 +674,15 @@ Item {
                     const tx = r.x + r.w / 2
                     const ty = r.y + r.h / 2
                     glideCursorTo(tx, ty)
-                    events.push({ t_ms: elapsedMs, op: step.op, target: step.arg, rect: r })
+                    events.push({ t_ms: Math.round(elapsedMs), op: step.op, target: step.arg, rect: r })
                     if (step.op === "rclick") {
                         mouseClick(el, el.width / 2, el.height / 2, Qt.RightButton)
                         triggerClickFeedback(tx, ty)
                     } else if (step.op === "dblclick") {
                         mouseClick(el, el.width / 2, el.height / 2)
                         triggerClickFeedback(tx, ty)
-                        wait(35)
+                        const gapFrames = Math.max(1, Math.round(35 / frameMs))
+                        for (let g = 0; g < gapFrames; g++) stepOneFrame()
                         mouseClick(el, el.width / 2, el.height / 2)
                         triggerClickFeedback(tx, ty)
                     } else {
@@ -510,7 +691,7 @@ Item {
                     }
                     stepOneFrame()
                 } else if (step.op === "key") {
-                    events.push({ t_ms: elapsedMs, op: "key", target: step.arg })
+                    events.push({ t_ms: Math.round(elapsedMs), op: "key", target: step.arg })
                     keyClick(keyCodeFor(step.arg))
                     stepOneFrame()
                 } else if (step.op === "viewport") {

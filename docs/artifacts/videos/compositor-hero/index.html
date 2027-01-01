@@ -1,0 +1,341 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"kicker","type":"string","label":"Kicker","default":"TURTLEOS · COMPOSITOR"},
+    {"id":"headline","type":"string","label":"Headline","default":"Spatial workspaces, built for flow."},
+    {"id":"accent","type":"color","label":"Brand accent","default":"#7cbfa6"}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>TurtleOS Compositor — Hero Cut</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #0c0c0c;
+        color: #f3f5f4;
+        font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+      }
+      .clip {
+        position: absolute;
+        inset: 0;
+      }
+
+      /* Track 0: Full-bleed studio backdrop (never on root itself) */
+      #scene-bg {
+        background: linear-gradient(180deg, #0b0e10 0%, #0d1316 58%, #090b0c 100%);
+      }
+      .bg-glow {
+        position: absolute;
+        top: -220px;
+        left: 260px;
+        width: 1400px;
+        height: 760px;
+        border-radius: 999px;
+        background: radial-gradient(ellipse at center, rgba(99, 167, 126, 0.20) 0%, rgba(99, 167, 126, 0.05) 48%, rgba(99, 167, 126, 0) 75%);
+        pointer-events: none;
+      }
+      .bg-grid {
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+        background-size: 28px 28px;
+        opacity: 0.5;
+        pointer-events: none;
+      }
+
+      /* Track 1: Top editorial header */
+      #header-bar {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        padding: 36px 88px 0 88px;
+        pointer-events: none;
+      }
+      .title-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-width: 1200px;
+      }
+      .kicker-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .brand-dot {
+        display: block;
+        width: 10px;
+        height: 10px;
+        border-radius: 999px;
+        background: var(--accent, #7cbfa6);
+      }
+      .kicker {
+        font-family: "SF Mono", ui-monospace, Menlo, monospace;
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: var(--accent, #7cbfa6);
+      }
+      .headline {
+        margin: 0;
+        font-size: 44px;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        line-height: 1.12;
+        color: #f4f7f5;
+      }
+      .meta-badge {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 20px;
+        border-radius: 999px;
+        background: #141a1d;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        font-family: "SF Mono", ui-monospace, Menlo, monospace;
+        font-size: 16px;
+        font-weight: 500;
+        letter-spacing: 0.06em;
+        color: #c7d4ce;
+      }
+
+      /* Non-timed stage wrapper hosting the timed 60fps Qt capture (exact 16:10) */
+      #stage-shell {
+        position: absolute;
+        left: 304px;
+        top: 150px;
+        width: 1312px;
+        height: 820px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 32px 84px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.09);
+        background: #0b0f13;
+      }
+      #compositor-video {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      /* Track 3: Sequential event-synced callout pills in dedicated bottom shelf */
+      .beat-slot {
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding-bottom: 24px;
+        pointer-events: none;
+      }
+      .beat-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 16px;
+        padding: 12px 28px;
+        border-radius: 999px;
+        background: #111916;
+        border: 1px solid rgba(124, 191, 166, 0.44);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      }
+      .beat-num {
+        font-family: "SF Mono", ui-monospace, Menlo, monospace;
+        font-size: 28px;
+        font-weight: 700;
+        color: #96dec2;
+        letter-spacing: 0.04em;
+      }
+      .beat-label {
+        font-size: 28px;
+        font-weight: 500;
+        color: #f1f6f3;
+        letter-spacing: -0.01em;
+      }
+
+      /* Track 4: Bottom scrub bar */
+      #progress-track {
+        display: flex;
+        align-items: flex-end;
+        pointer-events: none;
+      }
+      .progress-rail {
+        width: 1920px;
+        height: 4px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      #progress-fill {
+        display: block;
+        width: 1920px;
+        height: 4px;
+        background: var(--accent, #7cbfa6);
+        transform-origin: left center;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="compositor-hero"
+      data-start="0"
+      data-width="1920"
+      data-height="1080"
+      data-duration="7.2"
+    >
+      <!-- Track 0: Studio backdrop -->
+      <div id="scene-bg" class="clip" data-start="0" data-duration="7.2" data-track-index="0" data-layout-ignore>
+        <div id="bg-glow" class="bg-glow"></div>
+        <div class="bg-grid"></div>
+      </div>
+
+      <!-- Track 1: Editorial header -->
+      <header id="header-bar" class="clip" data-start="0" data-duration="7.2" data-track-index="1">
+        <div class="title-stack">
+          <div id="kicker-row" class="kicker-row">
+            <span class="brand-dot"></span>
+            <span class="kicker" data-var-text="kicker">TURTLEOS · COMPOSITOR</span>
+          </div>
+          <h1 id="headline" class="headline" data-var-text="headline">Spatial workspaces, built for flow.</h1>
+        </div>
+        <div id="meta-badge" class="meta-badge" data-layout-ignore>QT6 + WEB · 60 FPS</div>
+      </header>
+
+      <!-- Non-timed perspective stage housing the 60fps Qt capture (Track 2) -->
+      <div id="stage-shell">
+        <video
+          id="compositor-video"
+          class="clip"
+          src="assets/hero-marketing-qt.mp4"
+          data-start="0.4"
+          data-duration="6.48"
+          data-track-index="2"
+          muted
+          playsinline
+        ></video>
+      </div>
+
+      <!-- Track 3: Event-synced beat callouts (timestamps = 0.4s offset + hero-marketing-events.json) -->
+      <div id="beat-1" class="clip beat-slot" data-start="1.25" data-duration="1.45" data-track-index="3">
+        <div id="beat-1-pill" class="beat-pill">
+          <span class="beat-num">01</span>
+          <span class="beat-label">Peek Inbox without leaving your stage</span>
+        </div>
+      </div>
+
+      <div id="beat-2" class="clip beat-slot" data-start="2.75" data-duration="1.65" data-track-index="3">
+        <div id="beat-2-pill" class="beat-pill">
+          <span class="beat-num">02</span>
+          <span class="beat-label">Expand any lens into full focus</span>
+        </div>
+      </div>
+
+      <div id="beat-3" class="clip beat-slot" data-start="4.7" data-duration="2.1" data-track-index="3">
+        <div id="beat-3-pill" class="beat-pill">
+          <span class="beat-num">03</span>
+          <span class="beat-label">Inline tab settings, zero dialog detour</span>
+        </div>
+      </div>
+
+      <!-- Track 4: Bottom timeline progress -->
+      <div id="progress-track" class="clip" data-start="0" data-duration="7.2" data-track-index="4" data-layout-ignore>
+        <div class="progress-rail">
+          <div id="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // Subtle studio glow breathing across the whole cut
+      tl.fromTo(
+        "#bg-glow",
+        { opacity: 0.72, x: -40 },
+        { opacity: 1, x: 40, duration: 7.2, ease: "sine.inOut" },
+        0
+      );
+
+      // Editorial header entrance
+      tl.fromTo(
+        "#kicker-row",
+        { y: 14, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" },
+        0.05
+      );
+      tl.fromTo(
+        "#headline",
+        { y: 18, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.55, ease: "power3.out" },
+        0.14
+      );
+      tl.fromTo(
+        "#meta-badge",
+        { y: 12, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" },
+        0.2
+      );
+
+      // Floating 3D entrance settle on the untimed stage wrapper
+      tl.fromTo(
+        "#stage-shell",
+        { transformPerspective: 1600, rotateX: 3.5, y: 26, scale: 0.965, opacity: 0 },
+        { transformPerspective: 1600, rotateX: 0, y: 0, scale: 1, opacity: 1, duration: 0.75, ease: "expo.out" },
+        0.18
+      );
+
+      // Beat 1 pill entrance + exit (synced to btn-sidebar-left + rail-inbox)
+      tl.fromTo(
+        "#beat-1-pill",
+        { y: 16, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.28, ease: "power3.out" },
+        1.28
+      );
+      tl.to("#beat-1-pill", { y: -8, opacity: 0, duration: 0.2, ease: "power2.in" }, 2.48);
+
+      // Beat 2 pill entrance + exit (synced to btn-sidebar-expand-lens)
+      tl.fromTo(
+        "#beat-2-pill",
+        { y: 16, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.28, ease: "power3.out" },
+        2.78
+      );
+      tl.to("#beat-2-pill", { y: -8, opacity: 0, duration: 0.2, ease: "power2.in" }, 4.18);
+
+      // Beat 3 pill entrance + exit (synced to tab-v-main right-click + inline switches)
+      tl.fromTo(
+        "#beat-3-pill",
+        { y: 16, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.28, ease: "power3.out" },
+        4.74
+      );
+      tl.to("#beat-3-pill", { y: -8, opacity: 0, duration: 0.22, ease: "power2.in" }, 6.55);
+
+      // Continuous playback progress fill across the video window
+      tl.fromTo(
+        "#progress-fill",
+        { scaleX: 0 },
+        { scaleX: 1, duration: 6.48, ease: "none" },
+        0.4
+      );
+
+      window.__timelines["compositor-hero"] = tl;
+    </script>
+  </body>
+</html>

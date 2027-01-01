@@ -14,7 +14,7 @@ import {
 import { giveFocus } from './glass.js';
 import { keyWasLast } from './keys.js';
 import { getViewportSize, onLayoutFlush, onViewportResize, paddings } from './layout.js';
-import { holder } from './qt.js';
+import { getVirtualClock as _getVirtualClock, holder } from './qt.js';
 import { collectSubtreeText, elementById } from './a11y.js';
 import { opens } from './runs.js';
 
@@ -32,6 +32,11 @@ Item {
 		}
 	}
 }`;
+
+/** Optional deterministic virtual clock attached by headless clip recorders or tests. */
+export function getVirtualClock() {
+	return _getVirtualClock();
+}
 
 /** Calls `fn` when the application window loses focus. */
 export function onWindowBlur(fn) {
