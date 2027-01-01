@@ -2999,7 +2999,7 @@
         {navRowMenu}
         {pinNavView} />
     {:else}
-      <CompanionSidebar width={w} />
+      <CompanionSidebar width={w} {stageBus} />
     {/if}
   {/snippet}
 

@@ -1,0 +1,307 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import { computeLayoutRects } from '@turtle.tech/compositor'
+import {
+  AGENT_STORAGE_KEY,
+  clearAgentUrl,
+  createAgentTransport,
+  resolveAgentConfig,
+  runLocalSlashCommand,
+  saveAgentUrl
+} from '../../../apps/compositor/src/model/agent-client.svelte.js'
+import { createStageCommandBus } from '../../../apps/compositor/src/commands/stage-commands.js'
+import { createProblemsStore } from '../../../apps/compositor/src/model/problems-store.js'
+
+const ICONS = ['layers', 'file', 'terminal', 'folder', 'code']
+const METRICS = { gap: 6, outerPadding: 0, minPaneW: 120, minPaneH: 80 }
+
+function memStorage() {
+  const m = new Map()
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { m.set(k, String(v)) },
+    removeItem: (k) => { m.delete(k) },
+    raw: m
+  }
+}
+
+function startMockAgentServer() {
+  const requests = []
+  const sseClients = new Set()
+
+  const server = http.createServer((req, res) => {
+    const urlObj = new URL(req.url, 'http://127.0.0.1')
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      const bodyText = Buffer.concat(chunks).toString('utf8')
+      const body = bodyText ? JSON.parse(bodyText) : {}
+      requests.push({ method: req.method, path: urlObj.pathname, auth: req.headers.authorization || '', body })
+
+      const sendJson = (status, payload) => {
+        res.writeHead(status, { 'content-type': 'application/json' })
+        res.end(JSON.stringify(payload))
+      }
+
+      if (req.method === 'POST' && urlObj.pathname === '/api/auth/redeem') {
+        if (body.code !== 'PAIR-123') return sendJson(401, { error: 'Invalid code' })
+        return sendJson(200, { token: 'tok-xyz' })
+      }
+      if (req.method === 'GET' && urlObj.pathname === '/api/chats') {
+        return sendJson(200, { chats: [{ id: 'c1', title: 'Workspace chat' }] })
+      }
+      if (req.method === 'POST' && urlObj.pathname === '/api/chats') {
+        return sendJson(201, { chat: { id: 'c1', title: 'New chat' } })
+      }
+      if (req.method === 'GET' && urlObj.pathname === '/api/chats/c1/events') {
+        res.writeHead(200, {
+          'content-type': 'text/event-stream',
+          'cache-control': 'no-cache',
+          connection: 'keep-alive'
+        })
+        res.write(
+          `data: ${JSON.stringify({ type: 'snapshot', messages: [], status: 'ready', error: null })}\n\n`
+        )
+        sseClients.add(res)
+        res.on('close', () => sseClients.delete(res))
+        return
+      }
+      if (req.method === 'POST' && urlObj.pathname === '/api/chats/c1/messages') {
+        const msg = {
+          id: 'm-assistant-1',
+          role: 'assistant',
+          parts: [
+            { type: 'tool-call', id: 'tc-1', toolName: 'stage_snapshot', args: {} },
+            { type: 'tool-result', id: 'tc-1', result: 'Workspace 1 (3 panes)' },
+            {
+              type: 'questionnaire',
+              id: 'q-1',
+              status: 'pending',
+              items: [
+                {
+                  name: 'decision',
+                  prompt: 'Apply coding desk?',
+                  description: 'Runs desk.applyRecipe',
+                  choices: [
+                    { label: 'Approve', value: 'approve' },
+                    { label: 'Deny', value: 'deny' }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+        for (const c of sseClients) {
+          c.write(`data: ${JSON.stringify({ type: 'message', message: msg })}\n\n`)
+          c.write(`data: ${JSON.stringify({ type: 'delta', messageId: 'm-assistant-1', part: 'text', text: 'Ready to apply.' })}\n\n`)
+          c.write(`data: ${JSON.stringify({ type: 'status', status: 'awaiting-input', error: null })}\n\n`)
+        }
+        return sendJson(200, { ok: true })
+      }
+      if (req.method === 'POST' && urlObj.pathname === '/api/chats/c1/answers') {
+        for (const c of sseClients) {
+          c.write(`data: ${JSON.stringify({ type: 'status', status: 'ready', error: null })}\n\n`)
+        }
+        return sendJson(200, { ok: true })
+      }
+      if (req.method === 'POST' && urlObj.pathname === '/api/chats/c1/cancel') {
+        return sendJson(200, { ok: true })
+      }
+      sendJson(404, { error: 'Not found' })
+    })
+  })
+
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address()
+      resolve({
+        url: `http://127.0.0.1:${addr.port}`,
+        requests,
+        close: () =>
+          new Promise((r) => {
+            for (const c of sseClients) c.end()
+            sseClients.clear()
+            server.close(r)
+          })
+      })
+    })
+  })
+}
+
+test('resolveAgentConfig obeys precedence and never persists pairing codes', () => {
+  const storage = memStorage()
+  assert.equal(resolveAgentConfig({ launchArgs: [], storage }), null)
+
+  assert.equal(saveAgentUrl('http://127.0.0.1:4318///', storage), true)
+  const storedRaw = storage.getItem(AGENT_STORAGE_KEY)
+  assert.equal(storedRaw, JSON.stringify({ url: 'http://127.0.0.1:4318' }))
+
+  const fromStorage = resolveAgentConfig({ launchArgs: [], storage })
+  assert.deepEqual(fromStorage, { url: 'http://127.0.0.1:4318', code: '', token: '', autoStart: false })
+
+  const fromGlobal = resolveAgentConfig({
+    launchArgs: [],
+    storage,
+    globalConfig: { url: 'http://127.0.0.1:5000', token: 'gtok' }
+  })
+  assert.equal(fromGlobal.url, 'http://127.0.0.1:5000')
+  assert.equal(fromGlobal.token, 'gtok')
+  assert.equal(fromGlobal.autoStart, true)
+
+  const fromSearch = resolveAgentConfig({
+    launchArgs: [],
+    storage,
+    globalConfig: { url: 'http://127.0.0.1:5000' },
+    search: '?agentUrl=http%3A%2F%2F127.0.0.1%3A6000&agentPair=CODE-Q'
+  })
+  assert.equal(fromSearch.url, 'http://127.0.0.1:6000')
+  assert.equal(fromSearch.code, 'CODE-Q')
+
+  const fromArgs = resolveAgentConfig({
+    launchArgs: ['--agent-port', '7000', '--agent-pair=CODE-A'],
+    search: '?agentUrl=http://127.0.0.1:6000',
+    storage
+  })
+  assert.equal(fromArgs.url, 'http://127.0.0.1:7000')
+  assert.equal(fromArgs.code, 'CODE-A')
+
+  clearAgentUrl(storage)
+  assert.equal(resolveAgentConfig({ launchArgs: [], storage }), null)
+})
+
+test('createAgentTransport redeems pairing code, streams SSE events, answers approval, and cancels', async () => {
+  const srv = await startMockAgentServer()
+  const events = []
+  const transport = createAgentTransport({
+    url: srv.url,
+    code: 'PAIR-123',
+    retryMs: 50
+  })
+
+  try {
+    void transport.start((ev) => events.push(ev))
+    await waitFor(() => events.some((e) => e.type === 'snapshot' && e.status === 'ready'))
+
+    const sent = await transport.send('Switch to coding desk')
+    assert.equal(sent, true)
+    await waitFor(() => events.some((e) => e.type === 'status' && e.status === 'awaiting-input'))
+    assert.ok(events.some((e) => e.type === 'message' && e.message.id === 'm-assistant-1'))
+    assert.ok(events.some((e) => e.type === 'delta' && e.text === 'Ready to apply.'))
+
+    transport.answer('q-1', { decision: 'approve' })
+    await waitFor(() => {
+      const idx = events.findIndex((e) => e.type === 'status' && e.status === 'awaiting-input')
+      return idx >= 0 && events.slice(idx + 1).some((e) => e.type === 'status' && e.status === 'ready')
+    })
+
+    transport.cancel()
+    await waitFor(() => srv.requests.some((r) => r.path === '/api/chats/c1/cancel'))
+
+    const redeemReq = srv.requests.find((r) => r.path === '/api/auth/redeem')
+    assert.equal(redeemReq.body.code, 'PAIR-123')
+    const msgReq = srv.requests.find((r) => r.path === '/api/chats/c1/messages')
+    assert.equal(msgReq.auth, 'Bearer tok-xyz')
+    assert.equal(msgReq.body.canAsk, true)
+    const ansReq = srv.requests.find((r) => r.path === '/api/chats/c1/answers')
+    assert.deepEqual(ansReq.body, { id: 'q-1', answers: { decision: 'approve' } })
+  } finally {
+    transport.stop()
+    await srv.close()
+  }
+})
+
+test('runLocalSlashCommand executes /desk, /undo, /redo, /status, /problems, and /help via StageCommands', () => {
+  let seq = 10
+  const state = {
+    desks: [
+      {
+        id: 'desk-1',
+        name: 'Workspace 1',
+        icon: 'layers',
+        config: { root: { id: 'p-1', tabs: ['v-1'], activeTabIndex: 0 } },
+        focusedPaneId: 'p-1'
+      }
+    ],
+    activeDeskIndex: 0,
+    viewTitles: { 'v-1': 'Main' },
+    viewIcons: { 'v-1': 'file' }
+  }
+  const problems = createProblemsStore()
+  const bus = createStageCommandBus({
+    problems,
+    computeLayoutRects,
+    metrics: METRICS,
+    getIconChoices: () => ICONS,
+    allocId: (prefix) => `${prefix}-${++seq}`,
+    getSnapshot: () => ({
+      version: 1,
+      activeDeskIndex: state.activeDeskIndex,
+      desks: state.desks.map((d) => ({
+        id: d.id,
+        name: d.name,
+        icon: d.icon,
+        root: d.config.root,
+        focusedPaneId: d.focusedPaneId
+      })),
+      viewTitles: { ...state.viewTitles },
+      viewIcons: { ...state.viewIcons }
+    }),
+    applySnapshot: (snap) => {
+      state.activeDeskIndex = snap.activeDeskIndex
+      state.desks = snap.desks.map((d) => ({
+        id: d.id,
+        name: d.name,
+        icon: d.icon,
+        config: { root: d.root },
+        focusedPaneId: d.focusedPaneId
+      }))
+      state.viewTitles = { ...snap.viewTitles }
+      state.viewIcons = { ...snap.viewIcons }
+      return { ok: true }
+    },
+    applyDeskRecipe: (compiled) => {
+      const d = state.desks[state.activeDeskIndex]
+      d.config = compiled.config
+      if (compiled.name) d.name = compiled.name
+      return { ok: true, workspaceIndex: state.activeDeskIndex }
+    }
+  })
+
+  assert.equal(runLocalSlashCommand('hello world', bus).handled, false)
+  assert.equal(runLocalSlashCommand('/help', bus).ok, true)
+
+  const desk = runLocalSlashCommand('/desk coding Code Desk', bus)
+  assert.equal(desk.handled, true)
+  assert.equal(desk.ok, true)
+  assert.equal(state.desks[0].name, 'Code Desk')
+
+  const status = runLocalSlashCommand('/status', bus)
+  assert.equal(status.ok, true)
+  assert.ok(status.summary.includes('Code Desk'))
+
+  const probs = runLocalSlashCommand('/problems', bus)
+  assert.equal(probs.ok, true)
+  assert.ok(probs.summary.includes('No problems'))
+
+  const undo = runLocalSlashCommand('/undo', bus)
+  assert.equal(undo.ok, true)
+  assert.equal(state.desks[0].name, 'Workspace 1')
+
+  const redo = runLocalSlashCommand('/redo', bus)
+  assert.equal(redo.ok, true)
+  assert.equal(state.desks[0].name, 'Code Desk')
+
+  const bad = runLocalSlashCommand('/nope', bus)
+  assert.equal(bad.handled, true)
+  assert.equal(bad.ok, false)
+})
+
+async function waitFor(predicate, timeoutMs = 2000) {
+  const start = Date.now()
+  while (Date.now() - start < timeoutMs) {
+    if (predicate()) return
+    await new Promise((r) => setTimeout(r, 15))
+  }
+  throw new Error('Timed out waiting for condition')
+}

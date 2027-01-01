@@ -1973,6 +1973,117 @@ test('desk.applyRecipe builds a coding desk and stage.undo restores the previous
 	expect(errors).toEqual([]);
 });
 
+test('in-shell agent pane runs local /desk slash commands and handles live SSE tool approval', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	let answerBody: unknown = null;
+	await page.route('http://127.0.0.1:4399/**', async (route) => {
+		const req = route.request();
+		const url = new URL(req.url());
+		if (req.method() === 'POST' && url.pathname === '/api/auth/redeem') {
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ token: 'e2e-tok' })
+			});
+		}
+		if (req.method() === 'GET' && url.pathname === '/api/chats') {
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ chats: [{ id: 'c1', title: 'Dogfood' }] })
+			});
+		}
+		if (req.method() === 'POST' && url.pathname === '/api/chats') {
+			return route.fulfill({
+				status: 201,
+				contentType: 'application/json',
+				body: JSON.stringify({ chat: { id: 'c1', title: 'Dogfood' } })
+			});
+		}
+		if (req.method() === 'GET' && url.pathname === '/api/chats/c1/events') {
+			const sse = [
+				`data: ${JSON.stringify({ type: 'snapshot', messages: [], status: 'ready', error: null })}`,
+				`data: ${JSON.stringify({
+					type: 'message',
+					message: {
+						id: 'a-1',
+						role: 'assistant',
+						parts: [
+							{ type: 'tool-call', id: 'tc-1', toolName: 'stage_snapshot', args: {} },
+							{ type: 'tool-result', id: 'tc-1', result: '3 panes ready' },
+							{
+								type: 'questionnaire',
+								id: 'q-1',
+								status: 'pending',
+								items: [
+									{
+										name: 'decision',
+										prompt: 'Run stage_run_command?',
+										description: 'desk.applyRecipe',
+										choices: [
+											{ label: 'Approve', value: 'approve' },
+											{ label: 'Deny', value: 'deny' }
+										]
+									}
+								]
+							}
+						]
+					}
+				})}`,
+				`data: ${JSON.stringify({ type: 'delta', messageId: 'a-1', part: 'text', text: 'Awaiting your approval.' })}`,
+				`data: ${JSON.stringify({ type: 'status', status: 'awaiting-input', error: null })}`
+			].join('\n\n') + '\n\n';
+			return route.fulfill({
+				status: 200,
+				contentType: 'text/event-stream',
+				headers: { 'cache-control': 'no-cache' },
+				body: sse
+			});
+		}
+		if (req.method() === 'POST' && url.pathname === '/api/chats/c1/answers') {
+			answerBody = req.postDataJSON();
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ ok: true })
+			});
+		}
+		return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+	});
+
+	await at(page, 'btn-sidebar-right').click();
+	await expect(at(page, 'agent-panel')).toBeVisible();
+	await expect(at(page, 'agent-panel-label')).toHaveText('Turtle agent');
+
+	// Offline local slash command mutates stage live.
+	await at(page, 'agent-prompt-input').fill('/desk coding Live Desk');
+	await at(page, 'agent-prompt-input').press('Enter');
+	await expect.poll(() => page.locator('[data-name^="pane-p-"]').count()).toBe(3);
+	await expect(at(page, 'ws-btn-1')).toContainText('Live Desk');
+
+	// Connect to mocked turtle-agent server and verify Trace + approval card.
+	await at(page, 'agent-connect-toggle').click();
+	await at(page, 'agent-url-input').fill('http://127.0.0.1:4399');
+	await at(page, 'agent-pair-input').fill('PAIR-E2E');
+	await at(page, 'agent-connect-btn').click();
+
+	await expect(at(page, 'agent-tool-row')).toBeVisible();
+	await expect(at(page, 'agent-tools')).toContainText('stage snapshot');
+	await expect(at(page, 'agent-approval-card')).toBeVisible();
+	await expect(at(page, 'agent-approve')).toBeVisible();
+	await at(page, 'agent-approve').click();
+	await expect.poll(() => answerBody).toEqual({ id: 'q-1', answers: { decision: 'approve' } });
+
+	expect(errors).toEqual([]);
+});
+
 test('light scheme paints glass over the light solid bed', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));

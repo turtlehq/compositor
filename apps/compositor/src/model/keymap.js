@@ -89,7 +89,7 @@ export const DEFAULT_SHORTCUTS = [
   { id: 'tab.togglePin', label: 'Pin / unpin tab', command: 'tab.togglePin', args: {}, chords: ['Mod+P', 'Alt+Shift+P'] },
   { id: 'pin.toggle', label: 'Pin dialog', command: 'pin.toggle', args: {}, chords: ['Mod+/', 'Alt+/'] },
   { id: 'tab.toggleFullscreen', label: 'View fullscreen', command: 'tab.toggleFullscreen', args: {}, chords: ['Mod+F'] },
-  { id: 'pane.toggleFullscreen', label: 'Pane / group fullscreen', command: 'pane.toggleFullscreen', args: {}, chords: ['Mod+Shift+F'] },
+  { id: 'pane.toggleFullscreen', label: 'Pane / group fullscreen', command: 'pane.toggleFullscreen', args: {}, chords: ['Alt+Shift+F', 'Mod+Shift+F'] },
   { id: 'shell.toggleZoom', label: 'UI zoom', command: 'shell.toggleZoom', args: {}, chords: ['Mod+Ctrl+Shift+F'] },
   { id: 'pane.focusLeft', label: 'Activate pane (left)', command: 'pane.focusDirection', args: { direction: 'left' }, chords: ['Mod+ArrowLeft'] },
   { id: 'pane.focusRight', label: 'Activate pane (right)', command: 'pane.focusDirection', args: { direction: 'right' }, chords: ['Mod+ArrowRight'] },
