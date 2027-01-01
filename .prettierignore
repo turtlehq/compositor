@@ -11,12 +11,7 @@ bun.lockb
 # just has no prettier parser
 justfile
 
-# Electrobun wrapper build output
-desktop/dist/
-desktop/build/
-desktop/artifacts/
-desktop/.hutch/
-desktop/node_modules/
-
-# Nested svelte-qml project (own justfile/tooling/formatting)
-svelte-qml/
+# Monorepo packages & apps (2-space, no-semi; own formatting/ratchets)
+packages/svelte-qml/
+apps/compositor/
+archive/
