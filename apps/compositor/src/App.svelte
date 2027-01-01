@@ -28,14 +28,11 @@
     ensureTabGroupIds,
     findFirstTabGroup,
     findTabGroupForViewId,
-    isMaximizedForView,
-    isPaneGrouped,
     leavePaneGroup,
     togglePaneGrouping,
     removeViewFromLayout,
     resolveEffectiveMotion,
-    splitNewPaneInLayout,
-    toggleMaximizedView
+    splitNewPaneInLayout
   } from '@turtle.tech/compositor'
   import {
     easeLayout,
@@ -67,7 +64,8 @@
   import Input from '@turtle/svelte-qml/ui/Input.svelte'
   import Grip from '@turtle/svelte-qml/ui/resizable/Grip.svelte'
   import PopupMenu from '@turtle/svelte-qml/ui/menu/PopupMenu.svelte'
-  import { menuRegistry } from './contributions/index.js'
+  import { computeCrossBoundaryDrop } from './controllers/cross-boundary-drop.js'
+  import { createContextMenuController } from './controllers/context-menu-controller.js'
   import { onMotionChange, prefersReducedMotion } from '@turtle/svelte-qml/theme/motion.js'
   import { tick as hapticTick } from '@turtle/svelte-qml/haptics.js'
   import { insertPaneAtGutter } from './layout/insert-affordance.js'
@@ -2306,144 +2304,14 @@
   }
 
   function handleCrossBoundaryDrop(p) {
-    if (!p || !p.tabIds || p.tabIds.length === 0) return
-    const tabIds = [...p.tabIds]
-    const activeTabId = p.activeTabId
-    const activeIdx = Math.max(0, tabIds.indexOf(activeTabId))
-    const sourceIsGroup = p.sourceKind === 'group'
-    const targetIsGroup = p.targetKind === 'group'
-    const sourceGroupId = p.sourceGroupId
-    const targetGroupId = p.targetGroupId
-    if (!sourceIsGroup && targetIsGroup) {
-      for (let i = 0; i < tabIds.length; i++) if (groupLayouts[tabIds[i]]) return
-    }
-
-    // Same nested pane tabbar reorder.
-    if (
-      sourceIsGroup &&
-      targetIsGroup &&
-      sourceGroupId === targetGroupId &&
-      p.sourcePaneId === p.targetPaneId &&
-      p.hoverKind === 'tabbar'
-    ) {
-      const gcfg = groupLayouts[sourceGroupId]
-      if (!gcfg?.root) return
-      const next = cloneConfig(gcfg)
-      const dest = findPaneById(next.root, p.targetPaneId)
-      if (!dest) return
-      const rawInsert = p.tabIndex !== undefined && p.tabIndex !== null ? p.tabIndex : dest.tabs.length
-      let removedBefore = 0
-      for (let i = 0; i < tabIds.length; i++) {
-        const idx = dest.tabs.indexOf(tabIds[i])
-        if (idx !== -1 && idx < rawInsert) removedBefore++
-      }
-      for (let i = dest.tabs.length - 1; i >= 0; i--) {
-        if (tabIds.indexOf(dest.tabs[i]) !== -1) dest.tabs.splice(i, 1)
-      }
-      const insertAt = Math.max(0, Math.min(rawInsert - removedBefore, dest.tabs.length))
-      dest.tabs.splice(insertAt, 0, ...tabIds)
-      dest.activeTabIndex = insertAt + activeIdx
-      ensureTabGroupIds(next.root, gcfg.root)
-      groupLayouts = { ...groupLayouts, [sourceGroupId]: next }
-      return
-    }
-
-    let nextGroups = { ...groupLayouts }
-    let nextOuter = null
-    let outerTouched = false
-    const getOuter = () => {
-      if (!nextOuter) nextOuter = cloneConfig(config)
-      return nextOuter
-    }
-
-    // Remove from source.
-    if (!sourceIsGroup) {
-      const outer = getOuter()
-      for (let i = 0; i < tabIds.length; i++) {
-        if (!outer.root) return
-        const res = removeViewFromLayout(outer, tabIds[i])
-        if (!res.root) return
-        nextOuter = res
-      }
-      outerTouched = true
-    } else {
-      const gcfg = nextGroups[sourceGroupId]
-      if (!gcfg?.root) return
-      let nextG = cloneConfig(gcfg)
-      let emptied = false
-      for (let i = 0; i < tabIds.length; i++) {
-        const res = removeViewFromLayout(nextG, tabIds[i])
-        if (!res.root) {
-          emptied = true
-          break
-        }
-        nextG = res
-      }
-      if (emptied) {
-        delete nextGroups[sourceGroupId]
-      } else {
-        ensureTabGroupIds(nextG.root, gcfg.root)
-        nextGroups[sourceGroupId] = nextG
-      }
-    }
-
-    // Insert into target.
-    if (!targetIsGroup) {
-      const outer = getOuter()
-      if (!outer.root) return
-      if (!insertTabsIntoConfig(outer, p.targetPaneId, p.hoverKind, p.side, p.tabIndex, tabIds, activeTabId)) return
-      outerTouched = true
-    } else {
-      const baseG = nextGroups[targetGroupId]
-      if (!baseG?.root) return
-      const nextT = cloneConfig(baseG)
-      if (!insertTabsIntoConfig(nextT, p.targetPaneId, p.hoverKind, p.side, p.tabIndex, tabIds, activeTabId)) return
-      ensureTabGroupIds(nextT.root, baseG.root)
-      nextGroups[targetGroupId] = nextT
-    }
-
-    // Empty nested group closes its owning Group tab (outer or nested parent).
-    if (sourceIsGroup && !nextGroups[sourceGroupId]) {
-      const victims = [...collectGroupSubtreeIdsBase(sourceGroupId, nextGroups)]
-      for (let i = 0; i < victims.length; i++) delete nextGroups[victims[i]]
-      let removed = false
-      const outer = getOuter()
-      if (outer.root && findTabGroupForViewId(outer.root, sourceGroupId)) {
-        const res = removeViewFromLayout(outer, sourceGroupId)
-        if (res.root) {
-          ensureTabGroupIds(res.root, outer.root)
-          nextOuter = res
-        } else {
-          return
-        }
-        removed = true
-        outerTouched = true
-      }
-      if (!removed) {
-        for (const gid of Object.keys(nextGroups)) {
-          const gcfg = nextGroups[gid]
-          if (!gcfg?.root || gid === sourceGroupId) continue
-          if (!findTabGroupForViewId(gcfg.root, sourceGroupId)) continue
-          const res = removeViewFromLayout(gcfg, sourceGroupId)
-          if (!res.root) {
-            delete nextGroups[gid]
-          } else {
-            ensureTabGroupIds(res.root, gcfg.root)
-            nextGroups[gid] = res
-          }
-          removed = true
-          break
-        }
-      }
-      if (!removed) return
-    }
-
-    if (outerTouched && nextOuter?.root) {
+    const res = computeCrossBoundaryDrop(p, { config, groupLayouts })
+    if (!res) return
+    if (res.outerTouched && res.nextOuter?.root) {
       stageApi?.captureBefore('pointer')
-      ensureTabGroupIds(nextOuter.root, config.root)
-      config = nextOuter
+      ensureTabGroupIds(res.nextOuter.root, config.root)
+      config = res.nextOuter
     }
-    groupLayouts = nextGroups
+    groupLayouts = res.nextGroups
   }
 
   function groupingSizeFor(paneId, api) {
@@ -2734,234 +2602,77 @@
     })
   }
 
-  function contextCloseOtherTabs(groupId, tabId, pane) {
-    if (!pane) return
-    const others = pane.tabs.filter((t) => t !== tabId)
-    if (others.length === 0) return
-    if (!groupId) {
-      stageApi?.captureBefore('pointer')
-      let next = config
-      for (let i = 0; i < others.length; i++) {
-        const res = removeViewFromLayout(next, others[i])
-        if (!res.root) {
-          config = { root: null }
-          dropGroupLayouts(others)
-          return
-        }
-        next = res
-      }
-      ensureTabGroupIds(next.root, config.root)
-      config = next
-      dropGroupLayouts(others)
-      return
-    }
-    const gcfg = groupLayouts[groupId]
-    if (!gcfg?.root) return
-    let next = cloneConfig(gcfg)
-    for (let i = 0; i < others.length; i++) {
-      const res = removeViewFromLayout(next, others[i])
-      if (!res.root) {
-        handleGroupClose(groupId)
-        return
-      }
-      next = res
-    }
-    ensureTabGroupIds(next.root, gcfg.root)
-    handleGroupConfigChange(groupId, next)
-  }
-
-  function reloadHost() {
-    stageApi?.reloadHost?.()
-  }
-
-  function openContributedMenu(region, pt, ctx) {
-    const build = () => menuRegistry.resolve(region, { getSetting: getContextSetting, setSetting: setContextSetting, openSettings, ...ctx })
-    const resolved = build()
-    if (!resolved.items.length) return
-    const refresh = () => {
-      if (!contextMenu) return
-      const next = build()
-      contextMenu = { ...contextMenu, title: next.title || '', items: next.items.filter(Boolean) }
-    }
-    openContextMenuAt(pt.x, pt.y, resolved.title, resolved.items, refresh)
-  }
-
-  function contextWorkspaceMenu(ev) {
-    openContributedMenu('workspace', contextPoint(ev), { activeDesk, hasPanes, deskIcons, canReload: Boolean(stageApi?.canReloadHost?.()), wsLabel, reset, beginRenameDesk, reloadHost })
-  }
-
-  function contextWorkspaceTabMenu(ev, di) {
-    openContributedMenu('workspace.tab', contextPoint(ev), { activeDesk, deskIndex: di, deskIcons, canReload: Boolean(stageApi?.canReloadHost?.()), wsLabel, switchDesk, beginRenameDesk, reset, reloadHost })
-  }
-
-  function contextRegionMenu(ev, region) {
-    const pt = contextPoint(ev)
-    const slotCtx = { primarySlot, companionSlot, primaryOpen, companionOpen, toggleSidebar }
-    if (region === 'navigator') { openContributedMenu('shell.navigator', pt, slotCtx); return }
-    if (region === 'inspector') { openContributedMenu('shell.inspector', pt, slotCtx); return }
-    if (region === 'top') {
-      openContributedMenu('shell.top', pt, {
-        ...slotCtx, leftOpen, rightOpen, isGlass, rim, collapseInactiveTabs, collapseAllTabs,
-        canReload: Boolean(stageApi?.canReloadHost?.()), cycleMaterial, cycleRim,
-        toggleCollapseInactiveTabs: () => { collapseInactiveTabs = !collapseInactiveTabs },
-        toggleCollapseAllTabs: () => { collapseAllTabs = !collapseAllTabs },
-        reloadHost
-      })
-      return
-    }
-    openContributedMenu('shell.bottom', pt, { activeDesk, hasPanes, deskIcons, canReload: Boolean(stageApi?.canReloadHost?.()), beginRenameDesk, reset, reloadHost })
-  }
-
-  function contextNavViewMenu(ev, viewId) {
-    const loc = locateView(viewId)
-    openContributedMenu('nav.view', contextPoint(ev), {
-      viewId,
-      viewTitle: viewTitles[viewId] ?? viewId,
-      loc,
-      openView: () => activateViewFromNav(viewId),
-      pinView: () => pinNavView(viewId),
-      closeView: () => {
-        if (loc.groupId) contextCloseTab(loc.groupId, viewId)
-        else handleCloseTab(viewId)
-      }
-    })
-  }
-
-  function contextGroupNavMenu(ev, node) {
-    openContributedMenu('nav.group', contextPoint(ev), {
-      node,
-      toggleNav: () => toggleNav(node.id),
-      showInStage: () => activateViewFromNav(node.viewId)
-    })
-  }
-
-  function contextPinnedNavMenu(ev, viewId) {
-    const grp = pinConfig?.root ? findFirstTabGroup(pinConfig.root) : null
-    openContributedMenu('nav.pinned', contextPoint(ev), {
-      viewId,
-      viewTitle: viewTitles[viewId] ?? viewId,
-      hasPinGroup: Boolean(grp),
-      openPinned: () => selectPinnedView(viewId),
-      unpinView: () => unpinNavView(viewId),
-      closePinned: () => handlePinCloseTab(viewId)
-    })
-  }
-
-  function togglePaneFullscreenInMenu(info, viewId) {
-    if (!viewId) return
-    if (info.groupId) {
-      const gcfg = groupLayouts[info.groupId]
-      if (!gcfg?.root) return
-      handleGroupConfigChange(info.groupId, toggleMaximizedView(gcfg, viewId, 'pane'))
-      return
-    }
-    if (info.scope === 'pin') {
-      if (!pinConfig?.root) return
-      pinStageApi?.captureBefore?.('pointer')
-      pinConfig = toggleMaximizedView(pinConfig, viewId, 'pane')
-      return
-    }
-    if (!config?.root) return
-    stageApi?.captureBefore?.('pointer')
-    config = toggleMaximizedView(config, viewId, 'pane')
-  }
-
-  function paneFullscreenMenuItem(info, cfg, viewId) {
-    if (!viewId) return null
-    const active = Boolean(cfg && isMaximizedForView(cfg, viewId, 'pane'))
-    return {
-      id: 'ctx-pane-fullscreen',
-      label: active ? 'Exit pane fullscreen' : 'Pane fullscreen',
-      icon: active ? 'minimize' : 'maximize',
-      onSelect: () => togglePaneFullscreenInMenu(info, viewId)
-    }
-  }
-
-  function handleStageContextMenu(info) {
-    if (!info) return
-    if (info.region === 'workspace') {
-      contextWorkspaceMenu(info)
-      return
-    }
-    const pt = { x: info.x, y: info.y }
-    if (info.scope === 'pin') {
-      const pinMenuCfg = info.groupId ? groupLayouts[info.groupId] : pinConfig
-      const pinMenuPane = pinMenuCfg?.root ? findPaneById(pinMenuCfg.root, info.paneId) : null
-      const pane = pinConfig?.root ? findPaneById(pinConfig.root, info.paneId) : null
-      const activeTabId = pinMenuPane ? pinMenuPane.tabs[pinMenuPane.activeTabIndex] : null
-      if (info.region === 'tab' && info.tabId) {
-        openContributedMenu('pin.tab', pt, {
-          tabId: info.tabId,
-          viewTitle: viewTitles[info.tabId] ?? info.tabId,
-          pane,
-          fullscreenItem: paneFullscreenMenuItem(info, pinMenuCfg, info.tabId),
-          unpin: () => handleUnpinActiveTab(info.paneId, info.tabId),
-          closeTab: () => handlePinCloseTab(info.tabId),
-          newTab: () => handlePinAddTab(pane)
-        })
-        return
-      }
-      if (!pane) return
-      openContributedMenu('pin.bar', pt, {
-        activeTabId,
-        fullscreenItem: paneFullscreenMenuItem(info, pinMenuCfg, activeTabId),
-        newTab: () => handlePinAddTab(pane),
-        unpinActive: () => handleUnpinActiveTab(info.paneId, activeTabId),
-        closePane: () => handlePinClosePane([...pane.tabs])
-      })
-      return
-    }
-
-    const cfg = info.groupId ? groupLayouts[info.groupId] : config
-    const pane = cfg?.root ? findPaneById(cfg.root, info.paneId) : null
-    if (!pane) {
-      contextWorkspaceMenu(info)
-      return
-    }
-    const activeTabId = pane.tabs[pane.activeTabIndex]
-    const groupActionLabel = isPaneGrouped(pane) ? (pane.tabs.length > 1 ? 'Ungroup Tabs' : 'Ungroup Pane') : 'Group Pane'
-    if (info.region === 'tab' && info.tabId) {
-      openContributedMenu('pane.tab', pt, {
-        tabId: info.tabId,
-        viewTitle: viewTitles[info.tabId] ?? info.tabId,
-        pane,
-        groupActionLabel,
-        fullscreenItem: paneFullscreenMenuItem(info, cfg, info.tabId),
-        pinTab: () => {
-          if (info.groupId) handleGroupPinView(info.groupId, info.paneId, info.tabId)
-          else handlePinActiveTab(info.paneId, info.tabId)
-        },
-        closeTab: () => contextCloseTab(info.groupId, info.tabId),
-        closeOtherTabs: () => contextCloseOtherTabs(info.groupId, info.tabId, pane),
-        newTab: () => contextAddTab(info.groupId, pane),
-        newGroup: () => handleNewGroupTab(info.paneId, info.groupId, null),
-        toggleGroup: () => handleUngroupTabs(info.paneId, info.groupId ?? null)
-      })
-      return
-    }
-
-    openContributedMenu('pane.bar', pt, {
-      activeTabId,
-      groupActionLabel,
-      fullscreenItem: paneFullscreenMenuItem(info, cfg, activeTabId),
-      newTab: () => contextAddTab(info.groupId, pane),
-      toggleGroup: () => handleUngroupTabs(info.paneId, info.groupId ?? null),
-      newGroup: () => handleNewGroupTab(info.paneId, info.groupId, null),
-      pinActive: () => {
-        if (info.groupId) handleGroupPinView(info.groupId, info.paneId, activeTabId)
-        else handlePinActiveTab(info.paneId, activeTabId)
-      },
-      splitRight: () => {
-        if (info.groupId) handleGroupSplitView(info.groupId, activeTabId, 'right')
-        else handleSplitPane(activeTabId, 'right')
-      },
-      splitDown: () => {
-        if (info.groupId) handleGroupSplitView(info.groupId, activeTabId, 'down')
-        else handleSplitPane(activeTabId, 'down')
-      },
-      closePane: () => contextClosePane(info.groupId, [...pane.tabs])
-    })
-  }
+  const {
+    openContributedMenu,
+    contextWorkspaceMenu,
+    contextWorkspaceTabMenu,
+    contextRegionMenu,
+    contextNavViewMenu,
+    contextGroupNavMenu,
+    contextPinnedNavMenu,
+    handleStageContextMenu
+  } = createContextMenuController({
+    getConfig: () => config,
+    setConfig: (v) => { config = v },
+    getPinConfig: () => pinConfig,
+    setPinConfig: (v) => { pinConfig = v },
+    getGroupLayouts: () => groupLayouts,
+    getViewTitles: () => viewTitles,
+    getActiveDesk: () => activeDesk,
+    getHasPanes: () => hasPanes,
+    getDeskIcons: () => deskIcons,
+    getStageApi: () => stageApi,
+    getPinStageApi: () => pinStageApi,
+    getContextMenu: () => contextMenu,
+    setContextMenu: (v) => { contextMenu = v },
+    getPrimarySlot: () => primarySlot,
+    getCompanionSlot: () => companionSlot,
+    getPrimaryOpen: () => primaryOpen,
+    getCompanionOpen: () => companionOpen,
+    getLeftOpen: () => leftOpen,
+    getRightOpen: () => rightOpen,
+    getIsGlass: () => isGlass,
+    getRim: () => rim,
+    getCollapseInactiveTabs: () => collapseInactiveTabs,
+    getCollapseAllTabs: () => collapseAllTabs,
+    getContextSetting,
+    setContextSetting,
+    openSettings,
+    openContextMenuAt,
+    contextPoint,
+    wsLabel,
+    reset,
+    beginRenameDesk,
+    switchDesk,
+    toggleSidebar,
+    cycleMaterial,
+    cycleRim,
+    toggleCollapseInactiveTabs: () => { collapseInactiveTabs = !collapseInactiveTabs },
+    toggleCollapseAllTabs: () => { collapseAllTabs = !collapseAllTabs },
+    locateView,
+    activateViewFromNav,
+    pinNavView,
+    contextCloseTab,
+    handleCloseTab,
+    toggleNav,
+    selectPinnedView,
+    unpinNavView,
+    handlePinCloseTab,
+    handleGroupConfigChange,
+    handleGroupClose,
+    dropGroupLayouts,
+    handleUnpinActiveTab,
+    handlePinAddTab,
+    handlePinClosePane,
+    handleGroupPinView,
+    handlePinActiveTab,
+    contextAddTab,
+    handleNewGroupTab,
+    handleUngroupTabs,
+    handleGroupSplitView,
+    handleSplitPane,
+    contextClosePane
+  })
 </script>
 
 <!-- L0 root pane: darkest surface / wallpaper bed; full-width status bar above unified L1 workbench card -->
