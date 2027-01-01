@@ -146,7 +146,9 @@
   const SIDEBAR_MAX_W = 560
   const RAIL_FRAME_W = 46
   const ROOT_PAD = 6
-  const AGENT_RIGHT_SLOT_TOP = ROOT_PAD + 24 + SIDEBAR_GUTTER
+  const SHELL_CARD_PAD = 6
+  const SHELL_CARD_BORDER = 1
+  const SHELL_CARD_INSET = SHELL_CARD_PAD + SHELL_CARD_BORDER
 
   // Status-bar mini-card control (mockup .ctrl-btn): 28px tall, radius 4, subtle plate.
   const STATUS_BTN_LABEL =
@@ -351,6 +353,8 @@
   // The workspace area is aligned 1:1 with the sharp L0 wallpaper behind it.
   let rootNode = null
   let wsNode = null
+  let workbenchMainNode = null
+  let workbenchMainW = $state(0)
   let rootSize = $state({ width: 1440, height: 900 })
   let wsRect = $state({ x: 6, y: 40, w: 1428, h: 830 })
   let leftRect = $state({ x: 6, y: 40, w: 220, h: 830 })
@@ -379,7 +383,8 @@
   const rightFullscreenSlotW = $derived(
     Math.max(
       rightPanelW + SIDEBAR_GUTTER,
-      rootSize.width - ROOT_PAD - RAIL_FRAME_W - (leftOpen ? leftPanelW + SIDEBAR_GUTTER : 0)
+      (workbenchMainW > 0 ? workbenchMainW : rootSize.width - 2 * ROOT_PAD - 2 * SHELL_CARD_INSET - RAIL_FRAME_W) -
+        (leftOpen ? leftPanelW + SIDEBAR_GUTTER : 0)
     )
   )
   const rightSidebarW = $derived(
@@ -395,11 +400,8 @@
   const inTitlebar = $derived(Boolean(titlebarOverlay && titlebarOverlay.height > 0))
   const titlebarBarClass = $derived(
     inTitlebar
-      ? `pl-[${Math.max(0, titlebarOverlay.left - RAIL_FRAME_W)}px]`
+      ? `pl-[${Math.max(0, titlebarOverlay.left - ROOT_PAD)}px]`
       : ''
-  )
-  const railTopInset = $derived(
-    inTitlebar ? Math.max(4, titlebarOverlay.height - 6) : 4
   )
   const mobileShell = $derived(rootSize.width < 640)
   const compactShell = $derived(rootSize.width < 1024)
@@ -426,10 +428,15 @@
       ? `flex flex-row items-center gap-1 h-6 px-2 rounded border border-[${HL_GLASS.borderSubtle}] bg-transparent shrink-0`
       : 'flex flex-row items-center gap-1 h-6 px-2 rounded border border-[var(--hl-frame)]/35 bg-transparent shrink-0'
   )
+  const shellCardLook = $derived(
+    isGlass
+      ? `border-[${HL_GLASS.borderLayer1}] bg-[${HL_GLASS.layer1}] backdrop-blur-2xl backdrop-saturate-150`
+      : `border-[var(--hl-frame)]/45 bg-[${HL.layer1}]`
+  )
   const sidebarLook = $derived(
     isGlass
       ? ''
-      : `border border-[var(--hl-frame)]/45 bg-[${HL.layer1}]`
+      : `border border-[var(--hl-frame)]/45 bg-[${HL.layer2}]`
   )
   const sideBtnLook = $derived(
     isGlass
@@ -450,6 +457,10 @@
           rootSize = { width: r.width, height: r.height }
         }
       }
+    }
+    if (workbenchMainNode) {
+      const m = getRect(workbenchMainNode)
+      if (m.width > 0 && Math.abs(m.width - workbenchMainW) > 0.5) workbenchMainW = m.width
     }
     if (wsNode) {
       const w = getRect(wsNode)
@@ -572,6 +583,16 @@
     }
   }
 
+  function attachWorkbenchMain(node) {
+    workbenchMainNode = node
+    measureShell()
+    const off = onMoved(node, measureShell)
+    return () => {
+      off?.()
+      if (workbenchMainNode === node) workbenchMainNode = null
+    }
+  }
+
   function attachSidebar(side) {
     return (node) => {
       sidebarNodes[side] = node
@@ -655,9 +676,12 @@
       navSearch = ''
       stopLensTransition()
     }
-    const panelW =
-      side === 'left' ? leftPanelW : activeLens === 'agent' && willOpen ? rightFullscreenSlotW : rightPanelW
-    animateSidebar(side, willOpen ? panelW + SIDEBAR_GUTTER : 0)
+    const targetW = !willOpen
+      ? 0
+      : side === 'right' && activeLens === 'agent'
+        ? rightFullscreenSlotW
+        : (side === 'left' ? leftPanelW : rightPanelW) + SIDEBAR_GUTTER
+    animateSidebar(side, targetW)
     if (side === 'left' && activeLens === 'agent' && rightOpen) {
       animateSidebar('right', rightFullscreenSlotW)
     }
@@ -2553,11 +2577,11 @@
   }
 </script>
 
-<!-- L0 root pane: darkest surface / wallpaper bed; top status strip, L1 workspace, bottom docks/actions bar -->
+<!-- L0 root pane: darkest surface / wallpaper bed; full-width status bar above unified L1 workbench card -->
 <box
   {@attach attachRoot}
   objectName="horizon-root"
-  class={`relative flex flex-row w-full h-full pt-[6px] pb-[6px] pl-[6px] pr-[6px] bg-[${HL.layer0}] overflow-hidden`}
+  class={`relative flex flex-col w-full h-full pt-[6px] pb-[6px] pl-[6px] pr-[6px] gap-[6px] bg-[${HL.layer0}] overflow-hidden`}
   oncontextmenu={(ev) => contextWorkspaceMenu(ev)}>
   <text objectName="formula-probe-snappy" class="absolute w-0 h-0 opacity-0 pointer-events-none">{formulaProbeSnappy.toFixed(6)}</text>
   <text objectName="formula-probe-duration" class="absolute w-0 h-0 opacity-0 pointer-events-none">{String(tabMotion.durationMs)}</text>
@@ -2577,64 +2601,9 @@
       class="absolute object-cover pointer-events-none" />
   {/if}
 
-  <!-- Workbench wrapper: lens rail frames top bar, navigator, and stage; right sidebar stays outside. -->
-  <box objectName="workbench-shell" class="relative flex flex-row flex-1 min-h-0 min-w-0">
-    <box
-      objectName="shell-rail"
-      aria-label="Lenses"
-      class={`relative flex flex-col items-center gap-1 shrink-0 h-full w-10 pr-[6px] pb-1 pt-[${railTopInset}px]`}>
-      <button
-        objectName="rail-agent"
-        aria-label="Agent lens"
-        aria-current={activeLens === 'agent' ? 'page' : undefined}
-        class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === 'agent'
-          ? isGlass
-            ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]`
-            : 'border-[var(--hl-frame)]/55 bg-[var(--hl-tab-active-bg)]'
-          : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
-        onclick={() => selectLens('agent')}>
-        {#if activeLens === 'agent'}
-          <box class="absolute left-[-4px] top-[7px] w-[2px] h-[18px] rounded-full bg-[var(--hl-accent)]" />
-        {/if}
-        <icon
-          name={AGENT_LENS.icon}
-          class={`w-3.5 h-3.5 shrink-0 ${activeLens === 'agent' ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
-      </button>
-      <box class="w-5 h-px shrink-0 my-[2px] bg-[var(--hl-frame)]/45" />
-      {#each lenses as lens (lens.id)}
-        <button
-          objectName={`rail-${lens.id}`}
-          aria-label={`${lens.label} lens`}
-          aria-current={activeLens === lens.id ? 'page' : undefined}
-          class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === lens.id
-            ? isGlass
-              ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]`
-              : 'border-[var(--hl-frame)]/55 bg-[var(--hl-tab-active-bg)]'
-            : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
-          onclick={() => selectLens(lens.id)}>
-          {#if activeLens === lens.id}
-            <box class="absolute left-[-4px] top-[7px] w-[2px] h-[18px] rounded-full bg-[var(--hl-accent)]" />
-          {/if}
-          <icon
-            name={lens.icon}
-            class={`w-3.5 h-3.5 shrink-0 ${activeLens === lens.id ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
-        </button>
-      {/each}
-      <button
-        objectName="rail-new-lens"
-        aria-label="New lens"
-        class={`flex items-center justify-center w-8 h-8 rounded-[7px] border border-transparent shrink-0 ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-        onclick={createCustomLens}>
-        <icon name="plus" class="w-3.5 h-3.5 shrink-0 text-[var(--hl-muted)]" />
-      </button>
-      <box class="flex-1 min-h-0" />
-    </box>
-    <box
-      objectName="workbench-main"
-      class="relative flex flex-col flex-1 min-h-0 min-w-0 gap-[6px]">
-      <!-- Top workspace bar (logo, navigator toggle, workspace tabs, stats, settings, inspector toggle) -->
-      <box
-        objectName="telemetry-bar"
+  <!-- Full-width L0 top status / workspace bar -->
+  <box
+    objectName="telemetry-bar"
     class={`relative flex flex-row items-center gap-1 h-6 min-h-[24px] shrink-0 pl-1 pr-[6px] min-w-0 cursor-default ${titlebarBarClass}`}
     oncontextmenu={(ev) => contextRegionMenu(ev, 'bottom')}
     onpointerdown={titlebarPointerDown}
@@ -2774,8 +2743,65 @@
       <icon name="panel-right" class={`w-3 h-3 ${rightOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
     </button>
   </box>
-  <!-- Middle row: [Lens sidebar] [Workspace area] -->
-  <box class="relative flex flex-row flex-1 min-h-0 min-w-0 w-full">
+
+  <!-- Unified L1 workbench card: icon rail + left sidebar + workspace area + right agent sidebar -->
+  <box
+    objectName="workbench-shell"
+    class={`relative flex flex-row flex-1 min-h-0 min-w-0 rounded-[16px] p-[6px] border overflow-hidden ${shellCardLook}`}>
+    <box
+      objectName="shell-rail"
+      aria-label="Lenses"
+      class="relative flex flex-col items-center gap-1 shrink-0 h-full w-10 pr-[6px] mr-[6px] py-0.5 border-r border-[var(--hl-frame)]/30">
+      <button
+        objectName="rail-agent"
+        aria-label="Agent lens"
+        aria-current={activeLens === 'agent' ? 'page' : undefined}
+        class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === 'agent'
+          ? isGlass
+            ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]`
+            : 'border-[var(--hl-frame)]/55 bg-[var(--hl-tab-active-bg)]'
+          : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
+        onclick={() => selectLens('agent')}>
+        {#if activeLens === 'agent'}
+          <box class="absolute left-[-4px] top-[7px] w-[2px] h-[18px] rounded-full bg-[var(--hl-accent)]" />
+        {/if}
+        <icon
+          name={AGENT_LENS.icon}
+          class={`w-3.5 h-3.5 shrink-0 ${activeLens === 'agent' ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
+      </button>
+      <box class="w-5 h-px shrink-0 my-[2px] bg-[var(--hl-frame)]/45" />
+      {#each lenses as lens (lens.id)}
+        <button
+          objectName={`rail-${lens.id}`}
+          aria-label={`${lens.label} lens`}
+          aria-current={activeLens === lens.id ? 'page' : undefined}
+          class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === lens.id
+            ? isGlass
+              ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]`
+              : 'border-[var(--hl-frame)]/55 bg-[var(--hl-tab-active-bg)]'
+            : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
+          onclick={() => selectLens(lens.id)}>
+          {#if activeLens === lens.id}
+            <box class="absolute left-[-4px] top-[7px] w-[2px] h-[18px] rounded-full bg-[var(--hl-accent)]" />
+          {/if}
+          <icon
+            name={lens.icon}
+            class={`w-3.5 h-3.5 shrink-0 ${activeLens === lens.id ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
+        </button>
+      {/each}
+      <button
+        objectName="rail-new-lens"
+        aria-label="New lens"
+        class={`flex items-center justify-center w-8 h-8 rounded-[7px] border border-transparent shrink-0 ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
+        onclick={createCustomLens}>
+        <icon name="plus" class="w-3.5 h-3.5 shrink-0 text-[var(--hl-muted)]" />
+      </button>
+      <box class="flex-1 min-h-0" />
+    </box>
+    <box
+      {@attach attachWorkbenchMain}
+      objectName="workbench-main"
+      class="relative flex flex-row flex-1 min-h-0 min-w-0">
     {#if leftOpen || leftW > 0.5}
       <box objectName="sidebar-left-slot" class={`relative shrink-0 h-full ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : leftW}>
       <box
@@ -3180,12 +3206,13 @@
     {/if}
 
   </box>
-      </box>
-    </box>
-  </box>
+
+  {#if activeLens === 'agent' && !compactShell}
+    <box class="flex-1 min-w-0" />
+  {/if}
 
   {#if rightOpen || rightW > 0.5}
-    <box objectName="sidebar-right-slot" class={`${activeLens === 'agent' && !compactShell ? `absolute right-[${ROOT_PAD}px] top-[${AGENT_RIGHT_SLOT_TOP}px] bottom-[${ROOT_PAD}px] z-30` : 'relative shrink-0 h-full'} ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : rightW}>
+    <box objectName="sidebar-right-slot" class={`relative shrink-0 h-full ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : rightW}>
     <box
       {@attach attachSidebar('right')}
       objectName="sidebar-right"
@@ -3234,6 +3261,8 @@
     </box>
     </box>
   {/if}
+    </box>
+  </box>
 
 
   {#if navDrag && navDrag.active}

@@ -176,8 +176,8 @@ test('tab bars share workspace sizing and toolbar fields are borderless on the w
 	expect(topBar).not.toBeNull();
 	expect(workspace).not.toBeNull();
 	expect(root).not.toBeNull();
-	expect(workspace!.y - (topBar!.y + topBar!.height)).toBeCloseTo(6, 1);
-	expect(root!.y + root!.height - (workspace!.y + workspace!.height)).toBeCloseTo(6, 1);
+	expect(workspace!.y - (topBar!.y + topBar!.height)).toBeCloseTo(13, 1);
+	expect(root!.y + root!.height - (workspace!.y + workspace!.height)).toBeCloseTo(13, 1);
 	const rightToggle = await boxOf('btn-sidebar-right');
 	expect(rightToggle).not.toBeNull();
 	expect(topBar!.x + topBar!.width - (rightToggle!.x + rightToggle!.width)).toBeCloseTo(6, 0);
@@ -1261,14 +1261,18 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	await expect(at(page, 'workspace-deck')).toBeVisible();
 	await expect(at(page, 'pane-p-main')).toBeVisible();
 
+	const shellBox0 = await at(page, 'workbench-shell').boundingBox();
 	const railBox = await at(page, 'shell-rail').boundingBox();
 	const barBox = await at(page, 'telemetry-bar').boundingBox();
 	const wsBox = await at(page, 'workspace-area').boundingBox();
+	expect(shellBox0).not.toBeNull();
 	expect(railBox).not.toBeNull();
 	expect(barBox).not.toBeNull();
 	expect(wsBox).not.toBeNull();
-	expect(railBox!.x).toBeLessThan(barBox!.x);
-	expect(railBox!.y).toBeCloseTo(barBox!.y, 0);
+	expect(shellBox0!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height - 1);
+	expect(railBox!.x).toBeGreaterThanOrEqual(shellBox0!.x);
+	expect(railBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height - 1);
+	expect(railBox!.x + railBox!.width).toBeLessThanOrEqual(wsBox!.x + 1);
 	expect(railBox!.y + railBox!.height).toBeGreaterThanOrEqual(wsBox!.y + wsBox!.height - 1);
 	const libraryBox = await at(page, 'rail-library').boundingBox();
 	const newLensBox = await at(page, 'rail-new-lens').boundingBox();
@@ -1288,7 +1292,7 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 			const shellBox = await at(page, 'workbench-shell').boundingBox();
 			const rightBox = await at(page, 'sidebar-right').boundingBox();
 			if (!shellBox || !rightBox) return false;
-			return rightBox.x >= shellBox.x + shellBox.width - 1;
+			return rightBox.x + rightBox.width <= shellBox.x + shellBox.width + 1;
 		})
 		.toBe(true);
 
@@ -1369,10 +1373,10 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	expect(agentRightBox!.x + agentRightBox!.width).toBeLessThanOrEqual(
 		agentTopBox!.x + agentTopBox!.width + 1
 	);
-	const agentRootBox = await at(page, 'horizon-root').boundingBox();
-	expect(agentRootBox).not.toBeNull();
-	expect(agentRootBox!.x + agentRootBox!.width - (agentRightBox!.x + agentRightBox!.width)).toBeCloseTo(6, 0);
-	expect(agentRootBox!.y + agentRootBox!.height - (agentRightBox!.y + agentRightBox!.height)).toBeCloseTo(6, 0);
+	const agentShellBox = await at(page, 'workbench-shell').boundingBox();
+	expect(agentShellBox).not.toBeNull();
+	expect(agentShellBox!.x + agentShellBox!.width - (agentRightBox!.x + agentRightBox!.width)).toBeCloseTo(7, 0);
+	expect(agentShellBox!.y + agentShellBox!.height - (agentRightBox!.y + agentRightBox!.height)).toBeCloseTo(7, 0);
 	await expect(at(page, 'sidebar-left')).toBeVisible();
 	await expect(at(page, 'agent-history')).toBeVisible();
 	await expect(at(page, 'agent-shell')).toHaveCount(0);

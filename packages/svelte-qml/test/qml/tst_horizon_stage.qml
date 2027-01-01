@@ -2898,11 +2898,13 @@ Item {
                 verify(find("rail-" + id) !== null, "rail button exists: " + id)
                 verify(find("rail-" + id).visible, "rail button is visible: " + id)
             }
+            const shellPt = find("workbench-shell").mapToItem(stage, 0, 0)
             const railPt = find("shell-rail").mapToItem(stage, 0, 0)
             const barPt = find("telemetry-bar").mapToItem(stage, 0, 0)
             const wsPt = find("workspace-area").mapToItem(stage, 0, 0)
-            verify(railPt.x < barPt.x, "rail frames the workbench to the left of the top bar")
-            verify(Math.abs(railPt.y - barPt.y) < 1.5, "rail starts at the top of the workbench")
+            verify(shellPt.y >= barPt.y + find("telemetry-bar").height - 1, "workbench card sits below the top status bar")
+            verify(railPt.y >= shellPt.y - 1, "rail starts inside the workbench card")
+            verify(railPt.x < wsPt.x, "rail sits to the left of the workspace area")
             const railBottom = railPt.y + find("shell-rail").height
             const wsBottom = wsPt.y + find("workspace-area").height
             verify(railBottom >= wsBottom - 1.5, "rail spans down alongside the workspace area")
@@ -2927,7 +2929,7 @@ Item {
             const shellRight = find("workbench-shell").mapToItem(stage, 0, 0).x
                 + find("workbench-shell").width
             const rightPt = find("sidebar-right").mapToItem(stage, 0, 0)
-            verify(rightPt.x >= shellRight - 1, "right sidebar stays outside the workbench wrapper")
+            verify(rightPt.x + find("sidebar-right").width <= shellRight + 1, "right sidebar sits inside the unified workbench card")
 
             click("rail-inbox")
             tryVerify(() => find("lens-sidebar-label") !== null && find("lens-main-label") !== null, 1000,
@@ -2983,7 +2985,9 @@ Item {
             }, 1200, "agent sidebar settles at the shared gutter")
             const agentTopPt = find("telemetry-bar").mapToItem(stage, 0, 0)
             const agentRailPt = find("shell-rail").mapToItem(stage, 0, 0)
-            verify(agentTopPt.x > agentRailPt.x, "agent top bar sits right of the rail")
+            const agentShellPt = find("workbench-shell").mapToItem(stage, 0, 0)
+            const agentShellRight = agentShellPt.x + find("workbench-shell").width
+            verify(agentTopPt.y + find("telemetry-bar").height <= agentRailPt.y + 1, "agent top bar sits above the rail card")
             const agentTopRightPt = find("sidebar-right").mapToItem(stage, 0, 0)
             const agentTopRightW = find("sidebar-right").width
             verify(agentTopPt.y + find("telemetry-bar").height <= agentTopRightPt.y + 1,
@@ -2992,8 +2996,8 @@ Item {
                    && agentTopRightPt.x + agentTopRightW
                       <= agentTopPt.x + find("telemetry-bar").width + 1,
                    "agent sidebar sits under the top bar")
-            verify(Math.abs(root.width - (agentTopRightPt.x + agentTopRightW) - 6) < 1.5,
-                   "agent sidebar keeps the root inset on the right")
+            verify(Math.abs(agentShellRight - (agentTopRightPt.x + agentTopRightW) - 7) < 1.5,
+                   "agent sidebar keeps the workbench card inset on the right")
             verify(find("sidebar-left") !== null && find("sidebar-left").visible,
                    "agent lens keeps the shared lens sidebar mounted")
             verify(find("agent-history") !== null && find("agent-history").visible,
