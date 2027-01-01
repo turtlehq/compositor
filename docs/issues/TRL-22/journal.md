@@ -50,3 +50,9 @@ Revised the four test-backed AC commands on the graph to current monorepo paths 
 Full QML stage suite skips by default without `SVELTE_QML_FULL_STAGE=1` (gate from `8093c33f`), and the full web e2e suite includes an unrelated tab-motion failure. Both targeted gates reran green before the graph edit: QML 3 passed, web 4 passed. The two prose-only criteria (MCP tools and shared curve registry) keep their manual passed marks.
 
 **Look at:** `docs/issues/TRL-22/summary.md`
+
+## 2027-01-01 · strategist · reject route
+
+REVIEW: REJECT on TRL-22 (findings recorded as review child TRL-72). Blocker: test-only probe hooks (`formula-probe-*`, hidden `formula-cmd` + `onFormulaCmdKey`) mount unconditionally in `App.svelte` and ship in default production bundles. Major: Qt overrides persist through `getStorage()` while summary/ADR-0014/MCP/`readSheet()` claim session-only/localStorage. Route back to executor to fix both, rerun targeted gates + `trellis issue check TRL-22`, partial-stage only the formula hunks in the two shared test files, then re-review.
+
+**Look at:** `apps/compositor/src/App.svelte:2762`, `apps/compositor/src/motion/formula-sheet.js:327`, `docs/ADR/0014`
