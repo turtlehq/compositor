@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import {
   createLocalStageStore,
   deserializeStageSnapshot,
-  serializeStageSnapshot
+  nextSeqFromSnapshot,
+  serializeStageSnapshot,
+  validateStageSnapshot
 } from '../../../apps/compositor/src/model/stage-store.js'
 import { getStorageItem, removeStorageItem, setStorageItem } from '../src/platform.js'
 import {
@@ -42,6 +44,7 @@ test('stage store round-trips snapshot and notifies subscribers', () => {
       { id: 'custom-1', label: 'Custom', icon: 'search', custom: true }
     ],
     activeLens: 'notes',
+    sidebarLens: 'custom-1',
     material: 'solid',
     rim: 'lit',
     motionTier: 'reduced',
@@ -58,7 +61,15 @@ test('stage store round-trips snapshot and notifies subscribers', () => {
   assert.equal(loaded.collapseAllTabs, true)
   assert.deepEqual(loaded.railLenses.map((l) => l.id), ['workbench', 'notes', 'custom-1'])
   assert.equal(loaded.activeLens, 'notes')
+  assert.equal(loaded.sidebarLens, 'custom-1')
   assert.equal(seen.length, 1)
+
+  const legacySnap = deserializeStageSnapshot({
+    desks: [{ root: { tabs: ['a'], activeTabIndex: 0 } }],
+    railLenses: [{ id: 'inbox', label: 'Inbox', icon: 'mail' }],
+    activeLens: 'inbox'
+  })
+  assert.equal(legacySnap.sidebarLens, 'inbox')
 
   assert.equal(store.clear(), true)
   assert.equal(store.load(), null)
@@ -86,4 +97,59 @@ test('platform and platform-web storage helpers round-trip', () => {
   assert.equal(webGetStorageItem('turtle:test-web'), 'web-ok')
   assert.equal(webRemoveStorageItem('turtle:test-web'), true)
   assert.equal(webGetStorageItem('turtle:test-web'), null)
+})
+
+test('deserializeStageSnapshot deduplicates repeated view ids and clamps activeTabIndex', () => {
+  const healed = deserializeStageSnapshot({
+    desks: [
+      {
+        root: {
+          direction: 'horizontal',
+          splitPoints: [0.5],
+          views: [
+            { id: 'p-1', tabs: ['v-a', 'v-101', 'v-101', 'v-102'], activeTabIndex: 3 },
+            { id: 'p-2', tabs: ['v-102', 'v-103'], activeTabIndex: 1 }
+          ]
+        }
+      }
+    ],
+    pinConfig: { root: { id: 'p-pin', tabs: ['v-pin', 'v-pin'], activeTabIndex: 1 } }
+  })
+  assert.deepEqual(healed.desks[0].root.views[0].tabs, ['v-a', 'v-101', 'v-102'])
+  assert.equal(healed.desks[0].root.views[0].activeTabIndex, 2)
+  assert.deepEqual(healed.desks[0].root.views[1].tabs, ['v-103'])
+  assert.equal(healed.desks[0].root.views[1].activeTabIndex, 0)
+  assert.deepEqual(healed.pinConfig.root.tabs, ['v-pin'])
+  assert.equal(healed.pinConfig.root.activeTabIndex, 0)
+})
+
+test('nextSeqFromSnapshot seeds above all restored ids and honors minSeq', () => {
+  assert.equal(nextSeqFromSnapshot(null, 100), 100)
+  const snap = {
+    desks: [{ root: { id: 'p-main', tabs: ['v-main', 'v-108'], activeTabIndex: 0 } }],
+    groupLayouts: { 'g-115': { root: { id: 'gp-119', tabs: ['v-112'], activeTabIndex: 0 } } },
+    pinConfig: { root: { id: 'p-pin', tabs: ['v-124'], activeTabIndex: 0 } },
+    viewTitles: { 'v-130': 'Latest' }
+  }
+  assert.equal(nextSeqFromSnapshot(snap, 100), 130)
+  assert.equal(nextSeqFromSnapshot(snap, 200), 200)
+})
+
+test('validateStageSnapshot rejects duplicate view ids within the same desk', () => {
+  const res = validateStageSnapshot({
+    desks: [
+      {
+        root: {
+          direction: 'horizontal',
+          splitPoints: [0.5],
+          views: [
+            { id: 'p-1', tabs: ['v-101', 'v-102'], activeTabIndex: 0 },
+            { id: 'p-2', tabs: ['v-101'], activeTabIndex: 0 }
+          ]
+        }
+      }
+    ]
+  })
+  assert.equal(res.ok, false)
+  assert.match(res.error, /Duplicate view id "v-101" in desk 0/)
 })

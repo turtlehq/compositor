@@ -154,3 +154,61 @@ test('applySettingsJson validates every field before returning next', () => {
 		assert.equal(res.next, undefined, 'no partial apply on error');
 	}
 });
+
+test('applySettingsJson validates SETTINGS_SCHEMA keys, aliases, shortcutOverrides, and strict mode', () => {
+	const ok = applySettingsJson(
+		JSON.stringify({
+			surfaceMaterial: 'solid',
+			motionTier: 'reduced',
+			tabGeometryMs: 240,
+			tabCurve: 'tab',
+			slideCurve: 'layout',
+			hoverMs: 80,
+			toolbarH: 30,
+			leftSidebarWidth: 320,
+			rightSidebarWidth: 280,
+			railPosition: 'right',
+			mirrorSidebarsWithRail: false,
+			dimOtherPanes: false,
+			dimHoverOpacity: 0.75,
+			clockPosition: 'center',
+			workspaceBarStyle: 'dots',
+			shortcutOverrides: { 'commandPalette.toggle': 'Mod+K' }
+		}),
+		CURRENT,
+		ICONS,
+		{ strict: true }
+	);
+	assert.equal(ok.ok, true);
+	assert.equal(ok.next.material, 'solid');
+	assert.equal(ok.next.motionTier, 'reduced');
+	assert.equal(ok.next.tabGeometryMs, 240);
+	assert.equal(ok.next.tabCurve, 'snappy');
+	assert.equal(ok.next.slideCurve, 'outExpo');
+	assert.equal(ok.next.railPosition, 'right');
+	assert.equal(ok.next.mirrorSidebarsWithRail, false);
+	assert.equal(ok.next.shortcutOverrides['commandPalette.toggle'], 'Mod+K');
+
+	assert.equal(
+		applySettingsJson(JSON.stringify({ unknownKey: true }), CURRENT, ICONS, { strict: true }).ok,
+		false
+	);
+	assert.equal(
+		applySettingsJson(JSON.stringify({ unknownKey: true }), CURRENT, ICONS, { strict: false }).ok,
+		true
+	);
+
+	for (const payload of [
+		{ tabGeometryMs: 5000 },
+		{ tabCurve: 'bounce' },
+		{ leftSidebarWidth: 50 },
+		{ railPosition: 'top' },
+		{ dimHoverOpacity: 0.1 },
+		{ shortcutOverrides: { 'commandPalette.toggle': 'Mod+G' } },
+		{ material: 'solid', tabH: 999 }
+	]) {
+		const res = applySettingsJson(JSON.stringify(payload), CURRENT, ICONS);
+		assert.equal(res.ok, false, JSON.stringify(payload));
+		assert.equal(res.next, undefined, 'atomic rollback on schema failure');
+	}
+});

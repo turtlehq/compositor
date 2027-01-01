@@ -512,3 +512,127 @@ export function getStorage() {
 		removeItem: removeStorageItem
 	};
 }
+
+function parseJsonSafe(text) {
+	if (!text) return null;
+	try {
+		return JSON.parse(text);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Cross-platform HTTP request helper (XMLHttpRequest on Qt QML, fetch fallback).
+ * Never rejects on network or parse error.
+ */
+export async function httpRequest(opts = {}) {
+	const url = String(opts.url ?? '');
+	const method = String(opts.method ?? 'GET').toUpperCase();
+	const headers = opts.headers && typeof opts.headers === 'object' ? opts.headers : {};
+	const body = opts.body ?? null;
+	const timeoutMs = Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : 8000;
+	if (!url) {
+		return { ok: false, status: 0, text: '', json: null, error: 'Missing request URL' };
+	}
+
+	if (typeof XMLHttpRequest === 'function') {
+		return new Promise((resolve) => {
+			let settled = false;
+			let timer = null;
+			const xhr = new XMLHttpRequest();
+			const finish = (result) => {
+				if (settled) return;
+				settled = true;
+				if (timer !== null) {
+					clearTimeout(timer);
+					timer = null;
+				}
+				resolve(result);
+			};
+			xhr.onreadystatechange = () => {
+				if (xhr.readyState !== 4) return;
+				const status = Number(xhr.status) || 0;
+				const text = typeof xhr.responseText === 'string' ? xhr.responseText : '';
+				if (status === 0) {
+					finish({ ok: false, status: 0, text, json: null, error: 'Network request failed' });
+					return;
+				}
+				finish({
+					ok: status >= 200 && status < 300,
+					status,
+					text,
+					json: parseJsonSafe(text)
+				});
+			};
+			xhr.onerror = () => {
+				finish({ ok: false, status: 0, text: '', json: null, error: 'Network request failed' });
+			};
+			xhr.ontimeout = () => {
+				finish({ ok: false, status: 0, text: '', json: null, error: `Request timed out after ${timeoutMs}ms` });
+			};
+			try {
+				xhr.open(method, url, true);
+				if (timeoutMs > 0) {
+					try {
+						xhr.timeout = timeoutMs;
+					} catch {}
+					timer = setTimeout(() => {
+						try {
+							xhr.abort();
+						} catch {}
+						finish({ ok: false, status: 0, text: '', json: null, error: `Request timed out after ${timeoutMs}ms` });
+					}, timeoutMs + 50);
+				}
+				const keys = Object.keys(headers);
+				for (let i = 0; i < keys.length; i++) {
+					const k = keys[i];
+					if (headers[k] !== undefined && headers[k] !== null) {
+						xhr.setRequestHeader(k, String(headers[k]));
+					}
+				}
+				xhr.send(body === null ? undefined : body);
+			} catch (err) {
+				finish({
+					ok: false,
+					status: 0,
+					text: '',
+					json: null,
+					error: err instanceof Error ? err.message : String(err)
+				});
+			}
+		});
+	}
+
+	if (typeof fetch !== 'function') {
+		return { ok: false, status: 0, text: '', json: null, error: 'No HTTP transport available' };
+	}
+
+	const controller = typeof AbortController === 'function' && timeoutMs > 0 ? new AbortController() : null;
+	const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+	try {
+		const res = await fetch(url, {
+			method,
+			headers,
+			body: method === 'GET' || method === 'HEAD' || body === null ? undefined : body,
+			signal: controller ? controller.signal : undefined
+		});
+		const text = await res.text();
+		return {
+			ok: res.ok,
+			status: res.status,
+			text,
+			json: parseJsonSafe(text)
+		};
+	} catch (err) {
+		return {
+			ok: false,
+			status: 0,
+			text: '',
+			json: null,
+			error: err instanceof Error ? err.message : String(err)
+		};
+	} finally {
+		if (timer !== null) clearTimeout(timer);
+	}
+}

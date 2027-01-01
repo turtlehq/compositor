@@ -9,6 +9,11 @@
       "svelte-qml-devtools-qml": "./src/devtools/formula-devtools-qml.js",
       "svelte-qml-devtools-web": "./src/devtools/formula-devtools-web.js",
       "default": "./src/devtools/formula-devtools-stub.js"
+    },
+    "#horizon-stage-devtools": {
+      "svelte-qml-devtools-qml": "./src/devtools/stage-devtools-qml.js",
+      "svelte-qml-devtools-web": "./src/devtools/stage-devtools-web.js",
+      "default": "./src/devtools/stage-devtools-stub.js"
     }
   },
   "dependencies": {

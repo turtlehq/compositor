@@ -15,8 +15,9 @@ export function navSectionBg(node) {
   return `bg-[var(--hl-fg)]/5 ${node.sectionStart ? 'rounded-t' : ''} ${node.sectionEnd ? 'rounded-b' : ''}`
 }
 
-export function buildNavTree(config, groupLayouts, viewTitles, viewIcons) {
+export function buildNavTree(config, groupLayouts, viewTitles, viewIcons, opts = {}) {
   if (!config?.root) return []
+  const hideTabBar = Boolean(opts.hideTabBar)
   const walkConfig = (cfg, prefix, depth) => {
     if (!cfg?.root) return []
     const solvedNav = computeLayoutRects(
@@ -26,12 +27,16 @@ export function buildNavTree(config, groupLayouts, viewTitles, viewIcons) {
     )
     return solvedNav.paneList.map((p, idx) => {
       const paneKey = `${prefix}-${p.id}`
+      const grouped = p.config.grouped !== false
       return {
         kind: 'pane',
         id: paneKey,
         label: `Pane ${idx + 1}`,
         depth,
         tabs: p.config.tabs.length,
+        grouped,
+        tabBarSuppressed: grouped && hideTabBar,
+        ungrouped: !grouped,
         children: p.config.tabs.map((vid) => {
           const isGroup = Boolean(groupLayouts[vid])
           return {
@@ -42,6 +47,9 @@ export function buildNavTree(config, groupLayouts, viewTitles, viewIcons) {
             icon: isGroup ? 'layers' : viewIcons[vid] ?? 'file',
             color: isGroup ? 'var(--hl-tone-success)' : 'var(--hl-accent)',
             depth: depth + 1,
+            grouped: true,
+            tabBarSuppressed: hideTabBar,
+            ungrouped: false,
             children: isGroup ? walkConfig(groupLayouts[vid], `${paneKey}-${vid}`, depth + 2) : []
           }
         })

@@ -163,16 +163,16 @@ function validateCurve(compiled) {
 function treeContext(inputs = {}) {
   return {
     record: {
-      tabGeometryMs: Number(inputs.tabGeometryMs ?? 170),
+      tabGeometryMs: Number(inputs.tabGeometryMs ?? 300),
       hoverMs: Number(inputs.hoverMs ?? 140),
-      durationMs: Number(inputs.durationMs ?? inputs.tabGeometryMs ?? 170)
+      durationMs: Number(inputs.durationMs ?? inputs.tabGeometryMs ?? 300)
     }
   }
 }
 
 function validateTree(compiled, min) {
   const samples = [
-    treeContext({ tabGeometryMs: 170, hoverMs: 140 }),
+    treeContext({ tabGeometryMs: 300, hoverMs: 140 }),
     treeContext({ tabGeometryMs: 0, hoverMs: 0 }),
     treeContext({ tabGeometryMs: 400, hoverMs: 80 })
   ]
@@ -392,6 +392,29 @@ export function readSheet(path) {
     layer: layerFor(canonical),
     sheet: doc
   }
+}
+
+export function validateFormula(path, expression) {
+  if (!knownPath(path)) {
+    return errorResult([pathError(path, expression, `unknown path ${path}`)])
+  }
+  const canonical = canonicalPath(path)
+  const expr = String(expression ?? '')
+  try {
+    if (canonical.startsWith('curves.')) {
+      const compiled = compileExpressionSafe(canonical, expr)
+      validateCurve(compiled)
+    } else {
+      const spec = TREE_PATHS[canonical]
+      const compiled = compileExpressionSafe(canonical, expr)
+      validateTree(compiled, spec.min)
+    }
+  } catch (err) {
+    return errorResult([
+      pathError(canonical, expression, err instanceof Error ? err.message : String(err))
+    ])
+  }
+  return { ok: true, path: canonical, expression: expr, dryRun: true }
 }
 
 export function setFormula(path, expression) {

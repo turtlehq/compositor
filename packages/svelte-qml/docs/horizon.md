@@ -27,8 +27,13 @@ All paths are under `apps/compositor/` (`apps/compositor/src/App.svelte`, plus `
 | `PaneCard.svelte`, `ViewCard.svelte` | Pane chrome and view host; module-level root `mountCounts` make remounts visible to the QML tests (`Mount: 1` must survive moves/splits/group changes). |
 | `toolbars.js`, `ViewToolbar.svelte`, `ViewSidebar.svelte` | App-owned pane chrome contract: `viewToolbars`/`viewSidebars` lookup, `sidebarLayout`, open-state keys, animated toolbar height and sidebar width/gap/opacity presence; toolbar row with left/right sidebar toggles and sidebar cards beside content. Shape and naming are documented in [`artifacts/horizon-pane-chrome-contract.md`](artifacts/horizon-pane-chrome-contract.md). |
 | `GlassPlate.svelte` | Thin declarative glass plate for overlays, built on `@turtle/svelte-qml`'s core `backdrop-blur-2xl` live scene blur utility plus tint and border. |
-| `contributions/` (`index.js`, `workspace-menu.js`, `shell-menu.js`, `navigator-menu.js`, `pane-menu.js`, `settings-contributions.js`) | Shared `menuRegistry` (16 regions: `workspace`, `workspace.tab`, `shell.top`, `shell.bottom`, `shell.navigator`, `shell.inspector`, `rail.lens`, `nav.view`, `nav.group`, `nav.pinned`, `pane.tab`, `pane.bar`, `pane.menu`, `pane.menu.group`, `pin.tab`, `pin.bar`) and `settingsRegistry` (composes all 9 canonical sections / 45 schema keys without modifying `settings-schema.js`, preserving byte-parity with `horizon-layout`). |
-| `stage-store.js` | Swappable `StageSnapshot` persistence adapter (`createLocalStageStore`, `serializeStageSnapshot`, `deserializeStageSnapshot`) storing workspaces, layouts, pins, lenses, and shell appearance through `#platform` storage (shaped to swap onto a future Hub/TrellisDB graph client). |
+| `contributions/` (`index.js`, `workspace-menu.js`, `shell-menu.js`, `navigator-menu.js`, `pane-menu.js`, `settings-contributions.js`) | Shared `menuRegistry` (17 regions: `workspace`, `workspace.tab`, `shell.top`, `shell.bottom`, `shell.navigator`, `shell.inspector`, `rail.bar`, `rail.lens`, `nav.view`, `nav.group`, `nav.pinned`, `pane.tab`, `pane.bar`, `pane.menu`, `pane.menu.group`, `pin.tab`, `pin.bar`) and `settingsRegistry` (composes all 9 canonical sections / 45 schema keys without modifying `settings-schema.js`, preserving byte-parity with `horizon-layout`). Uses `registerSettingsMenuBridge` to project component-scoped settings onto `rail.bar`, `pane.tab`, `pane.bar`, and `pin.bar` with section deep-links. |
+| `keymap.js`, `shell-window-chords.js` | Data-driven keyboard shortcut table (`DEFAULT_SHORTCUTS`, `normalizeChord`, `eventToChord`, `formatChordDisplay`, `validateShortcutOverrides`, `resolveKeymap`) and chord router dispatching through `StageCommands` (with fallback callbacks). |
+| `commands/stage-commands.js` | Serializable `StageCommands` bus & ADR-0017 descriptors (`workspace.*`, `pane.*`, `tab.*`, `pin.*`, `sidebar.*`, `lens.*`, `settings.*`, `shortcuts.*`, `formula.*`, `stage.*`) with arg validation, dry-run, ok/error envelopes, and bounded audit log. |
+| `devtools/stage-devtools-{qml,web,stub}.js` | Dual-target `#horizon-stage-devtools` bridge registering `stageSnapshot`, `stageCommands`, `runStageCommand`, and `stageAudit` on the Qt devtools hub and `window.horizonStage` / `window.horizonStageCommands` (`DEVTOOLS=1` only). |
+| `stage-store.js` | Swappable `StageSnapshot` persistence adapter (`createLocalStageStore`, `serializeStageSnapshot`, `deserializeStageSnapshot`, `validateStageSnapshot`) storing workspaces, layouts, pins, lenses, and shell appearance through `#platform` storage. |
+| `problems-store.js`, `ProblemsPanel.svelte` | Structured data-plane Problems store (`settings`, `shortcuts`, `formula`, `stage`, `trellis`) with deterministic keys and agent-ready `formatFixPrompt()`, rendered as a floating Qt + Web dialog (`Mod+Shift+M` / `btn-problems`). |
+| `trellis-store.js`, `trellis-sync-controller.js` | Local-first TrellisDB Hub client & adapter syncing `horizon:settings:*`, `horizon:formula-sheet:*`, `horizon:stage:*`, and `horizon:desk:*` over `#platform` `httpRequest` with validate-on-pull rollback into `Problems`. |
 | `SettingsDialog.svelte` + `settings-schema.js`, `settings-extra.js`, `settings-json.js` | Settings UI, canonical schema/sections, persistent extras (`horizon-settings-extra:v1` via `#platform` storage), JSON snapshot/apply. Subscribes to `settingsRegistry` and renders dynamically contributed sections via a schema-driven `{:else}` panel (`boolean`, `select`, `number`, `string`, `action`). |
 | `palette.js`, `tokens.js` | `HL` / `HL_GLASS` / `HL_NESTED` tokens, metrics (`HORIZON_METRICS`), semantic motion tokens (`MOTION`), theme/wallpaper selection and CSS vars. On the web, `src/css-vars.js` publishes tokens on the DOM root and `src/web-classes.js` lowers `var(--hl-*)` slash opacity to `color-mix()`. |
 | `workspace-motion.js` | Workspace switch two-card slide plan/frame; `WORKSPACE_SLIDE_MS` aliases the shared `TRANSITION_MS` (170 ms), default `outExpo`, retarget from current x. The runtime drives workspace switches on the resolved `tabMotion` clock (`tabGeometryMs` + `tabCurve`). |
@@ -91,11 +96,14 @@ haptics are a no-op in the browser; the web host loads Tailwind from its CDN
 (needs network). The root SvelteKit host (`just dev`) is a separate legacy
 renderer, not the Horizon target.
 
-Runtime formula overrides (`sheet` / `setFormula` / `resetFormulas`) register
-only in `DEVTOOLS=1` builds. The web hook owns `window.horizonFormulas`; a
-default web build leaves that global unset. Web persists those overrides under
-`horizon-formula-sheet:v1` in localStorage, separate from settings. Qt has no
-`localStorage`, so Qt overrides last for the current session only.
+Runtime formula overrides (`sheet` / `setFormula` / `resetFormulas`) and stage
+commands (`stageSnapshot` / `stageCommands` / `runStageCommand` / `stageAudit` /
+`trellisSync`) register only in `DEVTOOLS=1` builds. The web hooks own
+`window.horizonFormulas` and `window.horizonStage` /
+`window.horizonStageCommands`; a default web build leaves those globals unset. Web persists formula overrides under
+`horizon-formula-sheet:v1` in localStorage, separate from settings. Qt persists
+settings/stage snapshots through `#platform` (`QtCore.Settings`), while formula
+overrides use runtime storage.
 
 **Every Horizon change must work in both targets.** Shared Svelte/JS edits cover
 most behavior, but a change is not done until the browser target is verified
@@ -114,9 +122,10 @@ Record intentional Qt/web differences here instead of letting them drift.
 | Gate | Covers |
 | --- | --- |
 | `just horizon-fast [test...]` | Fast loop while iterating: builds once, runs pure Horizon helper tests plus the named QML stage test(s) (sharded by `horizon-check`). Skip visual/browser gates until the final pass. |
-| `just verify-static [--with-build]` | Fast `<2s` static ratchets against `.agent/budgets.json`: UI barrel ban, `app_qt_leaks=0`, `runtime_coupling=0`, `#platform` export parity, Qt V4 calls, stale doc paths, monolith size/dup counts, and bundle/warning budgets. |
+| `just verify-static [--with-build]` | Fast static ratchets against `.agent/budgets.json`: UI barrel ban, `app_qt_leaks=0`, `runtime_coupling=0`, `#platform` parity, Qt V4 calls, stale docs, monolith size/dup counts, **`horizon_a11y_warnings`** (Svelte compile over `apps/compositor`), and bundle/warning budgets. Runs on **pre-commit** and **agent stop** smoke. |
+| `just horizon-diagnostics [--fix-prompt] [--fail-on a11y]` | Compile `apps/compositor/**/*.svelte` and emit Svelte compiler warnings (a11y + compile). `--fix-prompt` prints a webcontainer-style agent brief; `--write-rug` saves JSON under `rug/`. |
 | `just horizon-check --stage [test...]` | Builds and runs the QML stage suite offscreen, sharded across up to 4 `qmltestrunner` processes by default (`--jobs 1` for serial, `--jobs N` to tune). The suite has ~60 cases: resize clamps, tab split/move/close, drag/drop, pin overlay/morph, workspace slide/retarget, settings, groups, responsive shell, context menus, motion controls. |
-| `node --test test/horizon-stage.test.mjs` | Serial wrapper around `qmltestrunner -input test/qml/tst_horizon_stage.qml` offscreen. Skips if `qmltestrunner` is absent. |
+| `node --test test/horizon-stage.test.mjs` | Serial wrapper around `qmltestrunner -input test/qml/tst_horizon_stage.qml` offscreen. Skips if `qmltestrunner` is absent. Default `pnpm check` skips this file unless `SVELTE_QML_FULL_STAGE=1` (use `just horizon-check --stage` for the full suite). |
 | `node --test test/horizon-*.test.mjs` | Pure helpers (`motion`, `group-motion`, `scroll-motion`, `pin-morph`, `palette`, `settings-*`, `formula-motion`, `formula-sheet`, `app-fixtures`, `layout-ops`, `nav-tree`, pane chrome, tab-strip, clock/meta), plus `test/contributions.test.mjs` and parity/keyframe/fixture suites. Fixture parity reads `horizon-contract` from the resolved `horizon-layout` root and skips when absent. |
 | `just test` / `just test-vm [name]` | All unit tests; VM is the recommended Linux gate (one at a time). |
 | `just test-qml-mounts`, `just local-selftest`, `pnpm run agent:smoke` | QML mount/smoke gates. Spread/attribute changes also follow `.cursor/rules/svelte-qml-verification.mdc`. |

@@ -45,6 +45,10 @@
     subscribeFormulaSheet
   } from './motion/formula-sheet.js'
   import { installHorizonFormulaDevtools } from '#horizon-formula-devtools'
+  import { installHorizonStageDevtools } from '#horizon-stage-devtools'
+  import { createStageCommandBus } from './commands/stage-commands.js'
+  import { createTrellisSyncController } from './controllers/trellis-sync-controller.js'
+  import ProblemsPanel from './components/ProblemsPanel.svelte'
   import Stage from './components/Stage.svelte'
   import SettingsDialog from './components/SettingsDialog.svelte'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
@@ -53,30 +57,25 @@
   import {
     resolveTabMotion,
     TAB_ENTER_OFFSET_PX,
-    TAB_ENTER_SCALE
+    TAB_ENTER_SCALE,
+    TAB_LABEL_COLLAPSE_OFFSET_PX,
+    tabChromeTransitionClass,
+    tabChromeShellTransitionClass
   } from './motion/tab-motion.js'
   import { createPinController } from './controllers/pin-controller.svelte.js'
   import { createWorkspaceStripController } from './controllers/workspace-strip-controller.svelte.js'
   import GlassPlate from './components/GlassPlate.svelte'
+  import PrimarySidebar from './components/PrimarySidebar.svelte'
+  import CompanionSidebar from './components/CompanionSidebar.svelte'
   import Input from '@turtle/svelte-qml/ui/Input.svelte'
   import Grip from '@turtle/svelte-qml/ui/resizable/Grip.svelte'
   import PopupMenu from '@turtle/svelte-qml/ui/menu/PopupMenu.svelte'
   import { menuRegistry } from './contributions/index.js'
-  import SidebarHeader from '@turtle/svelte-qml/ui/sidebar/Header.svelte'
-  import SidebarContent from '@turtle/svelte-qml/ui/sidebar/Content.svelte'
-  import SidebarGroup from '@turtle/svelte-qml/ui/sidebar/Group.svelte'
-  import SidebarGroupLabel from '@turtle/svelte-qml/ui/sidebar/GroupLabel.svelte'
-  import SidebarMenu from '@turtle/svelte-qml/ui/sidebar/Menu.svelte'
-  import SidebarMenuItem from '@turtle/svelte-qml/ui/sidebar/MenuItem.svelte'
-  import SidebarSeparator from '@turtle/svelte-qml/ui/sidebar/Separator.svelte'
   import { onMotionChange, prefersReducedMotion } from '@turtle/svelte-qml/theme/motion.js'
   import { tick as hapticTick } from '@turtle/svelte-qml/haptics.js'
-  import { shortcutKey } from './model/key-chords.js'
   import { insertPaneAtGutter } from './layout/insert-affordance.js'
   import { loadExtraSettings, saveExtraSettings } from './settings/settings-extra.js'
   import {
-    AGENT_CONVERSATIONS,
-    AGENT_LENS,
     DEFAULT_RAIL_LENSES,
     canRemoveLens,
     lensById,
@@ -84,7 +83,7 @@
     removeRailLens,
     reorderRailLenses
   } from './model/lenses.js'
-  import { createLocalStageStore } from './model/stage-store.js'
+  import { createLocalStageStore, nextSeqFromSnapshot } from './model/stage-store.js'
   import {
     applyHorizonPalette,
     applyHorizonCssVars,
@@ -124,14 +123,15 @@
     insertTabsIntoConfig,
     locateView as locateViewBase
   } from './layout/layout-ops.js'
+  import { capturePinRestoreSlot, restorePinnedViewAtSlot } from './layout/pin-restore.js'
   import {
-    NAV_INDENT,
     buildNavTree,
     collectPinnedViewIds,
     filterPinnedNavRows,
-    flattenNavRows,
-    navSectionBg
+    flattenNavRows
   } from './layout/nav-tree.js'
+  import { createClosedTabStack } from './layout/closed-tab-stack.js'
+  import { handleShellWindowKeyDown } from './controllers/shell-window-chords.js'
 
   let { clock = null } = $props()
 
@@ -180,7 +180,14 @@
   const stageStore = createLocalStageStore()
   const savedStage = skipStagePersistence ? null : stageStore.load()
 
-  let seq = 100
+  let seq = nextSeqFromSnapshot(savedStage, 100)
+  function nextId(prefix = 'v') {
+    let id = `${prefix}-${++seq}`
+    while (Object.prototype.hasOwnProperty.call(viewTitles, id) || Object.prototype.hasOwnProperty.call(groupLayouts, id)) {
+      id = `${prefix}-${++seq}`
+    }
+    return id
+  }
   let desks = $state(savedStage ? savedStage.desks : Array.from({ length: DESK_COUNT }, (_, i) => makeDeskConfig(i)))
   let activeDesk = $state(savedStage ? savedStage.activeDesk : 0)
   let config = $state(savedStage ? savedStage.desks[savedStage.activeDesk] : makeDeskConfig(0))
@@ -193,6 +200,7 @@
   let viewFavicons = $state(savedStage?.viewFavicons ?? { ...INITIAL_FAVICONS })
   let motionTier = $state(savedStage ? savedStage.motionTier : 'full')
   const bootExtra = loadExtraSettings()
+  let extraSettings = $state(bootExtra)
   let themePresetId = $state(['turtle', 'darkmatter', 'system'].includes(bootExtra.themePresetId) ? bootExtra.themePresetId : 'turtle')
   let cssVarOverrides = $state.raw(sanitizeCssVars(bootExtra.cssVars))
   let wallpaperId = $state(bootExtra.wallpaperId ?? 'black')
@@ -234,6 +242,7 @@
   })
   function handleExtraChange(next) {
     if (!next) return
+    extraSettings = next
     motionOptions = {
       tabGeometryMs: next.tabGeometryMs,
       tabCurve: next.tabCurve,
@@ -261,28 +270,46 @@
       refreshWallpaper()
     }
     if (Number.isFinite(Number(next.leftSidebarWidth))) {
-      const w = clampSidebarWidth(next.leftSidebarWidth, leftPanelW)
-      if (w !== leftPanelW) {
-        leftPanelW = w
-        if (leftOpen) leftW = w + SIDEBAR_GUTTER
+      const w = clampSidebarWidth(next.leftSidebarWidth, primaryPanelW)
+      if (w !== primaryPanelW) {
+        primaryPanelW = w
+        if (primaryOpen) {
+          if (primarySlot === 'left') leftW = w + SIDEBAR_GUTTER
+          else rightW = w + SIDEBAR_GUTTER
+        }
       }
     }
     if (Number.isFinite(Number(next.rightSidebarWidth))) {
-      const w = clampSidebarWidth(next.rightSidebarWidth, rightPanelW)
-      if (w !== rightPanelW) {
-        rightPanelW = w
-        if (rightOpen) rightW = w + SIDEBAR_GUTTER
+      const w = clampSidebarWidth(next.rightSidebarWidth, companionPanelW)
+      if (w !== companionPanelW) {
+        companionPanelW = w
+        if (companionOpen && activeLens !== 'agent') {
+          if (companionSlot === 'left') leftW = w + SIDEBAR_GUTTER
+          else rightW = w + SIDEBAR_GUTTER
+        }
       }
     }
-    if (['left', 'bottom', 'right'].includes(next.railPosition) && next.railPosition !== railPosition) {
-      railPosition = next.railPosition
-    }
+    if (['left', 'bottom', 'right'].includes(next.railPosition) && next.railPosition !== railPosition) railPosition = next.railPosition
+    if (next.mirrorSidebarsWithRail !== undefined) mirrorSidebarsWithRail = next.mirrorSidebarsWithRail !== false
   }
   let material = $state(savedStage ? savedStage.material : 'glass')
   let rim = $state(savedStage ? savedStage.rim : 'hairline')
   let collapseInactiveTabs = $state(savedStage ? savedStage.collapseInactiveTabs : !startOverflow)
   let collapseAllTabs = $state(savedStage ? savedStage.collapseAllTabs : false)
   let settingsOpen = $state(startSettings)
+  let commandPaletteOpen = $state(false)
+  let problemsOpen = $state(false)
+  let problemList = $state([])
+  let trellisStatus = $state({ connected: false, url: null, profile: 'default', lane: null, lastSyncAt: null, lastError: null, pendingWrites: 0 })
+  let shellUiZoom = $state(1)
+  const closedTabs = createClosedTabStack()
+  /** @type {Record<string, { paneId: string, groupId: string | null, tabIndex: number }>} */
+  let pinRestoreByViewId = $state({})
+  let settingsSection = $state('workspace')
+  function openSettings(section = 'workspace') {
+    settingsSection = typeof section === 'string' && section ? section : 'workspace'
+    settingsOpen = true
+  }
   let settingsSize = $state({ width: 960, height: 680 })
   // Pending multi-tab pane close awaiting confirmation: { count, apply }.
   let pendingPaneClose = $state(null)
@@ -306,11 +333,28 @@
   const sidebarMeasures = { left: null, right: null }
   let navSearch = $state('')
   let activeLens = $state(savedStage ? savedStage.activeLens : 'workbench')
+  let sidebarLens = $state(savedStage?.sidebarLens ?? (savedStage ? savedStage.activeLens : 'workbench'))
   let railLenses = $state(savedStage ? savedStage.railLenses : DEFAULT_RAIL_LENSES.map((l) => ({ ...l })))
   let customLensSeq = 0
-  let railPosition = $state(['left', 'bottom', 'right'].includes(bootExtra.railPosition) ? bootExtra.railPosition : 'left')
-  const railHorizontal = $derived(railPosition === 'bottom')
+  const bootRailPos = ['left', 'bottom', 'right'].includes(bootExtra.railPosition) ? bootExtra.railPosition : 'left'
+  const bootMirror = bootRailPos === 'right' && bootExtra.mirrorSidebarsWithRail !== false
+  let railPosition = $state(bootRailPos)
+  let mirrorSidebarsWithRail = $state(bootExtra.mirrorSidebarsWithRail !== false)
+  const effectiveRailPosition = $derived(mobileShell ? 'bottom' : railPosition)
+  const railHorizontal = $derived(effectiveRailPosition === 'bottom')
+  const mirrorSidebars = $derived(effectiveRailPosition === 'right' && mirrorSidebarsWithRail)
+  const primarySlot = $derived(mirrorSidebars ? 'right' : 'left')
+  const companionSlot = $derived(mirrorSidebars ? 'left' : 'right')
   const activeLensDef = $derived(lensById(activeLens, railLenses))
+  const sidebarLensDef = $derived(lensById(sidebarLens, railLenses))
+  let lastRailClick = { id: null, at: 0 }
+  let railCollapseTimer = 0
+  function cancelRailCollapseTimer() {
+    if (railCollapseTimer) {
+      clockClearTimeout(railCollapseTimer)
+      railCollapseTimer = 0
+    }
+  }
   let railDrag = $state(null)
   let skipNextRailClick = false
   let navCollapsed = $state(new Set())
@@ -324,12 +368,17 @@
     if (!Number.isFinite(n)) return fallback
     return Math.max(SIDEBAR_MIN_W, Math.min(SIDEBAR_MAX_W, Math.round(n)))
   }
-  let leftPanelW = $state(clampSidebarWidth(bootExtra.leftSidebarWidth, LEFT_SIDEBAR_W))
-  let rightPanelW = $state(clampSidebarWidth(bootExtra.rightSidebarWidth, RIGHT_SIDEBAR_W))
+  const initPrimaryW = clampSidebarWidth(bootExtra.leftSidebarWidth, LEFT_SIDEBAR_W)
+  const initCompanionW = clampSidebarWidth(bootExtra.rightSidebarWidth, RIGHT_SIDEBAR_W)
+  let primaryPanelW = $state(initPrimaryW)
+  let companionPanelW = $state(initCompanionW)
+  const slotPanelW = (slot) => (slot === primarySlot ? primaryPanelW : companionPanelW)
   let leftOpen = $state(startSidebars)
   let rightOpen = $state(startSidebars)
-  let leftW = $state(startSidebars ? leftPanelW + SIDEBAR_GUTTER : 0)
-  let rightW = $state(startSidebars ? rightPanelW + SIDEBAR_GUTTER : 0)
+  const primaryOpen = $derived(primarySlot === 'left' ? leftOpen : rightOpen)
+  const companionOpen = $derived(companionSlot === 'left' ? leftOpen : rightOpen)
+  let leftW = $state(startSidebars ? (bootMirror ? initCompanionW : initPrimaryW) + SIDEBAR_GUTTER : 0)
+  let rightW = $state(startSidebars ? (bootMirror ? initPrimaryW : initCompanionW) + SIDEBAR_GUTTER : 0)
   let sidebarResize = $state(null)
   const sidebarAnims = { left: 0, right: 0 }
   let stageApi = null
@@ -343,6 +392,9 @@
     formulaRev
     return resolveTabMotion(effectiveMotion, motionOptions, { curveName: motionOptions.tabCurve })
   })
+  const tabChromeMs = $derived(effectiveMotion === 'full' ? tabMotion.durationMs : 0)
+  const tabChromeTrans = $derived(tabChromeTransitionClass(tabChromeMs))
+  const tabChromeShellTrans = $derived(tabChromeShellTransitionClass(tabChromeMs))
   const formulaProbeSnappy = $derived.by(() => {
     formulaRev
     return sampleNamedCurve('snappy', 0.5)
@@ -394,6 +446,7 @@
       viewFavicons,
       railLenses,
       activeLens,
+      sidebarLens,
       material,
       rim,
       motionTier,
@@ -403,7 +456,7 @@
     if (stageSaveTimer) clockClearTimeout(stageSaveTimer)
     stageSaveTimer = clockSetTimeout(() => {
       stageSaveTimer = 0
-      stageStore.save(snap)
+      trellis.save(snap)
     }, 250)
     return () => {
       if (stageSaveTimer) {
@@ -412,7 +465,7 @@
       }
     }
   })
-  let groupSeq = 0
+  let groupSeq = savedStage?.groupLayouts ? Object.keys(savedStage.groupLayouts).length : 0
   let groupBootstrapped = false
 
   // Shell geometry for the glass backdrop: the blurred wallpaper copy inside the
@@ -423,6 +476,7 @@
   let workbenchMainW = $state(0)
   let rootSize = $state({ width: 1440, height: 900 })
   let wsRect = $state({ x: 6, y: 40, w: 1428, h: 830 })
+  let pinGlassRoot = $state({ x: 0, y: 0 })
   let leftRect = $state({ x: 6, y: 40, w: 220, h: 830 })
   let rightRect = $state({ x: 1214, y: 40, w: 240, h: 830 })
 
@@ -446,20 +500,26 @@
   const lensHeightPx = $derived(Math.max(1, wsRect.h))
   const lensIncomingPx = $derived(Math.abs(lensIncomingY) > 0.0001 ? Math.round(lensIncomingY * 100) / 100 : 0)
   const lensOutgoingPx = $derived(Math.abs(lensOutgoingY) > 0.0001 ? Math.round(lensOutgoingY * 100) / 100 : 0)
-  const rightFullscreenSlotW = $derived(
+  const agentFullscreenSlotW = $derived(
     Math.max(
-      rightPanelW + SIDEBAR_GUTTER,
-      (workbenchMainW > 0 ? workbenchMainW : rootSize.width - 2 * ROOT_PAD - 2 * SHELL_CARD_INSET - RAIL_FRAME_W) -
-        (leftOpen ? leftPanelW + SIDEBAR_GUTTER : 0)
+      companionPanelW + SIDEBAR_GUTTER,
+      (workbenchMainW > 0 ? workbenchMainW : rootSize.width - 2 * ROOT_PAD - 2 * SHELL_CARD_INSET - (railHorizontal ? 0 : RAIL_FRAME_W)) -
+        (primaryOpen ? primaryPanelW + SIDEBAR_GUTTER : 0)
     )
   )
-  const rightSidebarW = $derived(
-    activeLens === 'agent'
-      ? Math.max(0, rightW)
-      : rightW > rightPanelW + SIDEBAR_GUTTER + 0.5
-        ? Math.max(0, rightW - SIDEBAR_GUTTER)
-        : rightPanelW
-  )
+  function sidebarContentW(slot, slotW) {
+    let w = primaryPanelW
+    if (slot === companionSlot) {
+      w = activeLens === 'agent'
+        ? Math.max(0, slotW)
+        : slotW > companionPanelW + SIDEBAR_GUTTER + 0.5
+          ? Math.max(0, slotW - SIDEBAR_GUTTER)
+          : companionPanelW
+    }
+    return mobileShell ? Math.min(w, Math.max(220, rootSize.width - 24)) : w
+  }
+  const leftSidebarW = $derived(sidebarContentW('left', leftW))
+  const rightSidebarW = $derived(sidebarContentW('right', rightW))
 
   const isGlass = $derived(material === 'glass')
   let titlebarOverlay = $state(getTitlebarOverlay())
@@ -616,6 +676,66 @@
 
   installHorizonFormulaDevtools()
 
+  const applySettingsFromHost = (next, changedKeys = []) => {
+    if (next.material !== undefined) material = next.material
+    if (next.rim !== undefined) rim = next.rim
+    if (next.motionTier !== undefined) motionTier = next.motionTier
+    if (next.collapseInactiveTabs !== undefined) collapseInactiveTabs = next.collapseInactiveTabs
+    if (next.collapseAllTabs !== undefined) collapseAllTabs = next.collapseAllTabs
+    if (changedKeys.indexOf('workspaceName') !== -1) setWorkspaceName(next.workspaceName)
+    if (changedKeys.indexOf('workspaceIcon') !== -1) chooseDeskIcon(next.workspaceIcon)
+    const merged = { ...extraSettings }
+    for (const k of Object.keys(extraSettings)) { if (next[k] !== undefined) merged[k] = next[k] }
+    saveExtraSettings(merged); handleExtraChange(merged)
+  }
+  const applySnapshotFromHost = (snap) => {
+    seq = Math.max(seq, nextSeqFromSnapshot(snap, 100))
+    desks = snap.desks; activeDesk = snap.activeDesk; config = snap.desks[snap.activeDesk]
+    if (snap.deskNames) deskNames = snap.deskNames; if (snap.deskIcons) deskIcons = snap.deskIcons
+    if (snap.groupLayouts) groupLayouts = snap.groupLayouts; if (snap.pinConfig) pinConfig = snap.pinConfig
+    if (snap.viewTitles) viewTitles = snap.viewTitles; if (snap.viewIcons) viewIcons = snap.viewIcons; if (snap.viewFavicons) viewFavicons = snap.viewFavicons
+    if (snap.railLenses) railLenses = snap.railLenses; activeLens = snap.activeLens; sidebarLens = snap.sidebarLens
+    material = snap.material; rim = snap.rim; motionTier = snap.motionTier; collapseInactiveTabs = snap.collapseInactiveTabs; collapseAllTabs = snap.collapseAllTabs
+  }
+  const getStageSnapshotFromHost = () => {
+    const nextDesks = desks.slice(); nextDesks[activeDesk] = config
+    return { activeDesk, desks: nextDesks, deskNames, deskIcons, groupLayouts, pinConfig, viewTitles, viewIcons, viewFavicons, railLenses, activeLens, sidebarLens, material, rim, motionTier, collapseInactiveTabs, collapseAllTabs }
+  }
+  const getSettingsFromHost = () => ({ ...extraSettings, workspaceName: deskNames[activeDesk] ?? '', workspaceIcon: deskIcons[activeDesk] ?? 'layers', material, rim, motionTier, collapseInactiveTabs, collapseAllTabs })
+
+  const trellis = createTrellisSyncController({
+    localStore: stageStore, computeLayoutRects, metrics: HORIZON_METRICS, skipAutoConnect: skipStagePersistence,
+    getIconChoices: () => WS_ICON_CHOICES, getLocalStage: getStageSnapshotFromHost, getSettings: getSettingsFromHost,
+    onRemoteSettings: applySettingsFromHost, onRemoteStage: applySnapshotFromHost
+  })
+  problemList = trellis.problems.list()
+  trellisStatus = trellis.getStatus()
+  $effect(() => {
+    const offP = trellis.problems.subscribe((next) => { problemList = next })
+    const offS = trellis.subscribeStatus((next) => { trellisStatus = next })
+    return () => { offP(); offS() }
+  })
+
+  const stageBus = createStageCommandBus({
+    computeLayoutRects, metrics: HORIZON_METRICS, problems: trellis.problems, trellis,
+    getIconChoices: () => WS_ICON_CHOICES, getDeskCount: () => desks.length, getActiveDesk: () => activeDesk, getLenses: () => railLenses,
+    getStageApi: () => stageApi, getPinStageApi: () => pinStageApi, isPinOpen: () => pin.pinOpen, isCommandPaletteOpen: () => commandPaletteOpen,
+    isProblemsOpen: () => problemsOpen, setProblemsOpen: (v) => { problemsOpen = v },
+    getSnapshot: getStageSnapshotFromHost, getSettings: getSettingsFromHost,
+    applySettings: applySettingsFromHost, applySnapshot: applySnapshotFromHost,
+    setShortcutOverrides: (overrides) => { const merged = { ...extraSettings, shortcutOverrides: overrides }; saveExtraSettings(merged); handleExtraChange(merged) },
+    createWorkspace: (name, icon) => { addWorkspace(); if (name !== undefined) setWorkspaceName(name); if (icon !== undefined) chooseDeskIcon(icon); return { activeDesk, name: deskNames[activeDesk], icon: deskIcons[activeDesk] } },
+    switchDesk,
+    renameWorkspace: (name, idx) => { const i = idx === undefined ? activeDesk : idx; if (i === activeDesk) setWorkspaceName(name); else if (i >= 0 && i < deskNames.length) { const n = [...deskNames]; n[i] = name; deskNames = n } },
+    setWorkspaceIcon: (icon, idx) => { const i = idx === undefined ? activeDesk : idx; if (i === activeDesk) chooseDeskIcon(icon); else if (i >= 0 && i < deskIcons.length) { const n = [...deskIcons]; n[i] = icon; deskIcons = n } },
+    resetWorkspace: reset, splitPane: () => splitRoot(), togglePaneGroup: handleTogglePaneGroup, leavePaneGroup: handleLeavePaneGroup,
+    reopenClosedTab, unpinFocusedPinTab, pinFocusedWorkspaceTab, togglePinOpen: () => pin.togglePinOpen(),
+    toggleSidebar, toggleBothSidebars, stepLens, selectLens, openSettings,
+    setCommandPaletteOpen: (v) => { commandPaletteOpen = v },
+    toggleShellUiZoom: () => { shellUiZoom = shellUiZoom >= 1.25 ? 1 : 1.25 }
+  })
+  installHorizonStageDevtools(stageBus)
+
   function applyFormulaSnappyLinear() {
     setFormula('curves.snappy', '$t')
   }
@@ -647,6 +767,16 @@
       offWheel?.()
       if (rootNode === node) rootNode = null
     }
+  }
+
+  function attachPinChassis(node) {
+    const measure = () => {
+      const r = getRect(node)
+      if (r.width > 0 && r.height > 0) pinGlassRoot = { x: r.x, y: r.y }
+    }
+    queueMicrotask(measure)
+    const off = onMoved(node, measure)
+    return () => off?.()
   }
 
   function attachWorkspace(node) {
@@ -716,7 +846,7 @@
 
   function animateSidebar(side, to) {
     if (sidebarAnims[side]) {
-      cancelAnimationFrame(sidebarAnims[side])
+      cancelFrame(sidebarAnims[side])
       sidebarAnims[side] = 0
     }
     const from = side === 'left' ? leftW : rightW
@@ -725,15 +855,15 @@
       else rightW = to
       return
     }
-    const startedAt = Date.now()
+    const startedAt = nowMs()
     const dur = 220
     const step = () => {
-      const raw = Math.min(1, (Date.now() - startedAt) / dur)
+      const raw = Math.min(1, (nowMs() - startedAt) / dur)
       const v = from + (to - from) * easeLayout(raw)
       if (side === 'left') leftW = v
       else rightW = v
       if (raw < 1) {
-        sidebarAnims[side] = requestAnimationFrame(step)
+        sidebarAnims[side] = requestFrame(step)
       } else {
         sidebarAnims[side] = 0
         if (side === 'left') leftW = to
@@ -743,27 +873,88 @@
     step()
   }
 
+  function syncMirrorTransition(prevMirror, nextMirror) {
+    if (prevMirror === nextMirror) return
+    for (const s of ['left', 'right']) {
+      if (sidebarAnims[s]) {
+        cancelAnimationFrame(sidebarAnims[s])
+        sidebarAnims[s] = 0
+      }
+    }
+    const prevL = leftOpen
+    leftOpen = rightOpen
+    rightOpen = prevL
+    const nextPrimarySlot = nextMirror ? 'right' : 'left'
+    const nextCompanionSlot = nextMirror ? 'left' : 'right'
+    const nextPrimaryOpen = nextPrimarySlot === 'left' ? leftOpen : rightOpen
+    const nextAgentW = Math.max(
+      companionPanelW + SIDEBAR_GUTTER,
+      (workbenchMainW > 0 ? workbenchMainW : rootSize.width - 2 * ROOT_PAD - 2 * SHELL_CARD_INSET - (railHorizontal ? 0 : RAIL_FRAME_W)) -
+        (nextPrimaryOpen ? primaryPanelW + SIDEBAR_GUTTER : 0)
+    )
+    leftW = !leftOpen ? 0 : activeLens === 'agent' && nextCompanionSlot === 'left' ? nextAgentW : (nextPrimarySlot === 'left' ? primaryPanelW : companionPanelW) + SIDEBAR_GUTTER
+    rightW = !rightOpen ? 0 : activeLens === 'agent' && nextCompanionSlot === 'right' ? nextAgentW : (nextPrimarySlot === 'right' ? primaryPanelW : companionPanelW) + SIDEBAR_GUTTER
+  }
+
+  let lastMirrorState = bootMirror
+  $effect(() => {
+    const nextMirror = mirrorSidebars
+    untrack(() => {
+      if (nextMirror !== lastMirrorState) {
+        const prev = lastMirrorState
+        lastMirrorState = nextMirror
+        syncMirrorTransition(prev, nextMirror)
+      }
+    })
+  })
+
   function toggleSidebar(side) {
     const willOpen = side === 'left' ? !leftOpen : !rightOpen
     if (side === 'left') leftOpen = willOpen
     else rightOpen = willOpen
-    if (side === 'right' && activeLens === 'agent' && !willOpen) {
+    if (compactShell && willOpen) {
+      const other = side === 'left' ? 'right' : 'left'
+      if (other === 'left' ? leftOpen : rightOpen) {
+        if (other === 'left') leftOpen = false
+        else rightOpen = false
+        animateSidebar(other, 0)
+      }
+    }
+    if (side === companionSlot && activeLens === 'agent' && !willOpen) {
       activeLens = 'workbench'
       navSearch = ''
       stopLensTransition()
     }
     const targetW = !willOpen
       ? 0
-      : side === 'right' && activeLens === 'agent'
-        ? rightFullscreenSlotW
-        : (side === 'left' ? leftPanelW : rightPanelW) + SIDEBAR_GUTTER
+      : side === companionSlot && activeLens === 'agent'
+        ? agentFullscreenSlotW
+        : slotPanelW(side) + SIDEBAR_GUTTER
     animateSidebar(side, targetW)
-    if (side === 'left' && activeLens === 'agent' && rightOpen) {
-      animateSidebar('right', rightFullscreenSlotW)
+    if (side === primarySlot && activeLens === 'agent' && companionOpen) {
+      animateSidebar(companionSlot, agentFullscreenSlotW)
     }
     if (compactShell) {
       if (willOpen) queueMicrotask(() => { const n = sidebarNodes[side]; if (n) focus(n) })
       else { const t = sidebarToggleNodes[side]; if (t) focus(t) }
+    }
+  }
+
+  function toggleBothSidebars() {
+    if (!leftOpen && !rightOpen) {
+      leftOpen = true
+      rightOpen = true
+      animateSidebar('left', primaryPanelW + SIDEBAR_GUTTER)
+      animateSidebar('right', slotPanelW(companionSlot) + SIDEBAR_GUTTER)
+      return
+    }
+    if (leftOpen && !rightOpen) toggleSidebar('right')
+    else if (!leftOpen && rightOpen) toggleSidebar('left')
+    else {
+      leftOpen = false
+      rightOpen = false
+      animateSidebar('left', 0)
+      animateSidebar('right', 0)
     }
   }
 
@@ -777,9 +968,10 @@
     lensOutgoingY = 0
   }
 
-  function selectLens(id, list = railLenses) {
-    if (!id || activeLens === id) return
-    if (!list.some((lens) => lens.id === id)) return
+  function selectLens(id, list = railLenses, opts = { syncSidebar: true }) {
+    if (!id || !list.some((lens) => lens.id === id)) return
+    if (opts.syncSidebar !== false) sidebarLens = id
+    if (activeLens === id) return
     const oldId = activeLens
     const oldIdx = list.findIndex((lens) => lens.id === oldId)
     const nextIdx = list.findIndex((lens) => lens.id === id)
@@ -788,14 +980,17 @@
     activeLens = id
     navSearch = ''
     if (id === 'agent') {
-      if (!rightOpen) rightOpen = true
-      if (!leftOpen) {
-        leftOpen = true
-        animateSidebar('left', leftPanelW + SIDEBAR_GUTTER)
+      if (companionSlot === 'left') leftOpen = true
+      else rightOpen = true
+      const pOpen = primarySlot === 'left' ? leftOpen : rightOpen
+      if (!pOpen) {
+        if (primarySlot === 'left') leftOpen = true
+        else rightOpen = true
+        animateSidebar(primarySlot, primaryPanelW + SIDEBAR_GUTTER)
       }
-      animateSidebar('right', rightFullscreenSlotW)
-    } else if (rightOpen) {
-      animateSidebar('right', rightPanelW + SIDEBAR_GUTTER)
+      animateSidebar(companionSlot, agentFullscreenSlotW)
+    } else if (companionOpen) {
+      animateSidebar(companionSlot, companionPanelW + SIDEBAR_GUTTER)
     }
     const animated =
       !tabMotion.snap &&
@@ -872,13 +1067,64 @@
     selectLens(id, railLenses)
   }
 
+  function persistExtraField(key, value) {
+    const persisted = loadExtraSettings()
+    persisted[key] = value
+    saveExtraSettings(persisted)
+    bootExtra[key] = value
+  }
+  function selectSidebarLens(id, list = railLenses) {
+    if (!id || !list.some((l) => l.id === id)) return
+    if (id === 'agent') { selectLens('agent', list); return }
+    if (activeLens === 'agent') { selectLens(id, list); return }
+    if (id === 'workbench') {
+      if (activeLens !== 'workbench') selectLens('workbench', list)
+      else if (sidebarLens !== 'workbench') {
+        sidebarLens = 'workbench'
+        if (!primaryOpen) toggleSidebar(primarySlot)
+      } else toggleSidebar(primarySlot)
+      return
+    }
+    if (sidebarLens === id && primaryOpen && activeLens !== id) toggleSidebar(primarySlot)
+    else {
+      sidebarLens = id
+      if (!primaryOpen) toggleSidebar(primarySlot)
+    }
+  }
+
+  function expandSidebarLens(id = sidebarLens, list = railLenses) {
+    if (!id || !list.some((l) => l.id === id)) return
+    if (id === activeLens && id !== 'workbench') selectLens('workbench', list, { syncSidebar: false })
+    else {
+      sidebarLens = id
+      selectLens(id, list, { syncSidebar: true })
+    }
+  }
+
   function setRailPosition(pos) {
     if (!['left', 'bottom', 'right'].includes(pos)) return
     railPosition = pos
-    const persisted = loadExtraSettings()
-    persisted.railPosition = pos
-    saveExtraSettings(persisted)
-    bootExtra.railPosition = pos
+    persistExtraField('railPosition', pos)
+  }
+  function getContextSetting(key) {
+    if (key === 'collapseInactiveTabs') return collapseInactiveTabs
+    if (key === 'collapseAllTabs') return collapseAllTabs
+    if (key === 'hideTabBar') return hideTabBar
+    if (key === 'hideToolbar') return hideToolbar
+    if (key === 'railPosition') return railPosition
+    if (key === 'mirrorSidebarsWithRail') return mirrorSidebarsWithRail
+    return undefined
+  }
+  function setContextSetting(key, value) {
+    if (key === 'collapseInactiveTabs') collapseInactiveTabs = Boolean(value)
+    else if (key === 'collapseAllTabs') collapseAllTabs = Boolean(value)
+    else if (key === 'hideTabBar') { hideTabBar = Boolean(value); persistExtraField('hideTabBar', hideTabBar) }
+    else if (key === 'hideToolbar') { hideToolbar = Boolean(value); persistExtraField('hideToolbar', hideToolbar) }
+    else if (key === 'railPosition') setRailPosition(value)
+    else if (key === 'mirrorSidebarsWithRail') {
+      mirrorSidebarsWithRail = Boolean(value)
+      persistExtraField('mirrorSidebarsWithRail', mirrorSidebarsWithRail)
+    }
   }
 
   function onRailPointerDown(ev, lens, idx) {
@@ -925,31 +1171,34 @@
     skipNextRailClick = false
   }
 
+  function isDefaultRailOrder() {
+    return railLenses.length === DEFAULT_RAIL_LENSES.length && railLenses.every((l, i) => l.id === DEFAULT_RAIL_LENSES[i].id)
+  }
+  function restoreRailLenses() { railLenses = DEFAULT_RAIL_LENSES.map((l) => ({ ...l })) }
+  function contextRailBarMenu(ev) {
+    ev?.stopPropagation?.()
+    openContributedMenu('rail.bar', contextPoint(ev), { canRestore: !isDefaultRailOrder(), restoreLenses: restoreRailLenses })
+  }
   function contextRailLensMenu(ev, lens) {
+    ev?.stopPropagation?.()
     const idx = railLenses.findIndex((l) => l.id === lens.id)
-    const isDefaultOrder =
-      railLenses.length === DEFAULT_RAIL_LENSES.length &&
-      railLenses.every((l, i) => l.id === DEFAULT_RAIL_LENSES[i].id)
-    openContributedMenu('rail.lens', contextPoint(ev), {
+    openContributedMenu(['rail.lens', 'rail.bar'], contextPoint(ev), {
       lens,
       isHorizontal: railHorizontal,
-      railPosition,
       canMovePrev: idx > 0,
       canMoveNext: idx >= 0 && idx < railLenses.length - 1,
       canRemove: canRemoveLens(railLenses, lens.id),
-      canRestore: !isDefaultOrder,
+      canRestore: !isDefaultRailOrder(),
       movePrev: () => { railLenses = moveRailLens(railLenses, lens.id, -1) },
       moveNext: () => { railLenses = moveRailLens(railLenses, lens.id, 1) },
-      setRailPosition,
       removeLens: () => {
         const res = removeRailLens(railLenses, lens.id, activeLens)
         if (!res.removed) return
         railLenses = res.lenses
+        if (sidebarLens === lens.id) sidebarLens = res.nextActiveId
         if (res.nextActiveId !== activeLens) selectLens(res.nextActiveId, railLenses)
       },
-      restoreLenses: () => {
-        railLenses = DEFAULT_RAIL_LENSES.map((l) => ({ ...l }))
-      }
+      restoreLenses: restoreRailLenses
     })
   }
 
@@ -992,7 +1241,7 @@
       node: ev.currentTarget,
       pointerId: ev.pointerId,
       startX: pt.x,
-      startW: side === 'left' ? leftPanelW : rightPanelW
+      startW: slotPanelW(side)
     }
     setPointerCapture(ev.currentTarget, ev.pointerId)
   }
@@ -1004,15 +1253,20 @@
     const raw = sidebarResize.side === 'left' ? sidebarResize.startW + dx : sidebarResize.startW - dx
     const next = clampSidebarWidth(raw, sidebarResize.startW)
     const side = sidebarResize.side
-    if (side === 'left') {
-      if (next === leftPanelW) return
-      leftPanelW = next
-      leftW = next + SIDEBAR_GUTTER
-      if (activeLens === 'agent' && rightOpen) rightW = rightFullscreenSlotW
+    if (side === primarySlot) {
+      if (next === primaryPanelW) return
+      primaryPanelW = next
+      if (side === 'left') leftW = next + SIDEBAR_GUTTER
+      else rightW = next + SIDEBAR_GUTTER
+      if (activeLens === 'agent' && companionOpen) {
+        if (companionSlot === 'left') leftW = agentFullscreenSlotW
+        else rightW = agentFullscreenSlotW
+      }
     } else {
-      if (next === rightPanelW) return
-      rightPanelW = next
-      rightW = next + SIDEBAR_GUTTER
+      if (next === companionPanelW) return
+      companionPanelW = next
+      if (side === 'left') leftW = next + SIDEBAR_GUTTER
+      else rightW = next + SIDEBAR_GUTTER
     }
     const measure = sidebarMeasures[side]
     if (measure) measure()
@@ -1024,11 +1278,11 @@
     sidebarResize = null
     releasePointerCapture(node, pointerId)
     const persisted = loadExtraSettings()
-    persisted.leftSidebarWidth = leftPanelW
-    persisted.rightSidebarWidth = rightPanelW
+    persisted.leftSidebarWidth = primaryPanelW
+    persisted.rightSidebarWidth = companionPanelW
     saveExtraSettings(persisted)
-    bootExtra.leftSidebarWidth = leftPanelW
-    bootExtra.rightSidebarWidth = rightPanelW
+    bootExtra.leftSidebarWidth = primaryPanelW
+    bootExtra.rightSidebarWidth = companionPanelW
   }
 
   function activateViewFromNav(viewId) {
@@ -1211,6 +1465,21 @@
     return true
   }
 
+  function recordPinRestoreSlot(viewId) {
+    const slot = capturePinRestoreSlot(viewId, config, groupLayouts, locateView)
+    if (!slot) return
+    pinRestoreByViewId = { ...pinRestoreByViewId, [viewId]: slot }
+  }
+
+  function insertViewAtPinRestore(viewId) {
+    const slot = pinRestoreByViewId[viewId]
+    if (!slot) return null
+    const result = restorePinnedViewAtSlot(slot, viewId, config, groupLayouts, handleGroupConfigChange)
+    if (!result) return null
+    if (result.config) config = result.config
+    return slot
+  }
+
   function handlePinActiveTab(paneId, viewId) {
     if (!viewId) return
     if (pin.pendingUnpin) finishPendingUnpin()
@@ -1218,6 +1487,7 @@
       stageApi?.triggerShake(paneId)
       return
     }
+    recordPinRestoreSlot(viewId)
     const sourceRect = pin.pinSourceRect(paneId, viewId)
     stageApi?.captureBefore('pointer')
     const prevRoot = config.root
@@ -1238,37 +1508,58 @@
     if (!wasOpen) pin.presentPinOpen(sourceRect)
   }
 
+  function commitUnpinPinLayout(viewId) {
+    const nextRest = { ...pinRestoreByViewId }
+    delete nextRest[viewId]
+    pinRestoreByViewId = nextRest
+    const prevPinRoot = pinConfig.root
+    const nextPin = removeViewFromLayout(pinConfig, viewId)
+    if (!nextPin.root) {
+      pinConfig = { root: null }
+      pin.closePin()
+    } else {
+      ensureTabGroupIds(nextPin.root, prevPinRoot)
+      pinConfig = nextPin
+      pin.closePin()
+    }
+  }
+
   function handleUnpinActiveTab(paneId, viewId) {
     if (!viewId || !pinConfig?.root) return
     if (pin.pendingUnpin) {
       finishPendingUnpin()
       return
     }
-    const nextPin = removeViewFromLayout(pinConfig, viewId)
     const dest =
       findPaneById(config.root, stageApi?.getFocusedPaneId?.()) ??
       (config.root ? findFirstTabGroup(config.root) : null)
-    const destRect = pin.stageRectToChassis(dest ? stageApi?.getPaneRect?.(dest.id) : null)
-    const canMorph =
-      dest &&
-      destRect &&
-      motionTier === 'full' &&
-      !systemReduced
-    if (canMorph) {
-      pin.beginTransfer({ viewId, destPaneId: dest.id })
-      pin.animatePinRect(
-        destRect,
-        {
-          toScrim: 0,
-          toTint: 0,
-          onDone: () => {
-            if (pin.pendingUnpin) finishPendingUnpin()
-          }
-        }
-      )
-      return
-    }
-    if (dest) {
+    const restored = insertViewAtPinRestore(viewId)
+    if (restored) {
+      const destPane = restored.groupId
+        ? findPaneById(groupLayouts[restored.groupId]?.root, restored.paneId)
+        : findPaneById(config.root, restored.paneId)
+      const destRect = pin.stageRectToChassis(destPane ? stageApi?.getPaneRect?.(destPane.id) : null)
+      const canMorph =
+        destPane &&
+        destRect &&
+        motionTier === 'full' &&
+        !systemReduced
+      if (canMorph) {
+        pin.beginTransfer({ viewId, destPaneId: destPane.id })
+        pin.animatePinRect(
+          destRect,
+          {
+            toScrim: 0,
+            toTint: 0,
+            onDone: () => {
+              const job = pin.takePendingUnpin()
+              if (job) commitUnpinPinLayout(job.viewId)
+            },
+          },
+        )
+        return
+      }
+    } else if (dest) {
       stageApi?.captureBefore('pointer')
       const prev = config.root
       dest.tabs.push(viewId)
@@ -1277,19 +1568,12 @@
       ensureTabGroupIds(config.root, prev)
       config = { ...config }
     }
-    if (!nextPin.root) {
-      pinConfig = { root: null }
-      pin.closePin()
-    } else {
-      ensureTabGroupIds(nextPin.root, pinConfig.root)
-      pinConfig = nextPin
-      pin.closePin()
-    }
+    commitUnpinPinLayout(viewId)
   }
 
   function handlePinAddTab(paneConfig, insertAt) {
     const fromIdx = paneConfig.activeTabIndex
-    const newId = `v-${++seq}`
+    const newId = nextId('v')
     const at = Number.isInteger(insertAt) ? Math.max(0, Math.min(insertAt, paneConfig.tabs.length)) : paneConfig.tabs.length
     viewTitles = { ...viewTitles, [newId]: `Tab ${seq}` }
     viewIcons = { ...viewIcons, [newId]: 'file' }
@@ -1302,7 +1586,7 @@
   }
 
   function handlePinInsertPaneAtGutter(resizerId) {
-    const newId = `v-${++seq}`
+    const newId = nextId('v')
     const result = insertPaneAtGutter(pinConfig, resizerId, newId)
     if (!result?.newViewId) return false
     viewTitles = { ...viewTitles, [newId]: `Pane ${seq}` }
@@ -1312,7 +1596,7 @@
   }
 
   function handlePinSplitPane(viewId, direction) {
-    const newId = `v-${++seq}`
+    const newId = nextId('v')
     viewTitles = { ...viewTitles, [newId]: `Pane ${seq}` }
     viewIcons = { ...viewIcons, [newId]: 'file' }
     const prev = pinConfig.root
@@ -1467,173 +1751,48 @@
 
   $effect(() => {
     const off = onWindowKeyDown((ev) => {
-      // The confirmation dialog owns keys while it is open; AlertDialog handles
-      // Escape itself. Don't let app chords or Escape mutate the stage/pin behind it.
-      if (pendingPaneClose) return
-      const k = shortcutKey(ev)
-      if (k === 'Escape' && compactShell && (leftOpen || rightOpen)) {
-        ev.preventDefault?.()
-        const side = leftOpen ? 'left' : 'right'
-        leftOpen = false; rightOpen = false
-        animateSidebar('left', 0); animateSidebar('right', 0)
-        const t = sidebarToggleNodes[side]
-        if (t) focus(t)
-        return
-      }
-      if (k === 'Tab' && compactShell && (leftOpen || rightOpen)) {
-        ev.preventDefault?.()
-        const side = leftOpen ? 'left' : 'right'
-        const t = sidebarToggleNodes[side]
-        const n = sidebarNodes[side]
-        if (getActiveNode() === n && t) focus(t)
-        else if (n) focus(n)
-        return
-      }
-      if (k === 'Escape' && pin.pinOpen && pin.pinMode === 'modal') {
-        ev.preventDefault?.()
-        pin.closePin()
-        return
-      }
-      if (contextMenu && k === 'Escape') {
-        ev.preventDefault?.()
-        contextMenu = null
-        return
-      }
-      if (navDrag && k === 'Escape') {
-        ev.preventDefault?.()
-        onNavRowCancel()
-        skipNextNavClick = true
-        setTimeout(() => { skipNextNavClick = false }, 0)
-        return
-      }
-      if (k === 'Escape') {
-        const exited = pin.pinOpen
-          ? pinStageApi?.exitPaneFullscreen?.()
-          : stageApi?.exitPaneFullscreen?.()
-        if (exited) {
-          ev.preventDefault?.()
-          return
-        }
-      }
-      // The pin dialog is a stage of its own: while it is open, tab chords act
-      // on its focused pane instead of the workspace stage underneath it.
-      const tabApi = pin.pinOpen && pinStageApi ? pinStageApi : stageApi
-      // Qt swaps Ctrl/Meta on macOS: Command arrives as ctrlKey there.
-      const cmdMod = ev.metaKey || ev.ctrlKey
-      // Super+Alt+Left/Right switches workspaces; Up/Down traverses lenses.
-      if (cmdMod && ev.altKey) {
-        if (k === 'ArrowLeft') {
-          ev.preventDefault?.()
-          switchDesk(activeDesk - 1, 'pointer')
-          return
-        }
-        if (k === 'ArrowRight') {
-          ev.preventDefault?.()
-          switchDesk(activeDesk + 1, 'pointer')
-          return
-        }
-        if (k === 'ArrowUp') {
-          ev.preventDefault?.()
-          stepLens(-1)
-          return
-        }
-        if (k === 'ArrowDown') {
-          ev.preventDefault?.()
-          stepLens(1)
-          return
-        }
-        if (k === 'g' || k === 'G') {
-          ev.preventDefault?.()
-          handleLeavePaneGroup()
-          return
-        }
-        return
-      }
-      const cmd = cmdMod && !ev.altKey
-      if (cmd) {
-        if (k === 'g' || k === 'G') {
-          ev.preventDefault?.()
-          handleTogglePaneGroup()
-          return
-        }
-        if (k === '/') {
-          ev.preventDefault?.()
-          pin.togglePinOpen()
-          return
-        }
-        if (k === ' ' || k === 'Space') {
-          ev.preventDefault?.()
-          tabApi?.addFocusedTab?.()
-          return
-        }
-        if (k === ',') {
-          ev.preventDefault?.()
-          tabApi?.switchFocusedTab?.(-1)
-          return
-        }
-        if (k === '.') {
-          ev.preventDefault?.()
-          tabApi?.switchFocusedTab?.(1)
-          return
-        }
-        if (k === 'p' || k === 'P') {
-          ev.preventDefault?.()
-          if (pin.pinOpen) unpinFocusedPinTab()
-          else pinFocusedWorkspaceTab()
-          return
-        }
-        if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') {
-          ev.preventDefault?.()
-          const dir =
-            k === 'ArrowLeft' ? 'left' : k === 'ArrowRight' ? 'right' : k === 'ArrowUp' ? 'up' : 'down'
-          tabApi?.activatePaneDirection?.(dir)
-          return
-        }
-        if (k === '[') {
-          ev.preventDefault?.()
-          toggleSidebar('left')
-          return
-        }
-        if (k === ']') {
-          ev.preventDefault?.()
-          toggleSidebar('right')
-          return
-        }
-        return
-      }
-      if (!ev.altKey || ev.metaKey || ev.ctrlKey) return
-      if (k === '/') {
-        ev.preventDefault?.()
-        pin.togglePinOpen()
-        return
-      }
-      if (k === ',') {
-        ev.preventDefault?.()
-        tabApi?.moveFocusedTab?.(-1)
-        return
-      }
-      if (k === '.') {
-        ev.preventDefault?.()
-        tabApi?.moveFocusedTab?.(1)
-        return
-      }
-      if (k === 'x' || k === 'X') {
-        ev.preventDefault?.()
-        tabApi?.closeFocusedTab?.()
-        return
-      }
-      if (k === 'p' || k === 'P') {
-        ev.preventDefault?.()
-        if (ev.shiftKey) {
-          if (pin.pinOpen) unpinFocusedPinTab()
-          else pinFocusedWorkspaceTab()
-        }
-        return
-      }
-      if ((k === 'f' || k === 'F') && ev.shiftKey) {
-        ev.preventDefault?.()
-        tabApi?.togglePaneFullscreen?.()
-      }
+      handleShellWindowKeyDown(ev, {
+        pendingPaneClose,
+        compactShell,
+        leftOpen,
+        rightOpen,
+        setLeftOpen: (v) => { leftOpen = v },
+        setRightOpen: (v) => { rightOpen = v },
+        animateSidebar,
+        sidebarToggleNodes,
+        sidebarNodes,
+        focus,
+        getActiveNode,
+        pinOpen: pin.pinOpen,
+        pinMode: pin.pinMode,
+        closePin: () => pin.closePin(),
+        commandPaletteOpen,
+        setCommandPaletteOpen: (v) => { commandPaletteOpen = v },
+        problemsOpen,
+        setProblemsOpen: (v) => { problemsOpen = v },
+        contextMenu,
+        setContextMenu: (v) => { contextMenu = v },
+        navDrag,
+        onNavRowCancel,
+        setSkipNextNavClick: (v) => { skipNextNavClick = v },
+        stageApi,
+        pinStageApi,
+        activeDesk,
+        switchDesk,
+        stepLens,
+        handleLeavePaneGroup,
+        handleTogglePaneGroup,
+        togglePinOpen: () => pin.togglePinOpen(),
+        setSettingsOpen: (v) => { settingsOpen = v },
+        toggleShellUiZoom: () => { shellUiZoom = shellUiZoom >= 1.25 ? 1 : 1.25 },
+        toggleBothSidebars,
+        toggleSidebar,
+        reopenClosedTab,
+        unpinFocusedPinTab,
+        pinFocusedWorkspaceTab,
+        shortcutOverrides: extraSettings.shortcutOverrides,
+        runCommand: stageBus.runCommand
+      })
     })
     return () => off?.()
   })
@@ -1652,7 +1811,7 @@
     }
   })
 
-  const navTree = $derived(buildNavTree(config, groupLayouts, viewTitles, viewIcons))
+  const navTree = $derived(buildNavTree(config, groupLayouts, viewTitles, viewIcons, { hideTabBar }))
   const pinnedViewIds = $derived(collectPinnedViewIds(pinConfig))
   const navRows = $derived(flattenNavRows(navTree, { search: navSearch, collapsed: navCollapsed, selectedId: navSelectedId }))
   const pinnedNavRows = $derived(filterPinnedNavRows(pinnedViewIds, viewTitles, viewIcons, navSearch))
@@ -1771,7 +1930,7 @@
 
   function handleAddTab(paneConfig, insertAt) {
     const fromIdx = paneConfig.activeTabIndex
-    const newId = `v-${++seq}`
+    const newId = nextId('v')
     const at = Number.isInteger(insertAt) ? Math.max(0, Math.min(insertAt, paneConfig.tabs.length)) : paneConfig.tabs.length
     viewTitles = { ...viewTitles, [newId]: `Tab ${seq}` }
     viewIcons = { ...viewIcons, [newId]: 'file' }
@@ -1783,8 +1942,26 @@
     return true
   }
 
+  function handleAddGroupTab(groupId, paneId, insertAt) {
+    const gcfg = groupLayouts[groupId]
+    if (!gcfg?.root) return false
+    const newId = nextId('v')
+    viewTitles = { ...viewTitles, [newId]: `Tab ${seq}` }
+    viewIcons = { ...viewIcons, [newId]: 'file' }
+    const next = cloneConfig(gcfg)
+    const pane = findPaneById(next.root, paneId)
+    if (!pane) return false
+    const at = Number.isInteger(insertAt) ? Math.max(0, Math.min(insertAt, pane.tabs.length)) : pane.tabs.length
+    pane.tabs.splice(at, 0, newId)
+    pane.activeTabIndex = at
+    if (pane.tabs.length > 1 && pane.grouped === false) delete pane.grouped
+    ensureTabGroupIds(next.root, gcfg.root)
+    handleGroupConfigChange(groupId, next)
+    return true
+  }
+
   function handleInsertPaneAtGutter(resizerId) {
-    const newId = `v-${++seq}`
+    const newId = nextId('v')
     const result = insertPaneAtGutter(config, resizerId, newId)
     if (!result?.newViewId) return false
     viewTitles = { ...viewTitles, [newId]: `Pane ${seq}` }
@@ -1794,7 +1971,7 @@
   }
 
   function handleSplitPane(viewId, direction) {
-    const newId = `v-${++seq}`
+    const newId = nextId('v')
     viewTitles = { ...viewTitles, [newId]: `Pane ${seq}` }
     viewIcons = { ...viewIcons, [newId]: 'file' }
     const prev = config.root
@@ -1819,7 +1996,50 @@
     if (changed) groupLayouts = next
   }
 
+  function pushClosedTabRecord(viewId) {
+    const loc = locateView(viewId)
+    if (!loc) return
+    const pane = loc.groupId
+      ? findPaneById(groupLayouts[loc.groupId]?.root, loc.paneId)
+      : findPaneById(config.root, loc.paneId)
+    const tabIndex = pane ? Math.max(0, pane.tabs.indexOf(viewId)) : 0
+    closedTabs.push(activeDesk, {
+      viewId,
+      restore: { paneId: loc.paneId, groupId: loc.groupId, tabIndex },
+    })
+  }
+
+  function reopenClosedTab() {
+    const entry = closedTabs.pop(activeDesk)
+    if (!entry?.viewId || !entry.restore) return
+    const { viewId, restore } = entry
+    if (restore?.groupId) {
+      const gcfg = groupLayouts[restore.groupId]
+      if (!gcfg?.root) return
+      const next = cloneConfig(gcfg)
+      const pane = findPaneById(next.root, restore.paneId)
+      if (!pane) return
+      const at = Math.min(restore.tabIndex, pane.tabs.length)
+      pane.tabs.splice(at, 0, viewId)
+      pane.activeTabIndex = at
+      handleGroupConfigChange(restore.groupId, next)
+      stageApi?.activateView?.(viewId)
+      return
+    }
+    const prev = config.root
+    const next = cloneConfig(config)
+    const pane = findPaneById(next.root, restore.paneId)
+    if (!pane) return
+    const at = Math.min(restore.tabIndex, pane.tabs.length)
+    pane.tabs.splice(at, 0, viewId)
+    pane.activeTabIndex = at
+    ensureTabGroupIds(next.root, prev)
+    config = next
+    stageApi?.activateView?.(viewId)
+  }
+
   function handleCloseTab(viewId) {
+    pushClosedTabRecord(viewId)
     const prev = config.root
     const next = removeViewFromLayout(config, viewId)
     if (!next.root) {
@@ -1880,9 +2100,9 @@
       direction = target && target.h > target.w ? 'vertical' : 'horizontal'
     }
     groupSeq += 1
-    const gid = `g-${++seq}`
-    const leftId = `v-${++seq}`
-    const rightId = `v-${++seq}`
+    const gid = nextId('g')
+    const leftId = nextId('v')
+    const rightId = nextId('v')
     viewTitles = {
       ...viewTitles,
       [gid]: 'Group',
@@ -1927,9 +2147,9 @@
       direction = target && target.h > target.w ? 'vertical' : 'horizontal'
     }
     groupSeq += 1
-    const gid = `g-${++seq}`
-    const leftId = `v-${++seq}`
-    const rightId = `v-${++seq}`
+    const gid = nextId('g')
+    const leftId = nextId('v')
+    const rightId = nextId('v')
     viewTitles = { ...viewTitles, [gid]: 'Group', [leftId]: `sub-${groupSeq}.ts`, [rightId]: `notes-${groupSeq}.md` }
     viewIcons = { ...viewIcons, [gid]: 'layers', [leftId]: 'code', [rightId]: 'file' }
     const childLayout = {
@@ -1958,7 +2178,7 @@
   function handleGroupSplitView(groupId, viewId, direction) {
     const gcfg = groupLayouts[groupId]
     if (!gcfg?.root) return false
-    const newId = `v-${++seq}`
+    const newId = nextId('v')
     viewTitles = { ...viewTitles, [newId]: `Pane ${seq}` }
     viewIcons = { ...viewIcons, [newId]: 'file' }
     const next = cloneConfig(gcfg)
@@ -1985,7 +2205,7 @@
   }
 
   function handleGroupAllocateView(groupId, kind) {
-    const newId = `v-${++seq}`
+    const newId = nextId('v')
     viewTitles = { ...viewTitles, [newId]: kind === 'split' ? `Pane ${seq}` : `Tab ${seq}` }
     viewIcons = { ...viewIcons, [newId]: 'file' }
     return newId
@@ -2268,6 +2488,7 @@
     const gc = groupLayouts[groupId]
     if (!gc?.root || !viewId) return
     if (pin.pendingUnpin) finishPendingUnpin()
+    recordPinRestoreSlot(viewId)
     const sourceRect = pin.pinSourceRect(paneId, viewId)
     const nextGroup = removeViewFromLayout(gc, viewId)
     if (!nextGroup.root) {
@@ -2296,7 +2517,7 @@
   function splitRoot() {
     stageApi?.captureBefore('pointer')
     const prev = config.root
-    const newViewId = `v-${++seq}`
+    const newViewId = nextId('v')
     viewTitles = { ...viewTitles, [newViewId]: `Pane ${seq}` }
     const newPane = { id: `p-new-${seq}`, tabs: [newViewId], activeTabIndex: 0 }
     config = {
@@ -2361,11 +2582,15 @@
     return { x: ev?.clientX ?? 0, y: ev?.clientY ?? 0 }
   }
 
-  function openContextMenuAt(x, y, title, items) {
+  function openContextMenuAt(x, y, title, items, refresh = null) {
     const rows = items.filter(Boolean)
-    const width = 232
+    const hasControls = rows.some((r) => r.kind === 'switch' || r.kind === 'segmented' || r.kind === 'number' || r.kind === 'input')
+    const width = hasControls ? 256 : 232
     let height = (title ? 28 : 0) + 10
-    for (let i = 0; i < rows.length; i++) height += rows[i].separator ? 9 : 28
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i]
+      height += r.separator ? 9 : r.kind === 'segmented' || r.kind === 'input' ? 52 : 28
+    }
     const maxX = Math.max(6, rootSize.width - width - 6)
     const maxY = Math.max(6, rootSize.height - height - 6)
     contextMenu = {
@@ -2374,7 +2599,8 @@
       width,
       height,
       title: title || '',
-      items: rows
+      items: rows,
+      refresh
     }
   }
 
@@ -2385,6 +2611,11 @@
   function runContextMenuItem(item) {
     if (!item || item.disabled || item.separator) return
     const fn = item.onSelect
+    if (item.keepOpen) {
+      fn?.()
+      contextMenu?.refresh?.()
+      return
+    }
     contextMenu = null
     fn?.()
   }
@@ -2405,7 +2636,7 @@
     }
     const gcfg = groupLayouts[groupId]
     if (!gcfg?.root) return
-    const newId = `v-${++seq}`
+    const newId = nextId('v')
     viewTitles = { ...viewTitles, [newId]: `Tab ${seq}` }
     viewIcons = { ...viewIcons, [newId]: 'file' }
     const next = cloneConfig(gcfg)
@@ -2499,80 +2730,41 @@
   }
 
   function openContributedMenu(region, pt, ctx) {
-    const resolved = menuRegistry.resolve(region, ctx)
+    const build = () => menuRegistry.resolve(region, { getSetting: getContextSetting, setSetting: setContextSetting, openSettings, ...ctx })
+    const resolved = build()
     if (!resolved.items.length) return
-    openContextMenuAt(pt.x, pt.y, resolved.title, resolved.items)
+    const refresh = () => {
+      if (!contextMenu) return
+      const next = build()
+      contextMenu = { ...contextMenu, title: next.title || '', items: next.items.filter(Boolean) }
+    }
+    openContextMenuAt(pt.x, pt.y, resolved.title, resolved.items, refresh)
   }
 
   function contextWorkspaceMenu(ev) {
-    openContributedMenu('workspace', contextPoint(ev), {
-      activeDesk,
-      hasPanes,
-      deskIcons,
-      canReload: Boolean(stageApi?.canReloadHost?.()),
-      wsLabel,
-      reset,
-      beginRenameDesk,
-      reloadHost,
-      openSettings: () => { settingsOpen = true }
-    })
+    openContributedMenu('workspace', contextPoint(ev), { activeDesk, hasPanes, deskIcons, canReload: Boolean(stageApi?.canReloadHost?.()), wsLabel, reset, beginRenameDesk, reloadHost })
   }
 
   function contextWorkspaceTabMenu(ev, di) {
-    openContributedMenu('workspace.tab', contextPoint(ev), {
-      activeDesk,
-      deskIndex: di,
-      deskIcons,
-      canReload: Boolean(stageApi?.canReloadHost?.()),
-      wsLabel,
-      switchDesk,
-      beginRenameDesk,
-      reset,
-      reloadHost,
-      openSettings: () => { settingsOpen = true }
-    })
+    openContributedMenu('workspace.tab', contextPoint(ev), { activeDesk, deskIndex: di, deskIcons, canReload: Boolean(stageApi?.canReloadHost?.()), wsLabel, switchDesk, beginRenameDesk, reset, reloadHost })
   }
 
   function contextRegionMenu(ev, region) {
     const pt = contextPoint(ev)
-    const openSettings = () => { settingsOpen = true }
-    if (region === 'navigator') {
-      openContributedMenu('shell.navigator', pt, { toggleSidebar, openSettings })
-      return
-    }
-    if (region === 'inspector') {
-      openContributedMenu('shell.inspector', pt, { toggleSidebar, openSettings })
-      return
-    }
+    const slotCtx = { primarySlot, companionSlot, primaryOpen, companionOpen, toggleSidebar }
+    if (region === 'navigator') { openContributedMenu('shell.navigator', pt, slotCtx); return }
+    if (region === 'inspector') { openContributedMenu('shell.inspector', pt, slotCtx); return }
     if (region === 'top') {
       openContributedMenu('shell.top', pt, {
-        leftOpen,
-        rightOpen,
-        isGlass,
-        rim,
-        collapseInactiveTabs,
-        collapseAllTabs,
-        canReload: Boolean(stageApi?.canReloadHost?.()),
-        toggleSidebar,
-        cycleMaterial,
-        cycleRim,
+        ...slotCtx, leftOpen, rightOpen, isGlass, rim, collapseInactiveTabs, collapseAllTabs,
+        canReload: Boolean(stageApi?.canReloadHost?.()), cycleMaterial, cycleRim,
         toggleCollapseInactiveTabs: () => { collapseInactiveTabs = !collapseInactiveTabs },
         toggleCollapseAllTabs: () => { collapseAllTabs = !collapseAllTabs },
-        reloadHost,
-        openSettings
+        reloadHost
       })
       return
     }
-    openContributedMenu('shell.bottom', pt, {
-      activeDesk,
-      hasPanes,
-      deskIcons,
-      canReload: Boolean(stageApi?.canReloadHost?.()),
-      beginRenameDesk,
-      reset,
-      reloadHost,
-      openSettings
-    })
+    openContributedMenu('shell.bottom', pt, { activeDesk, hasPanes, deskIcons, canReload: Boolean(stageApi?.canReloadHost?.()), beginRenameDesk, reset, reloadHost })
   }
 
   function contextNavViewMenu(ev, viewId) {
@@ -2667,12 +2859,8 @@
       if (!pane) return
       openContributedMenu('pin.bar', pt, {
         activeTabId,
-        collapseInactiveTabs,
-        collapseAllTabs,
         fullscreenItem: paneFullscreenMenuItem(info, pinMenuCfg, activeTabId),
         newTab: () => handlePinAddTab(pane),
-        toggleCollapseInactiveTabs: () => { collapseInactiveTabs = !collapseInactiveTabs },
-        toggleCollapseAllTabs: () => { collapseAllTabs = !collapseAllTabs },
         unpinActive: () => handleUnpinActiveTab(info.paneId, activeTabId),
         closePane: () => handlePinClosePane([...pane.tabs])
       })
@@ -2710,8 +2898,6 @@
     openContributedMenu('pane.bar', pt, {
       activeTabId,
       groupActionLabel,
-      collapseInactiveTabs,
-      collapseAllTabs,
       fullscreenItem: paneFullscreenMenuItem(info, cfg, activeTabId),
       newTab: () => contextAddTab(info.groupId, pane),
       toggleGroup: () => handleUngroupTabs(info.paneId, info.groupId ?? null),
@@ -2728,8 +2914,6 @@
         if (info.groupId) handleGroupSplitView(info.groupId, activeTabId, 'down')
         else handleSplitPane(activeTabId, 'down')
       },
-      toggleCollapseInactiveTabs: () => { collapseInactiveTabs = !collapseInactiveTabs },
-      toggleCollapseAllTabs: () => { collapseAllTabs = !collapseAllTabs },
       closePane: () => contextClosePane(info.groupId, [...pane.tabs])
     })
   }
@@ -2809,7 +2993,7 @@
           ? `translate-x-[${enterTx.toFixed(2)}px] zoom-[${enterScale.toFixed(3)}]`
           : wsFlip !== 0
             ? `translate-x-[${wsFlip}px]`
-            : `transition duration-${effectiveHoverMs} ease-out`)}
+            : tabChromeShellTrans)}
         {const wsFadePct = $derived(wsIsEntering ? Math.round(enterEased * 100) : 100)}
         {const wsRest = $derived(isGlass
           ? `bg-transparent border-[${HL_GLASS.borderSubtle}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
@@ -2841,8 +3025,11 @@
                 }
               }}
               class={`h-6 w-[88px] text-[11px] px-1.5 rounded text-[var(--hl-fg)] placeholder-[var(--hl-muted)] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-layer3muted)] border-[var(--hl-frame)]/35'}`} />
-          {:else if !wsCollapsed}
-            <text class={`text-[11px] font-medium ${activeWs ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'}`}>{wsLabel(di)}</text>
+          {:else}
+            <box
+              class={`flex flex-row items-center min-w-0 overflow-hidden ${tabChromeTrans} ${wsCollapsed ? `opacity-0 w-0 -translate-x-[${TAB_LABEL_COLLAPSE_OFFSET_PX}px] pointer-events-none` : 'opacity-100 translate-x-0'}`}>
+              <text class={`text-[11px] font-medium whitespace-nowrap ${activeWs ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'}`}>{wsLabel(di)}</text>
+            </box>
           {/if}
         </button>
       {/each}
@@ -2885,6 +3072,17 @@
         </box>
       {/if}
     </box>
+    {#if problemList.length > 0 || trellisStatus.connected || problemsOpen}
+      <button
+        objectName="btn-problems"
+        aria-label={`Problems (${problemList.length})`}
+        class={`${statusBtnClass} ${problemsOpen ? (isGlass ? 'bg-[var(--hl-fg)]/10' : 'bg-[var(--hl-layer3hover)]') : ''}`}
+        onclick={() => (problemsOpen = !problemsOpen)}>
+        <text class={`text-[11px] font-mono ${problemList.length > 0 ? 'text-destructive' : 'text-[var(--hl-muted)]'}`}>
+          {problemList.length > 0 ? `! ${problemList.length}` : 'Trellis'}
+        </text>
+      </button>
+    {/if}
     <button
       objectName="btn-settings"
       aria-label="Settings"
@@ -2907,19 +3105,24 @@
     <box
       objectName="shell-rail"
       aria-label="Lenses"
+      oncontextmenu={(ev) => contextRailBarMenu(ev)}
       class={railHorizontal
         ? 'relative flex flex-row items-center justify-center gap-1 shrink-0 w-full h-8 mt-[6px] px-0.5'
-        : `relative flex flex-col items-center gap-1 shrink-0 h-full w-8 ${railPosition === 'right' ? 'ml-[6px]' : 'mr-[6px]'} py-0.5`}>
+        : `relative flex flex-col items-center gap-1 shrink-0 h-full w-8 ${effectiveRailPosition === 'right' ? 'ml-[6px]' : 'mr-[6px]'} py-0.5`}>
       {#each railLenses as lens, li (lens.id)}
         {const isActive = $derived(activeLens === lens.id)}
+        {const isSidebarPeek = $derived(sidebarLens === lens.id && primaryOpen && !isActive)}
         {const isDragging = $derived(Boolean(railDrag?.active && railDrag.id === lens.id))}
         <button
           objectName={`rail-${lens.id}`}
           aria-label={`${lens.label} lens`}
           aria-current={isActive ? 'page' : undefined}
+          aria-pressed={isActive || isSidebarPeek ? 'true' : undefined}
           class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 cursor-pointer ${isDragging ? 'opacity-70' : ''} ${isActive
             ? activeChromePillLook
-            : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
+            : isSidebarPeek
+              ? (isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}]` : 'border-[var(--hl-frame)]/45 bg-[var(--hl-layer3muted)]')
+              : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
           onpointerdown={(ev) => onRailPointerDown(ev, lens, li)}
           onpointermove={onRailPointerMove}
           onpointerup={onRailPointerUp}
@@ -2930,11 +3133,29 @@
               skipNextRailClick = false
               return
             }
-            selectLens(lens.id)
+            cancelRailCollapseTimer()
+            const t = nowMs()
+            if (lastRailClick.id === lens.id && t - lastRailClick.at <= 320) {
+              lastRailClick = { id: null, at: 0 }
+              expandSidebarLens(lens.id)
+              return
+            }
+            lastRailClick = { id: lens.id, at: t }
+            const willCollapse =
+              (lens.id === 'workbench' && activeLens === 'workbench' && sidebarLens === 'workbench' && primaryOpen) ||
+              (lens.id !== 'agent' && lens.id !== 'workbench' && activeLens !== 'agent' && sidebarLens === lens.id && primaryOpen && activeLens !== lens.id)
+            if (willCollapse) {
+              railCollapseTimer = clockSetTimeout(() => {
+                railCollapseTimer = 0
+                toggleSidebar(primarySlot)
+              }, 240)
+            } else {
+              selectSidebarLens(lens.id)
+            }
           }}>
           <icon
             name={lens.icon}
-            class={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
+            class={`w-3.5 h-3.5 shrink-0 ${isActive || isSidebarPeek ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
         </button>
       {/each}
       <button
@@ -2950,25 +3171,64 @@
     </box>
   {/snippet}
 
+  {#snippet sidebarRoleBody(slot, w)}
+    {#if primarySlot === slot}
+      <PrimarySidebar
+        width={w}
+        {sidebarLens}
+        {sidebarLensDef}
+        stageLens={activeLens}
+        onExpandLens={() => expandSidebarLens(sidebarLens)}
+        {isGlass}
+        {sideHoverLook}
+        bind:navSearch
+        {pinnedNavRows}
+        {navRows}
+        {navSelectedId}
+        {navActionsLook}
+        getSkipNextNavClick={() => skipNextNavClick}
+        {selectPinnedView}
+        {onNavRowDown}
+        {onNavRowMove}
+        {onNavRowUp}
+        {onNavRowCancel}
+        {contextPinnedNavMenu}
+        {navReveal}
+        {navHideReveal}
+        {toggleNav}
+        {activateViewFromNav}
+        {navRowMenu}
+        {pinNavView} />
+    {:else}
+      <CompanionSidebar width={w} />
+    {/if}
+  {/snippet}
+
   <box
     objectName="workbench-shell"
-    class={`relative flex ${railHorizontal ? 'flex-col' : 'flex-row'} flex-1 min-h-0 min-w-0 rounded-[16px] p-[6px] border overflow-hidden ${shellCardLook}`}>
-    {#if railPosition === 'left'}
+    class={`relative flex ${railHorizontal ? 'flex-col' : 'flex-row'} flex-1 min-h-0 min-w-0 rounded-[16px] p-[6px] border overflow-hidden ${shellCardLook} ${shellUiZoom !== 1 ? `origin-center scale-[${shellUiZoom.toFixed(3)}]` : ''}`}>
+    {#if effectiveRailPosition === 'left'}
       {@render shellRail()}
     {/if}
     <box
       {@attach attachWorkbenchMain}
       objectName="workbench-main"
       class="relative flex flex-row flex-1 min-h-0 min-w-0">
+    {#if compactShell && (leftOpen || rightOpen) && !navDrag?.active}
+      <box
+        objectName="sidebar-overlay-scrim"
+        class="absolute inset-0 z-30 bg-black/35"
+        onpointerdown={() => { if (leftOpen) toggleSidebar('left'); if (rightOpen) toggleSidebar('right') }} />
+    {/if}
     {#if leftOpen || leftW > 0.5}
       <box objectName="sidebar-left-slot" class={`relative shrink-0 h-full ${compactShell ? 'overflow-visible z-50' : 'overflow-hidden'}`} width={compactShell ? 0 : leftW}>
       <box
         {@attach attachSidebar('left')}
         objectName="sidebar-left"
         tabindex={0}
-        width={leftPanelW}
-        class={`absolute left-0 top-0 h-full flex flex-col rounded-[10px] overflow-hidden z-40 ${sidebarLook}`}
-        oncontextmenu={(ev) => contextRegionMenu(ev, 'navigator')}>
+        width={leftSidebarW}
+        class={`absolute left-0 top-0 h-full flex flex-col rounded-[10px] overflow-hidden z-40 ${compactShell && navDrag?.active ? 'opacity-0 pointer-events-none' : ''} ${sidebarLook}`}
+        oncontextmenu={(ev) => contextRegionMenu(ev, primarySlot === 'left' ? 'navigator' : 'inspector')}>
         {#if isGlass}
           <image
             objectName="sidebar-left-blur"
@@ -2981,169 +3241,11 @@
           <box class={`absolute pointer-events-none rounded-[10px] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
           <box class={`absolute pointer-events-none rounded-[10px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
         {/if}
-        <box width={leftPanelW} class="relative flex flex-col h-full overflow-hidden">
-          {#if activeLens === 'workbench'}
-          <!-- Search is the top of the pane: no Navigator header above it; matches tab-row inset and height. -->
-          <SidebarHeader class="flex flex-row items-center gap-0 px-[6px] py-0 h-9 shrink-0">
-            <box class="relative flex flex-row flex-1 min-w-0">
-              <icon objectName="nav-search-icon" name="search" class="absolute left-2 top-[6px] w-3 h-3 text-[var(--hl-muted)] pointer-events-none" />
-              <Input
-                objectName="nav-search"
-                bind:value={navSearch}
-                placeholder="Search navigator..."
-                class={`h-6 w-full text-xs rounded pl-7 pr-2 text-[var(--hl-fg)] placeholder-[var(--hl-muted)] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-layer3muted)] border-[var(--hl-frame)]/35'}`} />
-            </box>
-          </SidebarHeader>
-          <SidebarContent class="gap-0 px-[6px] pb-2 scrollbar-none">
-            {#if pinnedNavRows.length > 0}
-            <SidebarGroup objectName="nav-pinned-section" class="p-0">
-              <SidebarGroupLabel class="justify-between px-1 h-5 rounded-none">
-                <box class="flex flex-row items-center gap-1.5 min-w-0">
-                  <icon objectName="nav-pinned-icon" name="pin" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
-                  <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Pinned</text>
-                </box>
-                <text class="text-[10px] text-[var(--hl-muted)]">{`${pinnedNavRows.length}`}</text>
-              </SidebarGroupLabel>
-              <SidebarMenu class="gap-0">
-              {#each pinnedNavRows as row (row.viewId)}
-                {const navActive = $derived(navSelectedId === row.viewId)}
-                <SidebarMenuItem class="px-1 py-0.5">
-                <box
-                  objectName={`nav-row-${row.viewId}`}
-                  class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
-                  <button
-                    objectName={`nav-pin-view-${row.viewId}`}
-                    aria-label={row.label}
-                    class="flex flex-row items-center gap-2 flex-1 min-w-0 h-full px-[6px] bg-transparent cursor-grab"
-                    onclick={() => {
-                      if (skipNextNavClick) return
-                      selectPinnedView(row.viewId)
-                    }}
-                    onpointerdown={(ev) => onNavRowDown(ev, row.viewId, 'pinned')}
-                    onpointermove={onNavRowMove}
-                    onpointerup={onNavRowUp}
-                    onpointercancel={onNavRowCancel}
-                    oncontextmenu={(ev) => contextPinnedNavMenu(ev, row.viewId)}>
-                    <icon name="pin" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
-                    <text class={`text-xs truncate ${navActive ? 'text-[var(--hl-fg)] font-medium' : 'text-[var(--hl-muted)]'}`}>{row.label}</text>
-                  </button>
-                  <button
-                    objectName={`nav-more-${row.viewId}`}
-                    aria-label={`Actions for ${row.label}`}
-                    class={`flex items-center justify-center w-5 h-full rounded shrink-0 bg-transparent ${navActionsLook(row.viewId)}`}
-                    onfocus={() => navReveal(row.viewId)}
-                    onblur={() => navHideReveal(row.viewId)}
-                    onclick={(ev) => contextPinnedNavMenu(ev, row.viewId)}>
-                    <icon name="more-horizontal" class="w-3 h-3 text-[var(--hl-muted)]" />
-                  </button>
-                </box>
-                </SidebarMenuItem>
-              {/each}
-              </SidebarMenu>
-            </SidebarGroup>
-            <SidebarSeparator class={`mx-1 my-1 shrink-0 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
-            {/if}
-            {#each navRows as node (node.id)}
-              {#if node.kind === 'pane'}
-                <box class={`flex flex-col ${navSectionBg(node)}`}>
-                  <box class="flex flex-row items-center justify-between px-1 h-5 shrink-0">
-                    <button objectName={`nav-toggle-${node.id}`} class="flex flex-row items-center gap-1" onclick={() => toggleNav(node.id)}>
-                      <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-2.5 h-2.5 text-[var(--hl-muted)]" />
-                      <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">{node.label}</text>
-                    </button>
-                    {#if node.collapsed}
-                      <text class="text-[10px] text-[var(--hl-muted)]">{`${node.tabs}`}</text>
-                    {/if}
-                  </box>
-                </box>
-              {:else}
-                {const navActive = $derived(navSelectedId === node.viewId)}
-                <SidebarMenuItem class={`px-1 py-0.5 ${navSectionBg(node)}`}>
-                  <box
-                    objectName={`nav-row-${node.viewId}`}
-                    class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
-                  <button
-                    objectName={node.kind === 'group' ? `nav-group-${node.viewId}` : `nav-view-${node.viewId}`}
-                    aria-label={node.label}
-                    class="flex flex-row items-center gap-1.5 flex-1 min-w-0 h-full px-[6px] bg-transparent cursor-grab"
-                    onclick={() => {
-                      if (skipNextNavClick) return
-                      if (node.kind === 'group') toggleNav(node.id)
-                      else activateViewFromNav(node.viewId)
-                    }}
-                    onpointerdown={(ev) => onNavRowDown(ev, node.viewId, 'tree')}
-                    onpointermove={onNavRowMove}
-                    onpointerup={onNavRowUp}
-                    onpointercancel={onNavRowCancel}
-                    oncontextmenu={(ev) => navRowMenu(ev, node)}>
-                    <box class="shrink-0" width={Math.max(0, node.depth ?? 1) * NAV_INDENT} height={1} />
-                    {#if node.hasChildren}
-                      <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
-                    {/if}
-                    <icon name={node.icon} class={`w-3 h-3 shrink-0 text-[${node.color}]`} />
-                    <text class={`text-xs truncate ${navActive ? 'text-[var(--hl-fg)] font-medium' : 'text-[var(--hl-muted)]'}`}>{node.label}</text>
-                  </button>
-                  <button
-                    objectName={`nav-pin-${node.viewId}`}
-                    aria-label={`Pin ${node.label}`}
-                    class={`flex items-center justify-center w-5 h-full rounded shrink-0 bg-transparent ${navActionsLook(node.viewId)}`}
-                    onfocus={() => navReveal(node.viewId)}
-                    onblur={() => navHideReveal(node.viewId)}
-                    onclick={(ev) => {
-                      ev.stopPropagation?.()
-                      pinNavView(node.viewId)
-                    }}>
-                    <icon name="pin" class="w-3 h-3 text-[var(--hl-muted)]" />
-                  </button>
-                  <button
-                    objectName={`nav-more-${node.viewId}`}
-                    aria-label={`Actions for ${node.label}`}
-                    class={`flex items-center justify-center w-5 h-full rounded shrink-0 bg-transparent ${navActionsLook(node.viewId)}`}
-                    onfocus={() => navReveal(node.viewId)}
-                    onblur={() => navHideReveal(node.viewId)}
-                    onclick={(ev) => navRowMenu(ev, node)}>
-                    <icon name="more-horizontal" class="w-3 h-3 text-[var(--hl-muted)]" />
-                  </button>
-                </box>
-                </SidebarMenuItem>
-              {/if}
-            {/each}
-          </SidebarContent>
-          {:else if activeLens === 'agent'}
-          <box objectName="agent-history" class="relative flex flex-col flex-1 min-h-0">
-            <SidebarHeader class="flex flex-row items-center justify-between h-9 px-3 py-0 gap-0 shrink-0">
-              <text objectName="agent-history-title" class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">History</text>
-            </SidebarHeader>
-            <SidebarContent class="gap-0.5 px-2 pb-2 scrollbar-none">
-              <SidebarMenu class="gap-0.5">
-              {#each AGENT_CONVERSATIONS as title, i (title)}
-                <SidebarMenuItem>
-                <button
-                  objectName={`agent-history-item-${i + 1}`}
-                  aria-label={`Conversation: ${title}`}
-                  class={`flex flex-row items-center gap-2 w-full h-8 px-2 rounded-[6px] shrink-0 ${i === 0 ? (isGlass ? `bg-[${HL_GLASS.layer3muted}]` : 'bg-[var(--hl-layer3muted)]') : isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}>
-                  <icon name={AGENT_LENS.icon} class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
-                  <text class={`text-[11px] truncate ${i === 0 ? 'text-[var(--hl-fg)] font-medium' : 'text-[var(--hl-muted)]'}`}>{title}</text>
-                </button>
-                </SidebarMenuItem>
-              {/each}
-              </SidebarMenu>
-            </SidebarContent>
-          </box>
-          {:else}
-          <box
-            objectName="lens-sidebar-placeholder"
-            class="relative flex flex-col flex-1 items-center justify-center min-h-0 px-3">
-            <text
-              objectName="lens-sidebar-label"
-              class="text-xs font-medium text-[var(--hl-fg)]">{activeLensDef.label}</text>
-          </box>
-          {/if}
-        </box>
+        {@render sidebarRoleBody('left', leftSidebarW)}
       </box>
       <box
         objectName="sidebar-resize-left"
-        x={Math.max(0, leftPanelW - 4)}
+        x={Math.max(0, leftSidebarW - 4)}
         y={0}
         width={8}
         height={leftRect.h > 0 ? leftRect.h : rootSize.height}
@@ -3251,6 +3353,7 @@
           onSplitPane={handleSplitPane}
           onInsertPaneAtGutter={handleInsertPaneAtGutter}
           onAddTab={handleAddTab}
+          onAddGroupTab={handleAddGroupTab}
           onCloseTab={handleCloseTab}
           onClosePane={applyClosePane}
           onRequestClosePane={requestClosePane}
@@ -3284,26 +3387,29 @@
     <!-- Pin overlay: scrim (modal) + chassis hosting a full nested layout stage -->
     <box
       objectName="pin-scrim"
-      style:opacity={pin.pinOpen && !pin.pinExiting ? pin.pinScrim * 2 : 0} class={`absolute inset-0 z-20 bg-black/50 transition-opacity duration-150 ${pin.pinOpen && !pin.pinExiting && pin.pinMode === 'modal' ? '' : 'pointer-events-none'} ${pin.pinOpen && !pin.pinExiting && pin.pinScrim > 0.02 ? '' : 'opacity-0'}`}
+      style:opacity={pin.pinOpen ? pin.pinScrim * 2 : 0}
+      class={`absolute inset-0 z-20 bg-black/50 ${pin.pinOpen && !pin.pinExiting && pin.pinMode === 'modal' ? '' : 'pointer-events-none'} ${pin.pinOpen && pin.pinScrim > 0.01 ? '' : 'opacity-0'}`}
       onpointerdown={() => { if (pin.pinOpen && pin.pinMode === 'modal') pin.togglePinOpen() }} />
     {#if pin.pinOpen}
       <box
+        {@attach attachPinChassis}
         objectName="pin-chassis"
         x={pin.pinRect.x}
-        y={pin.pinRect.y}
+        y={pin.pinRect.y + pin.pinOffsetY}
         width={pin.pinRect.w}
         height={pin.pinRect.h}
-        class={`absolute z-30 flex flex-col rounded-[10px] overflow-hidden transition ${pin.pinExiting ? 'duration-160 ease-in' : 'duration-200 ease-out'} ${pin.pinEnterShown ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-98'} ${pin.pinMode === 'modal' ? 'shadow-xl' : ''} ${pin.pinTransferActive ? 'pointer-events-none' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
+        style:opacity={pin.pinOpacity}
+        class={`absolute z-30 flex flex-col rounded-[10px] overflow-hidden ${pin.pinMode === 'modal' ? 'shadow-xl' : ''} ${pin.pinTransferActive || pin.pinExiting ? 'pointer-events-none' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
         {#if isGlass}
           <GlassPlate
-            x={wsRect.x + pin.pinRect.x}
-            y={wsRect.y + pin.pinRect.y}
+            x={pinGlassRoot.x}
+            y={pinGlassRoot.y}
             width={pin.pinRect.w}
             height={pin.pinRect.h}
             rootWidth={rootSize.width}
             rootHeight={rootSize.height}
             radius="rounded-[10px]"
-            tint={`bg-[var(--hl-layer1)]/${Math.round(58 + pin.pinTintMix * 12)}`}
+            tint={`bg-[${HL_GLASS.layer1}]/${Math.round(58 + pin.pinTintMix * 12)}`}
             src={wallpaperSrc}
             name="pin-chassis-blur" />
         {/if}
@@ -3380,8 +3486,8 @@
       objectName="sidebar-right"
       tabindex={0}
       width={rightSidebarW}
-      class={`absolute right-0 top-0 h-full flex flex-col rounded-[10px] overflow-hidden z-40 ${sidebarLook}`}
-      oncontextmenu={(ev) => contextRegionMenu(ev, 'inspector')}>
+      class={`absolute right-0 top-0 h-full flex flex-col rounded-[10px] overflow-hidden z-40 ${compactShell && navDrag?.active ? 'opacity-0 pointer-events-none' : ''} ${sidebarLook}`}
+      oncontextmenu={(ev) => contextRegionMenu(ev, primarySlot === 'right' ? 'navigator' : 'inspector')}>
       {#if isGlass}
         <image
           objectName="sidebar-right-blur"
@@ -3394,23 +3500,11 @@
         <box class={`absolute pointer-events-none rounded-[10px] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
         <box class={`absolute pointer-events-none rounded-[10px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
       {/if}
-      <box width={rightSidebarW} class="relative flex flex-col h-full overflow-hidden">
-        <SidebarHeader class="flex flex-row items-center justify-between gap-2 px-3 py-0 h-9 shrink-0">
-          <text objectName="sidebar-right-title" class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Turtle</text>
-          <text class="text-[10px] text-[var(--hl-muted)]">Agent</text>
-        </SidebarHeader>
-        <SidebarContent class="items-center justify-center gap-2 px-4 text-center overflow-hidden">
-          <box objectName="agent-panel" class="relative flex flex-col flex-1 min-h-0 min-w-0 items-center justify-center gap-2 text-center">
-            <icon name={AGENT_LENS.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
-            <text objectName="agent-panel-label" class="text-sm font-medium text-[var(--hl-fg)]">Turtle agent</text>
-            <text class="text-xs text-[var(--hl-muted)]">Ask anything about your workspace.</text>
-          </box>
-        </SidebarContent>
-      </box>
+      {@render sidebarRoleBody('right', rightSidebarW)}
     </box>
     <box
       objectName="sidebar-resize-right"
-      x={compactShell ? -(rightPanelW + 4) : Math.max(0, SIDEBAR_GUTTER - 4)}
+      x={compactShell ? -(rightSidebarW + 4) : Math.max(0, SIDEBAR_GUTTER - 4)}
       y={0}
       width={8}
       height={rightRect.h > 0 ? rightRect.h : rootSize.height}
@@ -3424,7 +3518,7 @@
     </box>
   {/if}
     </box>
-    {#if railPosition !== 'left'}
+    {#if effectiveRailPosition !== 'left'}
       {@render shellRail()}
     {/if}
   </box>
@@ -3459,7 +3553,8 @@
       hoverClass={isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}
       separatorClass={isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}
       onClose={closeContextMenu}
-      onSelect={runContextMenuItem} />
+      onSelect={runContextMenuItem}
+      onRefresh={() => contextMenu?.refresh?.()} />
   {/if}
 
   {#if pendingPaneClose}
@@ -3473,9 +3568,53 @@
       onConfirm={handleConfirmClosePane} />
   {/if}
 
+  {#if commandPaletteOpen}
+    <box
+      objectName="command-palette"
+      class="absolute inset-0 z-[60] flex items-start justify-center pt-[12vh] bg-black/35"
+      onclick={() => (commandPaletteOpen = false)}>
+      <box
+        class={`flex flex-col w-[min(420px,90vw)] rounded-lg border p-2 gap-2 ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[var(--hl-popover)]` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}
+        onclick={(ev) => ev.stopPropagation?.()}>
+        <Input
+          objectName="command-palette-input"
+          placeholder="Commands (settings, pin, sidebars…)"
+          class="h-8 text-xs"
+          onkeydown={(ev) => {
+            if (ev.key === 'Escape') {
+              ev.preventDefault?.()
+              commandPaletteOpen = false
+            }
+          }} />
+        <button
+          objectName="command-palette-settings"
+          class="flex flex-row items-center h-8 px-2 rounded text-left text-xs text-[var(--hl-muted)] hover:bg-[var(--hl-layer3hover)]"
+          onclick={() => {
+            commandPaletteOpen = false
+            settingsOpen = true
+          }}>
+          Open settings
+        </button>
+      </box>
+    </box>
+  {/if}
+
+  {#if problemsOpen}
+    <ProblemsPanel
+      problems={problemList}
+      {trellisStatus}
+      {isGlass}
+      fixPrompt={trellis.problems.formatFixPrompt()}
+      onSync={() => { void trellis.syncNow('both') }}
+      onDismiss={(id) => trellis.problems.clear(id)}
+      onClear={() => trellis.problems.clearAll()}
+      onClose={() => (problemsOpen = false)} />
+  {/if}
+
   {#if settingsOpen}
     <SettingsDialog
       bind:open={settingsOpen}
+      initialSection={settingsSection}
       bounds={rootSize}
       bind:size={settingsSize}
       bind:material

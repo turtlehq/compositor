@@ -9,7 +9,8 @@
   import Switch from '@turtle/svelte-qml/ui/Switch.svelte'
   import Textarea from '@turtle/svelte-qml/ui/Textarea.svelte'
   import GlassPlate from './GlassPlate.svelte'
-  import { applySettingsJson, snapshotSettings } from '../settings/settings-json.js'
+  import { applySettingsJson, EXTRA_SYNC_KEYS, snapshotSettings } from '../settings/settings-json.js'
+  import { resolveKeymap } from '../model/keymap.js'
   import { SETTINGS_BRAND } from '../settings/settings-schema.js'
   import { settingsRegistry, BUILTIN_SETTING_SECTION_IDS } from '../contributions/index.js'
   import { loadExtraSettings, saveExtraSettings, normalizeExtraSettings } from '../settings/settings-extra.js'
@@ -91,6 +92,7 @@
 
   let {
     open = $bindable(false),
+    initialSection = 'workspace',
     bounds = { width: 1440, height: 900 },
     size = $bindable({ width: DEFAULT_DIALOG_WIDTH, height: DEFAULT_DIALOG_HEIGHT }),
     material = $bindable('glass'),
@@ -123,20 +125,18 @@
   let wsIconPickerOpen = $state(false)
   let extra = $state(loadExtraSettings())
   function persistExtra() { saveExtraSettings(extra) }
-  const SHORTCUT_DEFAULTS = [
-    ['Switch tabs', '⌘,  ⌘.'],
-    ['Reorder tab', '⌥,  ⌥.'],
-    ['New tab', '⌘Space'],
-    ['Pin / unpin tab', '⌘P'],
-    ['Pin dialog', '⌘/'],
-    ['Activate pane', '⌘←↑↓→'],
-    ['Switch workspace', '⌘⌥← →'],
-    ['Close tab', '⌥X'],
-    ['Toggle left sidebar', '⌘['],
-    ['Toggle right sidebar', '⌘]'],
-    ['Split pane', '⌥←↑↓→'],
-    ['Pane fullscreen', '⌥⇧F']
-  ]
+  const resolvedShortcuts = $derived(resolveKeymap(extra.shortcutOverrides).entries)
+  const filteredShortcuts = $derived(
+    resolvedShortcuts.filter((entry) => {
+      const q = String(extra.shortcutFilter || '').trim().toLowerCase()
+      if (!q) return true
+      return (
+        entry.label.toLowerCase().includes(q) ||
+        entry.id.toLowerCase().includes(q) ||
+        entry.display.toLowerCase().includes(q)
+      )
+    })
+  )
 
   function clampDialogSize(width, height) {
     const maxWidth = Math.max(1, (bounds?.width || 1440) - DIALOG_MARGIN)
@@ -205,7 +205,9 @@
   }
 
   const narrow = $derived(dialogWidth <= 576)
-  const sidebarWidth = $derived(narrow ? 152 : 200)
+  const narrowDialog = $derived(dialogWidth < 600)
+  let mobileShowDetail = $state(false)
+  const sidebarWidth = $derived(narrowDialog ? dialogWidth : 200)
   const materialLabel = $derived(labelOf(MATERIAL_OPTIONS, material))
   const rimLabel = $derived(labelOf(RIM_OPTIONS, rim))
   const themeLabel = $derived(labelOf(THEME_OPTIONS, extra.themePresetId))
@@ -253,7 +255,8 @@
       hideStats: extra.hideStats,
       themePresetId: extra.themePresetId,
       wallpaperId: extra.wallpaperId,
-      cssVars: extra.cssVars
+      cssVars: extra.cssVars,
+      shortcutOverrides: extra.shortcutOverrides
     })
   }
 
@@ -275,6 +278,7 @@
 
   function selectSection(sectionId) {
     activeSection = sectionId
+    mobileShowDetail = true
     setViewMode('ui')
   }
 
@@ -285,19 +289,14 @@
     const result = applySettingsJson(
       content,
       {
+        ...extra,
         workspaceName: prevName,
         workspaceIcon: prevIcon,
         material,
         rim,
         motionTier,
         collapseInactiveTabs,
-        collapseAllTabs,
-        hideTabBar: extra.hideTabBar,
-        hideToolbar: extra.hideToolbar,
-        hideStats: extra.hideStats,
-        themePresetId: extra.themePresetId,
-        wallpaperId: extra.wallpaperId,
-        cssVars: extra.cssVars
+        collapseAllTabs
       },
       wsIconChoices
     )
@@ -311,25 +310,34 @@
     motionTier = next.motionTier
     collapseInactiveTabs = next.collapseInactiveTabs
     collapseAllTabs = next.collapseAllTabs
-    if (next.hideTabBar !== undefined) extra.hideTabBar = next.hideTabBar
-    if (next.hideToolbar !== undefined) extra.hideToolbar = next.hideToolbar
-    if (next.hideStats !== undefined) extra.hideStats = next.hideStats
-    if (next.themePresetId !== undefined) extra.themePresetId = next.themePresetId
-    if (next.wallpaperId !== undefined) extra.wallpaperId = next.wallpaperId
-    if (next.cssVars !== undefined) extra.cssVars = next.cssVars
+    for (let i = 0; i < EXTRA_SYNC_KEYS.length; i++) {
+      const k = EXTRA_SYNC_KEYS[i]
+      if (next[k] !== undefined) extra[k] = next[k]
+    }
     if (next.workspaceIcon !== prevIcon) onChooseIcon(next.workspaceIcon)
     if (next.workspaceName !== prevName) onSetWorkspaceName(next.workspaceName)
     jsonError = ''
   }
 
-  // Reset to the default view after closing, as settings-dialog.svelte does.
+  // Sync initial section and refresh persisted extras on open; reset after closing.
+  let wasOpen = false
   $effect(() => {
-    if (!open) {
+    const isOpen = open
+    if (isOpen && !wasOpen) {
+      untrack(() => {
+        activeSection = initialSection || 'workspace'
+        mobileShowDetail = Boolean(initialSection && initialSection !== 'workspace')
+        viewMode = 'ui'
+        extra = loadExtraSettings()
+      })
+    } else if (!isOpen && wasOpen) {
       viewMode = 'ui'
       activeSection = 'workspace'
+      mobileShowDetail = false
       wsIconPickerOpen = false
       jsonError = ''
     }
+    wasOpen = isOpen
   })
 
   // Keep the pane inside the window when it opens or the stage resizes.
@@ -384,9 +392,10 @@
 
         <box class="flex flex-row flex-1 min-h-0 min-w-0 w-full overflow-hidden rounded-[16px]">
           <!-- Sidebar: section groups + Edit as JSON -->
+          {#if !narrowDialog || !mobileShowDetail}
           <box
-            width={sidebarWidth}
-            class={`flex flex-col shrink-0 min-h-0 border-r border-border/60 bg-background/40 rounded-l-[16px] ${narrow ? 'p-2' : 'p-3'}`}>
+            width={narrowDialog ? undefined : sidebarWidth}
+            class={`flex flex-col ${narrowDialog ? 'flex-1 min-w-0' : 'shrink-0 border-r border-border/60 rounded-l-[16px]'} min-h-0 bg-background/40 ${narrow ? 'p-2' : 'p-3'}`}>
             <scroll class="flex flex-col flex-1 min-h-0 gap-0.5 scrollbar-none">
               {#each SECTION_GROUPS as group, gi (group)}
                 <text class={`px-2 text-[12px] leading-[18px] text-muted-foreground ${gi === 0 ? 'mt-1 mb-1' : 'mt-3.5 mb-1'}`}>{group}</text>
@@ -408,14 +417,26 @@
               objectName="settings-json-toggle"
               aria-pressed={viewMode === 'json'}
               class={`flex flex-row items-center gap-2 w-full shrink-0 mt-2 rounded-md px-2 py-1.5 text-left transition-colors duration-120 ${viewMode === 'json' ? 'bg-accent' : 'bg-transparent hover:bg-accent/60'}`}
-              onclick={() => setViewMode(viewMode === 'json' ? 'ui' : 'json')}>
+              onclick={() => { mobileShowDetail = true; setViewMode(viewMode === 'json' ? 'ui' : 'json') }}>
               <icon name="braces" class={`w-3.5 h-3.5 shrink-0 ${viewMode === 'json' ? 'text-foreground' : 'text-muted-foreground'}`} />
               <text class={`text-[13px] leading-[18px] truncate ${viewMode === 'json' ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>Edit as JSON</text>
             </button>
           </box>
+          {/if}
 
           <!-- Main column -->
-          <box class="relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden rounded-r-[16px]">
+          {#if !narrowDialog || mobileShowDetail}
+          <box class={`relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden ${narrowDialog ? 'rounded-[16px]' : 'rounded-r-[16px]'}`}>
+            {#if narrowDialog && mobileShowDetail}
+              <button
+                objectName="btn-settings-back"
+                aria-label="Back to sections"
+                class="absolute top-3 left-3 z-10 flex flex-row items-center gap-1 h-7 px-2 rounded-md bg-transparent text-muted-foreground hover:text-foreground hover:bg-accent transition-colors duration-120"
+                onclick={() => { mobileShowDetail = false }}>
+                <icon name="chevron-left" class="w-3.5 h-3.5" />
+                <text class="text-[12px] font-medium">Sections</text>
+              </button>
+            {/if}
             <Dialog.Close
               objectName="settings-close"
               aria-label="Close settings"
@@ -643,9 +664,9 @@
                       value: extra.railPosition,
                       displayLabel: railPositionLabel,
                       options: RAIL_POSITION_OPTIONS,
-                      onChange: (value) => { extra.railPosition = value },
-                      last: true
+                      onChange: (value) => { extra.railPosition = value }
                     })}
+                    {@render settingSwitch('Mirror sidebars on right', 'Swap navigator and agent sidebars when the icon rail is docked on the right.', 'btn-mirror-sidebars', extra.mirrorSidebarsWithRail, (v) => { extra.mirrorSidebarsWithRail = v }, true)}
                   {:else if activeSection === 'dots'}
                     {@render settingAction('Workspace bar style', 'Tabs or compact dots strip.', extra.workspaceBarStyle === 'tabs' ? 'Tabs' : 'Dots', 'btn-workspace-bar-style', () => (extra.workspaceBarStyle = extra.workspaceBarStyle === 'tabs' ? 'dots' : 'tabs'))}
                     {@render settingAction('Workspace dot shape', 'Square or round indicators.', extra.workspaceDotShape === 'square' ? 'Square' : 'Round', 'btn-workspace-dot-shape', () => (extra.workspaceDotShape = extra.workspaceDotShape === 'square' ? 'round' : 'square'), true)}
@@ -656,10 +677,10 @@
                       </box>
                     {/snippet}
                     {@render settingRow('Search shortcuts', 'Filter the action list by name or chord.', false, shortcutSearchCtrl)}
-                    {#each SHORTCUT_DEFAULTS.filter(([label]) => label.toLowerCase().includes(extra.shortcutFilter.toLowerCase())) as [label, chord] (label)}
+                    {#each filteredShortcuts as entry (entry.id)}
                       <box class="flex flex-row items-center gap-x-6 py-2.5 border-b border-border/60 last:border-b-0">
-                        <text class="text-[13px] text-foreground flex-1">{label}</text>
-                        <text class="text-[11px] font-mono text-muted-foreground">{chord}</text>
+                        <text class="text-[13px] text-foreground flex-1">{entry.label}{entry.overridden ? ' (custom)' : ''}</text>
+                        <text class={`text-[11px] font-mono ${entry.overridden ? 'text-[var(--hl-accent)]' : 'text-muted-foreground'}`}>{entry.display || 'Unbound'}</text>
                         <box class="w-4" />
                       </box>
                     {/each}
@@ -738,6 +759,7 @@
               </box>
             {/if}
           </box>
+          {/if}
         </box>
 
         <text id="settings-resize-hint" class="absolute w-px h-px opacity-0 overflow-hidden pointer-events-none">

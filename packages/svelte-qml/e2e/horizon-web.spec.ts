@@ -934,6 +934,60 @@ test('new keyboard shortcuts work across the workspace and pinned dialog on the 
 	expect(errors).toEqual([]);
 });
 
+test('focus band — outer tab bar hover keeps Super+. on workspace tabs on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+
+	await at(page, 'pane-menu-p-main').click();
+	await at(page, 'pane-menu-new-group').click();
+	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(2);
+
+	await page.locator('[data-name^="group-tabbar-"]').first().hover();
+	await at(page, 'tabbar-p-main').hover();
+	await at(page, 'tab-v-main').click();
+	await page.keyboard.press('Meta+Period');
+	await expect(at(page, 'tab-v-notes')).toBeVisible({ timeout: 2000 });
+
+	expect(errors).toEqual([]);
+});
+
+test('reopen tab — Alt+Shift+X restores the last closed workspace tab on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+
+	await at(page, 'tab-v-main').click();
+	await expect(at(page, 'tab-count')).toHaveText('4 tabs');
+	await page.keyboard.press('Alt+x');
+	await expect(at(page, 'tab-v-main')).toHaveCount(0, { timeout: 2000 });
+	await expect(at(page, 'tab-count')).toHaveText('3 tabs');
+	// Alt+Shift+X — same closed-tab stack; avoids Chromium stealing Meta+Shift+T.
+	await page.keyboard.press('Alt+Shift+x');
+	await expect(at(page, 'tab-v-main')).toBeVisible({ timeout: 2000 });
+	await expect(at(page, 'tab-count')).toHaveText('4 tabs');
+
+	expect(errors).toEqual([]);
+});
+
+test('command palette — Super+Space opens the shell command overlay on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+
+	await expect(at(page, 'command-palette')).toHaveCount(0);
+	await page.keyboard.press('Meta+Space');
+	await expect(at(page, 'command-palette')).toBeVisible();
+	await expect(at(page, 'command-palette-input')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(at(page, 'command-palette')).toHaveCount(0);
+
+	expect(errors).toEqual([]);
+});
+
 test('Super+G toggles pane grouping and hides the ungrouped tab bar', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
@@ -1297,17 +1351,24 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 		.toBe(true);
 
 	await at(page, 'rail-inbox').click();
-	await expect(at(page, 'rail-inbox')).toHaveAttribute('aria-current', 'page');
-	await expect(at(page, 'rail-workbench')).not.toHaveAttribute('aria-current', 'page');
 	await expect(at(page, 'lens-sidebar-label')).toHaveText('Inbox');
-	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');
+	await expect(at(page, 'btn-sidebar-expand-lens')).toBeVisible();
+	await expect(at(page, 'rail-inbox')).toHaveAttribute('aria-pressed', 'true');
+	await expect(at(page, 'rail-workbench')).toHaveAttribute('aria-current', 'page');
+	await expect(at(page, 'workspace-deck')).toBeVisible();
+	await expect(at(page, 'pane-p-main')).toBeVisible();
 	await expect(at(page, 'sidebar-left')).toBeVisible();
 	await expect(at(page, 'sidebar-right')).toBeVisible();
 	await expect(at(page, 'sidebar-right-title')).toHaveText('Turtle');
-	await expect(at(page, 'workspace-deck')).toBeHidden();
-	await expect(at(page, 'pane-p-main')).toBeHidden();
 	await expect(at(page, 'nav-search')).toHaveCount(0);
 	await expect(at(page, 'telemetry-bar')).toBeVisible();
+
+	await at(page, 'btn-sidebar-expand-lens').click();
+	await expect(at(page, 'rail-inbox')).toHaveAttribute('aria-current', 'page');
+	await expect(at(page, 'rail-workbench')).not.toHaveAttribute('aria-current', 'page');
+	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');
+	await expect(at(page, 'workspace-deck')).toBeHidden();
+	await expect(at(page, 'pane-p-main')).toBeHidden();
 
 	const tabs = at(page, 'tabs-p-main').locator('[role="tab"]');
 	const tabsBefore = await tabs.count();
@@ -1502,6 +1563,250 @@ test('default web build leaves horizonFormulas unset', async ({ page }) => {
 		() => (window as unknown as { horizonFormulas?: unknown }).horizonFormulas != null
 	);
 	expect(exposed).toBe(false);
+	const stageExposed = await page.evaluate(
+		() =>
+			(window as unknown as { horizonStage?: unknown; horizonStageCommands?: unknown }).horizonStage != null ||
+			(window as unknown as { horizonStage?: unknown; horizonStageCommands?: unknown }).horizonStageCommands != null
+	);
+	expect(stageExposed).toBe(false);
+});
+
+test('DEVTOOLS web build exposes horizonStageCommands and live shortcut remap', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const commands = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: { stageCommands: () => { id: string }[] };
+			}
+		).horizonStageCommands.stageCommands()
+	);
+	expect(commands.some((c) => c.id === 'workspace.create')).toBe(true);
+	expect(commands.some((c) => c.id === 'settings.patch')).toBe(true);
+	expect(commands.some((c) => c.id === 'shortcuts.set')).toBe(true);
+
+	const snapBefore = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: { stageSnapshot: () => { desks: unknown[]; settings: { material: string }; shortcuts: unknown[] } };
+			}
+		).horizonStageCommands.stageSnapshot()
+	);
+	expect(snapBefore.desks.length).toBeGreaterThan(0);
+	expect(snapBefore.shortcuts.length).toBeGreaterThan(0);
+
+	const created = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string; args?: Record<string, unknown> }) => {
+						ok: boolean;
+						data?: { activeDesk: number; name: string };
+					};
+				};
+			}
+		).horizonStageCommands.runStageCommand({ command: 'workspace.create', args: { name: 'Agent Desk' } })
+	);
+	expect(created.ok).toBe(true);
+	expect(created.data?.name).toBe('Agent Desk');
+
+	const solid = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string; args?: Record<string, unknown> }) => { ok: boolean };
+				};
+			}
+		).horizonStageCommands.runStageCommand({ command: 'settings.patch', args: { patch: { material: 'solid' } } })
+	);
+	expect(solid.ok).toBe(true);
+
+	const badPatch = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string; args?: Record<string, unknown> }) => { ok: boolean };
+				};
+			}
+		).horizonStageCommands.runStageCommand({ command: 'settings.patch', args: { patch: { rim: 'lit', tabH: 999 } } })
+	);
+	expect(badPatch.ok).toBe(false);
+
+	const snapAfterPatch = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: { stageSnapshot: () => { settings: { material: string; rim: string } } };
+			}
+		).horizonStageCommands.stageSnapshot()
+	);
+	expect(snapAfterPatch.settings.material).toBe('solid');
+	expect(snapAfterPatch.settings.rim).toBe('hairline');
+
+	const remapped = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string; args?: Record<string, unknown> }) => { ok: boolean };
+				};
+			}
+		).horizonStageCommands.runStageCommand({
+			command: 'shortcuts.set',
+			args: { overrides: { 'commandPalette.toggle': 'Mod+K' } }
+		})
+	);
+	expect(remapped.ok).toBe(true);
+
+	await page.keyboard.press('Meta+k');
+	await expect(at(page, 'command-palette')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(at(page, 'command-palette')).toHaveCount(0);
+
+	expect(errors).toEqual([]);
+});
+
+test('Trellis Hub sync applies valid remote settings and surfaces Problems for invalid formulas', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') {
+			const text = message.text();
+			if (text.includes('404 (Not Found)')) return;
+			errors.push(text);
+		}
+	});
+
+	await page.route('http://127.0.0.1:49999/**', (route) => {
+		const url = route.request().url();
+		if (url.includes('horizon%3Asettings%3Adefault')) {
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					id: 'horizon:settings:default',
+					type: 'HorizonSettings',
+					settings: { material: 'solid' }
+				})
+			});
+		}
+		if (url.includes('horizon%3Aformula-sheet%3Adefault')) {
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					id: 'horizon:formula-sheet:default',
+					type: 'HorizonFormulaSheet',
+					overrides: { 'curves.snappy': '$unknown($t)' }
+				})
+			});
+		}
+		return route.fulfill({
+			status: 404,
+			contentType: 'application/json',
+			body: JSON.stringify({ error: 'Not found' })
+		});
+	});
+
+	const connected = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string; args?: Record<string, unknown> }) => { ok: boolean };
+				};
+			}
+		).horizonStageCommands.runStageCommand({
+			command: 'trellis.connect',
+			args: { url: 'http://127.0.0.1:49999' }
+		})
+	);
+	expect(connected.ok).toBe(true);
+
+	const synced = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					trellisSync: (p: { direction?: string }) => Promise<{
+						ok: boolean;
+						pulled: { settings: boolean; formulas: boolean };
+						problems: { entityId: string; path: string; message: string }[];
+					}>;
+				};
+			}
+		).horizonStageCommands.trellisSync({ direction: 'pull' })
+	);
+	expect(synced.ok).toBe(true);
+	expect(synced.problems.some((p) => p.entityId === 'horizon:formula-sheet:default' && p.path === 'curves.snappy')).toBe(true);
+
+	const snap = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: { stageSnapshot: () => { settings: { material: string } } };
+			}
+		).horizonStageCommands.stageSnapshot()
+	);
+	expect(snap.settings.material).toBe('solid');
+
+	await expect(at(page, 'btn-problems')).toBeVisible();
+	await at(page, 'btn-problems').click();
+	await expect(at(page, 'problems-panel')).toBeVisible();
+	await expect(at(page, 'problems-panel')).toContainText('curves.snappy');
+
+	await page.keyboard.press('Escape');
+	await expect(at(page, 'problems-panel')).toHaveCount(0);
+
+	const disconnected = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string }) => { ok: boolean };
+				};
+			}
+		).horizonStageCommands.runStageCommand({ command: 'trellis.disconnect' })
+	);
+	expect(disconnected.ok).toBe(true);
+
+	expect(errors).toEqual([]);
+});
+
+test('adding a new tab after reload keeps unique ids without duplicate-key errors', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	await at(page, 'tab-add-p-main').click();
+	await expect(at(page, 'tab-v-101')).toBeVisible();
+	// Wait for debounced stage persistence (250ms).
+	await page.waitForFunction(() => {
+		const raw = localStorage.getItem('horizon-stage-snapshot:v1');
+		return Boolean(raw && raw.includes('v-101'));
+	});
+
+	await page.reload();
+	await expect(at(page, 'tab-v-101')).toBeVisible();
+
+	await at(page, 'tab-add-p-main').click();
+	await page.keyboard.press('Meta+t');
+
+	await expect(at(page, 'tab-v-102')).toBeVisible();
+	await expect(at(page, 'tab-v-103')).toBeVisible();
+
+	const snap = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					stageSnapshot: () => { desks: { root: { views?: { tabs?: string[] }[] } }[] };
+				};
+			}
+		).horizonStageCommands.stageSnapshot()
+	);
+	const pMainTabs = snap.desks[0]?.root?.views?.[0]?.tabs ?? [];
+	expect(new Set(pMainTabs).size).toBe(pMainTabs.length);
+	expect(errors).toEqual([]);
 });
 
 test('light scheme paints glass over the light solid bed', async ({ page }) => {
@@ -1522,6 +1827,104 @@ test('light scheme paints glass over the light solid bed', async ({ page }) => {
 	expect(rootBg).toBe('rgb(235, 235, 235)');
 	const label = await at(page, 'tab-label-v-main').evaluate((el) => getComputedStyle(el).color);
 	expect(label).toBe('rgb(22, 22, 22)');
+
+	expect(errors).toEqual([]);
+});
+
+test('rail context menu mirrors sidebars on right and tab menu deep-links to Tabs settings', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	await at(page, 'btn-sidebar-left').click();
+	await expect(at(page, 'sidebar-left').locator('[data-name="nav-search"]')).toBeVisible();
+
+	// Right-click empty area near bottom of shell-rail (not a lens icon).
+	const rail = at(page, 'shell-rail');
+	const railBox = await rail.boundingBox();
+	expect(railBox).not.toBeNull();
+	await page.mouse.click(railBox!.x + railBox!.width / 2, railBox!.y + railBox!.height - 16, { button: 'right' });
+
+	await expect(at(page, 'context-item-ctx-rail-pos-right')).toBeVisible();
+	await expect(at(page, 'context-item-ctx-rail-mirror-sidebars')).toBeVisible();
+	await expect(at(page, 'context-item-ctx-open-settings-shell')).toBeVisible();
+	await expect(at(page, 'context-item-ctx-ws-reset')).toHaveCount(0);
+
+	// Switch rail to right: menu stays open (inline control) and Navigator mirrors to sidebar-right.
+	await at(page, 'context-item-ctx-rail-pos-right').click();
+	await expect(at(page, 'sidebar-right').locator('[data-name="nav-search"]')).toBeVisible();
+	await expect(at(page, 'sidebar-left')).toHaveCount(0);
+	await expect(at(page, 'context-item-ctx-rail-mirror-sidebars')).toBeVisible();
+
+	// Toggle mirroring off right inside the still-open menu: Navigator flips back to left.
+	await at(page, 'context-item-ctx-rail-mirror-sidebars').click();
+	await expect(at(page, 'sidebar-left').locator('[data-name="nav-search"]')).toBeVisible();
+	await at(page, 'context-menu-catcher').dispatchEvent('pointerdown', { bubbles: true, cancelable: true });
+
+	// Double-click already-open Inbox peek icon: promotes straight to stage without closing sidebar.
+	await at(page, 'rail-inbox').click();
+	await expect(at(page, 'lens-sidebar-label')).toHaveText('Inbox');
+	await at(page, 'rail-inbox').dblclick();
+	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');
+	await expect(at(page, 'sidebar-left')).toBeVisible();
+	await at(page, 'rail-workbench').click();
+	await expect(at(page, 'workspace-deck')).toBeVisible();
+
+	// Right-click a tab: projected tab settings + deep-link to Tabs settings section.
+	await at(page, 'tab-v-main').click({ button: 'right' });
+	await expect(at(page, 'context-item-ctx-collapse-tabs')).toBeVisible();
+	await expect(at(page, 'context-item-ctx-collapse-all-tabs')).toBeVisible();
+	await expect(at(page, 'context-item-ctx-hide-tab-bar')).toBeVisible();
+	await expect(at(page, 'context-item-ctx-hide-toolbar')).toBeVisible();
+	await at(page, 'context-item-ctx-open-settings-tabs').click();
+	await expect(at(page, 'btn-hide-tabbar')).toBeVisible();
+
+	expect(errors).toEqual([]);
+});
+
+test('mobile viewport forces bottom rail, mutually exclusive overlay drawers, and drill-down settings', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	await page.setViewportSize({ width: 500, height: 800 });
+	await expect(at(page, 'workbench-shell')).toBeVisible();
+
+	// Rail adapts to bottom horizontally even when desktop setting prefers right.
+	await expect
+		.poll(async () => {
+			const railBox = await at(page, 'shell-rail').boundingBox();
+			const shellBox = await at(page, 'workbench-shell').boundingBox();
+			if (!railBox || !shellBox) return false;
+			return (
+				railBox.width > railBox.height &&
+				railBox.y + railBox.height >= shellBox.y + shellBox.height - 16
+			);
+		})
+		.toBe(true);
+
+	// Mutually exclusive overlay drawers + scrim dismiss.
+	await at(page, 'btn-sidebar-left').click();
+	await expect(at(page, 'sidebar-left')).toBeVisible();
+	await expect(at(page, 'sidebar-overlay-scrim')).toBeVisible();
+	await at(page, 'btn-sidebar-right').click();
+	await expect(at(page, 'sidebar-right')).toBeVisible();
+	await expect(at(page, 'sidebar-left')).toHaveCount(0);
+	await at(page, 'sidebar-overlay-scrim').dispatchEvent('pointerdown', { bubbles: true, cancelable: true });
+	await expect(at(page, 'sidebar-right')).toHaveCount(0);
+
+	// Single-column Settings drill-down with back button.
+	await at(page, 'tab-v-main').click({ button: 'right' });
+	await at(page, 'context-item-ctx-open-settings-tabs').click();
+	await expect(at(page, 'btn-hide-tabbar')).toBeVisible();
+	await expect(at(page, 'btn-settings-back')).toBeVisible();
+	await at(page, 'btn-settings-back').click();
+	await expect(at(page, 'settings-nav-workspace')).toBeVisible();
+	await expect(at(page, 'btn-hide-tabbar')).toHaveCount(0);
 
 	expect(errors).toEqual([]);
 });

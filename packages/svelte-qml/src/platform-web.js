@@ -336,3 +336,58 @@ export function removeStorageItem(key) {
 export function getStorage() {
 	return { getItem: getStorageItem, setItem: setStorageItem, removeItem: removeStorageItem };
 }
+
+function parseJsonSafe(text) {
+	if (!text) return null;
+	try {
+		return JSON.parse(text);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Cross-platform HTTP request helper (Web DOM fetch implementation).
+ * Never rejects on network or parse error.
+ */
+export async function httpRequest(opts = {}) {
+	const url = String(opts.url ?? '');
+	const method = String(opts.method ?? 'GET').toUpperCase();
+	const headers = opts.headers && typeof opts.headers === 'object' ? opts.headers : {};
+	const body = opts.body ?? null;
+	const timeoutMs = Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : 8000;
+	if (!url) {
+		return { ok: false, status: 0, text: '', json: null, error: 'Missing request URL' };
+	}
+	if (typeof fetch !== 'function') {
+		return { ok: false, status: 0, text: '', json: null, error: 'No HTTP transport available' };
+	}
+
+	const controller = typeof AbortController === 'function' && timeoutMs > 0 ? new AbortController() : null;
+	const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+	try {
+		const res = await fetch(url, {
+			method,
+			headers,
+			body: method === 'GET' || method === 'HEAD' || body === null ? undefined : body,
+			signal: controller ? controller.signal : undefined
+		});
+		const text = await res.text();
+		return {
+			ok: res.ok,
+			status: res.status,
+			text,
+			json: parseJsonSafe(text)
+		};
+	} catch (err) {
+		return {
+			ok: false,
+			status: 0,
+			text: '',
+			json: null,
+			error: err instanceof Error ? err.message : String(err)
+		};
+	} finally {
+		if (timer !== null) clearTimeout(timer);
+	}
+}

@@ -117,6 +117,55 @@ export const tools = [
 			}
 		},
 		annotations: { readOnlyHint: false }
+	},
+	{
+		name: 'stageSnapshot',
+		description:
+			'Read the live Horizon StageSnapshot: workspaces, layouts, active lens, settings, resolved shortcuts, and formula revision. Fails with a clear error if Horizon has not registered the command in this build.',
+		inputSchema: {
+			type: 'object',
+			properties: {}
+		},
+		annotations: { readOnlyHint: true }
+	},
+	{
+		name: 'stageCommands',
+		description:
+			'List all available Horizon StageCommands descriptors and their JSON argument schemas.',
+		inputSchema: {
+			type: 'object',
+			properties: {}
+		},
+		annotations: { readOnlyHint: true }
+	},
+	{
+		name: 'runStageCommand',
+		description:
+			'Invoke or dry-run one named Horizon StageCommand (workspace.*, pane.*, tab.*, settings.*, shortcuts.*, formula.*, stage.*, problems.*, trellis.*). Returns an ADR-0017 ok/error envelope.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				command: { type: 'string', description: 'Command id from stageCommands, for example workspace.create or settings.patch.' },
+				args: { type: 'object', description: 'Command argument object matching the descriptor schema.' },
+				dryRun: { type: 'boolean', description: 'When true, validate without mutating state.' },
+				actor: { type: 'string', description: 'Caller identity for the audit log (default: agent).' },
+				origin: { type: 'string', description: 'Caller origin for the audit log (default: devtools).' }
+			},
+			required: ['command']
+		},
+		annotations: { readOnlyHint: false }
+	},
+	{
+		name: 'trellisSync',
+		description:
+			'Run an awaited pull, push, or bidirectional sync between Horizon Compositor and the connected TrellisDB Hub, returning settled sync status and any validation Problems.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				direction: { type: 'string', enum: ['both', 'pull', 'push'], description: 'Sync direction (default: both).' }
+			}
+		},
+		annotations: { readOnlyHint: false }
 	}
 ];
 
