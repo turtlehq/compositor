@@ -1,0 +1,17 @@
+stateDiagram-v2
+    [*] --> Binding: runLaneIssue(request)
+    Binding --> Rejected: issue/lane bind failed
+    Binding --> Approval: issue + lane resolved
+    Approval --> Rejected: declined or aborted
+    Approval --> Running: approved
+    Running --> Cancelled: cancel / timeout / step-budget
+    Running --> PolicyCheck: worker exited
+    PolicyCheck --> Blocked: policy violations
+    PolicyCheck --> Verifying: clean exit + changes
+    PolicyCheck --> Blocked: worker nonzero exit
+    Verifying --> ReadyForReview: verify ok
+    Verifying --> Blocked: verify failed
+    ReadyForReview --> [*]: unpromoted envelope
+    Blocked --> [*]: unpromoted envelope
+    Cancelled --> [*]: unpromoted envelope
+    Rejected --> [*]: no lane or worker
