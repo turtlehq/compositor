@@ -14,8 +14,7 @@
     "#platform": {
       "browser": "./src/platform-web.js",
       "default": "./src/platform.js"
-    },
-    "#horizon-formula-devtools": "@turtle/compositor-app/formula-devtools-stub"
+    }
   },
   "scripts": {
     "build": "node build.mjs",
@@ -30,14 +29,13 @@
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",
-    "@turtle.tech/compositor": "workspace:*",
-    "@turtle/compositor-app": "workspace:*",
-    "@turtle/formula-motion": "workspace:*",
     "markdown-it": "^15.2.1",
     "tailwind-merge": "^2.6.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",
+    "@turtle.tech/compositor": "workspace:*",
+    "@turtle/formula-motion": "workspace:*",
     "acorn": "^8.19.2",
     "esbuild": "^0.25.0",
     "svelte": "^5.63.0"

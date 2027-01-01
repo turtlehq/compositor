@@ -1,6 +1,7 @@
 {
   "max_horizon_ui_barrel_imports": 0,
   "max_app_qt_leaks": 0,
+  "max_runtime_app_coupling": 0,
   "max_platform_export_diff": 0,
   "max_v4_banned_calls": 0,
   "max_stale_doc_links": 0,

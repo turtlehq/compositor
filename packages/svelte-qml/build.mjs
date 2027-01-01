@@ -15,24 +15,6 @@ import { HELPER, keepLastAssignments } from './tail-calls.mjs';
 
 const SQ_ROOT = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(SQ_ROOT, '../..');
-const formulaDevtoolsStub = resolve(REPO_ROOT, 'apps/compositor/src/devtools/formula-devtools-stub.js');
-const formulaDevtoolsQml = resolve(REPO_ROOT, 'apps/compositor/src/devtools/formula-devtools-qml.js');
-const formulaDevtoolsWeb = resolve(REPO_ROOT, 'apps/compositor/src/devtools/formula-devtools-web.js');
-
-function formulaDevtoolsPlugin(kind) {
-	return {
-		name: 'horizon-formula-devtools',
-		setup(b) {
-			b.onResolve({ filter: /^#horizon-formula-devtools$/ }, () => ({
-				path: !devtoolsMode
-					? formulaDevtoolsStub
-					: kind === 'web'
-						? formulaDevtoolsWeb
-						: formulaDevtoolsQml
-			}));
-		}
-	};
-}
 
 const execFileAsync = promisify(execFile);
 const renderer = fileURLToPath(new URL('./src/renderer.js', import.meta.url));
@@ -270,7 +252,7 @@ const options = {
 	format: 'esm',
 	platform: 'neutral',
 	mainFields: ['module', 'main'],
-	conditions: ['svelte-custom-renderer', 'production'],
+	conditions: ['svelte-custom-renderer', ...(devtoolsMode ? ['svelte-qml-devtools-qml'] : []), 'production'],
 	// QML's JS engine (V4) is not a current browser: it has no async
 	// functions and no class private fields, so lower both. es2016 turns
 	// async functions into generators, which V4 does run.
@@ -282,7 +264,7 @@ const options = {
 		['fetch', 'Headers', 'Response', 'AbortController', 'AbortSignal', 'TextDecoder'].map((name) => [`globalThis.${name}`, name])
 	),
 	inject: ['src/globals.js', 'src/proxy.js'],
-	plugins: [formulaDevtoolsPlugin('qml'), svelte, attachments, tailCalls, hotReload],
+	plugins: [svelte, attachments, tailCalls, hotReload],
 	logLevel: quietMode ? 'error' : 'info'
 };
 
@@ -332,7 +314,7 @@ function startWebServer(port = 4173, host = '127.0.0.1') {
 			});
 			res.end(data);
 		} catch {
-			// Fall back to monorepo root so /apps/compositor/* and /packages/* serve cleanly.
+			// Fall back to workspace parent so monorepo app paths serve cleanly.
 			const monoPath = resolve(REPO_ROOT, rel);
 			if (!monoPath.startsWith(REPO_ROOT)) {
 				res.writeHead(403);
@@ -397,8 +379,8 @@ if (webMode) {
 		format: 'esm',
 		platform: 'browser',
 		target: 'es2022',
-		conditions: ['svelte-custom-renderer', 'browser', 'production'],
-		plugins: [formulaDevtoolsPlugin('web'), makeSveltePlugin(rendererWeb, platformWeb), ...(watchMode ? [webReload] : [])],
+		conditions: ['svelte-custom-renderer', 'browser', ...(devtoolsMode ? ['svelte-qml-devtools-web'] : []), 'production'],
+		plugins: [makeSveltePlugin(rendererWeb, platformWeb), ...(watchMode ? [webReload] : [])],
 		logLevel: quietMode ? 'error' : 'info'
 	};
 

@@ -1,6 +1,6 @@
 # 21. Split SKU: compositor host vs publishable `@turtle/svelte-qml`
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 - Deciders: Trent (Turtle Labs)
 - Issues: TRL-31 (epic), TRL-32, TRL-33, TRL-34, TRL-35
@@ -89,10 +89,10 @@ Signed macOS apps, in-app updates, and gpuix-parity distribution are explicitly 
 ### Follow-ups
 
 - [x] Plan captured in `docs/plans/svelte-qml-positioning-and-sku.md`
-- [ ] Accept ADR after TRL-32 proves decoupling
+- [x] Accept ADR after TRL-32 proves decoupling
 - [ ] Link epic TRL-31 from `docs/adr/README.md` when issues exist
 - [ ] Qt distribution story documented in Phase 2 (TRL-33)
 
 ## Addenda
 
-<!-- Append dated notes; do not rewrite decision text above. -->
+- **2026-12-31 (TRL-32):** Decoupled `@turtle/svelte-qml` from `@turtle/compositor-app` by moving `#horizon-formula-devtools` conditional imports into `apps/compositor/package.json` driven by generic esbuild conditions (`svelte-qml-devtools-qml` / `svelte-qml-devtools-web`), moving `@turtle.tech/compositor` and `@turtle/formula-motion` to `devDependencies` in `packages/svelte-qml/package.json`, and adding the `max_runtime_app_coupling: 0` ratchet in `packages/svelte-qml/scripts/verify-static.mjs`.

@@ -3,12 +3,13 @@
   "private": true,
   "type": "module",
   "description": "TurtleOS Compositor (Horizon Stage) — Qt + Web app built on @turtle/svelte-qml",
-  "exports": {
-    "./formula-devtools-stub": "./src/devtools/formula-devtools-stub.js"
-  },
   "imports": {
     "#platform": "@turtle/svelte-qml/platform",
-    "#horizon-formula-devtools": "./src/devtools/formula-devtools-stub.js"
+    "#horizon-formula-devtools": {
+      "svelte-qml-devtools-qml": "./src/devtools/formula-devtools-qml.js",
+      "svelte-qml-devtools-web": "./src/devtools/formula-devtools-web.js",
+      "default": "./src/devtools/formula-devtools-stub.js"
+    }
   },
   "dependencies": {
     "@turtle.tech/compositor": "workspace:*",
