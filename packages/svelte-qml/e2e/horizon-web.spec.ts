@@ -115,13 +115,18 @@ test('nested group pane fullscreen fills the group and exits with Escape on the 
 	await at(page, 'pane-menu-p-main').click();
 	await expect(at(page, 'pane-menu-new-group')).toBeVisible();
 	await at(page, 'pane-menu-new-group').click();
-	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(2);
+	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(1);
+
+	await page.locator('[data-name^="group-menu-gp-"]').first().click();
+	await expect(at(page, 'group-pane-menu')).toBeVisible();
+	await at(page, 'group-menu-split-down').click();
+	await expect.poll(() => countPrefix(page, 'group-tabbar-')).toBe(2);
 
 	await page.locator('[data-name^="group-menu-gp-"]').first().click();
 	await expect(at(page, 'group-pane-menu')).toBeVisible();
 	await expect(at(page, 'group-menu-fullscreen')).toBeVisible();
 	await at(page, 'group-menu-fullscreen').click();
-	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(1);
+	await expect.poll(() => countPrefix(page, 'group-tabbar-')).toBe(1);
 	await expect(at(page, 'pane-p-top')).toBeVisible();
 
 	const pane = await page.locator('[data-name^="group-pane-gp-"]').first().boundingBox();
@@ -129,19 +134,19 @@ test('nested group pane fullscreen fills the group and exits with Escape on the 
 	expect(pane && group ? pane.width / group.width : 0).toBeGreaterThan(0.85);
 
 	await page.keyboard.press('Escape');
-	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(2);
+	await expect.poll(() => countPrefix(page, 'group-tabbar-')).toBe(2);
 
 	// Nested pane header icon toggles fullscreen too.
 	const nestedFullscreen = page.locator('[data-name^="group-fullscreen-"]').first();
 	await expect(nestedFullscreen).toBeVisible();
 	await nestedFullscreen.click();
-	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(1);
+	await expect.poll(() => countPrefix(page, 'group-tabbar-')).toBe(1);
 	await expect(page.locator('[data-name^="group-fullscreen-"]').first()).toHaveAttribute(
 		'aria-label',
 		'Exit pane fullscreen'
 	);
 	await page.locator('[data-name^="group-fullscreen-"]').first().click();
-	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(2);
+	await expect.poll(() => countPrefix(page, 'group-tabbar-')).toBe(2);
 });
 
 test('tab bars share workspace sizing and toolbar fields are borderless on the web target', async ({
@@ -942,7 +947,7 @@ test('focus band — outer tab bar hover keeps Super+. on workspace tabs on the 
 
 	await at(page, 'pane-menu-p-main').click();
 	await at(page, 'pane-menu-new-group').click();
-	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(2);
+	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(1);
 
 	await page.locator('[data-name^="group-tabbar-"]').first().hover();
 	await at(page, 'tabbar-p-main').hover();
@@ -982,6 +987,7 @@ test('command palette — Super+Space opens the shell command overlay on the web
 	await page.keyboard.press('Meta+Space');
 	await expect(at(page, 'command-palette')).toBeVisible();
 	await expect(at(page, 'command-palette-input')).toBeVisible();
+	await expect(at(page, 'command-palette-item-sidebar-both')).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(at(page, 'command-palette')).toHaveCount(0);
 
@@ -1882,6 +1888,26 @@ test('adding a new tab after reload keeps unique ids without duplicate-key error
 	expect(errors).toEqual([]);
 });
 
+test('new group tab starts with one child pane and survives an immediate reload', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	await at(page, 'pane-menu-p-main').click();
+	await at(page, 'pane-menu-new-group').click();
+	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(1);
+	await expect(at(page, 'pane-p-top')).toBeVisible();
+
+	// Reload without waiting for the 250ms debounce: local persistence must already hold.
+	await page.reload();
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+	await expect.poll(() => countPrefix(page, 'group-pane-gp-')).toBe(1);
+	await expect(page.locator('[data-name^="group-tabbar-"]')).toHaveCount(1);
+	expect(errors).toEqual([]);
+});
+
 test('command palette executes StageCommands and undoes last mutation', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
@@ -2063,8 +2089,12 @@ test('in-shell agent pane runs local /desk slash commands and handles live SSE t
 	await expect(at(page, 'agent-panel-label')).toHaveText('Turtle agent');
 
 	// Offline local slash command mutates stage live.
-	await at(page, 'agent-prompt-input').fill('/desk coding Live Desk');
+	await at(page, 'agent-prompt-input').click();
+	await page.keyboard.type('/desk coding Live Desk');
 	await at(page, 'agent-prompt-input').press('Enter');
+	await expect(at(page, 'chat-scroller')).toBeVisible();
+	await expect(at(page, 'chat-scroller')).toContainText('/desk coding Live Desk');
+	await expect(at(page, 'chat-scroller')).toContainText('Applied desk recipe');
 	await expect.poll(() => page.locator('[data-name^="pane-p-"]').count()).toBe(3);
 	await expect(at(page, 'ws-btn-1')).toContainText('Live Desk');
 

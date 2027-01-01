@@ -27,16 +27,37 @@ export { globals as globalThis };
 // Qt runs each promise callback as an event of its own, and may draw a frame or handle a press
 // between two of them. New elements were then seen, and pressed, where they are before layout.
 // So these run together, with the ones they queue, as in a browser.
+const MAX_MICROTASK_DRAIN = 500;
 let queued = [];
+
+function recordRuntimeError(message) {
+	if (!parking) return;
+	try {
+		if ('_sqErrors' in parking) parking._sqErrors = (parking._sqErrors || 0) + 1;
+		if ('_sqErrorMessages' in parking) {
+			const list = Array.isArray(parking._sqErrorMessages) ? parking._sqErrorMessages.slice() : [];
+			if (list.length < 20) list.push(message);
+			parking._sqErrorMessages = list;
+		}
+	} catch {}
+}
 
 function runQueued() {
 	for (let i = 0; i < queued.length; i++) {
+		if (i >= MAX_MICROTASK_DRAIN) {
+			const msg = `svelte-qml: microtask drain limit exceeded (${MAX_MICROTASK_DRAIN} tasks in one flush) — likely a layout/state feedback loop`;
+			console.error(msg);
+			recordRuntimeError(msg);
+			break;
+		}
 		try {
 			queued[i]();
 		} catch (error) {
 			// Qt drops an error thrown in a promise, and Svelte renders in one: without
 			// this, a component that fails to mount just doesn't appear.
-			console.error(`svelte-qml: ${error?.stack ? `${error}\n${error.stack}` : error}`);
+			const msg = `svelte-qml: ${error?.stack ? `${error}\n${error.stack}` : error}`;
+			console.error(msg);
+			recordRuntimeError(msg);
 		}
 	}
 	queued = [];

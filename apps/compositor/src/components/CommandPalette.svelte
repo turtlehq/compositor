@@ -1,9 +1,9 @@
 <script>
-  // Searchable Command Palette backed directly by STAGE_COMMAND_DESCRIPTORS and resolveKeymap.
-  // Qt + Web parity, zero hardcoded hex, zero a11y warnings.
+  // Searchable Command Palette: descriptor palette rows + command.palette contributions.
   import { focus } from '#platform'
   import Input from '@turtle/svelte-qml/ui/Input.svelte'
   import { HL_GLASS } from '../theme/palette.js'
+  import { menuRegistry } from '../contributions/index.js'
 
   let {
     commands = [],
@@ -18,36 +18,6 @@
   let selectedIndex = $state(0)
   let inputEl = $state(null)
 
-  const RUNNABLE_IDS = [
-    'workspace.create',
-    'workspace.reset',
-    'pane.split',
-    'pane.close',
-    'pane.toggleFullscreen',
-    'pane.toggleGroup',
-    'pane.leaveGroup',
-    'tab.new',
-    'tab.close',
-    'tab.reopenClosed',
-    'tab.toggleFullscreen',
-    'tab.togglePin',
-    'pin.toggle',
-    'problems.toggle',
-    'shell.toggleZoom',
-    'stage.redo',
-    'trellis.disconnect'
-  ]
-
-  const PRESET_ITEMS = [
-    { key: 'sidebar-both', command: 'sidebar.toggle', args: { side: 'both' }, title: 'Toggle both sidebars' },
-    { key: 'sidebar-left', command: 'sidebar.toggle', args: { side: 'left' }, title: 'Toggle left sidebar' },
-    { key: 'sidebar-right', command: 'sidebar.toggle', args: { side: 'right' }, title: 'Toggle right sidebar' },
-    { key: 'ws-prev', command: 'workspace.switch', args: { delta: -1 }, title: 'Switch to previous workspace' },
-    { key: 'ws-next', command: 'workspace.switch', args: { delta: 1 }, title: 'Switch to next workspace' },
-    { key: 'lens-prev', command: 'lens.step', args: { delta: -1 }, title: 'Previous lens' },
-    { key: 'lens-next', command: 'lens.step', args: { delta: 1 }, title: 'Next lens' }
-  ]
-
   function shortcutFor(command, args) {
     const targetArgs = JSON.stringify(args || {})
     for (let i = 0; i < keymapEntries.length; i++) {
@@ -61,6 +31,27 @@
     }
     return ''
   }
+
+  const contributionRows = $derived.by(() => {
+    const resolved = menuRegistry.resolve('command.palette', {})
+    const items = resolved.items || []
+    const out = []
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]
+      if (!it || it.separator || typeof it.command !== 'string') continue
+      const key = it.paletteKey || it.id || it.command
+      out.push({
+        key,
+        objectName: `command-palette-item-${key}`,
+        command: it.command,
+        args: it.args || {},
+        title: it.label || it.title || it.command,
+        subtitle: it.command,
+        shortcut: shortcutFor(it.command, it.args || {})
+      })
+    }
+    return out
+  })
 
   const allItems = $derived.by(() => {
     const out = []
@@ -86,7 +77,7 @@
     })
     for (let i = 0; i < commands.length; i++) {
       const c = commands[i]
-      if (RUNNABLE_IDS.indexOf(c.id) === -1) continue
+      if (!c.palette) continue
       out.push({
         key: c.id,
         objectName: `command-palette-item-${c.id.replace(/\./g, '-')}`,
@@ -97,17 +88,8 @@
         shortcut: shortcutFor(c.id, {})
       })
     }
-    for (let i = 0; i < PRESET_ITEMS.length; i++) {
-      const p = PRESET_ITEMS[i]
-      out.push({
-        key: p.key,
-        objectName: `command-palette-item-${p.key}`,
-        command: p.command,
-        args: p.args,
-        title: p.title,
-        subtitle: p.command,
-        shortcut: shortcutFor(p.command, p.args)
-      })
+    for (let j = 0; j < contributionRows.length; j++) {
+      out.push(contributionRows[j])
     }
     return out
   })

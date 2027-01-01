@@ -18,6 +18,7 @@
   import PopupMenu from '@turtle/svelte-qml/ui/menu/PopupMenu.svelte'
   import { menuRegistry } from '../contributions/index.js'
   import { createPaneActions } from '../controllers/stage-actions.js'
+  import { moveTabInFlattenedOrder } from '../layout/flattened-tab-order.js'
   import { onMotionChange, prefersReducedMotion } from '@turtle/svelte-qml/theme/motion.js'
   import { tick as hapticTick } from '@turtle/svelte-qml/haptics.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from '../motion/scroll-motion.js'
@@ -151,6 +152,7 @@
     onCrossBoundaryDrop,
     onUngroupTabs,
     onStageReady,
+    onBeforeReload,
     onFocusView,
     onContentRects,
     onOccluderRects,
@@ -1669,7 +1671,11 @@
     if (len < 1) return
     const idx = ctx.paneConfig.activeTabIndex
     const next = idx + delta
-    if (len >= 2 && next >= 0 && next < len) {
+    const neighborId = next >= 0 && next < len ? tabs[next] : null
+    const activeId = tabs[idx]
+    const neighborIsLeaf = neighborId && !groupLayouts[neighborId]
+    const activeIsLeaf = activeId && !groupLayouts[activeId]
+    if (len >= 2 && next >= 0 && next < len && neighborIsLeaf && activeIsLeaf) {
       if (ctx.scope === 'group' && ctx.groupId) {
         const gcfg = groupLayouts[ctx.groupId]
         if (!gcfg?.root) return
@@ -1697,7 +1703,34 @@
       bumpConfig()
       return
     }
+    if (applyFlattenedTabMove(ctx, delta)) return
     moveTabAcrossAdjacentPane(ctx, delta)
+  }
+
+  function applyFlattenedTabMove(ctx, delta) {
+    if (!config?.root) return false
+    const result = moveTabInFlattenedOrder(config, groupLayouts, ctx, delta)
+    if (!result) return false
+    captureBefore('pointer')
+    if (result.groupLayouts) {
+      for (const gid of Object.keys(result.groupLayouts)) {
+        if (groupLayouts[gid] !== result.groupLayouts[gid]) {
+          onGroupConfigChange?.(gid, result.groupLayouts[gid])
+        }
+      }
+    }
+    const prevRoot = config.root
+    config = result.config
+    ensureTabGroupIds(config.root, prevRoot)
+    bumpConfig()
+    const f = result.focus
+    if (f.scope === 'group' && f.groupId) {
+      setGroupFocus(f.groupId, f.paneId)
+    } else {
+      focusedPaneId = f.paneId
+      pendingRevealPanes.add(f.paneId)
+    }
+    return true
   }
 
   function activateViewById(viewId) {
@@ -1831,6 +1864,7 @@
       reloadHost: () => {
         const item = hostReloadItem()
         if (!item) return false
+        onBeforeReload?.()
         item.requestHostReload()
         return true
       },

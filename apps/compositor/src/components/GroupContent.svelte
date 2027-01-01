@@ -153,7 +153,7 @@
     if (eff !== 'full' || sr) {
       untrack(() => {
         stopTabAnimations()
-        snapAllNestedPills()
+        pills.snapAll()
       })
     }
   })

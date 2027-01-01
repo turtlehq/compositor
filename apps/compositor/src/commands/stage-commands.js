@@ -592,6 +592,27 @@ for (let i = 0; i < STAGE_COMMAND_DESCRIPTORS.length; i++) {
   DESCRIPTOR_BY_ID[STAGE_COMMAND_DESCRIPTORS[i].id] = STAGE_COMMAND_DESCRIPTORS[i]
 }
 
+/** Commands listed in the searchable command palette (TRL-53). */
+export const PALETTE_COMMAND_IDS = new Set([
+  'workspace.create',
+  'workspace.reset',
+  'pane.split',
+  'pane.close',
+  'pane.toggleFullscreen',
+  'pane.toggleGroup',
+  'pane.leaveGroup',
+  'tab.new',
+  'tab.close',
+  'tab.reopenClosed',
+  'tab.toggleFullscreen',
+  'tab.togglePin',
+  'pin.toggle',
+  'problems.toggle',
+  'shell.toggleZoom',
+  'stage.redo',
+  'trellis.disconnect'
+])
+
 function isPlainObject(v) {
   return Boolean(v && typeof v === 'object' && !Array.isArray(v))
 }
@@ -855,7 +876,11 @@ export function createStageCommandBus(host) {
   }
 
   function listCommands() {
-    return cloneJson(STAGE_COMMAND_DESCRIPTORS)
+    const list = cloneJson(STAGE_COMMAND_DESCRIPTORS)
+    for (let i = 0; i < list.length; i++) {
+      if (PALETTE_COMMAND_IDS.has(list[i].id)) list[i].palette = true
+    }
+    return list
   }
 
   function getSnapshot() {

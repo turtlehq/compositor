@@ -428,6 +428,17 @@
   let groupLayouts = $state(savedStage?.groupLayouts ?? {})
 
   let stageSaveTimer = 0
+  let pendingStageSnap = null
+  function flushStagePersistence() {
+    if (stageSaveTimer) {
+      clockClearTimeout(stageSaveTimer)
+      stageSaveTimer = 0
+    }
+    if (!pendingStageSnap) return
+    const snap = pendingStageSnap
+    pendingStageSnap = null
+    if (!skipStagePersistence) trellis.save(snap)
+  }
   $effect(() => {
     if (skipStagePersistence) return
     const nextDesks = desks.slice()
@@ -452,9 +463,11 @@
       collapseInactiveTabs,
       collapseAllTabs
     }
+    pendingStageSnap = snap
     if (stageSaveTimer) clockClearTimeout(stageSaveTimer)
     stageSaveTimer = clockSetTimeout(() => {
       stageSaveTimer = 0
+      pendingStageSnap = null
       trellis.save(snap)
     }, 250)
     return () => {
@@ -462,6 +475,22 @@
         clockClearTimeout(stageSaveTimer)
         stageSaveTimer = 0
       }
+      pendingStageSnap = null
+    }
+  })
+  $effect(() => {
+    if (typeof globalThis === 'undefined' || typeof globalThis.addEventListener !== 'function') return
+    const onLeave = () => flushStagePersistence()
+    globalThis.addEventListener('pagehide', onLeave)
+    globalThis.addEventListener('beforeunload', onLeave)
+    const onVisibility = () => {
+      if (globalThis.document && globalThis.document.visibilityState === 'hidden') flushStagePersistence()
+    }
+    globalThis.document?.addEventListener?.('visibilitychange', onVisibility)
+    return () => {
+      globalThis.removeEventListener('pagehide', onLeave)
+      globalThis.removeEventListener('beforeunload', onLeave)
+      globalThis.document?.removeEventListener?.('visibilitychange', onVisibility)
     }
   })
   let groupSeq = savedStage?.groupLayouts ? Object.keys(savedStage.groupLayouts).length : 0
@@ -2198,32 +2227,17 @@
     if (!nextBase.root) return
     const pane = findPaneById(nextBase.root, paneId)
     if (!pane) return
-    let direction = directionHint
-    if (direction !== 'horizontal' && direction !== 'vertical') {
-      const solvedBase = computeLayoutRects(baseCfg.root, { width: 1024, height: 620 }, HORIZON_METRICS)
-      const target = solvedBase.paneList.find((p) => p.id === paneId)
-      direction = target && target.h > target.w ? 'vertical' : 'horizontal'
-    }
     groupSeq += 1
     const gid = nextId('g')
-    const leftId = nextId('v')
-    const rightId = nextId('v')
+    const childId = nextId('v')
     viewTitles = {
       ...viewTitles,
       [gid]: 'Group',
-      [leftId]: `sub-${groupSeq}.ts`,
-      [rightId]: `notes-${groupSeq}.md`
+      [childId]: `sub-${groupSeq}.ts`
     }
-    viewIcons = { ...viewIcons, [gid]: 'layers', [leftId]: 'code', [rightId]: 'file' }
+    viewIcons = { ...viewIcons, [gid]: 'layers', [childId]: 'code' }
     const childLayout = {
-      root: {
-        direction,
-        splitPoints: [0.5],
-        views: [
-          { id: `gp-${++seq}`, tabs: [leftId], activeTabIndex: 0 },
-          { id: `gp-${++seq}`, tabs: [rightId], activeTabIndex: 0 }
-        ]
-      }
+      root: { id: `gp-${++seq}`, tabs: [childId], activeTabIndex: 0 }
     }
     ensureTabGroupIds(childLayout.root)
     ensureTabGroupIds(nextBase.root, baseCfg.root)
@@ -2245,27 +2259,13 @@
     if (!nextBase.root) return
     const pane = findPaneById(nextBase.root, paneId)
     if (!pane) return
-    let direction = directionHint
-    if (direction !== 'horizontal' && direction !== 'vertical') {
-      const solvedBase = computeLayoutRects(baseCfg.root, { width: 420, height: 320 }, HORIZON_METRICS)
-      const target = solvedBase.paneList.find((p) => p.id === paneId)
-      direction = target && target.h > target.w ? 'vertical' : 'horizontal'
-    }
     groupSeq += 1
     const gid = nextId('g')
-    const leftId = nextId('v')
-    const rightId = nextId('v')
-    viewTitles = { ...viewTitles, [gid]: 'Group', [leftId]: `sub-${groupSeq}.ts`, [rightId]: `notes-${groupSeq}.md` }
-    viewIcons = { ...viewIcons, [gid]: 'layers', [leftId]: 'code', [rightId]: 'file' }
+    const childId = nextId('v')
+    viewTitles = { ...viewTitles, [gid]: 'Group', [childId]: `sub-${groupSeq}.ts` }
+    viewIcons = { ...viewIcons, [gid]: 'layers', [childId]: 'code' }
     const childLayout = {
-      root: {
-        direction,
-        splitPoints: [0.5],
-        views: [
-          { id: `gp-${++seq}`, tabs: [leftId], activeTabIndex: 0 },
-          { id: `gp-${++seq}`, tabs: [rightId], activeTabIndex: 0 }
-        ]
-      }
+      root: { id: `gp-${++seq}`, tabs: [childId], activeTabIndex: 0 }
     }
     ensureTabGroupIds(childLayout.root)
     ensureTabGroupIds(nextBase.root, baseCfg.root)
@@ -3216,6 +3216,7 @@
           outerPadding={0}
           benchMode={startupArgs.includes('--bench')}
           onStageReady={(api) => { stageApi = api }}
+          onBeforeReload={flushStagePersistence}
           onFocusView={(vid) => { navSelectedId = vid }}
           onContextMenu={handleStageContextMenu}
           onSplitPane={handleSplitPane}
@@ -3309,6 +3310,7 @@
           viewSidebars={VIEW_SIDEBARS}
           toolbarHeight={hideToolbar ? 0 : toolbarH}
           onStageReady={(api) => { pinStageApi = api }}
+          onBeforeReload={flushStagePersistence}
           onSplitPane={handlePinSplitPane}
           onInsertPaneAtGutter={handlePinInsertPaneAtGutter}
           onAddTab={handlePinAddTab}

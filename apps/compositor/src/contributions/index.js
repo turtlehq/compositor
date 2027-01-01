@@ -8,6 +8,7 @@ import { registerWorkspaceMenuContributions } from './workspace-menu.js'
 import { registerShellMenuContributions } from './shell-menu.js'
 import { registerNavigatorMenuContributions } from './navigator-menu.js'
 import { registerPaneMenuContributions } from './pane-menu.js'
+import { registerCommandPaletteContributions } from './command-palette-menu.js'
 import {
   registerCompositorSettingsContributions,
   BUILTIN_SETTING_SECTION_IDS
@@ -20,6 +21,7 @@ registerWorkspaceMenuContributions(menuRegistry)
 registerShellMenuContributions(menuRegistry)
 registerNavigatorMenuContributions(menuRegistry)
 registerPaneMenuContributions(menuRegistry)
+registerCommandPaletteContributions(menuRegistry)
 registerCompositorSettingsContributions(settingsRegistry)
 
 registerSettingsMenuBridge(menuRegistry, settingsRegistry, [

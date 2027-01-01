@@ -12,7 +12,7 @@ Item {
         property int hostReloads: 0
         function requestHostReload() { hostReloads += 1 }
     }
-    Item { id: parking; visible: false }
+    Item { id: parking; visible: false; property int _sqErrors: 0; property var _sqErrorMessages: [] }
     Loader { id: host }
 
     TestCase {
@@ -252,11 +252,18 @@ Item {
         function init() {
             root.width = 1024
             root.height = 680
+            parking._sqErrors = 0
+            parking._sqErrorMessages = []
             host.setSource(Qt.resolvedUrl("../../dist/horizon-stage-test/Host.qml"), { stage: stage, parking: parking })
             tryVerify(() => find("pane-p-main") !== null && find("view-v-main") !== null && find("tab-v-notes") !== null, 5000)
             wait(60)
         }
-        function cleanup() { host.source = "" }
+        function cleanup() {
+            const errs = parking._sqErrors || 0
+            const msgs = Array.isArray(parking._sqErrorMessages) ? parking._sqErrorMessages.join("\n") : ""
+            host.source = ""
+            compare(errs, 0, "unexpected svelte-qml runtime errors:\n" + msgs)
+        }
 
         function test_mountsSurviveTabsSplitMoveAndClose() {
             compare(find("mount-v-main").text, "m:1")
@@ -661,6 +668,7 @@ Item {
             const enteredReduced = find("group-tab-" + addedId)
             compare(enteredReduced.opacity, 1, "reduced skips entering fade")
             compare(Math.abs(transformX("group-tab-" + addedId)), 0, "reduced skips entering offset")
+            wait(120)
             click("group-tab-" + leafId)
             wait(160)
             verify(find("group-view-" + leafId).visible, "reduced leaf slide settles on incoming")
@@ -879,14 +887,24 @@ Item {
             click("pane-menu-p-main")
             tryVerify(() => find("pane-menu-new-group") !== null, 800)
             click("pane-menu-new-group")
-            tryVerify(() => countPrefix("group-tabbar-") === 2, 1200, "group mounted")
+            tryVerify(() => countPrefix("group-tabbar-") === 1, 1200, "group mounted")
+            // A new group starts with one nested pane; split it so closing one pane leaves a sibling.
+            const splitMenu0 = firstPrefix("group-menu-gp-")
+            verify(splitMenu0 !== null, "nested pane menu button exists")
+            mouseClick(splitMenu0, splitMenu0.width / 2, splitMenu0.height / 2)
+            tryVerify(() => find("group-menu-split-down") !== null, 1000)
+            click("group-menu-split-down")
+            tryVerify(() => countPrefix("group-tabbar-") === 2, 1200, "nested pane split")
 
             // Give the first nested pane a second tab so closing it is a multi-tab close.
             const addBtn = firstPrefix("group-add-")
             verify(addBtn !== null, "nested add-tab button exists")
             const paneId = addBtn.objectName.slice("group-add-".length)
             const beforeTabs = countPrefix("group-tab-")
+            console.warn("DBG close beforeTabs=" + beforeTabs + " addBtn=" + addBtn.objectName + " panes=" + countPrefix("group-tabbar-") + " tabs=" + collectPrefix("group-tab-").map(i=>i.objectName).join(","))
             mouseClick(addBtn, addBtn.width / 2, addBtn.height / 2)
+            wait(200)
+            console.warn("DBG close afterTabs=" + countPrefix("group-tab-") + " tabs=" + collectPrefix("group-tab-").map(i=>i.objectName).join(","))
             tryVerify(() => countPrefix("group-tab-") === beforeTabs + 1, 1200, "nested tab added")
             wait(80)
 
@@ -1001,19 +1019,27 @@ Item {
             click("pane-menu-p-main")
             tryVerify(() => find("pane-menu-new-group") !== null, 800)
             click("pane-menu-new-group")
-            tryVerify(() => countPrefix("group-pane-gp-") === 2, 1500, "group starts with two panes")
+            tryVerify(() => countPrefix("group-pane-gp-") === 1, 1500, "group starts with one pane")
             const outerTop = find("pane-p-top")
             verify(outerTop !== null, "outer sibling pane exists")
 
-            const groupMenu = firstPrefix("group-menu-gp-")
+            // Split the single nested pane so fullscreen has a sibling to hide.
+            let groupMenu = firstPrefix("group-menu-gp-")
             verify(groupMenu !== null, "nested pane menu button exists")
+            mouseClick(groupMenu, groupMenu.width / 2, groupMenu.height / 2)
+            tryVerify(() => find("group-menu-split-down") !== null, 1000, "nested pane menu offers split")
+            click("group-menu-split-down")
+            tryVerify(() => countPrefix("group-tabbar-") === 2, 1500, "nested pane split into two")
+
+            groupMenu = firstPrefix("group-menu-gp-")
+            verify(groupMenu !== null, "split nested pane menu button exists")
             mouseClick(groupMenu, groupMenu.width / 2, groupMenu.height / 2)
             tryVerify(() => find("group-pane-menu") !== null, 1000, "nested pane menu opens")
             verify(find("group-menu-fullscreen") !== null, "nested pane menu offers fullscreen")
             click("group-menu-fullscreen")
-            tryVerify(() => countPrefix("group-pane-gp-") === 1, 1200, "other nested panes leave the nested layout")
+            tryVerify(() => countPrefix("group-tabbar-") === 1, 1200, "other nested panes leave the nested layout")
             verify(find("pane-p-top") !== null && find("pane-p-top") === outerTop, "outer sibling pane stays mounted")
-            verify(countPrefix("group-pane-gp-") === 1, "nested group shows one fullscreen pane")
+            verify(countPrefix("group-tabbar-") === 1, "nested group shows one fullscreen pane")
 
             const nestedPane = firstPrefix("group-pane-gp-")
             const groupRoot = firstPrefix("group-content-")
@@ -1021,16 +1047,16 @@ Item {
             verify(nestedPane.width > groupRoot.width * 0.85, "nested pane fills the group width")
 
             keyClick(Qt.Key_Escape)
-            tryVerify(() => countPrefix("group-pane-gp-") === 2, 1500, "Escape exits nested group fullscreen")
+            tryVerify(() => countPrefix("group-tabbar-") === 2, 1500, "Escape exits nested group fullscreen")
 
             const nestedFs = firstPrefix("group-fullscreen-gp-")
             verify(nestedFs !== null, "nested pane header has fullscreen button")
             mouseClick(nestedFs, nestedFs.width / 2, nestedFs.height / 2)
-            tryVerify(() => countPrefix("group-pane-gp-") === 1, 1200, "nested header icon enters fullscreen")
+            tryVerify(() => countPrefix("group-tabbar-") === 1, 1200, "nested header icon enters fullscreen")
             const fullNestedFs = firstPrefix("group-fullscreen-gp-")
             verify(fullNestedFs !== null, "nested fullscreen icon stays available")
             mouseClick(fullNestedFs, fullNestedFs.width / 2, fullNestedFs.height / 2)
-            tryVerify(() => countPrefix("group-pane-gp-") === 2, 1200, "nested header icon exits fullscreen")
+            tryVerify(() => countPrefix("group-tabbar-") === 2, 1200, "nested header icon exits fullscreen")
         }
 
         function test_glassDefaultsAndLookToggles() {
@@ -1152,16 +1178,16 @@ Item {
             tryVerify(() => find("pane-menu-new-group") !== null, 800, "pane menu offers New Group Tab")
             click("pane-menu-new-group")
             tryVerify(() => firstPrefix("group-content-") !== null, 1200, "group content mounts in active tab")
-            tryVerify(() => countPrefix("group-tabbar-") === 2, 1000, "group creates two nested panes")
-            tryVerify(() => countPrefix("group-view-") === 2, 1000, "nested view hosts mounted")
+            tryVerify(() => countPrefix("group-tabbar-") === 1, 1000, "group creates one nested pane")
+            tryVerify(() => countPrefix("group-view-") === 1, 1000, "nested view host mounted")
             compare(find("pane-well-p-main"), null, "outer well is transparent behind active group")
 
             // Nested pane + adds a tab, mounted in the nested view layer.
             const addBtn = firstPrefix("group-add-")
             verify(addBtn !== null, "nested add-tab button exists")
             mouseClick(addBtn, addBtn.width / 2, addBtn.height / 2)
-            tryVerify(() => countPrefix("group-tab-") >= 3, 1200, "nested tab added")
-            tryVerify(() => countPrefix("group-view-") >= 3, 1200, "nested tab view mounted")
+            tryVerify(() => countPrefix("group-tab-") >= 2, 1200, "nested tab added")
+            tryVerify(() => countPrefix("group-view-") >= 2, 1200, "nested tab view mounted")
 
             // Nested tab keyboard navigation: Arrow/Home/End activate sibling nested tabs.
             const groupTabs = collectPrefix("group-tab-").filter((t) => {
@@ -1392,12 +1418,51 @@ Item {
             verify(find("tabbar-p-main") !== null, "dissolved panes start grouped")
         }
 
-        function test_crossBoundaryTabDragIntoAndOutOfGroup() {
-            // Create a group in p-main (active Group tab with two nested panes).
+        function test_nestedAltTabMoveFlattened() {
+            click("tab-v-main")
             click("pane-menu-p-main")
             tryVerify(() => find("pane-menu-new-group") !== null, 800)
             click("pane-menu-new-group")
-            tryVerify(() => countPrefix("group-tabbar-") === 2, 1200, "group mounted")
+            tryVerify(() => countPrefix("group-tabbar-") === 1, 1200, "group mounted")
+            const addBtn = firstPrefix("group-add-")
+            verify(addBtn !== null, "nested add-tab exists")
+            mouseClick(addBtn, addBtn.width / 2, addBtn.height / 2)
+            tryVerify(() => countPrefix("group-tab-") >= 2, 1200, "nested tabs ready")
+
+            // Cross-boundary flattened move is covered by horizon-flattened-tab-move.test.mjs; Qt smoke
+            // drags an outer tab into the nested strip then confirms Alt+,/. reorders there.
+            const dragTab = find("tab-v-top")
+            verify(dragTab !== null, "outer v-top tab exists")
+            const targetPane = firstPrefix("group-pane-gp-")
+            verify(targetPane !== null, "nested pane exists")
+            const start = dragTab.mapToItem(stage, dragTab.width / 2, dragTab.height / 2)
+            const dest = targetPane.mapToItem(stage, targetPane.width / 2, targetPane.height / 2 + 20)
+            mousePress(dragTab, dragTab.width / 2, dragTab.height / 2)
+            mouseMove(stage, dest.x, dest.y)
+            wait(60)
+            mouseRelease(stage, dest.x, dest.y)
+            tryVerify(() => find("group-tab-v-top") !== null, 1500, "v-top in nested strip before Alt+,/. chord")
+
+            const strip = firstPrefix("group-tabs-")
+            const before = nestedTabsIn(strip).map((t) => t.objectName.slice("group-tab-".length)).join(",")
+            const nestedTab = find("group-tab-v-top")
+            verify(nestedTab !== null, "nested v-top tab exists")
+            nestedTab.forceActiveFocus()
+            wait(40)
+            keyUntil(Qt.Key_Period, Qt.AltModifier, () => {
+                const after = nestedTabsIn(strip).map((t) => t.objectName.slice("group-tab-".length)).join(",")
+                return after !== before
+            })
+            const afterOrder = nestedTabsIn(strip).map((t) => t.objectName.slice("group-tab-".length)).join(",")
+            verify(afterOrder !== before, "Alt+. reorders tabs in nested strip: " + before + " -> " + afterOrder)
+        }
+
+        function test_crossBoundaryTabDragIntoAndOutOfGroup() {
+            // Create a group in p-main (active Group tab with one nested pane).
+            click("pane-menu-p-main")
+            tryVerify(() => find("pane-menu-new-group") !== null, 800)
+            click("pane-menu-new-group")
+            tryVerify(() => countPrefix("group-tabbar-") === 1, 1200, "group mounted")
 
             // Drag Preview (v-top) from outer p-top into the first nested pane center.
             const dragTab = find("tab-v-top")
@@ -1877,7 +1942,7 @@ Item {
             click("pane-menu-p-main")
             tryVerify(() => find("pane-menu-new-group") !== null, 800)
             click("pane-menu-new-group")
-            tryVerify(() => countPrefix("group-tabbar-") === 2, 1200, "group mounted")
+            tryVerify(() => countPrefix("group-tabbar-") === 1, 1200, "group mounted")
 
             const dragTab = find("tab-v-top")
             verify(dragTab !== null, "outer v-top tab exists")
@@ -1915,7 +1980,7 @@ Item {
             tryVerify(() => find("pane-menu-new-group") !== null, 800)
             click("pane-menu-new-group")
             tryVerify(() => countPrefix("group-content-") === 1, 1200, "outer group mounted")
-            compare(countPrefix("group-pane-gp-"), 2)
+            compare(countPrefix("group-pane-gp-"), 1)
 
             // Create a second group inside the first nested pane via its ⋯ menu (rendered through portal).
             const nestedMenuBtn = firstPrefix("group-menu-gp-")
@@ -1924,8 +1989,8 @@ Item {
             tryVerify(() => find("group-pane-menu") !== null, 1000, "nested pane menu opens in portal")
             click("group-menu-new-group")
             tryVerify(() => countPrefix("group-content-") === 2, 1500, "nested group mounted recursively")
-            tryVerify(() => countPrefix("group-pane-gp-") >= 4, 1200, "deep panes rendered")
-            tryVerify(() => countPrefix("group-view-") >= 4, 1200, "leaf views flattened for all depths")
+            tryVerify(() => countPrefix("group-pane-gp-") >= 2, 1200, "deep panes rendered")
+            tryVerify(() => countPrefix("group-view-") >= 2, 1200, "leaf views flattened for all depths")
 
             // The nested group's own pane menu can add a tab through the portal at depth 2.
             const deepMenuBtn = lastShownPrefix("group-menu-gp-")
@@ -1957,7 +2022,8 @@ Item {
             click("group-menu-close")
             tryVerify(() => find("confirm-close-dialog") !== null, 800, "multi-tab host close asks to confirm")
             click("confirm-close-action")
-            tryVerify(() => countPrefix("group-content-") === 1, 1500, "closing host pane pruned nested group")
+            // The outer group holds a single nested pane; closing its host pane dissolves the group.
+            tryVerify(() => countPrefix("group-content-") === 0, 1500, "closing host pane pruned nested group")
             verify(find("group-content-" + innerGroupId) === null, "inner group content unmounted")
         }
 
@@ -2508,7 +2574,7 @@ Item {
             click("pane-menu-p-bot")
             tryVerify(() => find("pane-menu-new-group") !== null, 800)
             click("pane-menu-new-group")
-            tryVerify(() => countPrefix("group-tabbar-") === 2, 1200, "group mounted")
+            tryVerify(() => countPrefix("group-tabbar-") === 1, 1200, "group mounted")
 
             // Move v-notes (Pages sidebar) from outer p-main into the first nested pane.
             const dragTab = find("tab-v-notes")

@@ -173,7 +173,9 @@ function qmlTargets(qmlFile, functions) {
 	const caseName = qmlCaseName(qmlFile);
 	return functions.map((f) => {
 		const clean = f.replace(/\(\)$/, '');
-		return clean.includes('::') ? clean : `${caseName}::${clean}`;
+		if (clean.includes('::')) return clean;
+		const fn = clean.startsWith('test_') ? clean : `test_${clean}`;
+		return `${caseName}::${fn}`;
 	});
 }
 
