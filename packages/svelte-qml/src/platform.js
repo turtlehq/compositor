@@ -539,14 +539,19 @@ export async function httpRequest(opts = {}) {
 	const headers = opts.headers && typeof opts.headers === 'object' ? opts.headers : {};
 	const body = opts.body ?? null;
 	const timeoutMs = Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : 8000;
+	const outerSignal = opts.signal && typeof opts.signal.addEventListener === 'function' ? opts.signal : null;
 	if (!url) {
 		return { ok: false, status: 0, text: '', json: null, error: 'Missing request URL' };
+	}
+	if (outerSignal && outerSignal.aborted) {
+		return { ok: false, status: 0, text: '', json: null, error: 'Request aborted' };
 	}
 
 	if (typeof XMLHttpRequest === 'function') {
 		return new Promise((resolve) => {
 			let settled = false;
 			let timer = null;
+			let abortHandler = null;
 			const xhr = new XMLHttpRequest();
 			const finish = (result) => {
 				if (settled) return;
@@ -555,8 +560,18 @@ export async function httpRequest(opts = {}) {
 					clearTimeout(timer);
 					timer = null;
 				}
+				if (abortHandler && outerSignal) outerSignal.removeEventListener('abort', abortHandler);
 				resolve(result);
 			};
+			if (outerSignal) {
+				abortHandler = () => {
+					try {
+						xhr.abort();
+					} catch {}
+					finish({ ok: false, status: 0, text: '', json: null, error: 'Request aborted' });
+				};
+				outerSignal.addEventListener('abort', abortHandler, { once: true });
+			}
 			xhr.onreadystatechange = () => {
 				if (xhr.readyState !== 4) return;
 				const status = Number(xhr.status) || 0;
@@ -615,14 +630,27 @@ export async function httpRequest(opts = {}) {
 		return { ok: false, status: 0, text: '', json: null, error: 'No HTTP transport available' };
 	}
 
-	const controller = typeof AbortController === 'function' && timeoutMs > 0 ? new AbortController() : null;
-	const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+	const controller = typeof AbortController === 'function' && (timeoutMs > 0 || outerSignal) ? new AbortController() : null;
+	const timer = controller && timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+	let detachAbort = null;
+	let signal = controller ? controller.signal : outerSignal || undefined;
+	if (outerSignal && controller) {
+		if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
+			signal = AbortSignal.any([controller.signal, outerSignal]);
+		} else if (timeoutMs > 0) {
+			const onAbort = () => controller.abort();
+			outerSignal.addEventListener('abort', onAbort, { once: true });
+			detachAbort = () => outerSignal.removeEventListener('abort', onAbort);
+		} else {
+			signal = outerSignal;
+		}
+	}
 	try {
 		const res = await fetch(url, {
 			method,
 			headers,
 			body: method === 'GET' || method === 'HEAD' || body === null ? undefined : body,
-			signal: controller ? controller.signal : undefined
+			signal
 		});
 		const text = await res.text();
 		return {
@@ -637,9 +665,10 @@ export async function httpRequest(opts = {}) {
 			status: 0,
 			text: '',
 			json: null,
-			error: err instanceof Error ? err.message : String(err)
+			error: outerSignal && outerSignal.aborted ? 'Request aborted' : err instanceof Error ? err.message : String(err)
 		};
 	} finally {
 		if (timer !== null) clearTimeout(timer);
+		if (detachAbort) detachAbort();
 	}
 }

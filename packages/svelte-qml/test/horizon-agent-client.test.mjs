@@ -7,6 +7,8 @@ import {
   clearAgentUrl,
   createAgentTransport,
   createOllamaTransport,
+  OLLAMA_MAX_STEPS,
+  OLLAMA_STEP_LIMIT_NOTICE,
   resolveAgentConfig,
   runLocalSlashCommand,
   saveAgentUrl
@@ -366,6 +368,184 @@ test('createOllamaTransport auto-runs read tools and gates mutating stage tools 
   transport.answer(qPart.id, { decision: 'approve' })
   await waitFor(() => events.some((e) => e.type === 'message' && e.message.parts.some((p) => p.text === 'Applied coding desk!')))
   assert.equal(appliedPreset, 'coding')
+})
+
+test('createOllamaTransport settles every tool call in a batch with matching tool messages', async () => {
+  const executed = []
+  const stageBus = {
+    getSnapshot: () => ({ activeDesk: 0, desks: [{ root: { tabs: [] } }], deskNames: ['Workspace 1'], stageRevision: 1 }),
+    runCommand: (cmd, args) => {
+      executed.push({ cmd, args })
+      return { ok: true, data: { ok: true } }
+    }
+  }
+  const chatBodies = []
+  let chatCalls = 0
+  const requestFn = async ({ url, body }) => {
+    if (url.endsWith('/api/tags')) {
+      return { ok: true, status: 200, json: { models: [{ name: 'gemma4:e2b' }] } }
+    }
+    if (url.endsWith('/api/chat')) {
+      chatCalls += 1
+      chatBodies.push(JSON.parse(body))
+      if (chatCalls === 1) {
+        return {
+          ok: true,
+          status: 200,
+          json: {
+            message: {
+              role: 'assistant',
+              content: '',
+              tool_calls: [
+                { function: { name: 'entity_resolve', arguments: { query: '@Horizon' } } },
+                { function: { name: 'desk_apply_recipe', arguments: '{"preset":"coding"}' } },
+                { function: { name: 'entity_open', arguments: { uri: 'trellis://entity/one' } } }
+              ]
+            }
+          }
+        }
+      }
+      return { ok: true, status: 200, json: { message: { role: 'assistant', content: 'All set.' } } }
+    }
+    return { ok: false, status: 404, error: 'Not found' }
+  }
+
+  const events = []
+  const transport = createOllamaTransport({ stageBus, requestFn })
+  await transport.start((ev) => events.push(ev))
+  transport.send('Rearrange and open one')
+
+  const pendingIds = () => {
+    const ids = []
+    for (const e of events) {
+      if (e.type !== 'message' || !e.message) continue
+      for (const p of e.message.parts || []) {
+        if (p.type === 'questionnaire' && p.status === 'pending') ids.push(p.id)
+      }
+    }
+    return [...new Set(ids)]
+  }
+
+  await waitFor(() => pendingIds().length === 1)
+  const firstQ = pendingIds()[0]
+  transport.answer(firstQ, { decision: 'approve' })
+  await waitFor(() => {
+    const parts = events.filter((e) => e.type === 'message' && e.message && e.message.parts).at(-1).message.parts
+    return parts.some((p) => p.type === 'questionnaire' && p.status === 'approved') &&
+      parts.some((p) => p.type === 'questionnaire' && p.status === 'pending')
+  })
+  const pending = events.filter((e) => e.type === 'message' && e.message && e.message.parts).at(-1).message.parts
+    .find((p) => p.type === 'questionnaire' && p.status === 'pending')
+  transport.answer(pending.id, { decision: 'deny' })
+  await waitFor(() => events.some((e) => e.type === 'message' && e.message && e.message.parts.some((p) => p.text === 'All set.')))
+
+  assert.equal(executed.filter((x) => x.cmd === 'desk.applyRecipe').length, 1, 'approved call ran once')
+  assert.equal(executed.filter((x) => x.cmd === 'entity.open').length, 0, 'denied call did not mutate')
+
+  const second = chatBodies[1]
+  assert.ok(second, 'a follow-up request was sent after the batch settled')
+  const toolMessages = second.messages.filter((m) => m.role === 'tool')
+  assert.equal(toolMessages.length, 3, 'one tool reply per tool_call')
+  assert.ok(toolMessages.every((m) => typeof m.content === 'string' && m.content.length > 0))
+  assert.ok(toolMessages.some((m) => m.name === 'entity_open' && /declined/.test(m.content)))
+})
+
+test('createOllamaTransport caps the tool loop with a wrap-up notice', async () => {
+  const stageBus = {
+    getSnapshot: () => ({ activeDesk: 0, desks: [{ root: { tabs: [] } }], deskNames: ['Workspace 1'], stageRevision: 0 }),
+    runCommand: () => ({ ok: true, data: {} })
+  }
+  let chatCalls = 0
+  const requestFn = async ({ url }) => {
+    if (url.endsWith('/api/tags')) return { ok: true, status: 200, json: { models: [{ name: 'gemma4:e2b' }] } }
+    chatCalls += 1
+    return {
+      ok: true,
+      status: 200,
+      json: {
+        message: {
+          role: 'assistant',
+          content: '',
+          tool_calls: [{ function: { name: 'stage_snapshot', arguments: {} } }]
+        }
+      }
+    }
+  }
+  const events = []
+  const transport = createOllamaTransport({ stageBus, requestFn })
+  await transport.start((ev) => events.push(ev))
+  await transport.send('loop forever')
+
+  assert.equal(chatCalls, OLLAMA_MAX_STEPS)
+  const lastMessage = events.filter((e) => e.type === 'message' && e.message).at(-1).message
+  assert.ok(lastMessage.parts.some((p) => p.text === OLLAMA_STEP_LIMIT_NOTICE))
+  assert.equal(events.at(-1).status, 'ready')
+})
+
+test('createOllamaTransport cancel aborts in-flight requests and never mutates after cancel', async () => {
+  for (const mode of ['inflight', 'pending-approval']) {
+    let mutated = false
+    const stageBus = {
+      getSnapshot: () => ({ activeDesk: 0, desks: [{ root: { tabs: [] } }], deskNames: ['Workspace 1'], stageRevision: 0 }),
+      runCommand: () => {
+        mutated = true
+        return { ok: true, data: {} }
+      }
+    }
+    const bodies = []
+    let gate = null
+    let calls = 0
+    const requestFn = async ({ url, body, signal }) => {
+      if (url.endsWith('/api/tags')) return { ok: true, status: 200, json: { models: [{ name: 'gemma4:e2b' }] } }
+      calls += 1
+      bodies.push(JSON.parse(body))
+      const toolReply = {
+        ok: true,
+        status: 200,
+        json: {
+          message: {
+            role: 'assistant',
+            content: '',
+            tool_calls: [{ function: { name: 'desk_apply_recipe', arguments: { preset: 'coding' } } }]
+          }
+        }
+      }
+      if (mode === 'inflight' && calls === 1) {
+        gate = { signal }
+        return await new Promise((resolve) => {
+          gate.resolve = () => resolve(toolReply)
+        })
+      }
+      if (mode === 'pending-approval' && calls === 1) return toolReply
+      return { ok: true, status: 200, json: { message: { role: 'assistant', content: 'Stopped.' } } }
+    }
+    const events = []
+    const transport = createOllamaTransport({ stageBus, requestFn })
+    await transport.start((ev) => events.push(ev))
+    const pending = transport.send('apply coding')
+    await waitFor(() => (mode === 'inflight' ? gate && gate.signal : events.some((e) => e.type === 'status' && e.status === 'awaiting-input')))
+    transport.cancel()
+    assert.equal(events.at(-1).status, 'ready')
+    if (mode === 'inflight') {
+      assert.equal(gate.signal.aborted, true, 'in-flight request signal aborted')
+      gate.resolve()
+    }
+    await pending
+    await new Promise((r) => setTimeout(r, 20))
+    assert.equal(mutated, false, `${mode}: cancelled turn must not mutate`)
+    await transport.send('next')
+    const messages = bodies.at(-1).messages
+    const toolMsgs = messages.filter((m) => m.role === 'tool')
+    if (mode === 'inflight') {
+      assert.equal(toolMsgs.length, 0)
+      assert.ok(
+        !messages.some((m) => m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0),
+        'cancelled in-flight reply is never committed to history'
+      )
+    } else {
+      assert.ok(toolMsgs.some((m) => /cancelled/.test(m.content)), `${mode}: history keeps a tool reply for the cancelled call`)
+    }
+  }
 })
 
 async function waitFor(predicate, timeoutMs = 2000) {

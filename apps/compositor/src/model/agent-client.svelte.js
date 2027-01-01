@@ -505,6 +505,25 @@ const OLLAMA_TOOLS = [
 ]
 
 const READ_ONLY_OLLAMA_TOOLS = { stage_snapshot: true, entity_resolve: true }
+const GATED_OLLAMA_TOOLS = {
+  desk_apply_recipe: true,
+  entity_open: true,
+  formula_set: true,
+  stage_undo: true
+}
+
+export const OLLAMA_MAX_STEPS = 6
+export const OLLAMA_STEP_LIMIT_NOTICE =
+  `Stopped after ${OLLAMA_MAX_STEPS} tool steps so the turn stays bounded. Ask me to continue if you want more.`
+
+function ollamaResultText(result) {
+  if (typeof result === 'string') return result
+  try {
+    return JSON.stringify(result)
+  } catch {
+    return String(result)
+  }
+}
 
 function executeOllamaTool(name, args, stageBus) {
   if (!stageBus) return { ok: false, result: 'Stage command bus unavailable' }
@@ -535,9 +554,15 @@ function executeOllamaTool(name, args, stageBus) {
   }
   const cmd = map[name]
   if (!cmd) return { ok: false, result: `Unknown tool "${name}"` }
-  const res = stageBus.runCommand(cmd, args || {}, { actor: 'ollama', origin: 'agent-pane' })
-  if (!res.ok) return { ok: false, result: res.error?.message || `Command ${cmd} failed` }
-  return { ok: true, result: JSON.stringify(res.data ?? { ok: true }) }
+  try {
+    const res = stageBus.runCommand(cmd, args || {}, { actor: 'ollama', origin: 'agent-pane' })
+    if (!res || !res.ok) {
+      return { ok: false, result: (res && res.error && res.error.message) || `Command ${cmd} failed` }
+    }
+    return { ok: true, result: JSON.stringify(res.data ?? { ok: true }) }
+  } catch (error) {
+    return { ok: false, result: `Command ${cmd} failed: ${error?.message || error}` }
+  }
 }
 
 /**
@@ -559,6 +584,7 @@ export function createOllamaTransport({
   let uiMessages = []
   let history = [{ role: 'system', content: OLLAMA_SYSTEM_PROMPT }]
   let pendingApproval = null
+  let activeTurn = null
 
   function emitUiMessage(msg) {
     let idx = -1
@@ -570,96 +596,236 @@ export function createOllamaTransport({
     emit({ type: 'message', message: msg })
   }
 
-  async function runTurn() {
-    if (stopped) return
-    emit({ type: 'status', status: 'streaming', error: null })
-    const res = await requestFn({
+  function newTurn() {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null
+    return { cancelled: false, controller }
+  }
+
+  function cancelTurn(turn) {
+    if (!turn || turn.cancelled) return
+    turn.cancelled = true
+    if (turn.controller) {
+      try {
+        turn.controller.abort()
+      } catch {
+        /* ignore abort failures */
+      }
+    }
+  }
+
+  function turnCancelled(turn) {
+    return stopped || turn.cancelled || (turn.controller !== null && turn.controller.signal.aborted)
+  }
+
+  function waitForDecision(turn, qId) {
+    return new Promise((resolve) => {
+      pendingApproval = { qId, turn, resolve }
+      if (turn.pause) {
+        const notify = turn.pause
+        turn.pause = null
+        notify()
+      }
+    })
+  }
+
+  function settlePending(decision) {
+    if (!pendingApproval) return
+    const cur = pendingApproval
+    pendingApproval = null
+    cur.resolve(decision)
+  }
+
+  async function requestChat(turn, body) {
+    const init = {
       url: `${baseUrl}/api/chat`,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: activeModel,
-        messages: history,
-        tools: OLLAMA_TOOLS,
-        stream: false
-      }),
+      body: JSON.stringify(body),
       timeoutMs: 60000
-    })
-    if (stopped) return
-    if (!res || !res.ok || !res.json || !res.json.message) {
-      emit({
-        type: 'status',
-        status: 'error',
-        error: (res && res.error) || `Ollama request failed (HTTP ${res ? res.status : 0})`
-      })
-      return
     }
+    if (turn.controller) init.signal = turn.controller.signal
+    return requestFn(init)
+  }
 
-    const reply = res.json.message
-    const content = typeof reply.content === 'string' ? reply.content : ''
-    const toolCalls = Array.isArray(reply.tool_calls) ? reply.tool_calls : []
-    history.push({
-      role: 'assistant',
-      content,
-      ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {})
-    })
-
-    const msgId = `ollama-a-${++msgSeq}`
-    const parts = []
-    if (content.trim()) parts.push({ type: 'text', text: content })
-
-    if (toolCalls.length === 0) {
-      if (parts.length === 0) parts.push({ type: 'text', text: '(No response)' })
-      emitUiMessage({ id: msgId, role: 'assistant', parts })
-      emit({ type: 'status', status: 'ready', error: null })
-      return
-    }
-
-    let needsFollowUp = false
-    for (let i = 0; i < toolCalls.length; i++) {
-      const tc = toolCalls[i]
-      const fn = tc && tc.function ? tc.function : {}
-      const name = String(fn.name || 'tool')
-      const args = fn.arguments && typeof fn.arguments === 'object' ? fn.arguments : {}
-      const callId = `ollama-tc-${++msgSeq}`
-      parts.push({ type: 'tool-call', id: callId, toolName: name, args })
-
-      if (READ_ONLY_OLLAMA_TOOLS[name]) {
-        const exec = executeOllamaTool(name, args, stageBus)
-        parts.push({ type: 'tool-result', id: callId, result: exec.result, ...(exec.ok ? {} : { error: exec.result }) })
-        history.push({ role: 'tool', name, content: exec.result })
-        needsFollowUp = true
-      } else {
-        const qId = `ollama-q-${++msgSeq}`
-        parts.push({
-          type: 'questionnaire',
-          id: qId,
-          status: 'pending',
-          items: [
-            {
-              name: 'decision',
-              prompt: `Run ${name.replace(/_/g, ' ')}?`,
-              description: JSON.stringify(args),
-              choices: [
-                { label: 'Approve', value: 'approve' },
-                { label: 'Deny', value: 'deny' }
-              ]
-            }
-          ]
-        })
-        pendingApproval = { qId, msgId, callId, name, args, parts }
-        emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
-        emit({ type: 'status', status: 'awaiting-input', error: null })
-        return
+  function parseToolArgs(raw) {
+    if (raw && typeof raw === 'object') return raw
+    if (typeof raw === 'string' && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed === 'object') return parsed
+      } catch {
+        /* fall through to empty args */
       }
     }
+    return {}
+  }
 
-    emitUiMessage({ id: msgId, role: 'assistant', parts })
-    if (needsFollowUp) {
-      await runTurn()
-    } else {
-      emit({ type: 'status', status: 'ready', error: null })
+  async function runTurn(turn) {
+    if (turnCancelled(turn)) return
+    emit({ type: 'status', status: 'streaming', error: null })
+
+    for (let step = 0; step < OLLAMA_MAX_STEPS; step++) {
+      let res = null
+      try {
+        res = await requestChat(turn, {
+          model: activeModel,
+          messages: history,
+          tools: OLLAMA_TOOLS,
+          stream: false
+        })
+      } catch (error) {
+        if (turnCancelled(turn)) {
+          if (!stopped) emit({ type: 'status', status: 'ready', error: null })
+          activeTurn = null
+          return
+        }
+        emit({
+          type: 'status',
+          status: 'error',
+          error: error && error.message ? String(error.message) : String(error)
+        })
+        activeTurn = null
+        return
+      }
+      if (stopped) {
+        activeTurn = null
+        return
+      }
+      if (turn.cancelled) {
+        emit({ type: 'status', status: 'ready', error: null })
+        activeTurn = null
+        return
+      }
+      if (!res || !res.ok || !res.json || !res.json.message) {
+        emit({
+          type: 'status',
+          status: 'error',
+          error: (res && res.error) || `Ollama request failed (HTTP ${res ? res.status : 0})`
+        })
+        activeTurn = null
+        return
+      }
+
+      const reply = res.json.message
+      const content = typeof reply.content === 'string' ? reply.content : ''
+      const toolCalls = Array.isArray(reply.tool_calls) ? reply.tool_calls : []
+      history.push({
+        role: 'assistant',
+        content,
+        ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {})
+      })
+
+      const msgId = `ollama-a-${++msgSeq}`
+      let parts = []
+      if (content.trim()) parts.push({ type: 'text', text: content })
+
+      if (toolCalls.length === 0) {
+        if (parts.length === 0) parts.push({ type: 'text', text: '(No response)' })
+        emitUiMessage({ id: msgId, role: 'assistant', parts })
+        emit({ type: 'status', status: 'ready', error: null })
+        activeTurn = null
+        return
+      }
+
+      // Register every call first, then settle them in order. Each call ends
+      // with a tool message: Ollama rejects a history whose assistant
+      // tool_calls lack matching tool replies.
+      const calls = []
+      for (let i = 0; i < toolCalls.length; i++) {
+        const tc = toolCalls[i]
+        const fn = tc && tc.function ? tc.function : {}
+        const name = String(fn.name || 'tool')
+        const args = parseToolArgs(fn.arguments)
+        const callId = `ollama-tc-${++msgSeq}`
+        parts = [...parts, { type: 'tool-call', id: callId, toolName: name, args }]
+        calls.push({ name, args, callId })
+      }
+      emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
+
+      let cancelledDuringBatch = false
+      for (let i = 0; i < calls.length; i++) {
+        const call = calls[i]
+        let outcome
+        if (turnCancelled(turn)) {
+          outcome = { ok: false, result: 'Turn cancelled before running.' }
+          cancelledDuringBatch = true
+        } else if (READ_ONLY_OLLAMA_TOOLS[call.name]) {
+          outcome = executeOllamaTool(call.name, call.args, stageBus)
+        } else if (GATED_OLLAMA_TOOLS[call.name]) {
+          const qId = `ollama-q-${++msgSeq}`
+          const qPart = {
+            type: 'questionnaire',
+            id: qId,
+            status: 'pending',
+            items: [
+              {
+                name: 'decision',
+                prompt: `Run ${call.name.replace(/_/g, ' ')}?`,
+                description: JSON.stringify(call.args),
+                choices: [
+                  { label: 'Approve', value: 'approve' },
+                  { label: 'Deny', value: 'deny' }
+                ]
+              }
+            ]
+          }
+          parts = [...parts, qPart]
+          emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
+          emit({ type: 'status', status: 'awaiting-input', error: null })
+          const decision = await waitForDecision(turn, qId)
+          if (stopped) {
+            activeTurn = null
+            return
+          }
+          const approved = decision === 'approve' && !turnCancelled(turn)
+          parts = parts.map((p) => (p.id === qId ? { ...p, status: approved ? 'approved' : 'denied' } : p))
+          if (approved) {
+            outcome = executeOllamaTool(call.name, call.args, stageBus)
+          } else if (turnCancelled(turn) || decision === 'cancel') {
+            outcome = { ok: false, result: 'Turn cancelled before running.' }
+            cancelledDuringBatch = true
+          } else {
+            outcome = {
+              ok: false,
+              result: `The user declined to run ${call.name}. Do not retry it unless they ask.`
+            }
+          }
+        } else {
+          outcome = executeOllamaTool(call.name, call.args, stageBus)
+        }
+
+        if (!outcome || typeof outcome !== 'object') {
+          outcome = { ok: false, result: 'Tool returned no result' }
+        }
+        const text = ollamaResultText(outcome.result)
+        parts = [
+          ...parts,
+          {
+            type: 'tool-result',
+            id: call.callId,
+            result: outcome.result,
+            ...(outcome.ok ? {} : { error: outcome.result })
+          }
+        ]
+        history.push({ role: 'tool', name: call.name, content: text })
+      }
+
+      emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
+      if (cancelledDuringBatch || turnCancelled(turn)) {
+        if (!stopped) emit({ type: 'status', status: 'ready', error: null })
+        activeTurn = null
+        return
+      }
+      if (step === OLLAMA_MAX_STEPS - 1) {
+        parts = [...parts, { type: 'text', text: OLLAMA_STEP_LIMIT_NOTICE }]
+        emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
+        emit({ type: 'status', status: 'ready', error: null })
+        activeTurn = null
+        return
+      }
+      emit({ type: 'status', status: 'streaming', error: null })
     }
+    activeTurn = null
   }
 
   return {
@@ -689,43 +855,41 @@ export function createOllamaTransport({
       const uMsg = { id: uId, role: 'user', parts: [{ type: 'text', text }] }
       emitUiMessage(uMsg)
       history.push({ role: 'user', content: text })
-      await runTurn()
+      const turn = newTurn()
+      activeTurn = turn
+      const finished = runTurn(turn)
+      finished.catch(() => {})
+      const paused = new Promise((resolve) => {
+        turn.pause = resolve
+      })
+      await Promise.race([finished, paused])
       return true
     },
     answer(id, answers) {
-      if (!pendingApproval || pendingApproval.qId !== id || stopped) return
-      const cur = pendingApproval
-      pendingApproval = null
+      if (stopped || !pendingApproval || pendingApproval.qId !== id) return
       const approved = Boolean(answers && answers.decision === 'approve')
-      const nextParts = cur.parts.map((p) =>
-        p.id === id ? { ...p, status: approved ? 'approved' : 'denied' } : p
-      )
-      const exec = approved
-        ? executeOllamaTool(cur.name, cur.args, stageBus)
-        : { ok: false, result: 'Denied by user' }
-      nextParts.push({
-        type: 'tool-result',
-        id: cur.callId,
-        result: exec.result,
-        ...(exec.ok ? {} : { error: exec.result })
-      })
-      emitUiMessage({ id: cur.msgId, role: 'assistant', parts: nextParts })
-      history.push({ role: 'tool', name: cur.name, content: exec.result })
-      void runTurn()
+      settlePending(approved ? 'approve' : 'deny')
     },
     cancel() {
-      pendingApproval = null
-      emit({ type: 'status', status: 'ready', error: null })
+      const turn = activeTurn
+      if (turn) cancelTurn(turn)
+      settlePending('cancel')
+      if (!stopped) emit({ type: 'status', status: 'ready', error: null })
     },
     create() {
-      pendingApproval = null
+      const turn = activeTurn
+      if (turn) cancelTurn(turn)
+      settlePending('cancel')
+      activeTurn = null
       uiMessages = []
       history = [{ role: 'system', content: OLLAMA_SYSTEM_PROMPT }]
       emit({ type: 'snapshot', messages: [], status: 'ready', error: null })
     },
     stop() {
       stopped = true
-      pendingApproval = null
+      const turn = activeTurn
+      if (turn) cancelTurn(turn)
+      settlePending('cancel')
     }
   }
 }
