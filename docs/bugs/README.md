@@ -25,6 +25,7 @@ One file per fixed bug, so agents can learn from each other's mistakes. **Skim t
 | 2026-12-30 | [Horizon light glass sat on the dark solid bed](2026-12-30-horizon-light-glass-black-bed.md) | White-alpha glass needs a same-scheme bed; a black default wallpaper washes light mode and leaves black gutters |
 | 2026-12-30 | [Horizon pin-tab drag missed the workspace after the lens rail landed](2026-12-30-horizon-pin-drag-misses-workspace-after-rail.md) | Drag tests must target mapped workspace coordinates after shell insets move the stage |
 | 2026-12-30 | [Horizon web workspace-slide test missed in-flight transforms](2026-12-30-horizon-web-workspace-slide-locator-evaluate.md) | Sample mid-animation web transforms with `page.evaluate`; locator helpers can wait out the motion |
+| 2026-12-31 | [Qt 6 `MultiEffect` unparented `maskSource` renders alpha=0 and `DEVTOOLS=1` stale import](2026-12-31-qt-multieffect-unparented-masksource-and-devtools-import.md) | Parent `ShaderEffectSource.sourceItem` inside the scene graph so masks don't sample empty; export `./devtools/*` from `@turtle/svelte-qml` |
 
 ## Writing one
 

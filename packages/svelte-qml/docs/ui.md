@@ -36,7 +36,8 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `InputGroup` | `Root`, `Addon` (`align`), `Button`, `Text`, `Input`, `Textarea` |
 | `Field` | `Set`, `Legend` (`variant`: legend, label), `Group`, `Field` (`orientation`, `invalid`), `Content`, `Label`, `Title`, `Description`, `Separator`, `Error` (`errors`) |
 | `Toaster`, `toast` | Sonner-shaped notifications: `toast()`, `.message`, `.success`, `.info`, `.warning`, `.error`, `.loading`, `.dismiss`. `<Toaster position closeButton duration />` |
-| `Resizable` | `PaneGroup` (`direction`, `onLayout`), `Pane` (`defaultSize`, `minSize`, `maxSize`), `Handle` (`withHandle`, `step`) |
+| `Resizable` | `PaneGroup` (`direction`, `onLayout`), `Pane` (`defaultSize`, `minSize`, `maxSize`), `Handle` (`withHandle`, `step`), `Grip` (`src/ui/resizable/Grip.svelte` — reusable gradient resize handle for panes and sidebars) |
+| `PopupMenu` | `src/ui/menu/PopupMenu.svelte` — declarative floating/context menu with `backdrop-blur-2xl backdrop-saturate-150`, optional `<portal>` + scrim catcher, non-truncating single-line rows, and icon/hint/danger styling |
 | `Switch`, `Checkbox` | `bind:checked`; `Checkbox` also has `bind:indeterminate` |
 | `Tabs` | `Root`, `List`, `Trigger`, `Content` |
 | `DropdownMenu`, `ContextMenu`, `Menubar` | `Root`, `Trigger`, `Content`, `Item` (`variant="destructive"`), `CheckboxItem`, `RadioGroup`, `RadioItem`, `Sub`, `SubTrigger`, `SubContent`, `Label`, `Separator`, `Shortcut` |
@@ -156,15 +157,71 @@ As in shadcn, it is a Popover with a Calendar in it. For a date that can be type
 </Sidebar.Provider>
 ```
 
-- `Root`: `collapsible` is offcanvas, icon or none; `variant` is sidebar, floating or inset;
-  `side` is left or right.
-- `Provider`: `width`, `iconWidth` and `mobileWidth` in pixels. Below `mobileBelow` (768) the
-  sidebar becomes a sheet over the page. `shortcut` is `b`, with Cmd or Ctrl.
+- `Root`: `collapsible` is offcanvas, icon or none; `variant` is `sidebar`, `floating`, `inset`, or `glass`;
+  `side` is left or right; `resizable` adds a draggable resize edge using `Resizable.Grip`.
+- `Provider`: bindable `width` (`bind:width`, clamped by `minWidth`/`maxWidth`), plus `iconWidth` and
+  `mobileWidth` in pixels. Below `mobileBelow` (768) the sidebar becomes a sheet over the page.
+  `shortcut` is `b`, with Cmd or Ctrl.
 - Inside it, `useSidebar()` gives `open`, `isMobile`, `toggle()` and `setOpenMobile(false)`.
   The sheet stays open after a choice, as in shadcn; call the last one to close it.
 - Whether it was open isn't remembered. Save it from `onOpenChange`.
 
 `examples/Sidebar.svelte` is a list of chats with search, folding groups and deleting.
+
+## Backdrop blur, filters, and edge masks
+
+Use core Tailwind utility classes in `src/tw.js` (mirrored in `src/web-classes.js` for the browser)
+instead of custom QML effects:
+
+- **Live backdrop blur:** `backdrop-blur-*` (`sm`, `md`, `lg`, `xl`, `2xl`, `3xl`, `[Npx]`). On Qt
+  this uses a portal-aware, scrim-skipping live scene capture (`mapToItem`) with rounded-corner
+  masking parented inside the scene graph so `MultiEffect` renders cleanly behind floating menus,
+  dialogs, and glass sidebars.
+- **Backdrop filters:** `backdrop-saturate-*` and `backdrop-contrast-*`.
+- **Edge-fade masks:** `mask-l-from-[Npx]`, `mask-r-from-[Npx]`, `mask-t-from-[Npx]`,
+  `mask-b-from-[Npx]`, combinable on a single element for dual-edge fades, plus `mask-none` to clear.
+
+Apps must not reach for raw `Qt.*`, `createQmlObject`, `ShaderEffectSource`, `MultiEffect`, or
+`.layer.effect` / `.layer.enabled` — `just verify-static` enforces `max_app_qt_leaks: 0`.
+
+## Declarative contributions (menus & settings)
+
+`@turtle/svelte-qml/contributions.js` provides renderer-agnostic registries (ADR-0019) so domain
+modules declare menu commands and settings schemas as data while the host shell owns one
+`<PopupMenu>`, one `<SettingsDialog>`, persistence, and validation:
+
+- **`createMenuRegistry()`**
+  - `register({ id, region | regions, group, priority, title, when, items }, { replace })` → returns idempotent `dispose()`
+  - `resolve(regionOrChain, ctx, opts)` → `{ title, items }` sorted by `priority` then registration order, with automatic separators between groups/regions and leading/trailing/consecutive separator collapsing
+  - `list(region?)`, `unregister(id)`, `subscribe(fn)`, `clear()`
+- **`createSettingsRegistry()`**
+  - `register({ id, section | sections, fields | schema }, { replace })` → rejects duplicate section IDs or field keys and validates `select` options; returns idempotent `dispose()`
+  - `getSections()`, `getSectionGroups()`, `getSchema({ section, platform })`, `getFieldsForSection(id, opts)`
+  - `getDefaults()` (shallow-cloned arrays/objects), `schemaKeySet()`, `validateValue(key, value)`, `validatePatch(patch, { ignoreUnknown })`, `subscribe(fn)`, `clear()`
+
+```js
+import { createMenuRegistry, createSettingsRegistry } from '@turtle/svelte-qml/contributions.js'
+
+const menuRegistry = createMenuRegistry()
+menuRegistry.register({
+  id: 'editor.tab',
+  region: 'pane.tab',
+  group: 'actions',
+  priority: 10,
+  title: (ctx) => ctx.viewTitle,
+  items: (ctx) => [{ id: 'editor-format', label: 'Format', icon: 'code', onSelect: ctx.format }]
+})
+
+const settingsRegistry = createSettingsRegistry()
+settingsRegistry.register({
+  id: 'editor.settings',
+  section: { id: 'editor', group: 'Apps', label: 'Editor', icon: 'code', order: 200 },
+  fields: [{ key: 'editorFontSize', type: 'number', label: 'Font size', default: 13, min: 10, max: 24 }]
+})
+```
+
+Both registries avoid newer JS methods unsupported by Qt V4 (`.at()`, `.findLast()`, `.flatMap()`,
+`.toSorted()`, `.toReversed()`, `.toSpliced()`, `structuredClone()`).
 
 ## The parts in `src/bits`
 
