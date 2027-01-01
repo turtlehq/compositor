@@ -32,6 +32,8 @@ test('resolveNumericVarToken resolves numeric var(--token[, fallback]) arbitrary
   assert.equal(resolveNumericVarToken('rounded-[var(--missing, 8px)]', el, used), 'rounded-[8px]')
   assert.equal(resolveNumericVarToken('rounded-[10px]', el, used), 'rounded-[10px]')
   assert.equal(resolveNumericVarToken('rounded-[var(--missing)]', el, used), null)
+  // Color utilities like border-[var(--hl-border-subtle)] must NOT be treated as numeric px widths.
+  assert.equal(resolveNumericVarToken('border-[var(--hl-border-subtle)]', el, used), 'border-[var(--hl-border-subtle)]')
 
   assert.ok(used.has('--hl-radius-2'))
   assert.ok(used.has('--hl-gap'))

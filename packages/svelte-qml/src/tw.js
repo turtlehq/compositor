@@ -2590,7 +2590,7 @@ function glassLook(kind, { color = 'transparent', radius = 0, ...next }) {
 	return { tint: color === parseColor('popover') ? 'transparent' : color };
 }
 
-const NUMERIC_VAR_RE = /^((?:rounded(?:-[trblse]{1,2})?|gap(?:-[xy])?|p[xytrbl]?|m[xytrbl]?|w|h|min-w|min-h|max-w|max-h|top|right|bottom|left|inset(?:-[xy])?|border(?:-[trblxy])?)-)\[var\((--[a-zA-Z0-9_-]+)(?:,\s*([^)]+))?\)\]$/;
+const NUMERIC_VAR_RE = /^((?:rounded(?:-[trblse]{1,2})?|gap(?:-[xy])?|p[xytrbl]?|m[xytrbl]?|w|h|min-w|min-h|max-w|max-h|top|right|bottom|left|inset(?:-[xy])?)-)\[var\((--[a-zA-Z0-9_-]+)(?:,\s*([^)]+))?\)\]$/;
 
 /** Resolve numeric arbitrary `var(--token[, fallback])` tokens (e.g. `rounded-[var(--hl-radius-2)]` or `min-w-[var(--bits-select-anchor-width)]`). */
 export function resolveNumericVarToken(base, element, keys = themeKeys) {
