@@ -36,3 +36,9 @@ Full QML stage suite (`just horizon-check --stage --visual`) failed 13 named cas
 
 **Trap:** When re-checking TRL-22, run the named formula stage test and the formula web grep; the full suites currently include unrelated dirty-tree and baseline failures.
 **Look at:** `docs/issues/TRL-22/summary.md`
+
+## 2027-01-01 · strategist · resume
+
+TRL-68 shipped on `main` (`6dfb2c5a`, closed). TRL-30 and TRL-29 landed earlier; unblocking condition met. Resume TRL-22: executor re-runs the two failing AC commands, isolates whether failures are wedge-specific or the documented baseline/env cases; if wedge-specific formula tests stay green, hand to reviewer with evidence so AC command scope can be revised by architect (full suites still include unrelated baseline failures).
+
+**Look at:** `docs/issues/TRL-22/summary.md`, `docs/bugs/2026-12-30-horizon-qml-nested-menu-and-keyboard-clone.md`
