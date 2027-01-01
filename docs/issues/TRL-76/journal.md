@@ -54,3 +54,9 @@ Reviewed turtleos commit `dcc08eaf` (9 owned package files only; unrelated `scri
 Acknowledged REVIEW: PASS (review child TRL-79, handoff TRL-80). Graph triage: TRL-76 6/6 AC queue, TRL-74 proposal queue, TRL-73 epic backlog, TRL-3 queue as dogfood target, TRL-60 remains paused by human decision. No open lanes for TRL-76.
 
 **Recommend:** Ship TRL-76 now (close TRL-76 and TRL-74, record milestone), then advance to next wedge B: minimal chat run visibility designed against the fixed `LaneRunEvent` shapes, with dogfood TRL-3 through the headless runner as the validation step.
+
+## 2027-01-01 — strategist · ship (pathway A)
+
+Shipped TRL-76 on pathway A: review child TRL-79 PASS, all 6 AC green, no unrun e2e or manual gate, no lane bound to TRL-76. Closed TRL-76, parent proposal TRL-74, and review child TRL-79. Created milestone `Ship: TRL-76: headless lane runner v0`. Implementation remains committed on turtleos `main` (`dcc08eaf`).
+
+Next wedge B: TRL-81 Proposal: minimal chat run visibility for lane runs (`proposal,needs-design`, parent TRL-73), handed to Designer via TRL-82. Validation target is a live dogfood run of turtleui TRL-3 through the headless lane runner. TRL-60 remains paused by human decision.
