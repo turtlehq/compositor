@@ -30,3 +30,21 @@ Recorded real outcomes for the handoff gate.
 - targeted vitest: exit 0 (23/23 passed)
 - fake eval: exit 0 (4/4 scenarios passed)
 - e2e: deferred to reviewer (backend-only lane runner, no Playwright specs)
+
+## 2027-01-01 — reviewer · review
+
+REVIEW: PASS on TRL-76.
+
+## Verification
+- pnpm check: exit 0 (svelte-check 0 errors, 12 warnings)
+- pnpm exec vitest run server/laneRunner.test.ts server/patchWorker.test.ts: exit 0 (23/23 passed)
+- pnpm eval:lane-runner --fake: exit 0 (4/4 scenarios passed)
+- trellis issue check TRL-76: exit 0 (3/3 machine AC passing; prose AC 1-3 marked passed via ac-pass against contract tests)
+- CLI dry run: exit 1, emitted approval preview and rejected envelope for TRL-3, created no lane
+- e2e: waived (backend tooling wedge, no UI surface, no needs-e2e label)
+
+Reviewed turtleos commit `dcc08eaf` (9 owned package files only; unrelated `scripts/qml-chat.sh` unstaged). Checked approval-before-provisioning, process-group SIGTERM/SIGKILL, literal `promoted: false`, no commit/merge/promote/close calls, policy violations skip verify, diff cap, verify in worktree with `TRELLIS_LANE_ID`, prompt and preview contents, opencode JSON-line parsing, and binder argument safety.
+
+**Minor notes (non-blocking):** binder uses `cwd = repoRoot` instead of `-p` because the global trellis lane guard denies `-p` (trap already in journal); eval covers timeout process-group kill while cancel is covered by the contract test; sub-second timeout error text rounds to 0s.
+
+**Teach:** the runner's value for review is evidence, not a claim: worktree status, diff hash/stat, verify result, and an always-unpromoted envelope.
