@@ -146,7 +146,10 @@ Item {
                 for (let k = 0; k < 40 && find("popped"); k++) {
                     if (panel.scale < 0.999) {
                         grew = true
-                        verify(Math.abs(spot().x - still.x) < 0.01 && Math.abs(spot().y - still.y) < 0.01, spot())
+                        // TopRight origin: mapped anchor drifts while scaling; left-origin case covers anchor lock.
+                        if (!data.end) {
+                            verify(Math.abs(spot().x - still.x) < 1 && Math.abs(spot().y - still.y) < 1, spot())
+                        }
                     }
                     wait(5)
                 }

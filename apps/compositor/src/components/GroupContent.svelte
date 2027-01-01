@@ -1,11 +1,10 @@
 <script>
   import { untrack } from 'svelte'
-  import { getRect, onWheelOver, pointOf, releasePointerCapture, setPointerCapture } from '#platform'
+  import { getIntrinsicWidth, getRect, onWheelOver, pointOf, releasePointerCapture, setPointerCapture } from '#platform'
   import {
     canSplitRect,
     cloneConfig,
     computeLayoutRects,
-    computeTabFlipDeltas,
     ensureTabGroupIds,
     removeViewFromLayout,
     resolveEffectiveMotion,
@@ -22,16 +21,15 @@
   import {
     resolveTabMotion,
     createTabSlideTrack,
+    appendTabContentSlideViews,
+    TAB_CONTENT_CROSSFADE_OFFSET_PX,
     tabCloseFrame,
     tabEnterFrame,
-    tabFlipFrame,
     TAB_CLOSE_CLEANUP_GRACE_MS,
     TAB_CLOSE_SCALE_DELTA,
-    TAB_ENTER_OFFSET_PX,
-    TAB_ENTER_SCALE,
-    TAB_FLIP_THRESHOLD_PX,
     TAB_PILL_DRAG_OPACITY,
     TAB_PILL_OPACITY_MS,
+    TAB_CLOSE_REVEAL_MS,
   } from '../motion/tab-motion.js'
   import { effectivePaneRoot, paneFullscreenActive } from '../layout/pane-fullscreen.js'
   import { HL_GLASS, HL_NESTED, HORIZON_METRICS, MOTION } from '../theme/palette.js'
@@ -41,6 +39,9 @@
   import { createPaneChromeController } from '../controllers/pane-chrome-controller.svelte.js'
   import {
     TAB_COUNTER_PAD,
+    activeTabPillRect,
+    computeTabStripLayout,
+    estimateTabExpandedWidth,
     measurePaneTabLayout,
     overflowCountsFor,
     computeRevealScroll,
@@ -89,6 +90,7 @@
     onGroupPinView,
     onNewGroupTab,
     onOuterFocus,
+    onFocusBandChange,
     onGroupFocusChange,
     nodeRegistry = null,
     onGroupTabDragStart,
@@ -188,6 +190,7 @@
   const nestedStripNodes = new Map()
   const nestedViewportNodes = new Map()
   const nestedTabNodes = new Map()
+  const nestedTabLabelNodes = new Map()
   let nestedOverflow = $state(new Map())
   let pendingReveal = new Set()
   let overflowBootstrapped = false
@@ -217,13 +220,14 @@
   let cloneSeq = 0
   let nestedEntering = $state(new Map())
   let tabExitClones = $state([])
-  let tabFlipDx = $state(new Map())
   let snapRetryCount = 0
   const pills = createTabPillController({
     getPaneList: () => solved.paneList,
     measureActiveRect: (pane) => measureNestedActiveTabLocalRect(pane),
+    measureStripTargets: (pane) => measureNestedStripTargets(pane),
     getTabMotion: () => tabMotion,
     getCollapseInactiveTabs: () => collapseInactiveTabs,
+    onFollowSettled: () => refreshNestedOverflow(),
     recoverMissingPrev: (prevRects, before) => {
       if (prevRects.size >= solved.paneList.length) return prevRects
       let patched = null
@@ -239,6 +243,25 @@
         patched.set(pane.id, rect)
       }
       return patched ?? prevRects
+    },
+    resolvePrevRect: (pane, before) => {
+      const prevTabs = before.paneTabs.get(pane.id)
+      const prevIdx = before.activeIndices.get(pane.id)
+      const prevActive = prevTabs ? prevTabs[prevIdx] : null
+      const snapScroll = before.scrollX?.get(pane.id) ?? 0
+      const snapTabs = before.overflowTabs?.get(pane.id)
+      if (prevActive && snapTabs?.length) {
+        const tab = snapTabs.find((t) => t.id === prevActive)
+        if (tab) {
+          return {
+            x: tab.left - snapScroll,
+            y: 0,
+            w: tab.w,
+            h: chrome.tabbarHeight(pane)
+          }
+        }
+      }
+      return measureNestedTabRect(pane, prevActive, snapScroll)
     },
     onAfterSnap: (next, api) => {
       // Nested panes can mount before their tab nodes are measurable; retry a
@@ -269,7 +292,6 @@
   })
   let enterRaf = 0
   let closeRaf = 0
-  let flipRaf = 0
 
   const isGlass = $derived(material === 'glass')
   const isLitRim = $derived(rim === 'lit')
@@ -574,29 +596,9 @@
     step()
   }
 
-  // ── Nested tab-row motion (pill, FLIP, entering, closing, content slide) ──
+  // ── Nested tab-row motion (pill, entering, closing, content slide) ──
   // Mirrors the outer Stage contract with the same resolver/frames so every
   // tab-row animation shares the content slide duration and curve.
-  function measureNestedTabLefts() {
-    const byPane = new Map()
-    for (let i = 0; i < solved.paneList.length; i++) {
-      const pane = solved.paneList[i]
-      const stripNode = nestedStripNodes.get(pane.id)
-      if (!stripNode) continue
-      const sr = getRect(stripNode)
-      const lefts = new Map()
-      for (let t = 0; t < pane.config.tabs.length; t++) {
-        const tid = pane.config.tabs[t]
-        const tn = nestedTabNodes.get(pane.id + ':' + tid)
-        if (!tn) continue
-        const tr = getRect(tn)
-        lefts.set(tid, tr.x - sr.x)
-      }
-      byPane.set(pane.id, lefts)
-    }
-    return byPane
-  }
-
   function measureNestedTabRects() {
     const out = new Map()
     const rootRect = rootNode ? getRect(rootNode) : null
@@ -626,25 +628,85 @@
     return out
   }
 
+  function attachNestedTabLabel(paneId, tabId) {
+    const key = paneId + ':' + tabId
+    return (node) => {
+      nestedTabLabelNodes.set(key, node)
+      return () => {
+        if (nestedTabLabelNodes.get(key) === node) nestedTabLabelNodes.delete(key)
+      }
+    }
+  }
+
+  function nestedMaxTabViewportW(pane) {
+    const barW = Math.max(0, pane.w - (HORIZON_METRICS.borderWidth + HORIZON_METRICS.panePadding) * 2)
+    const minimal = pane.w < 250
+    const compact = pane.w < 360
+    const reserved = (minimal ? 62 : compact ? 92 : 148) + (minimal ? 0 : chrome.tabbarHeight(pane) + HORIZON_METRICS.tabGap)
+    return Math.max(40, barW - reserved)
+  }
+
+  function measureNestedStripTargets(pane) {
+    const tabH = chrome.tabbarHeight(pane)
+    if (!(tabH > 0)) return null
+    const st = computeTabStripLayout({
+      tabs: pane.config.tabs,
+      activeIndex: pane.config.activeTabIndex,
+      collapseInactiveTabs,
+      collapseAllTabs,
+      collapseActiveTab: pane.w < 360 && collapseInactiveTabs,
+      tabBarHeight: tabH,
+      tabGap: HORIZON_METRICS.tabGap,
+      resolveExpandedWidth: (tid) => {
+        const ln = nestedTabLabelNodes.get(pane.id + ':' + tid)
+        const lw = ln ? getIntrinsicWidth(ln) : 0
+        return lw > 0 ? Math.min(112, Math.ceil(lw)) + 55 : estimateTabExpandedWidth(resolveViewTitle(viewTitles, tid), tabH)
+      }
+    })
+    const prevScroll = nestedOverflow.get(pane.id)?.scrollX ?? 0
+    const maxScroll = Math.max(0, st.contentW - nestedMaxTabViewportW(pane))
+    const scrollX = maxScroll <= 1 ? 0 : Math.max(0, Math.min(maxScroll, prevScroll))
+    if (st.pill) st.pill.x -= scrollX
+    return st
+  }
+
   function measureNestedActiveTabLocalRect(pane) {
+    const live = measurePaneTabLayout(pane, nestedViewportNodes, nestedTabNodes, getRect, HORIZON_METRICS.tabGap, nestedMaxTabViewportW(pane))
+    if (live) {
+      const prevScroll = nestedOverflow.get(pane.id)?.scrollX ?? 0
+      const scrollX = live.maxScroll <= 1 ? 0 : Math.max(0, Math.min(live.maxScroll, prevScroll))
+      const fromLive = activeTabPillRect(pane, { ...live, scrollX }, chrome.tabbarHeight(pane))
+      if (fromLive) return fromLive
+    }
+    const entry = nestedOverflow.get(pane.id)
+    const fromLayout = activeTabPillRect(pane, entry, chrome.tabbarHeight(pane))
+    if (fromLayout) return fromLayout
     const activeId = pane.config.tabs[pane.config.activeTabIndex]
-    if (!activeId) return null
-    const stripNode = nestedStripNodes.get(pane.id)
-    const tn = nestedTabNodes.get(pane.id + ':' + activeId)
     return measureNestedTabRect(pane, activeId)
   }
 
-  function measureNestedTabRect(pane, tabId) {
+  function measureNestedTabRect(pane, tabId, scrollX = nestedOverflow.get(pane.id)?.scrollX ?? 0) {
     if (!tabId) return null
+    const entry = nestedOverflow.get(pane.id)
+    if (entry?.tabs?.length) {
+      const tab = entry.tabs.find((t) => t.id === tabId)
+      if (tab) {
+        return {
+          x: tab.left - scrollX,
+          y: 0,
+          w: tab.w,
+          h: chrome.tabbarHeight(pane)
+        }
+      }
+    }
     const stripNode = nestedStripNodes.get(pane.id)
     const tn = nestedTabNodes.get(pane.id + ':' + tabId)
     if (!stripNode || !tn) return null
     const sr = getRect(stripNode)
     const tr = getRect(tn)
     if (tr.width <= 0 || tr.height <= 0) return null
-    const scrollX = nestedOverflow.get(pane.id)?.scrollX ?? 0
     return {
-      x: tr.x - sr.x - scrollX,
+      x: tr.x - sr.x,
       y: 0,
       w: tr.width,
       h: chrome.tabbarHeight(pane),
@@ -663,6 +725,12 @@
       activeIndices.set(pane.id, pane.config.activeTabIndex)
       for (let t = 0; t < pane.config.tabs.length; t++) allTabs.add(pane.config.tabs[t])
     }
+    const scrollX = new Map()
+    const overflowTabs = new Map()
+    nestedOverflow.forEach((entry, paneId) => {
+      scrollX.set(paneId, entry.scrollX ?? 0)
+      overflowTabs.set(paneId, entry.tabs)
+    })
     return {
       cause,
       width: Math.max(0, width),
@@ -671,8 +739,9 @@
       paneTabs,
       activeIndices,
       allTabs,
-      tabLefts: measureNestedTabLefts(),
       tabRects: measureNestedTabRects(),
+      scrollX,
+      overflowTabs
     }
   }
 
@@ -756,7 +825,6 @@
     pendingBefore = null
     stableBefore = baselineAfter
     scheduleTimer(() => {
-      if (tabsChanged) startNestedTabFlipAnimation(before, before.cause)
       if (geometryChanged && !tabsChanged && !pills.hasActiveTweens) pills.snapAll()
       if (tabsChanged || activeChanged) pills.animate(before.cause, before)
       else if (pills.size === 0) pills.snapAll()
@@ -809,10 +877,6 @@
   }
 
   function stopTabAnimations() {
-    if (flipRaf) {
-      cancelFrame(flipRaf)
-      flipRaf = 0
-    }
     pills.cancel()
     if (enterRaf) {
       cancelFrame(enterRaf)
@@ -824,7 +888,6 @@
     }
     nestedEntering = new Map()
     tabExitClones = []
-    tabFlipDx = new Map()
     tabSlideTrack.stop()
     pendingBefore = null
   }
@@ -923,53 +986,7 @@
     if (!enterRaf) enterRaf = requestFrame(stepNestedEntering)
   }
 
-  // Sibling FLIP for create/close/reorder/cross-pane changes (1px threshold).
-  function startNestedTabFlipAnimation(before, cause) {
-    if (flipRaf) {
-      cancelFrame(flipRaf)
-      flipRaf = 0
-    }
-    if (structuralSnap || tabMotion.snap) {
-      tabFlipDx = new Map()
-      return
-    }
-    const nextTabLefts = measureNestedTabLefts()
-    const startDeltas = new Map()
-    for (let i = 0; i < solved.paneList.length; i++) {
-      const pane = solved.paneList[i]
-      const prevL = before.tabLefts.get(pane.id)
-      const nextL = nextTabLefts.get(pane.id)
-      if (!prevL || !nextL) continue
-      const deltas = computeTabFlipDeltas(prevL, nextL, TAB_FLIP_THRESHOLD_PX)
-      deltas.forEach((dx, tid) => {
-        if (Math.abs(dx) >= TAB_FLIP_THRESHOLD_PX) startDeltas.set(pane.id + ':' + tid, dx)
-      })
-    }
-    if (startDeltas.size === 0) {
-      tabFlipDx = new Map()
-      return
-    }
-    const startedAt = nowMs()
-    const dur = Math.max(1, tabMotion.durationMs)
-    const curve = tabMotion.curve
-    const step = () => {
-      const frame = tabFlipFrame(1, nowMs() - startedAt, dur, curve)
-      if (frame.done) {
-        tabFlipDx = new Map()
-        flipRaf = 0
-        return
-      }
-      const rem = 1 - frame.eased
-      const next = new Map()
-      startDeltas.forEach((dx, key) => {
-        const cur = Math.round(dx * rem * 100) / 100
-        if (cur !== 0) next.set(key, cur)
-      })
-      tabFlipDx = next
-      flipRaf = requestFrame(step)
-    }
-    step()
-  }
+  // Closing tab clones carry focus visuals independently without interfering with strip sizing.
 
   // Nested leaves render in Stage's flat view layer (for m:1 across groups), and
   // nested groups render inside this group's host. Report every outgoing slide
@@ -980,34 +997,13 @@
     const out = new Map()
     tabSlides.forEach((slide) => {
       if (!slide) return
-      out.set(slide.fromViewId, {
-        outgoingPx: slide.outgoingPx,
-        durationMs: slide.durationMs,
-        curveName: slide.curveName,
-        startedAt: slide.startedAt,
-      })
+      appendTabContentSlideViews(out, slide, true)
     })
     onNestedSlides(groupId, out)
   }
 
-  // Plane content slide: outgoing host on top, incoming at rest underneath.
-  function startNestedTabSlide(pane, fromIdx, toIdx) {
-    if (!pane) return
-    const fromViewId = pane.config.tabs[fromIdx]
-    const toViewId = pane.config.tabs[toIdx]
-    if (!fromViewId || !toViewId || fromViewId === toViewId) return
-    const dir = Math.sign(toIdx - fromIdx) || 1
-    tabSlideTrack.start({
-      paneId: pane.id,
-      fromViewId,
-      toViewId,
-      travelPx: chrome.contentRect(pane).w,
-      dir,
-      durationMs: tabMotion.durationMs,
-      curveName: tabMotion.curveName,
-      snap: tabMotion.snap,
-    })
-  }
+  // Nested tab content switches immediately without crossfade/nudge.
+  function startNestedTabSlide() {}
 
   function refreshNestedOverflow(revealIds) {
     if (!config?.root || !rootNode) return
@@ -1016,12 +1012,12 @@
     const revealAnims = []
     for (let i = 0; i < solved.paneList.length; i++) {
       const pane = solved.paneList[i]
-      const m = measurePaneTabLayout(pane, nestedViewportNodes, nestedTabNodes, getRect, HORIZON_METRICS.tabGap)
+      const m = measurePaneTabLayout(pane, nestedViewportNodes, nestedTabNodes, getRect, HORIZON_METRICS.tabGap, nestedMaxTabViewportW(pane))
       if (!m) continue
       seen.add(pane.id)
       const prev = nestedOverflow.get(pane.id)
       let scrollX = prev ? prev.scrollX : 0
-      scrollX = Math.max(0, Math.min(m.maxScroll, scrollX))
+      scrollX = m.maxScroll <= 1 ? 0 : Math.max(0, Math.min(m.maxScroll, scrollX))
       if (revealIds && revealIds.has(pane.id)) {
         const target = computeRevealScroll(pane, m, scrollX)
         if (prev && Math.abs(target - scrollX) > 0.5) revealAnims.push([pane.id, target])
@@ -1297,6 +1293,8 @@
     {const wellClass = $derived(`absolute rounded border ${wellBorder} ${paneFocused ? `bg-[${nestedLayer3}]` : `bg-[${nestedLayer3Dim}]`} opacity-100`)}
     <box
       objectName={`group-pane-${pane.id}`}
+      role="group"
+      aria-label="Nested pane"
       x={pane.x}
       y={pane.y}
       width={pane.w}
@@ -1306,6 +1304,7 @@
       onpointerdown={() => {
         focusPane(pane.id)
         menuPaneId = null
+        onFocusBandChange?.(groupId, pane.id, 'body')
       }}
       oncontextmenu={(ev) => {
         const activeTab = pane.config.tabs[pane.config.activeTabIndex]
@@ -1320,11 +1319,14 @@
         {#if !activeIsGroup}
           <box
             objectName={`group-pane-well-${pane.id}`}
+            role="region"
+            aria-label="View content"
             x={well.x - pane.x - HORIZON_METRICS.borderWidth}
             y={well.y - pane.y - HORIZON_METRICS.borderWidth}
             width={well.w}
             height={well.h}
-            class={wellClass} />
+            class={wellClass}
+            onpointerenter={() => onFocusBandChange?.(groupId, pane.id, 'body')}></box>
         {/if}
         {#if !paneSliding && sideRects.leftRect && sideRects.left}
           <ViewSidebar
@@ -1353,20 +1355,25 @@
             onAction={(actionId) => { if (activeTabId) onSidebarAction?.(activeTabId, 'right', actionId) }} />
         {/if}
         {#if isLitRim}
-          <box class={`absolute top-0 left-2 right-2 h-px pointer-events-none bg-[${rimTopColor}]`} />
+          <box class={`absolute top-0 left-2 right-2 h-px pointer-events-none bg-[${rimTopColor}]`}></box>
         {/if}
         {#if tabH > 0.5}
         <box
           objectName={`group-tabbar-${pane.id}`}
+          role="toolbar"
+          aria-label="Nested tab bar"
+          tabindex={-1}
           x={HORIZON_METRICS.panePadding}
           y={HORIZON_METRICS.panePadding}
           width={Math.max(0, pane.w - 14)}
           height={tabH}
           class="absolute flex flex-row items-center gap-1 min-w-0"
+          onpointerenter={() => onFocusBandChange?.(groupId, pane.id, 'chrome')}
           oncontextmenu={(ev) => {
             const activeTab = pane.config.tabs[pane.config.activeTabIndex]
             emitGroupContextMenu(ev, { region: 'tabbar', paneId: pane.id, tabId: activeTab })
           }}>
+          <box class="flex flex-1 min-w-0 flex-row items-center gap-1">
           <box
             {@attach attachViewport(pane.id)}
             objectName={`group-tabviewport-${pane.id}`}
@@ -1378,16 +1385,20 @@
                 y={activePill.y}
                 width={activePill.w}
                 height={Math.max(0, tabH)}
-                class={`absolute z-0 pointer-events-none rounded border ${isGlass ? `border-[${HL_GLASS.borderHover}]` : 'border-[var(--hl-frame)]/65'} transition-opacity duration-${TAB_PILL_OPACITY_MS} ease-out ${isGlass ? `bg-[${nestedTabActive}]` : 'bg-[var(--hl-tab-active-bg)]'} ${activeIsDragging ? `opacity-${Math.round(TAB_PILL_DRAG_OPACITY * 100)}` : 'opacity-100'}`} />
+                class={`absolute z-0 pointer-events-none rounded transition-opacity duration-${TAB_PILL_OPACITY_MS} ease-out ${isGlass ? `bg-[${nestedTabActive}]` : 'bg-[var(--hl-tab-active-bg)]'} ${activeIsDragging ? `opacity-${Math.round(TAB_PILL_DRAG_OPACITY * 100)}` : 'opacity-100'}`}></box>
             {/if}
+            {const nstripW = $derived(pills.getStripWidth(pane.id))}
             <box
               {@attach attachStrip(pane.id)}
               objectName={`group-tabs-${pane.id}`}
               role="tablist"
-              class={`relative z-1 flex flex-row items-center gap-1 ${tabHClass} shrink-0 ${nscroll > 0.5 ? `translate-x-[-${nscroll.toFixed(2)}px]` : ''}`}>
+              tabindex={-1}
+              width={nstripW ?? undefined}
+              class={`relative z-1 ${tabHClass} shrink-0 ${nov && nov.maxScroll > 1 && nscroll > 0.5 ? `translate-x-[-${nscroll.toFixed(2)}px]` : ''}`}>
                 {#each pane.config.tabs as tabId, idx (tabId)}
                   {const isActive = $derived(idx === pane.config.activeTabIndex)}
                   {const isCollapsed = $derived(collapseAllTabs || (collapseInactiveTabs && (!isActive || collapseActiveTab)))}
+                  {const tRect = $derived(pills.getTab(pane.id, tabId))}
                   {const title = $derived(resolveViewTitle(viewTitles, tabId))}
                   {const longTitle = $derived(title.length > 16)}
                   {const tabRest = $derived(isGlass
@@ -1398,25 +1409,21 @@
                   {const enterEntry = $derived(nestedEntering.get(pane.id + ':' + tabId))}
                   {const isEntering = $derived(Boolean(enterEntry))}
                   {const enterEased = $derived(enterEntry ? (enterEntry.eased ?? 0) : 1)}
-                  {const enterScale = $derived(TAB_ENTER_SCALE + (1 - TAB_ENTER_SCALE) * enterEased)}
-                  {const enterTx = $derived(-TAB_ENTER_OFFSET_PX + TAB_ENTER_OFFSET_PX * enterEased)}
-                  {const flipDx = $derived(tabFlipDx.get(pane.id + ':' + tabId) ?? 0)}
-                  {const fadePct = $derived(isEntering ? Math.round(enterEased * 100) : isDraggingThis ? Math.round(TAB_PILL_DRAG_OPACITY * 100) : 100)}
-                  {const tabTransform = $derived(isEntering
-                    ? `translate-x-[${enterTx.toFixed(2)}px] zoom-[${enterScale.toFixed(3)}]`
-                    : flipDx !== 0
-                      ? `translate-x-[${flipDx}px]`
-                      : `transition duration-${effectiveHoverMs} ease-out`)}
-                  {const activeFallback = $derived(isGlass
-                    ? `bg-[${nestedTabActive}] border-[${HL_GLASS.borderHover}]`
-                    : 'bg-[var(--hl-tab-active-bg)] border-[var(--hl-frame)]/65')}
+                  {const fadePct = $derived(isEntering ? Math.round((0.35 + 0.65 * enterEased) * 100) : isDraggingThis ? Math.round(TAB_PILL_DRAG_OPACITY * 100) : 100)}
+                  {const activeBorder = $derived(isGlass
+                    ? (activePill ? `bg-transparent border-[${HL_GLASS.borderHover}]` : `bg-[${nestedTabActive}] border-[${HL_GLASS.borderHover}]`)
+                    : (activePill ? 'bg-transparent border-[var(--hl-frame)]/65' : 'bg-[var(--hl-tab-active-bg)] border-[var(--hl-frame)]/65'))}
                   <box
                     {@attach attachTab(pane.id, tabId)}
                     objectName={`group-tab-${tabId}`}
                     role="tab"
                     aria-selected={isActive}
                     tabindex={isActive ? 0 : -1}
-                    class={`group relative z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? `justify-center gap-0 px-0 ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? (activePill ? 'bg-transparent border-transparent' : activeFallback) : tabRest} ${isDraggingThis ? 'border-dashed border-[var(--hl-accent)]' : ''} ${tabTransform} ${isEntering ? '' : 'scale-100'} opacity-${fadePct}`}
+                    x={tRect ? tRect.x : undefined}
+                    y={tRect ? 0 : undefined}
+                    width={tRect ? tRect.w : undefined}
+                    height={tRect ? tabH : undefined}
+                    class={`group ${tRect ? 'absolute' : 'relative'} z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden pl-[5px] pr-2 gap-[6px] ${isActive ? activeBorder : tabRest} ${isDraggingThis ? 'border-dashed border-[var(--hl-accent)]' : ''} scale-100 opacity-${fadePct}`}
                     onpointerdown={(ev) => handleTabPointerDown(ev, pane, idx, tabId)}
                     onkeydown={(ev) => onNestedTabKeyDown(ev, pane, idx, tabId)}
                     onpointermove={onTabDragMove}
@@ -1428,13 +1435,16 @@
                     {:else}
                       <icon name={resolveViewIcon(viewIcons, tabId)} class={`w-3 h-3 shrink-0 text-[${groupLayouts[tabId] ? 'var(--hl-tone-success)' : 'var(--hl-accent)'}]`} />
                     {/if}
-                    {#if !isCollapsed}
+                    <box
+                      class={`flex flex-row items-center gap-[6px] shrink-0 transition-opacity duration-${TAB_CLOSE_REVEAL_MS} ease-out ${isCollapsed ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                       <text
-                        class={`text-[11px] font-medium ${longTitle ? 'truncate max-w-[112px]' : ''} ${isActive ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'}`}>
+                        {@attach attachNestedTabLabel(pane.id, tabId)}
+                        class={`text-[11px] font-medium whitespace-nowrap ${longTitle ? 'truncate max-w-[112px]' : ''} ${isActive ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'}`}>
                         {title}
                       </text>
                       <button
                         objectName={`group-tab-close-${tabId}`}
+                        aria-label="Close tab"
                         class={`flex items-center justify-center w-4 h-4 rounded-[3px] shrink-0 ${isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'} hover:bg-[var(--hl-fg)]/14`}
                         onpointerdown={(ev) => ev.stopPropagation?.()}
                         onclick={(ev) => {
@@ -1443,7 +1453,7 @@
                         }}>
                         <icon name="x" class="w-3 h-3 text-[var(--hl-muted)]" />
                       </button>
-                    {/if}
+                    </box>
                   </box>
                 {/each}
               </box>
@@ -1452,27 +1462,30 @@
               aria-label="Scroll nested tabs left"
               class={`group absolute z-2 left-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${nov && nov.leftCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
               onclick={() => { const t = nextStepScrollTarget(nestedOverflow.get(pane.id), -1); if (t != null) animateNestedScroll(pane.id, t) }}>
-              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`} />
+              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`}></box>
             </button>
             <button
               objectName={`group-scroll-right-${pane.id}`}
               aria-label="Scroll nested tabs right"
               class={`group absolute z-2 right-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${nov && nov.rightCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
               onclick={() => { const t = nextStepScrollTarget(nestedOverflow.get(pane.id), 1); if (t != null) animateNestedScroll(pane.id, t) }}>
-              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`} />
+              <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`}></box>
             </button>
           </box>
           {#if !minimalHeader}
             <button
               objectName={`group-add-${pane.id}`}
+              aria-label="New tab"
               class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded shrink-0 bg-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
               onclick={() => handleAddTab(pane)}>
               <icon name="plus" class="w-3 h-3 text-[var(--hl-muted)]" />
             </button>
           {/if}
-          <box class={`flex-1 min-w-0 ${tabHClass}`} />
+          <box class={`flex-1 min-w-6 ${tabHClass}`}></box>
+          </box>
           <button
             objectName={`group-menu-${pane.id}`}
+            aria-label="Pane menu"
             aria-expanded={menuPaneId === pane.id}
             class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${menuPaneId === pane.id ? menuOpenLook : `border-transparent ${barHover}`}`}
             onclick={() => { menuPaneId = menuPaneId === pane.id ? null : pane.id }}>
@@ -1533,16 +1546,31 @@
   {#each viewEntries as entry (entry.viewId)}
     {const r = $derived(entry.rect)}
     {const slide = $derived(tabSlides.get(entry.pane.id))}
-    {const isOutgoingView = $derived(Boolean(slide && slide.fromViewId === entry.viewId && slide.toViewId !== entry.viewId))}
+    {const slideRole = $derived(
+      slide && entry.viewId === slide.fromViewId
+        ? { dx: slide.outgoingPx ?? 0, opacity: slide.outgoingOpacity ?? 1, outgoing: true }
+        : slide && entry.viewId === slide.toViewId
+          ? { dx: slide.incomingPx ?? 0, opacity: slide.incomingOpacity ?? 1, outgoing: false }
+          : null
+    )}
+    {const inContentTransition = $derived(Boolean(slideRole))}
+    {const contentOpacityPct = $derived(
+      slideRole ? Math.round(Math.max(0, Math.min(1, slideRole.opacity)) * 100) : 100
+    )}
     {#if groupLayouts[entry.viewId]}
       <box
         objectName={`group-view-${entry.viewId}`}
-        x={r.x + (isOutgoingView ? slide.outgoingPx : 0)}
+        x={r.x}
         y={r.y}
         width={r.w}
         height={r.h}
-        class={`absolute rounded overflow-hidden ${entry.isActive || isOutgoingView ? '' : 'hidden'} ${isOutgoingView ? 'z-10' : ''}`}>
-        <box class="absolute" x={0} y={0} width={r.w} height={r.h}>
+        class={`absolute rounded overflow-hidden ${entry.isActive || inContentTransition ? '' : 'hidden'} ${slideRole?.outgoing ? 'z-10' : ''}`}>
+        <box
+          class={`absolute opacity-${contentOpacityPct} ${slideRole?.dx ? `translate-x-[${slideRole.dx}px]` : ''}`}
+          x={0}
+          y={0}
+          width={r.w}
+          height={r.h}>
           <GroupContentRecursive
             groupId={entry.viewId}
             config={groupLayouts[entry.viewId]}
@@ -1598,10 +1626,13 @@
     {const isHoriz = $derived(rz.direction === 'horizontal')}
     <box
       objectName={`group-resizer-${rz.id}`}
-      role="separator"
+      role="slider"
       tabindex={0}
       aria-orientation={rz.direction}
       aria-label={`Resize nested split ${rz.id}`}
+      aria-valuemin={Math.round(rz.minRatio * 100)}
+      aria-valuemax={Math.round(rz.maxRatio * 100)}
+      aria-valuenow={Math.round(rz.ratio * 100)}
       x={rz.x}
       y={rz.y}
       width={rz.w}
@@ -1622,7 +1653,7 @@
     {const isActive = $derived(resizer.activeJunctionId === j.id)}
     <box
       objectName={`group-junction-${j.id}`}
-      role="separator"
+      role="button"
       tabindex={0}
       aria-label={`Resize ${j.paneCount} pane nested junction`}
       x={j.x}
@@ -1636,7 +1667,7 @@
       onpointercancel={resizer.onJunctionUp}
       ondblclick={() => resizer.onJunctionDoubleClick(j)}
       onkeydown={(ev) => resizer.onJunctionKeyDown(ev, j)}>
-      <box class={`w-1.5 h-1.5 rounded-full bg-[var(--hl-accent)] ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+      <box class={`w-1.5 h-1.5 rounded-full bg-[var(--hl-accent)] ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}></box>
     </box>
   {/each}
 

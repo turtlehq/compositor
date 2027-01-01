@@ -1,4 +1,5 @@
 <script>
+  import { onDestroy } from 'svelte'
   import Input from '@turtle/svelte-qml/ui/Input.svelte'
   import SidebarHeader from '@turtle/svelte-qml/ui/sidebar/Header.svelte'
   import SidebarContent from '@turtle/svelte-qml/ui/sidebar/Content.svelte'
@@ -8,8 +9,10 @@
   import SidebarMenuItem from '@turtle/svelte-qml/ui/sidebar/MenuItem.svelte'
   import SidebarSeparator from '@turtle/svelte-qml/ui/sidebar/Separator.svelte'
   import { AGENT_CONVERSATIONS, AGENT_LENS } from '../model/lenses.js'
-  import { HL, HL_GLASS } from '../theme/palette.js'
+  import { HL, HL_GLASS, MOTION } from '../theme/palette.js'
   import { NAV_INDENT, navSectionBg } from '../layout/nav-tree.js'
+  import { resolveTabMotion } from '../motion/tab-motion.js'
+  import { createNavPillController } from '../controllers/nav-pill-controller.svelte.js'
 
   let {
     width,
@@ -19,6 +22,8 @@
     onExpandLens = () => {},
     isGlass,
     sideHoverLook,
+    motion = 'full',
+    motionOptions = null,
     navSearch = $bindable(''),
     pinnedNavRows,
     navRows,
@@ -38,6 +43,44 @@
     navRowMenu,
     pinNavView
   } = $props()
+
+  const navMotion = $derived.by(() => {
+    const cfg = {
+      tabGeometryMs: Number.isFinite(Number(motionOptions?.tabGeometryMs))
+        ? Number(motionOptions.tabGeometryMs)
+        : MOTION.tabGeometryMs,
+      tabCurve: motionOptions?.tabCurve ?? MOTION.tabCurve,
+      hoverMs: Number.isFinite(Number(motionOptions?.hoverMs))
+        ? Number(motionOptions.hoverMs)
+        : MOTION.hoverMs
+    }
+    return resolveTabMotion(motion, cfg, { curveName: cfg.tabCurve })
+  })
+
+  const navAnim = createNavPillController({
+    getMotion: () => navMotion,
+    getActiveKey: () => navSelectedId
+  })
+
+  onDestroy(() => navAnim.destroy())
+
+  function flipClass(key) {
+    const dy = navAnim.flipDy(key)
+    if (!dy) return ''
+    return dy < 0 ? `-translate-y-[${Math.abs(dy)}px]` : `translate-y-[${dy}px]`
+  }
+
+  $effect(() => {
+    // Track list membership/order, selection, width, and lens so pill + row FLIP stay in sync.
+    void width
+    void sidebarLens
+    void navSelectedId
+    void motion
+    void motionOptions
+    void pinnedNavRows.map((r) => r.viewId).join(',')
+    void navRows.map((n) => `${n.id}:${n.collapsed ? 1 : 0}`).join(',')
+    if (sidebarLens === 'workbench') navAnim.scheduleSync()
+  })
 </script>
 
 <box {width} class="relative flex flex-col h-full overflow-hidden">
@@ -54,8 +97,18 @@
     </box>
   </SidebarHeader>
   <SidebarContent class="gap-0 px-[6px] pb-2 scrollbar-none">
+    <box {@attach navAnim.attachHost} class="relative flex flex-col w-full">
+    {#if navAnim.pill}
+      <box
+        objectName="nav-active-pill"
+        x={navAnim.pill.x}
+        y={navAnim.pill.y}
+        width={navAnim.pill.w}
+        height={navAnim.pill.h}
+        class={`absolute z-0 pointer-events-none rounded border border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]`} />
+    {/if}
     {#if pinnedNavRows.length > 0}
-    <SidebarGroup objectName="nav-pinned-section" class="p-0">
+    <SidebarGroup objectName="nav-pinned-section" class="relative z-1 p-0">
       <SidebarGroupLabel class="justify-between px-1 h-5 rounded-none">
         <box class="flex flex-row items-center gap-1.5 min-w-0">
           <icon objectName="nav-pinned-icon" name="pin" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
@@ -68,8 +121,9 @@
         {const navActive = $derived(navSelectedId === row.viewId)}
         <SidebarMenuItem class="px-1 py-0.5">
         <box
+          {@attach navAnim.attachRow(row.viewId)}
           objectName={`nav-row-${row.viewId}`}
-          class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
+          class={`group relative z-1 flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? (navAnim.pill ? 'border-transparent bg-transparent' : `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]`) : `border-transparent ${sideHoverLook}`} ${flipClass(row.viewId)}`}>
           <button
             objectName={`nav-pin-view-${row.viewId}`}
             aria-label={row.label}
@@ -104,7 +158,7 @@
     {/if}
     {#each navRows as node (node.id)}
       {#if node.kind === 'pane'}
-        <box class={`flex flex-col ${navSectionBg(node)}`}>
+        <box {@attach navAnim.attachRow(`pane:${node.id}`)} class={`relative z-1 flex flex-col ${navSectionBg(node)} ${flipClass(`pane:${node.id}`)}`}>
           <box class="flex flex-row items-center justify-between px-1 h-5 shrink-0">
             <button objectName={`nav-toggle-${node.id}`} class="flex flex-row items-center gap-1" onclick={() => toggleNav(node.id)}>
               <icon name={node.collapsed ? 'chevron-right' : 'chevron-down'} class="w-2.5 h-2.5 text-[var(--hl-muted)]" />
@@ -117,10 +171,11 @@
         </box>
       {:else}
         {const navActive = $derived(navSelectedId === node.viewId)}
-        <SidebarMenuItem class={`px-1 py-0.5 ${navSectionBg(node)}`}>
+        <SidebarMenuItem class={`relative z-1 px-1 py-0.5 ${navSectionBg(node)}`}>
           <box
+            {@attach navAnim.attachRow(node.viewId)}
             objectName={`nav-row-${node.viewId}`}
-            class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
+            class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? (navAnim.pill ? 'border-transparent bg-transparent' : `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]`) : `border-transparent ${sideHoverLook}`} ${flipClass(node.viewId)}`}>
           <button
             objectName={node.kind === 'group' ? `nav-group-${node.viewId}` : `nav-view-${node.viewId}`}
             aria-label={node.label}
@@ -172,6 +227,7 @@
         </SidebarMenuItem>
       {/if}
     {/each}
+    </box>
   </SidebarContent>
   {:else if sidebarLens === 'agent'}
   <box objectName="agent-history" class="relative flex flex-col flex-1 min-h-0">

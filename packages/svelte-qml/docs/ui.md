@@ -56,6 +56,11 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `Dialog` | `Root`, `Trigger`, `Content` (`showCloseButton`), `Header`, `Footer`, `Title`, `Description`, `Close`. `Content` brings the dark layer |
 | `AlertDialog` | The same, with `Cancel` and `Action`. `Action` doesn't close it: set `open` when what it does is done |
 | `Sheet` | A dialog that slides in: `side` is left, right, top or bottom |
+| `Trace` | `Root`, `Line` (`status`: running, error), `Icon`, `Title`, `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` |
+| `CodeBlock` | `Root` (`size`: default, sm), `Header`, `Content` (`code`, `lang`, `wrap`, `error`, `showCopy`) |
+| `Message` | `Root` (`align`: start, end), `Content` |
+| `Bubble` | `Root` (`align`, `variant`: default, muted), `Content` |
+| `MessageScroller` | `Provider` (`autoScroll`), `Root`, `Viewport`, `Content` (`busy`), `Item` (`messageId`, `scrollAnchor`), `Button` |
 | `Sidebar` | Below |
 
 `cn()` joins classes; a later one wins over an earlier one for the same thing. Every
@@ -78,6 +83,7 @@ component passes its `class` through it, so `<Button class="h-7">` is 28 px high
   last pane takes `flex-1`.
 - Sizes don't animate (see [motion.md](motion.md)): the sidebar's panel slides, and the
   page beside it takes its new width at once. `Accordion` and `Collapsible` open at once.
+- **Layer-2 AI primitives** (`Trace`, `CodeBlock`, `Message`, `Bubble`, `MessageScroller`) follow [shadcn AI Elements](https://www.shadcn-svelte.com/docs/ai-elements) shapes; Qt uses `scroll` + `#platform` scrolling (see `src/ui/message-scroller/`). Fixtures: `test/qml/AiKitApp.svelte`; integration: `examples/agent/` (TRL-41).
 - All 56 components in shadcn-svelte's `registry:ui` catalog are present. The 6 non-DOM ones
   are built in-tree with zero web-only dependencies: `Drawer` adds pointer-capture drag-to-dismiss
   over `Dialog`; `Carousel` slides without Embla; `DataTable` is a lightweight helper over
@@ -195,9 +201,13 @@ modules declare menu commands and settings schemas as data while the host shell 
   - `resolve(regionOrChain, ctx, opts)` → `{ title, items }` sorted by `priority` then registration order, with automatic separators between groups/regions and leading/trailing/consecutive separator collapsing
   - `list(region?)`, `unregister(id)`, `subscribe(fn)`, `clear()`
 - **`createSettingsRegistry()`**
-  - `register({ id, section | sections, fields | schema }, { replace })` → rejects duplicate section IDs or field keys and validates `select` options; returns idempotent `dispose()`
-  - `getSections()`, `getSectionGroups()`, `getSchema({ section, platform })`, `getFieldsForSection(id, opts)`
+  - `register({ id, section | sections, fields | schema }, { replace })` → rejects duplicate section IDs, duplicate field keys, invalid `scope` (`'component' | 'global' | 'workspace' | 'pane' | 'tab' | 'lens'`), or invalid `menuMode` (`'toggle' | 'radio' | 'cycle'`); validates `select` options; returns idempotent `dispose()`
+  - `getSections()`, `getSectionGroups()`, `getSchema({ section, scope, surface, platform })`, `getFieldsForSection(id, opts)`
   - `getDefaults()` (shallow-cloned arrays/objects), `schemaKeySet()`, `validateValue(key, value)`, `validatePatch(patch, { ignoreUnknown })`, `subscribe(fn)`, `clear()`
+- **`projectSettingsToMenuItems(fields, ctx)`**
+  - Projects boolean and select fields (sorted by `menuOrder`) into checkable, radio, or cycle menu items driven by `{ getSetting, setSetting }`
+- **`registerSettingsMenuBridge(menuRegistry, settingsRegistry, specs)`**
+  - Bridges declared `surfaces` into matching `menuRegistry` regions and optionally appends a deep-link footer (`ctx-open-settings-<sectionId>`) that calls `ctx.openSettings(sectionId)`; returns idempotent `dispose()`
 
 ```js
 import { createMenuRegistry, createSettingsRegistry } from '@turtle/svelte-qml/contributions.js'

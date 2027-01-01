@@ -1,14 +1,16 @@
 {
 	"enabled": true,
 	"autoRunOnStop": true,
-	"devPort": 7777,
-	"healthUrl": "http://127.0.0.1:7777/",
+	"devPort": 4175,
+	"healthUrl": "http://127.0.0.1:4175/apps/compositor/web.html",
 	"smoke": "scripts/agent-smoke.mjs",
 	"uiGlobs": [
-		"src/**/*.svelte",
-		"src/**/*.css",
-		"src/lib/**",
-		"src/routes/**"
+		"apps/compositor/**/*.svelte",
+		"apps/compositor/**/*.js",
+		"packages/svelte-qml/src/**/*.svelte",
+		"packages/svelte-qml/src/**/*.js",
+		"packages/compositor-core/**/*.js",
+		"packages/formula-motion/**/*.js"
 	],
-	"excludeGlobs": ["**/*.test.*", "**/*.spec.*", "**/*.d.ts", "**/*.smoke.ts"]
+	"excludeGlobs": ["**/*.test.*", "**/*.spec.*", "**/*.d.ts", "**/archive/**"]
 }

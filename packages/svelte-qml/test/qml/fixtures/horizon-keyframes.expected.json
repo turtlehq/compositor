@@ -16,7 +16,7 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 109,
+				"x": 108,
 				"y": 13,
 				"w": 102,
 				"h": 28,
@@ -25,26 +25,26 @@
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 109,
+				"x": 108,
 				"y": 13,
 				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 215,
+				"x": 214,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 332,
+				"x": 330,
 				"y": 13,
 				"w": 106,
 				"h": 28,
@@ -132,7 +132,7 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 146,
+				"x": 108,
 				"y": 13,
 				"w": 106,
 				"h": 28,
@@ -141,28 +141,21 @@
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 171.93,
+				"x": 170.93,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 288.93,
+				"x": 286.93,
 				"y": 13,
 				"w": 106,
-				"h": 28,
-				"visible": true
-			},
-			"tab-exit-clone-preview": {
-				"x": 114.202,
-				"y": 14.428,
-				"w": 102,
 				"h": 28,
 				"visible": true
 			},
@@ -214,6 +207,13 @@
 				"w": 996,
 				"h": 618,
 				"visible": false
+			},
+			"tab-exit-clone-preview": {
+				"x": 113.202,
+				"y": 14.428,
+				"w": 102,
+				"h": 28,
+				"visible": true
 			}
 		}
 	},
@@ -234,37 +234,30 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 127,
+				"x": 108,
 				"y": 13,
-				"w": 111,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 127.1,
+				"x": 126.1,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 244.1,
+				"x": 242.1,
 				"y": 13,
 				"w": 106,
-				"h": 28,
-				"visible": true
-			},
-			"tab-exit-clone-preview": {
-				"x": 115.783,
-				"y": 14.862,
-				"w": 102,
 				"h": 28,
 				"visible": true
 			},
@@ -316,6 +309,13 @@
 				"w": 996,
 				"h": 618,
 				"visible": false
+			},
+			"tab-exit-clone-preview": {
+				"x": 114.783,
+				"y": 14.862,
+				"w": 102,
+				"h": 28,
+				"visible": true
 			}
 		}
 	},
@@ -336,37 +336,30 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 113,
+				"x": 108,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 112.83,
+				"x": 111.83,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 229.83,
+				"x": 227.83,
 				"y": 13,
 				"w": 106,
-				"h": 28,
-				"visible": true
-			},
-			"tab-exit-clone-preview": {
-				"x": 116.14,
-				"y": 14.96,
-				"w": 102,
 				"h": 28,
 				"visible": true
 			},
@@ -418,6 +411,13 @@
 				"w": 996,
 				"h": 618,
 				"visible": false
+			},
+			"tab-exit-clone-preview": {
+				"x": 115.14,
+				"y": 14.96,
+				"w": 102,
+				"h": 28,
+				"visible": true
 			}
 		}
 	},
@@ -440,19 +440,19 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 109,
+				"x": 108,
 				"y": 13,
 				"w": 102,
 				"h": 28,
@@ -482,19 +482,19 @@
 			"active-pill-p2": {
 				"x": 729,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 729,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 846,
+				"x": 845,
 				"y": 13,
 				"w": 106,
 				"h": 28,
@@ -591,19 +591,19 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 109,
+				"x": 108,
 				"y": 13,
 				"w": 102,
 				"h": 28,
@@ -626,14 +626,14 @@
 			"active-pill-split-pane": {
 				"x": 521,
 				"y": 13,
-				"w": 95,
+				"w": 94,
 				"h": 28,
 				"visible": true
 			},
 			"tab-kf-1": {
-				"x": 520.925,
+				"x": 520.914,
 				"y": 13.308,
-				"w": 95,
+				"w": 94,
 				"h": 28,
 				"visible": true
 			},
@@ -654,19 +654,19 @@
 			"active-pill-p2": {
 				"x": 730,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 730,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 847,
+				"x": 846,
 				"y": 13,
 				"w": 106,
 				"h": 28,
@@ -784,19 +784,19 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 109,
+				"x": 108,
 				"y": 13,
 				"w": 102,
 				"h": 28,
@@ -819,14 +819,14 @@
 			"active-pill-split-pane": {
 				"x": 417,
 				"y": 13,
-				"w": 95,
+				"w": 94,
 				"h": 28,
 				"visible": true
 			},
 			"tab-kf-1": {
 				"x": 416.977,
 				"y": 13.014,
-				"w": 95,
+				"w": 94,
 				"h": 28,
 				"visible": true
 			},
@@ -847,19 +847,19 @@
 			"active-pill-p2": {
 				"x": 732,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 732,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 849,
+				"x": 848,
 				"y": 13,
 				"w": 106,
 				"h": 28,
@@ -977,19 +977,19 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 109,
+				"x": 108,
 				"y": 13,
 				"w": 102,
 				"h": 28,
@@ -1012,14 +1012,14 @@
 			"active-pill-split-pane": {
 				"x": 375,
 				"y": 13,
-				"w": 95,
+				"w": 94,
 				"h": 28,
 				"visible": true
 			},
 			"tab-kf-1": {
 				"x": 375,
 				"y": 13,
-				"w": 95,
+				"w": 94,
 				"h": 28,
 				"visible": true
 			},
@@ -1040,19 +1040,19 @@
 			"active-pill-p2": {
 				"x": 732,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 732,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 849,
+				"x": 848,
 				"y": 13,
 				"w": 106,
 				"h": 28,
@@ -1170,33 +1170,33 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 109,
+				"x": 108,
 				"y": 13,
 				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 215,
+				"x": 214,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 332,
+				"x": 330,
 				"y": 13,
 				"w": 106,
 				"h": 28,
@@ -1284,35 +1284,35 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 69,
+				"x": 68,
 				"y": 13,
-				"w": 98,
+				"w": 97,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 109,
+				"x": 108,
 				"y": 13,
 				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 215,
+				"x": 214,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 332,
+				"x": 330,
 				"y": 13,
 				"w": 106,
 				"h": 28,
@@ -1333,7 +1333,7 @@
 				"visible": true
 			},
 			"view-slide-preview": {
-				"x": 13,
+				"x": 15.126,
 				"y": 47,
 				"w": 872,
 				"h": 538,
@@ -1375,7 +1375,7 @@
 				"visible": true
 			},
 			"view-slide-editor": {
-				"x": -627.27,
+				"x": 7.126,
 				"y": 47,
 				"w": 872,
 				"h": 538,
@@ -1400,7 +1400,7 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 101,
+				"x": 100,
 				"y": 13,
 				"w": 101,
 				"h": 28,
@@ -1409,26 +1409,26 @@
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 109,
+				"x": 108,
 				"y": 13,
 				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 215,
+				"x": 214,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 332,
+				"x": 330,
 				"y": 13,
 				"w": 106,
 				"h": 28,
@@ -1449,7 +1449,7 @@
 				"visible": true
 			},
 			"view-slide-preview": {
-				"x": 13,
+				"x": 13.377,
 				"y": 47,
 				"w": 872,
 				"h": 538,
@@ -1491,7 +1491,7 @@
 				"visible": true
 			},
 			"view-slide-editor": {
-				"x": -817.895,
+				"x": 5.377,
 				"y": 47,
 				"w": 872,
 				"h": 538,
@@ -1516,7 +1516,7 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 109,
+				"x": 108,
 				"y": 13,
 				"w": 102,
 				"h": 28,
@@ -1525,26 +1525,26 @@
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 92,
+				"w": 91,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 109,
+				"x": 108,
 				"y": 13,
 				"w": 102,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 215,
+				"x": 214,
 				"y": 13,
-				"w": 113,
+				"w": 112,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 332,
+				"x": 330,
 				"y": 13,
 				"w": 106,
 				"h": 28,
@@ -1607,7 +1607,7 @@
 				"visible": true
 			},
 			"view-slide-editor": {
-				"x": -859,
+				"x": 5,
 				"y": 47,
 				"w": 872,
 				"h": 538,

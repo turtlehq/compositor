@@ -12,6 +12,7 @@
     "apps/*"
   ],
   "scripts": {
+    "check": "pnpm --dir packages/svelte-qml check",
     "test": "bun run test:core && bun run test:formula-motion && bun run test:svelte-qml",
     "test:core": "bun scripts/run-unit-smokes.mjs",
     "test:formula-motion": "bun --cwd packages/formula-motion test",

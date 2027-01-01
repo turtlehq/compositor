@@ -185,3 +185,13 @@ Checks:
 - **Shared kind proposals.** Can app authors propose additions through a documented root process, and who reviews them?
 - **Locale negotiation.** Does the host pick locale per user or per workspace, and how are app translations distributed and reviewed?
 - **Sandboxed UI.** If the sandboxed tier lands, which contributions remain declarative-only?
+
+## Addendum: Component-level settings projection (2027-01-01)
+
+To keep Settings and right-click context menus in lockstep from a single declaration:
+
+- `SettingsField` in `packages/svelte-qml/src/contributions.js` accepts optional `scope` (`'component' | 'global' | 'workspace' | 'pane' | 'tab' | 'lens'`, default `'component'`), `surfaces` (array of menu region ids, or singular `surface`), and `menuMode` (`'toggle' | 'radio' | 'cycle'`, default `'radio'` for selects), plus optional display hints (`menuId`, `menuLabel`, `menuIcon`, `menuOptionPrefix`, `menuOrder`).
+- `settingsRegistry.getSchema({ surface, scope })` filters fields by target surface and ownership scope.
+- `projectSettingsToMenuItems(fields, ctx)` turns matching boolean/select fields into checkable, radio, or cycle menu items driven by a uniform `{ getSetting, setSetting }` context.
+- `registerSettingsMenuBridge(menuRegistry, settingsRegistry, specs)` projects a surface's fields into its menu region and optionally appends a deep-link footer (`ctx-open-settings-<sectionId>`) that calls `ctx.openSettings(sectionId)`.
+- Region chains (`menuRegistry.resolve(['rail.lens', 'rail.bar'], ctx)`, `pane.tab`, `pane.bar`, `pin.bar`) keep instance-scoped actions above component-level settings.

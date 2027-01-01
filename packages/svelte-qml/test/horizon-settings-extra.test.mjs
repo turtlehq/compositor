@@ -14,13 +14,15 @@ test('horizon settings extra: defaults, legacy migration, persistence, reset', (
   const d = defaultExtraSettings();
   assert.equal(d.dimOtherPanes, true);
   assert.equal(d.clockPosition, 'trailing');
-  assert.equal(d.tabGeometryMs, 170);
-  assert.equal(d.tabCurve, 'snappy');
+  assert.equal(d.tabGeometryMs, 450);
+  assert.equal(d.tabCurve, 'softEaseOut');
   assert.equal(d.slideCurve, 'outExpo');
   assert.equal(d.hoverMs, 140);
   assert.equal(d.themePresetId, 'turtle');
   assert.equal(d.leftSidebarWidth, 260);
   assert.equal(d.rightSidebarWidth, 260);
+  assert.equal(d.railPosition, 'left');
+  assert.equal(d.mirrorSidebarsWithRail, true);
   assert.equal(d.wallpaperId, 'black');
   assert.equal(d.shortcutFilter, '');
   assert.deepEqual(d.cssVars, {});
@@ -57,11 +59,15 @@ test('horizon settings extra: defaults, legacy migration, persistence, reset', (
   assert.equal(normalizeExtraSettings({ tabCurve: 'tab', slideCurve: 'layout' }).slideCurve, 'outExpo');
   assert.equal(motion.tabGeometryMs, 900);
   assert.equal(motion.hoverMs, 0);
-  assert.equal(motion.tabCurve, 'snappy');
+  assert.equal(motion.tabCurve, 'softEaseOut');
   assert.equal(motion.slideCurve, 'easeOutQuint');
   const s2 = memStorage();
-  saveExtraSettings({ ...withVars }, s2);
-  assert.deepEqual(loadExtraSettings(s2).cssVars, { '--hl-accent': '#ff8800', '--hl-fg': '12' });
+  saveExtraSettings({ ...withVars, railPosition: 'right', mirrorSidebarsWithRail: false }, s2);
+  const loaded2 = loadExtraSettings(s2);
+  assert.deepEqual(loaded2.cssVars, { '--hl-accent': '#ff8800', '--hl-fg': '12' });
+  assert.equal(loaded2.railPosition, 'right');
+  assert.equal(loaded2.mirrorSidebarsWithRail, false);
+  assert.equal(normalizeExtraSettings({}).mirrorSidebarsWithRail, true);
 });
 
 test('horizon settings schema mirror stays in sync with horizon-layout', () => {

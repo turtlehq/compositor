@@ -182,9 +182,9 @@ export const HORIZON_METRICS = {
 // Semantic motion tokens (TRL-27): curve slugs + durations shared with the
 // settings Motion section and the scroll/group motion helpers.
 export const MOTION = {
-	tabGeometryMs: 170,
+	tabGeometryMs: 450,
 	hoverMs: 140,
-	tabCurve: 'snappy',
+	tabCurve: 'softEaseOut',
 	slideCurve: 'outExpo',
 	curves: {
 		snappy: [0.2, 0, 0, 1],

@@ -68,4 +68,6 @@ test('verify-static --json reports zero stale doc links and zero doc coverage ga
 	assert.equal(report.metrics.stale_doc_links, 0);
 	assert.equal(report.metrics.doc_coverage_gaps, 0);
 	assert.equal(report.metrics.runtime_app_coupling, 0);
+	assert.ok(typeof report.metrics.horizon_a11y_warnings === 'number');
+	assert.ok(report.metrics.horizon_a11y_warnings <= 23);
 });

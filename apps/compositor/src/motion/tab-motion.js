@@ -20,6 +20,20 @@ export const TAB_PILL_FOLLOW_GRACE_MS = 48
 export const TAB_CLOSE_SCALE_DELTA = 0.14
 export const TAB_ENTER_SCALE = 0.88
 export const TAB_ENTER_OFFSET_PX = 6
+/** Pane/group tab **content** crossfade: small directional nudge, not full-well reveal. */
+export const TAB_CONTENT_CROSSFADE_OFFSET_PX = 8
+export const TAB_LABEL_COLLAPSE_OFFSET_PX = 6
+
+/** Opacity + translate classes for tab label rails (collapse inactive tabs). */
+export function tabChromeTransitionClass(ms) {
+  if (!(ms > 0)) return ''
+  return `transition-opacity duration-${ms} transition-transform duration-${ms} ease-out`
+}
+
+export function tabChromeShellTransitionClass(ms) {
+  if (!(ms > 0)) return ''
+  return `transition duration-${ms} ease-out`
+}
 export const TAB_PILL_DRAG_OPACITY = 0.35
 export const TAB_PILL_OPACITY_MS = 110
 export const TAB_CLOSE_REVEAL_MS = 110
@@ -43,7 +57,7 @@ function finiteOr(value, fallback) {
 
 /**
  * Resolve tab-local motion for a surface.
- * - full: configured tabGeometryMs (default 170), curve from options.curveName or tabCurve
+ * - full: configured tabGeometryMs (default 300), curve from options.curveName or tabCurve
  * - reduced: duration clamped to 80ms, structural reflow still snaps via caller's
  *   effectiveMotion check; tab-local pill/slide still animates at the clamped duration
  * - instant/none: duration 0, snap = true
@@ -127,15 +141,55 @@ export function tabFlipFrame(dx, elapsedMs, durationMs, curve = snappy) {
   return { raw, eased, done, dx: dx * (1 - eased) }
 }
 
-export function tabSlideFrame(elapsedMs, durationMs, curve = snappy, travelPx = 0, dir = 1) {
+/**
+ * Tab content transition: symmetric crossfade + small translate along tab direction.
+ * Outgoing fades out and nudges off-screen; incoming fades in from the opposite side.
+ */
+export function tabContentTransitionFrame(elapsedMs, durationMs, curve = snappy, offsetPx = TAB_CONTENT_CROSSFADE_OFFSET_PX, dir = 1) {
   const { eased, done, raw } = sampleTabProgress(elapsedMs, durationMs, curve)
+  const off = Math.max(0, offsetPx)
   return {
     raw,
     eased,
     done,
-    outgoingX: -dir * Math.max(0, travelPx) * eased || 0,
-    travelPx: Math.max(0, travelPx)
+    outgoingX: -dir * off * eased,
+    outgoingOpacity: 1 - eased,
+    incomingX: dir * off * (1 - eased),
+    incomingOpacity: eased,
+    offsetPx: off
   }
+}
+
+/** @deprecated use tabContentTransitionFrame */
+export function tabSlideFrame(elapsedMs, durationMs, curve = snappy, offsetPx = TAB_CONTENT_CROSSFADE_OFFSET_PX, dir = 1) {
+  return tabContentTransitionFrame(elapsedMs, durationMs, curve, offsetPx, dir)
+}
+
+export function tabContentSlideViewState(slide, viewId) {
+  if (!slide) return null
+  if (viewId === slide.fromViewId) {
+    return {
+      dx: Math.round((slide.outgoingPx ?? 0) * 1000) / 1000,
+      opacity: slide.outgoingOpacity ?? 1,
+      outgoing: true
+    }
+  }
+  if (viewId === slide.toViewId) {
+    return {
+      dx: Math.round((slide?.incomingPx ?? 0) * 1000) / 1000,
+      opacity: slide?.incomingOpacity ?? 1,
+      outgoing: false
+    }
+  }
+  return null
+}
+
+export function appendTabContentSlideViews(out, slide, paneActiveOk = true) {
+  if (!slide || !paneActiveOk) return
+  const from = tabContentSlideViewState(slide, slide.fromViewId)
+  const to = tabContentSlideViewState(slide, slide.toViewId)
+  if (from) out.set(slide.fromViewId, from)
+  if (to) out.set(slide.toViewId, to)
 }
 
 export function retireFrame(elapsedMs, durationMs, curve = snappy) {
@@ -197,19 +251,22 @@ export function createTabSlideTrack({
     emit()
   }
 
-  function start({ paneId, fromViewId, toViewId, travelPx = 0, dir = 1, durationMs = 0, curveName = 'snappy', snap = false }) {
+  function start({ paneId, fromViewId, toViewId, offsetPx = TAB_CONTENT_CROSSFADE_OFFSET_PX, dir = 1, durationMs = 0, curveName = 'snappy', snap = false }) {
     if (!paneId || !fromViewId || !toViewId || fromViewId === toViewId) return false
     // Interruption immediately finishes any in-flight slide in this pane.
     clear(paneId)
-    if (snap || !(durationMs > 0) || !(travelPx > 0)) return false
+    if (snap || !(durationMs > 0)) return false
     const startedAt = now()
     const slide = {
       paneId,
       fromViewId,
       toViewId,
-      travelPx,
+      offsetPx: Math.max(0, offsetPx),
       dir,
       outgoingPx: 0,
+      outgoingOpacity: 1,
+      incomingPx: 0,
+      incomingOpacity: 0,
       startedAt,
       durationMs,
       curveName
@@ -233,12 +290,24 @@ export function createTabSlideTrack({
     const next = new Map()
     let animating = false
     slides.forEach((slide, paneId) => {
-      const frame = tabSlideFrame(t - slide.startedAt, slide.durationMs, slide.curveName, slide.travelPx, slide.dir)
+      const frame = tabContentTransitionFrame(
+        t - slide.startedAt,
+        slide.durationMs,
+        slide.curveName,
+        slide.offsetPx,
+        slide.dir
+      )
       if (frame.done) {
         clearTimer(paneId)
         return
       }
-      next.set(paneId, { ...slide, outgoingPx: frame.outgoingX })
+      next.set(paneId, {
+        ...slide,
+        outgoingPx: frame.outgoingX,
+        outgoingOpacity: frame.outgoingOpacity,
+        incomingPx: frame.incomingX,
+        incomingOpacity: frame.incomingOpacity
+      })
       animating = true
     })
     if (next.size !== slides.size || animating) {

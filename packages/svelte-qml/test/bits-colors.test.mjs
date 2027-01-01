@@ -5,6 +5,7 @@ import { globSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { assertBitsColorsStdout } from './qml-baseline.js';
 
 const run = promisify(execFile);
 const cwd = fileURLToPath(new URL('..', import.meta.url));
@@ -44,7 +45,7 @@ test('bits: text can be read in light, dark and every Omarchy theme', { skip: mi
 		timeout: 60_000,
 		env
 	}).catch((error) => error);
-	assert.match(stdout, /, 0 failed/, stdout + stderr);
+	assertBitsColorsStdout(stdout + stderr);
 	for (const name of ['light', 'dark', ...names]) assert.ok(stdout.includes(`test_readable(${name})`), `${name} was not tried`);
 	assert.deepEqual((stdout + stderr).split('\n').filter((line) => /svelte-qml:.*(Error|Cannot|Unable)|TypeError|Binding loop/.test(line)), []);
 });

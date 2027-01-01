@@ -1,60 +1,98 @@
 # TRL-37: Prose read/edit strategy and layer-2 reference audit
 
-**Parent:** TRL-36 · **Plan:** [docs/plans/TRL-36-layer2-ui-prose-agent.md](../../plans/TRL-36-layer2-ui-prose-agent.md)
+**Parent:** TRL-36 · **Plan:** [docs/plans/TRL-36-layer2-ui-prose-agent.md](../../plans/TRL-36-layer2-ui-prose-agent.md) · **Blocks:** TRL-40
 
-## Context
+## Recommend (accepted for TRL-40)
 
-Trent wants a real `<Prose />` with a boolean **read/edit** prop (`editable` or `readonly`). Today:
+**Hybrid extraction, not a greenfield Svelte editor.** Align with [architecture-roadmap.md §2.1](../../../packages/svelte-qml/docs/plans/architecture-roadmap.md):
 
-- **Streaming read** for agent replies: `src/markdown` (`<Markdown text={…} />`), not a full document editor.
-- **prose-qml**: C++/QML, good for Qt streaming transcript; not Svelte; product-direction still says "expose as `<prose>`".
-- **Full edit** exists elsewhere on Svelte stacks only today.
+| Backend | Edit | Read-only (`editable={false}`) |
+| --- | --- | --- |
+| **Qt / QML** | `registerElement('prose')` → **prose-qml** (`ProseEditor` or read-only view) | Same host, editing disabled |
+| **Web** | Extract **prose-web** from turtlenote (`block-editor.svelte`, TipTap 3) | TipTap `editable: false` or fall back to `<Markdown>` for GFM-only surfaces |
 
-This spike decides **bridge vs rebuild** and the **document model** before TRL-40 implementation.
+**Do not** port TipTap into Qt V4 for v1. Agent reply streaming stays on **`Markdown`** until Prose read path subsumes simple GFM.
 
-## Reference matrix (audit inputs)
+**Two presets** (one component, `mode` prop):
 
-| Source | Location | Read | Edit | Mentions / blocks | Agent chat | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| svelte-qml Markdown | `packages/svelte-qml/src/markdown` | Yes (GFM subset) | No | No | Used in `examples/agent` | No syntax highlight in Qt yet; stream incremental |
-| prose-qml | github.com/turtlehq/prose-qml | Yes | Yes (C++) | TBD in audit | QML agent transcript | License check before deps |
-| turtlenote | `~/turtle/lab/apps/note/turtlenote` · `block-editor.svelte` | Yes | TipTap | `@` mentions, `/` blocks | No | `editable` + `readonly` props; graph save |
-| turtle-agent | `turtleos/packages/turtle-agent` · `chat/*` | `renderMarkdown` | No in transcript | Entity cards | Full protocol parts | DaisyUI shell, not shadcn |
-| webcontainer-client | `~/turtle/os/webcontainer-client` | Markdown in chat | Design canvas separate | — | shadcn **MessageScroller**, trace, code-block | Closest to target AI kit shape |
+- `mode="composer"` — `ProseComposer` (comment/title ergonomics from turtlenote).
+- `mode="document"` — `ProseDocument` (blocks, slash, mentions).
 
-## Prose API sketch (draft for architect)
+**Parallel work:** **TRL-38** AI primitives proceed independently; `CodeBlock` for tools ≠ Prose document code blocks.
+
+## Reference matrix
+
+| Source | Path | Read | Edit | Doc model | Agent / notes |
+| --- | --- | --- | --- | --- | --- |
+| svelte-qml `Markdown` | `packages/svelte-qml/src/markdown` | GFM stream | — | Markdown string | `examples/agent`; incremental parse |
+| prose-qml | `turtleos/packages/prose-qml` | Native blocks | C++ blocks | Lossless MD round-trip | `registry.js` stub; TRL-17 spike |
+| turtlenote | `~/turtle/lab/apps/note/turtlenote` · `block-editor.svelte` | Yes | TipTap 3 | PM JSON + GFM via `@tiptap/markdown` | `PageServices` seam |
+| turtle-agent | `turtleos/packages/turtle-agent` · `chat/*` | `renderMarkdown` | — | UIMessage parts | Port **behavior** to TRL-41, not DaisyUI markup |
+| webcontainer-client | `~/turtle/os/webcontainer-client` · `ui/message-scroller`, `chat-*` | MD in transcript | — | AI SDK messages | **Primary port target** for TRL-38 |
+
+### Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| prose-qml license | Audit before npm; keep optional native dep |
+| TipTap bundle size on web | Tree-shake presets; composer ≠ full document |
+| Qt/web feature skew | Document in `ui.md`; AC tests both backends per mode |
+| Duplicate markdown stacks | Agent uses `Markdown` until Prose read covers needed GFM |
+
+## Prose public API (TRL-40 contract)
 
 ```svelte
+<script>
+  import { Prose } from '@turtle/svelte-qml/prose' // path TBD: src/prose or registerElement wrapper
+
+  let doc = $state(markdownOrJson)
+  let mode = $state('document') // 'document' | 'composer'
+</script>
+
 <Prose
+  {mode}
+  editable={isEditing}
   value={doc}
-  editable={mode === 'edit'}
   onchange={(next) => (doc = next)}
+  services={pageServices}
   placeholder="Write…"
+  class="prose-muted"
 />
 ```
 
-Open spec questions:
+| Prop | Type | Notes |
+| --- | --- | --- |
+| `editable` | `boolean` | `false` → no handles, slash, or mutation; selection/copy OK |
+| `mode` | `'document' \| 'composer'` | Maps to architecture-roadmap presets |
+| `value` | `string \| object` | Markdown string and/or TipTap JSON per backend capability |
+| `onchange` | `(next) => void` | Fired on commit boundaries (debounced save in apps) |
+| `services` | `PageServices` | `{ search, find, href, navigate }` for `@` / links |
 
-1. **Document type:** `string` (Markdown) vs JSON (TipTap doc) vs dual with adapters?
-2. **Qt edit:** TipTap in V4 (unlikely without WebView) vs prose-qml bridge vs edit-web-only v1?
-3. **Read styling:** shadcn typography classes as `Prose` variants vs extend `Markdown` internally?
-4. **Selection / clipboard:** reuse text-selection work (sqml-text-selection) for read mode?
+Read-only styling: **`DESIGN.md` / `--hl-*` tokens**, not a separate Typography component package.
 
-## Strategist momentum hypothesis (validate in spec)
+## TRL-38 / TRL-41 alignment
 
-1. Ship **TRL-38** AI kit from **webcontainer-client** + shadcn-svelte (unblocks TRL-41) without waiting for Prose edit.
-2. **Read path:** formalize `Prose` read mode as themed prose container wrapping/enhancing `Markdown` (typography tokens from `DESIGN.md`).
-3. **Edit path:** time-box spike — TipTap on **web** porting turtlenote extension subset; Qt edit via **prose-qml embed** OR read-only Qt until embed proves out (go/no-go doc section).
+- **TRL-38:** Port `Trace`, `CodeBlock`, `Message`, `Bubble`, `MessageScroller` from shadcn-svelte / webcontainer-client into `src/ui`.
+- **TRL-41:** Replace `examples/agent` bespoke pieces; keep turtle-agent **protocol** (parts, transports).
 
-Architect owns final **Recommend:** and TRL-17 / product-direction alignment note.
+## Related issues
+
+| ID | Relationship |
+| --- | --- |
+| **TRL-17** | prose-qml embed spike after stage seams; **still valid** for native QML integration testing |
+| **TRL-460** (product-direction label) | Superseded by TRL-36/40 sequencing for prose; see below |
+| **TRL-36** | Parent epic |
+
+## Product-direction alignment
+
+Row *prose-qml* in [product-direction.md](../../../packages/svelte-qml/docs/plans/product-direction.md) remains directionally correct (**QML native + web twin**). TRL-37 narrows implementation: **Svelte façade `<Prose editable />`** over `registerElement`, extraction from turtlenote on web, not a rewrite of prose-qml in JS on Qt.
 
 ## Acceptance criteria
 
-- [ ] Reference matrix above completed with file-level pointers and risk rows
-- [ ] **Recommend:** bridge vs rebuild vs hybrid with consequences
-- [ ] Prose API contract (`editable`, `value`, events) in this file
-- [ ] Note on [[issue:TRL-17]] and product-direction prose row
+- [x] Reference matrix + **Recommend** (this file)
+- [x] Prose API sketch (`editable`, `mode`, `value`, `services`)
+- [x] TRL-17 + product-direction supersede note (above)
 
 ## Links
 
-[[issue:TRL-37]] · [[issue:TRL-36]] · [[issue:TRL-17]]
+[[issue:TRL-37]] · [[issue:TRL-36]] · [[issue:TRL-17]] · [[file:packages/svelte-qml/docs/plans/architecture-roadmap.md]]

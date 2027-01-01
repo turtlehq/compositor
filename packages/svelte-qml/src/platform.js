@@ -106,6 +106,13 @@ export function getSize(node) {
 	return { width: node?.item?.width || 0, height: node?.item?.height || 0 };
 }
 
+/** Unconstrained implicit width of a node (e.g., laid-out single-line text inside a clipped tab). */
+export function getIntrinsicWidth(node) {
+	const item = node?.item;
+	if (!item) return 0;
+	return item.implicitWidth || item.width || 0;
+}
+
 /** Where a pointer event was, on the same scale as `getRect`. */
 export function pointOf(ev) {
 	return { x: ev.clientX ?? 0, y: ev.clientY ?? 0 };

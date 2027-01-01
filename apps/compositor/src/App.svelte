@@ -3,6 +3,7 @@
   import {
     focus,
     getActiveNode,
+    getIntrinsicWidth,
     getLaunchArgs,
     getRect,
     onMoved,
@@ -54,15 +55,9 @@
   import ConfirmDialog from './components/ConfirmDialog.svelte'
   import WorkspaceSnapshot from './components/WorkspaceSnapshot.svelte'
   import { slideFrame, slidePlan } from './motion/workspace-motion.js'
-  import {
-    resolveTabMotion,
-    TAB_ENTER_OFFSET_PX,
-    TAB_ENTER_SCALE,
-    TAB_LABEL_COLLAPSE_OFFSET_PX,
-    tabChromeTransitionClass,
-    tabChromeShellTransitionClass
-  } from './motion/tab-motion.js'
+  import { resolveTabMotion, TAB_CLOSE_REVEAL_MS } from './motion/tab-motion.js'
   import { createPinController } from './controllers/pin-controller.svelte.js'
+  import { createRailMotionController } from './controllers/rail-motion-controller.svelte.js'
   import { createWorkspaceStripController } from './controllers/workspace-strip-controller.svelte.js'
   import GlassPlate from './components/GlassPlate.svelte'
   import PrimarySidebar from './components/PrimarySidebar.svelte'
@@ -392,9 +387,6 @@
     formulaRev
     return resolveTabMotion(effectiveMotion, motionOptions, { curveName: motionOptions.tabCurve })
   })
-  const tabChromeMs = $derived(effectiveMotion === 'full' ? tabMotion.durationMs : 0)
-  const tabChromeTrans = $derived(tabChromeTransitionClass(tabChromeMs))
-  const tabChromeShellTrans = $derived(tabChromeShellTransitionClass(tabChromeMs))
   const formulaProbeSnappy = $derived.by(() => {
     formulaRev
     return sampleNamedCurve('snappy', 0.5)
@@ -491,9 +483,27 @@
     getStructuralSnap: () => structuralSnap,
     getCollapseInactiveTabs: () => collapseInactiveTabs,
     getActiveDesk: () => activeDesk,
+    getDeskCount: () => desks.length,
+    getDeskNames: () => deskNames,
+    getRenamingIndex: () => wsRenaming,
+    isMobileShell: () => mobileShell,
+    getBarWidthPx: () => Math.max(200, rootSize.width - 240),
     getWsWidthPx: () => wsWidthPx,
+    getIntrinsicWidth,
     getRect,
     focus
+  })
+  const rail = createRailMotionController({
+    nowMs,
+    requestFrame,
+    cancelFrame,
+    getTabMotion: () => tabMotion,
+    getStructuralSnap: () => structuralSnap,
+    getLenses: () => railLenses,
+    getActiveLens: () => activeLens,
+    getSidebarLens: () => sidebarLens,
+    isPrimaryOpen: () => primaryOpen,
+    isHorizontal: () => railHorizontal
   })
   const incomingX = $derived(Math.abs(ws.wsIncomingX) > 0.0001 ? Math.round(ws.wsIncomingX * wsWidthPx * 1000) / 1000 : 0)
   const outgoingX = $derived(Math.abs(ws.wsOutgoingX) > 0.0001 ? Math.round(ws.wsOutgoingX * wsWidthPx * 1000) / 1000 : 0)
@@ -1309,7 +1319,6 @@
     desks = [...desks, cfg]
     deskNames = [...deskNames, `Workspace ${index + 1}`]
     deskIcons = [...deskIcons, WS_ICON_CHOICES[index % WS_ICON_CHOICES.length]]
-    ws.markEntering(index)
     switchDesk(index, 'pointer')
     ws.focusButton(index)
   }
@@ -1321,7 +1330,17 @@
     deskNames
     wsRenaming
     mobileShell
-    ws.scheduleSync()
+    untrack(() => ws.scheduleSync())
+  })
+
+  $effect(() => {
+    railLenses
+    activeLens
+    sidebarLens
+    primaryOpen
+    railHorizontal
+    effectiveRailPosition
+    untrack(() => rail.sync())
   })
 
   // Immediately clear live workspace animations when effectiveMotion drops below 'full'.
@@ -1332,6 +1351,7 @@
     if (eff !== 'full' || sr) {
       untrack(() => {
         ws.clampReducedMotion()
+        rail.snapAll()
       })
     }
   })
@@ -1339,6 +1359,7 @@
   $effect(() => {
     return () => {
       ws.dispose()
+      rail.dispose()
       if (sidebarAnims.left) cancelFrame(sidebarAnims.left)
       if (sidebarAnims.right) cancelFrame(sidebarAnims.right)
     }
@@ -2966,10 +2987,13 @@
       onclick={() => toggleSidebar('left')}>
       <icon name="panel-left" class={`w-3 h-3 ${leftOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
     </button>
+    {const wsBtnH = $derived(mobileShell ? 32 : 24)}
+    {const wsStripW = $derived(ws.stripWidth != null ? Math.min(Math.max(120, Math.round(rootSize.width * 0.48)), Math.ceil(ws.stripWidth + 4 + wsBtnH)) : undefined)}
     <box
       {@attach ws.attachStrip}
       objectName="workspace-strip"
-      class="relative flex flex-row items-center gap-1 h-6 shrink min-w-0 overflow-x-auto scrollbar-none">
+      width={wsStripW}
+      class={`relative flex flex-row items-center gap-1 ${mobileShell ? 'h-8' : 'h-6'} shrink min-w-0 overflow-x-auto scrollbar-none`}>
       {#if ws.wsPillRect}
         <box
           objectName="workspace-active-pill"
@@ -2977,33 +3001,30 @@
           y={ws.wsPillRect.y}
           width={ws.wsPillRect.w}
           height={ws.wsPillRect.h}
-          class={`absolute z-0 pointer-events-none rounded border ${activeChromePillLook}`} />
+          class={`absolute z-0 pointer-events-none rounded ${isGlass ? `bg-[${HL_GLASS.tabActiveBg}]` : 'bg-[var(--hl-tab-active-bg)]'}`} />
       {/if}
       {#each desks as _desk, di (di)}
         {const activeWs = $derived(activeDesk === di)}
         {const renaming = $derived(wsRenaming === di)}
         {const wsCollapsed = $derived(collapseInactiveTabs && !activeWs && !renaming)}
-        {const wsFlip = $derived(ws.wsFlipDx.get(di) ?? 0)}
-        {const enter = $derived(ws.wsEntering.get(di))}
-        {const wsIsEntering = $derived(Boolean(enter))}
-        {const enterEased = $derived(enter ? (enter.eased ?? 0) : 1)}
-        {const enterScale = $derived(TAB_ENTER_SCALE + (1 - TAB_ENTER_SCALE) * enterEased)}
-        {const enterTx = $derived(-TAB_ENTER_OFFSET_PX + TAB_ENTER_OFFSET_PX * enterEased)}
-        {const wsTransform = $derived(wsIsEntering
-          ? `translate-x-[${enterTx.toFixed(2)}px] zoom-[${enterScale.toFixed(3)}]`
-          : wsFlip !== 0
-            ? `translate-x-[${wsFlip}px]`
-            : tabChromeShellTrans)}
-        {const wsFadePct = $derived(wsIsEntering ? Math.round(enterEased * 100) : 100)}
+        {const wsSlot = $derived(ws.getTab(di))}
+        {const wsFadePct = $derived(wsSlot ? Math.round((wsSlot.opacity ?? 1) * 100) : 100)}
         {const wsRest = $derived(isGlass
           ? `bg-transparent border-[${HL_GLASS.borderSubtle}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
           : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65')}
+        {const wsActiveBorder = $derived(isGlass
+          ? (ws.wsPillRect ? `bg-transparent border-[${HL_GLASS.borderHover}]` : activeChromePillLook)
+          : (ws.wsPillRect ? 'bg-transparent border-[var(--hl-frame)]/65' : activeChromePillLook))}
         <button
           {@attach ws.attachButton(di)}
           objectName={`ws-btn-${di + 1}`}
           aria-label={wsLabel(di)}
           aria-pressed={activeWs}
-          class={`group relative z-1 flex flex-row items-center ${mobileShell ? 'h-8 min-w-8' : 'h-6'} shrink-0 rounded border cursor-pointer overflow-hidden ${wsCollapsed ? 'justify-center gap-0 px-0 w-6' : 'gap-[6px] px-2 max-w-[168px]'} ${activeWs ? 'bg-transparent border-transparent' : wsRest} ${wsTransform} ${wsIsEntering ? '' : 'scale-100'} opacity-${wsFadePct}`}
+          x={wsSlot ? wsSlot.x : undefined}
+          y={wsSlot ? 0 : undefined}
+          width={wsSlot ? wsSlot.w : undefined}
+          height={wsSlot ? wsBtnH : undefined}
+          class={`group ${wsSlot ? 'absolute' : 'relative'} z-1 flex flex-row items-center ${mobileShell ? 'h-8 min-w-8' : 'h-6'} shrink-0 rounded border cursor-pointer overflow-hidden pl-[5px] pr-2 gap-[6px] ${activeWs ? wsActiveBorder : wsRest} opacity-${wsFadePct}`}
           onclick={() => { if (!renaming) switchDesk(di) }}
           ondblclick={() => beginRenameDesk(di)}
           oncontextmenu={(ev) => contextWorkspaceTabMenu(ev, di)}>
@@ -3027,8 +3048,8 @@
               class={`h-6 w-[88px] text-[11px] px-1.5 rounded text-[var(--hl-fg)] placeholder-[var(--hl-muted)] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-layer3muted)] border-[var(--hl-frame)]/35'}`} />
           {:else}
             <box
-              class={`flex flex-row items-center min-w-0 overflow-hidden ${tabChromeTrans} ${wsCollapsed ? `opacity-0 w-0 -translate-x-[${TAB_LABEL_COLLAPSE_OFFSET_PX}px] pointer-events-none` : 'opacity-100 translate-x-0'}`}>
-              <text class={`text-[11px] font-medium whitespace-nowrap ${activeWs ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'}`}>{wsLabel(di)}</text>
+              class={`flex flex-row items-center shrink-0 transition-opacity duration-${TAB_CLOSE_REVEAL_MS} ease-out ${wsCollapsed ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+              <text {@attach ws.attachLabel(di)} class={`text-[11px] font-medium whitespace-nowrap ${activeWs ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'}`}>{wsLabel(di)}</text>
             </box>
           {/if}
         </button>
@@ -3036,7 +3057,9 @@
       <button
         objectName="ws-add"
         aria-label="New workspace"
-        class={`group relative z-1 flex items-center justify-center ${mobileShell ? 'h-8 w-8' : 'h-6 w-6'} shrink-0 rounded border border-transparent bg-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}`}
+        x={ws.stripWidth != null ? ws.stripWidth + 4 : undefined}
+        y={ws.stripWidth != null ? 0 : undefined}
+        class={`group ${ws.stripWidth != null ? 'absolute' : 'relative'} z-1 flex items-center justify-center ${mobileShell ? 'h-8 w-8' : 'h-6 w-6'} shrink-0 rounded border border-transparent bg-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}`}
         onclick={(ev) => { ev.stopPropagation?.(); addWorkspace() }}>
         <icon name="plus" class="w-3 h-3 text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]" />
       </button>
@@ -3102,6 +3125,7 @@
 
   <!-- Unified L1 workbench card: icon rail (left/bottom/right) + left sidebar + workspace area + right agent sidebar -->
   {#snippet shellRail()}
+    {const rSpan = $derived(rail.stripSpan > 0 ? rail.stripSpan : railLenses.length * 36 + 32)}
     <box
       objectName="shell-rail"
       aria-label="Lenses"
@@ -3109,62 +3133,100 @@
       class={railHorizontal
         ? 'relative flex flex-row items-center justify-center gap-1 shrink-0 w-full h-8 mt-[6px] px-0.5'
         : `relative flex flex-col items-center gap-1 shrink-0 h-full w-8 ${effectiveRailPosition === 'right' ? 'ml-[6px]' : 'mr-[6px]'} py-0.5`}>
-      {#each railLenses as lens, li (lens.id)}
-        {const isActive = $derived(activeLens === lens.id)}
-        {const isSidebarPeek = $derived(sidebarLens === lens.id && primaryOpen && !isActive)}
-        {const isDragging = $derived(Boolean(railDrag?.active && railDrag.id === lens.id))}
+      <box
+        objectName="shell-rail-strip"
+        width={railHorizontal ? rSpan : 32}
+        height={railHorizontal ? 32 : rSpan}
+        class="relative shrink-0">
+        {#if rail.peekPill}
+          <box
+            objectName="rail-peek-pill"
+            x={rail.peekPill.x}
+            y={rail.peekPill.y}
+            width={rail.peekPill.w}
+            height={rail.peekPill.h}
+            class={`absolute z-0 pointer-events-none rounded-[7px] ${isGlass ? `bg-[${HL_GLASS.layer3muted}]` : 'bg-[var(--hl-layer3muted)]'}`} />
+        {/if}
+        {#if rail.activePill}
+          <box
+            objectName="rail-active-pill"
+            x={rail.activePill.x}
+            y={rail.activePill.y}
+            width={rail.activePill.w}
+            height={rail.activePill.h}
+            class={`absolute z-0 pointer-events-none rounded-[7px] ${isGlass ? `bg-[${HL_GLASS.tabActiveBg}]` : 'bg-[var(--hl-tab-active-bg)]'}`} />
+        {/if}
+        {#each railLenses as lens, li (lens.id)}
+          {const isActive = $derived(activeLens === lens.id)}
+          {const isSidebarPeek = $derived(sidebarLens === lens.id && primaryOpen && !isActive)}
+          {const isDragging = $derived(Boolean(railDrag?.active && railDrag.id === lens.id))}
+          {const rSlot = $derived(rail.getItem(lens.id))}
+          {const rFadePct = $derived(isDragging ? 70 : Math.round(rail.getOpacity(lens.id) * 100))}
+          {const activeRailBorder = $derived(isGlass
+            ? (rail.activePill ? `bg-transparent border-[${HL_GLASS.borderHover}]` : activeChromePillLook)
+            : (rail.activePill ? 'bg-transparent border-[var(--hl-frame)]/65' : activeChromePillLook))}
+          {const peekRailBorder = $derived(isGlass
+            ? (rail.peekPill ? `bg-transparent border-[${HL_GLASS.borderSubtle}]` : `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}]`)
+            : (rail.peekPill ? 'bg-transparent border-[var(--hl-frame)]/45' : 'border-[var(--hl-frame)]/45 bg-[var(--hl-layer3muted)]'))}
+          <button
+            objectName={`rail-${lens.id}`}
+            aria-label={`${lens.label} lens`}
+            aria-current={isActive ? 'page' : undefined}
+            aria-pressed={isActive || isSidebarPeek ? 'true' : undefined}
+            x={rSlot ? rSlot.x : undefined}
+            y={rSlot ? rSlot.y : undefined}
+            width={rSlot ? rSlot.w : undefined}
+            height={rSlot ? rSlot.h : undefined}
+            class={`${rSlot ? 'absolute' : 'relative'} z-1 flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 cursor-pointer overflow-hidden opacity-${rFadePct} ${isActive
+              ? activeRailBorder
+              : isSidebarPeek
+                ? peekRailBorder
+                : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
+            onpointerdown={(ev) => onRailPointerDown(ev, lens, li)}
+            onpointermove={onRailPointerMove}
+            onpointerup={onRailPointerUp}
+            onpointercancel={onRailPointerCancel}
+            oncontextmenu={(ev) => contextRailLensMenu(ev, lens)}
+            onclick={() => {
+              if (skipNextRailClick) {
+                skipNextRailClick = false
+                return
+              }
+              cancelRailCollapseTimer()
+              const t = nowMs()
+              if (lastRailClick.id === lens.id && t - lastRailClick.at <= 320) {
+                lastRailClick = { id: null, at: 0 }
+                expandSidebarLens(lens.id)
+                return
+              }
+              lastRailClick = { id: lens.id, at: t }
+              const willCollapse =
+                (lens.id === 'workbench' && activeLens === 'workbench' && sidebarLens === 'workbench' && primaryOpen) ||
+                (lens.id !== 'agent' && lens.id !== 'workbench' && activeLens !== 'agent' && sidebarLens === lens.id && primaryOpen && activeLens !== lens.id)
+              if (willCollapse) {
+                railCollapseTimer = clockSetTimeout(() => {
+                  railCollapseTimer = 0
+                  toggleSidebar(primarySlot)
+                }, 240)
+              } else {
+                selectSidebarLens(lens.id)
+              }
+            }}>
+            <icon
+              name={lens.icon}
+              class={`w-3.5 h-3.5 shrink-0 ${isActive || isSidebarPeek ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
+          </button>
+        {/each}
         <button
-          objectName={`rail-${lens.id}`}
-          aria-label={`${lens.label} lens`}
-          aria-current={isActive ? 'page' : undefined}
-          aria-pressed={isActive || isSidebarPeek ? 'true' : undefined}
-          class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 cursor-pointer ${isDragging ? 'opacity-70' : ''} ${isActive
-            ? activeChromePillLook
-            : isSidebarPeek
-              ? (isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}]` : 'border-[var(--hl-frame)]/45 bg-[var(--hl-layer3muted)]')
-              : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
-          onpointerdown={(ev) => onRailPointerDown(ev, lens, li)}
-          onpointermove={onRailPointerMove}
-          onpointerup={onRailPointerUp}
-          onpointercancel={onRailPointerCancel}
-          oncontextmenu={(ev) => contextRailLensMenu(ev, lens)}
-          onclick={() => {
-            if (skipNextRailClick) {
-              skipNextRailClick = false
-              return
-            }
-            cancelRailCollapseTimer()
-            const t = nowMs()
-            if (lastRailClick.id === lens.id && t - lastRailClick.at <= 320) {
-              lastRailClick = { id: null, at: 0 }
-              expandSidebarLens(lens.id)
-              return
-            }
-            lastRailClick = { id: lens.id, at: t }
-            const willCollapse =
-              (lens.id === 'workbench' && activeLens === 'workbench' && sidebarLens === 'workbench' && primaryOpen) ||
-              (lens.id !== 'agent' && lens.id !== 'workbench' && activeLens !== 'agent' && sidebarLens === lens.id && primaryOpen && activeLens !== lens.id)
-            if (willCollapse) {
-              railCollapseTimer = clockSetTimeout(() => {
-                railCollapseTimer = 0
-                toggleSidebar(primarySlot)
-              }, 240)
-            } else {
-              selectSidebarLens(lens.id)
-            }
-          }}>
-          <icon
-            name={lens.icon}
-            class={`w-3.5 h-3.5 shrink-0 ${isActive || isSidebarPeek ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
+          objectName="rail-new-lens"
+          aria-label="New lens"
+          x={rail.addPos ? rail.addPos.x : undefined}
+          y={rail.addPos ? rail.addPos.y : undefined}
+          class={`${rail.addPos ? 'absolute' : 'relative'} z-1 flex items-center justify-center w-8 h-8 rounded-[7px] border border-transparent shrink-0 ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
+          onclick={createCustomLens}>
+          <icon name="plus" class="w-3.5 h-3.5 shrink-0 text-[var(--hl-muted)]" />
         </button>
-      {/each}
-      <button
-        objectName="rail-new-lens"
-        aria-label="New lens"
-        class={`flex items-center justify-center w-8 h-8 rounded-[7px] border border-transparent shrink-0 ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-        onclick={createCustomLens}>
-        <icon name="plus" class="w-3.5 h-3.5 shrink-0 text-[var(--hl-muted)]" />
-      </button>
+      </box>
       {#if !railHorizontal}
         <box class="flex-1 min-h-0" />
       {/if}
@@ -3181,6 +3243,8 @@
         onExpandLens={() => expandSidebarLens(sidebarLens)}
         {isGlass}
         {sideHoverLook}
+        motion={motionTier}
+        {motionOptions}
         bind:navSearch
         {pinnedNavRows}
         {navRows}

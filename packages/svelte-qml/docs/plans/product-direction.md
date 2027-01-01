@@ -42,7 +42,7 @@ The rest of this section is proposed.
 | --- | --- |
 | Matter | Port components when an app needs them, not all 114 upfront. Port, don't wrap, so the browser keeps working. Retire it when nothing imports it |
 | Agent, Music, Today | Full rewrites in Svelte |
-| prose-qml | Keep the C++ editor and expose it as `<prose>`. The browser needs its own version |
+| prose-qml | Keep the C++ editor and expose it as `<prose>`. The browser needs its own version (turtlenote / TipTap). **Spec:** TRL-37 → TRL-40; `<Prose editable mode>` façade per [architecture-roadmap.md](architecture-roadmap.md) §2.1 |
 | Compositor (`turtle-comp`) | Bars, launcher and settings move to Svelte. Window handling stays in QML and C++ |
 
 The QML agent app stays the daily driver until the Svelte one passes the checks

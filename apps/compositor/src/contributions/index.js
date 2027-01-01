@@ -1,5 +1,9 @@
 // Central compositor contribution registries populated by domain modules.
-import { createMenuRegistry, createSettingsRegistry } from '@turtle/svelte-qml/contributions.js'
+import {
+  createMenuRegistry,
+  createSettingsRegistry,
+  registerSettingsMenuBridge
+} from '@turtle/svelte-qml/contributions.js'
 import { registerWorkspaceMenuContributions } from './workspace-menu.js'
 import { registerShellMenuContributions } from './shell-menu.js'
 import { registerNavigatorMenuContributions } from './navigator-menu.js'
@@ -17,5 +21,41 @@ registerShellMenuContributions(menuRegistry)
 registerNavigatorMenuContributions(menuRegistry)
 registerPaneMenuContributions(menuRegistry)
 registerCompositorSettingsContributions(settingsRegistry)
+
+registerSettingsMenuBridge(menuRegistry, settingsRegistry, [
+  {
+    id: 'compositor.bridge.rail-bar',
+    region: 'rail.bar',
+    title: 'Rail',
+    group: 'rail-settings',
+    priority: 50,
+    sectionId: 'shell',
+    settingsLabel: 'Shell Settings...'
+  },
+  {
+    id: 'compositor.bridge.pane-tab',
+    region: 'pane.tab',
+    group: 'tab-settings',
+    priority: 80,
+    sectionId: 'tabs',
+    settingsLabel: 'Tab Settings...'
+  },
+  {
+    id: 'compositor.bridge.pane-bar',
+    region: 'pane.bar',
+    group: 'tab-settings',
+    priority: 80,
+    sectionId: 'tabs',
+    settingsLabel: 'Tab Settings...'
+  },
+  {
+    id: 'compositor.bridge.pin-bar',
+    region: 'pin.bar',
+    group: 'tab-settings',
+    priority: 80,
+    sectionId: 'tabs',
+    settingsLabel: 'Tab Settings...'
+  }
+])
 
 export { BUILTIN_SETTING_SECTION_IDS }

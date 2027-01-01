@@ -15,8 +15,8 @@ test('horizon settings schema: canonical sections, brand, defaults, platform fla
   const d = defaultSettings();
   assert.equal(d.surfaceMaterial, 'solid');
   assert.equal(d.themePresetId, 'turtle');
-  assert.equal(d.tabGeometryMs, 170);
-  assert.equal(d.tabCurve, 'snappy');
+  assert.equal(d.tabGeometryMs, 450);
+  assert.equal(d.tabCurve, 'softEaseOut');
   assert.equal(d.slideCurve, 'outExpo');
   assert.equal(d.hoverMs, 140);
   assert.deepEqual(d.shortcutOverrides, {});

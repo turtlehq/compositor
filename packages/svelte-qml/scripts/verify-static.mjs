@@ -8,6 +8,7 @@
  *   3. Qt V4 banned API calls (AST across QML-targeted .js/.svelte files)
  *   4. Doc path hygiene across agent routing docs
  *   5. Structural metrics (`max_svelte_loc`, `stage_group_dup_fns`)
+ *   6. Compositor Svelte compiler a11y warnings (`horizon_a11y_warnings`, via `scripts/lib/horizon-svelte-diagnostics.mjs`)
  *
  * Pass `--with-build` to also run a temporary Horizon web build and check
  * `horizon_bundle_kb` and `horizon_svelte_warnings`.
@@ -18,7 +19,7 @@
 import { parse } from 'acorn';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SVELTE_QML_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_ROOT = resolve(SVELTE_QML_ROOT, '../..');
@@ -478,9 +479,14 @@ function checkRuntimeAppCoupling() {
 	return hits;
 }
 
+const { scanHorizonSvelteDiagnostics } = await import(
+	pathToFileURL(join(REPO_ROOT, 'scripts/lib/horizon-svelte-diagnostics.mjs')).href
+);
+
 const budgets = JSON.parse(readFileSync(BUDGETS_PATH, 'utf8'));
 const t0 = Date.now();
 
+const svelteDiag = await scanHorizonSvelteDiagnostics({ repoRoot: REPO_ROOT });
 const uiBarrels = checkHorizonUiBarrelImports();
 const appQtLeaks = checkAppQtLeaks();
 const runtimeAppCoupling = checkRuntimeAppCoupling();
@@ -508,6 +514,7 @@ checkBudget('stale_doc_links', staleDocs.length, 'max_stale_doc_links');
 checkBudget('doc_coverage_gaps', docCoverage.length, 'max_doc_coverage_gaps');
 checkBudget('max_svelte_loc', structural.max_svelte_loc, 'max_svelte_loc');
 checkBudget('stage_group_dup_fns', structural.stage_group_dup_fns, 'max_stage_group_dup_fns');
+checkBudget('horizon_a11y_warnings', svelteDiag.a11y, 'max_horizon_a11y_warnings');
 if (buildInfo) {
 	if (!buildInfo.ok) {
 		violations.push({ metric: 'horizon_build', actual: 'failed', limit: 'pass', budget: 'build', detail: buildInfo.error });
@@ -532,6 +539,8 @@ const report = {
 		max_svelte_loc: structural.max_svelte_loc,
 		max_svelte_file: structural.max_svelte_file,
 		stage_group_dup_fns: structural.stage_group_dup_fns,
+		horizon_a11y_warnings: svelteDiag.a11y,
+		horizon_svelte_compile_warnings: svelteDiag.total,
 		...(buildInfo
 			? {
 					horizon_build_ms: buildInfo.build_ms,
@@ -549,7 +558,8 @@ const report = {
 		v4_hits: v4.hits,
 		v4_parse_errors: v4.parseErrors,
 		staleDocs,
-		docCoverage
+		docCoverage,
+		horizonSvelteDiagnostics: svelteDiag.diagnostics.filter((d) => d.kind === 'a11y').slice(0, 12)
 	},
 	violations
 };
@@ -570,7 +580,8 @@ if (asJson) {
 	);
 	console.log(
 		`  max_svelte_loc=${structural.max_svelte_loc}/${budgets.max_svelte_loc} (${structural.max_svelte_file}) ` +
-			`stage_group_dup_fns=${structural.stage_group_dup_fns}/${budgets.max_stage_group_dup_fns}`
+			`stage_group_dup_fns=${structural.stage_group_dup_fns}/${budgets.max_stage_group_dup_fns} ` +
+			`horizon_a11y=${svelteDiag.a11y}/${budgets.max_horizon_a11y_warnings}`
 	);
 	if (buildInfo) {
 		console.log(

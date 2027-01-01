@@ -25,11 +25,11 @@ Item {
     property real rippleY: 0
     property real rippleProgress: 1.0
 
-    // Fallback studio base color behind cameraRoot (Canvas frameMatte paints the full rounded cutout + gradient + shadow)
+    // Fallback neutral Turtle gray base color behind cameraRoot (Canvas frameMatte paints the full rounded cutout + shadow)
     Rectangle {
         anchors.fill: parent
         visible: root.marketing
-        color: "#0b0f13"
+        color: "#0c0c0c"
     }
 
     // Camera rig wrapping the stage (or floating rounded window frame in marketing mode)
@@ -123,28 +123,16 @@ Item {
                 roundedRectPath(ctx, px, py, sw, sh, r)
                 ctx.clip("evenodd")
 
-                // 2. Paint studio vertical gradient + ambient teal glow strictly outside the rounded frame
-                const grad = ctx.createLinearGradient(0, 0, 0, H)
-                grad.addColorStop(0.0, "#0b0f13")
-                grad.addColorStop(0.55, "#0e151a")
-                grad.addColorStop(1.0, "#080b0e")
-                ctx.fillStyle = grad
+                // 2. Paint neutral Turtle gray matte strictly outside the rounded frame
+                ctx.fillStyle = "#0c0c0c"
                 ctx.fillRect(0, 0, W, H)
 
-                const glowR = Math.max(W, H) * 0.48
-                const glow = ctx.createRadialGradient(W * 0.14, H * 0.08, 0, W * 0.14, H * 0.08, glowR)
-                glow.addColorStop(0.0, "rgba(26, 74, 62, 0.30)")
-                glow.addColorStop(0.55, "rgba(26, 74, 62, 0.10)")
-                glow.addColorStop(1.0, "rgba(26, 74, 62, 0.0)")
-                ctx.fillStyle = glow
-                ctx.fillRect(0, 0, W, H)
-
-                // 3. Soft layered drop shadow around the rounded window
+                // 3. Subtle tight shadow around the rounded window
                 ctx.save()
-                ctx.shadowColor = "rgba(0, 0, 0, 0.68)"
-                ctx.shadowBlur = 24
+                ctx.shadowColor = "rgba(0, 0, 0, 0.45)"
+                ctx.shadowBlur = 12
                 ctx.shadowOffsetX = 0
-                ctx.shadowOffsetY = 8
+                ctx.shadowOffsetY = 4
                 ctx.fillStyle = "#000000"
                 ctx.beginPath()
                 roundedRectPath(ctx, px, py, sw, sh, r)
@@ -153,11 +141,11 @@ Item {
 
                 ctx.restore()
 
-                // 4. Crisp antialiased hairline border around the rounded window
+                // 4. Crisp antialiased Turtle border around the rounded window
                 ctx.save()
                 ctx.beginPath()
                 roundedRectPath(ctx, px + 0.5, py + 0.5, sw - 1, sh - 1, r)
-                ctx.strokeStyle = "rgba(255, 255, 255, 0.18)"
+                ctx.strokeStyle = "#2e2e2e"
                 ctx.lineWidth = 1.0
                 ctx.stroke()
                 ctx.restore()

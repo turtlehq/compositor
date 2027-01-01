@@ -1,12 +1,16 @@
 {
-  "duration": 7.2,
+  "duration": 16.57,
   "assertions": [
-    { "kind": "appearsBy", "selector": "#headline", "bySec": 0.7 },
-    { "kind": "appearsBy", "selector": "#stage-shell", "bySec": 0.8 },
+    { "kind": "appearsBy", "selector": "#intro-title", "bySec": 0.9 },
+    { "kind": "appearsBy", "selector": "#stage-shell", "bySec": 3.0 },
+    { "kind": "before", "a": "#intro-title", "b": "#beat-1-pill" },
     { "kind": "before", "a": "#beat-1-pill", "b": "#beat-2-pill" },
-    { "kind": "before", "a": "#beat-2-pill", "b": "#beat-3-pill" },
-    { "kind": "staysInFrame", "selector": "#headline" },
+    { "kind": "before", "a": "#beat-2-pill", "b": "#code-card" },
+    { "kind": "before", "a": "#code-card", "b": "#outro-title" },
+    { "kind": "staysInFrame", "selector": "#intro-title" },
     { "kind": "staysInFrame", "selector": "#stage-shell" },
+    { "kind": "staysInFrame", "selector": "#code-card" },
+    { "kind": "staysInFrame", "selector": "#outro-title" },
     { "kind": "keepsMoving", "withinSelector": "#root" }
   ]
 }

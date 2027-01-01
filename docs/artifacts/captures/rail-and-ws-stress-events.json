@@ -1,0 +1,188 @@
+{
+  "slug": "rail-and-ws-stress",
+  "target": "qt",
+  "preset": "marketing",
+  "width": 1280,
+  "height": 800,
+  "dpr": 1.5,
+  "pixel_width": 1920,
+  "pixel_height": 1200,
+  "fps": 60,
+  "slowmo": 1,
+  "pace": 1,
+  "ui_speed": 0.6,
+  "events": [
+    {
+      "t_ms": 400,
+      "op": "zoom",
+      "target": "workspace-strip",
+      "scale": 1.75,
+      "dur_ms": 380,
+      "rect": {
+        "x": 66,
+        "y": 6,
+        "w": 247,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 683,
+      "op": "click",
+      "target": "ws-btn-2",
+      "rect": {
+        "x": 177,
+        "y": 6,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 1050,
+      "op": "click",
+      "target": "ws-btn-4",
+      "rect": {
+        "x": 234,
+        "y": 6,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 1717,
+      "op": "click",
+      "target": "ws-btn-1",
+      "rect": {
+        "x": 66,
+        "y": 6,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 2383,
+      "op": "click",
+      "target": "ws-add",
+      "rect": {
+        "x": 289,
+        "y": 6,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 3117,
+      "op": "click",
+      "target": "ws-btn-1",
+      "rect": {
+        "x": 66,
+        "y": 6,
+        "w": 25,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 3550,
+      "op": "zoom",
+      "target": "shell-rail",
+      "scale": 1.65,
+      "dur_ms": 380,
+      "rect": {
+        "x": 13,
+        "y": 43,
+        "w": 32,
+        "h": 688
+      }
+    },
+    {
+      "t_ms": 3750,
+      "op": "click",
+      "target": "rail-inbox",
+      "rect": {
+        "x": 13,
+        "y": 117,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "t_ms": 4367,
+      "op": "click",
+      "target": "rail-calendar",
+      "rect": {
+        "x": 13,
+        "y": 153,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "t_ms": 4633,
+      "op": "dblclick",
+      "target": "rail-calendar",
+      "rect": {
+        "x": 13,
+        "y": 153,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "t_ms": 5433,
+      "op": "click",
+      "target": "rail-notes",
+      "rect": {
+        "x": 13,
+        "y": 189,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "t_ms": 6050,
+      "op": "click",
+      "target": "rail-new-lens",
+      "rect": {
+        "x": 13,
+        "y": 261,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "t_ms": 6767,
+      "op": "drag",
+      "target": "rail-notes",
+      "to": "rail-inbox",
+      "rect": {
+        "x": 13,
+        "y": 189,
+        "w": 32,
+        "h": 32
+      },
+      "toRect": {
+        "x": 13,
+        "y": 117,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "t_ms": 7767,
+      "op": "click",
+      "target": "rail-workbench",
+      "rect": {
+        "x": 13,
+        "y": 81,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "t_ms": 7833,
+      "op": "zoom",
+      "target": "reset",
+      "scale": 1,
+      "dur_ms": 420
+    }
+  ]
+}

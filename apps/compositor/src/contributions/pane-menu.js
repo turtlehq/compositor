@@ -31,19 +31,7 @@ export function registerPaneMenuContributions(registry) {
     priority: 10,
     title: 'Tab settings',
     items: (ctx) => [
-      { id: 'ctx-pin-new-tab', label: 'New Tab', icon: 'plus', onSelect: () => ctx.newTab?.() },
-      {
-        id: 'ctx-pin-collapse',
-        label: 'Collapse inactive tabs',
-        icon: ctx.collapseInactiveTabs ? 'check' : undefined,
-        onSelect: () => ctx.toggleCollapseInactiveTabs?.()
-      },
-      {
-        id: 'ctx-pin-collapse-all',
-        label: 'All tabs as icons',
-        icon: ctx.collapseAllTabs ? 'check' : undefined,
-        onSelect: () => ctx.toggleCollapseAllTabs?.()
-      }
+      { id: 'ctx-pin-new-tab', label: 'New Tab', icon: 'plus', onSelect: () => ctx.newTab?.() }
     ]
   })
 
@@ -142,23 +130,11 @@ export function registerPaneMenuContributions(registry) {
   })
 
   registry.register({
-    id: 'compositor.pane-bar.options',
+    id: 'compositor.pane-bar.danger',
     region: 'pane.bar',
-    group: 'options',
-    priority: 100,
+    group: 'danger',
+    priority: 120,
     items: (ctx) => [
-      {
-        id: 'ctx-collapse-tabs',
-        label: 'Collapse inactive tabs',
-        icon: ctx.collapseInactiveTabs ? 'check' : undefined,
-        onSelect: () => ctx.toggleCollapseInactiveTabs?.()
-      },
-      {
-        id: 'ctx-collapse-all-tabs',
-        label: 'All tabs as icons',
-        icon: ctx.collapseAllTabs ? 'check' : undefined,
-        onSelect: () => ctx.toggleCollapseAllTabs?.()
-      },
       { id: 'ctx-close-pane', label: 'Close Pane', icon: 'x', danger: true, onSelect: () => ctx.closePane?.() }
     ]
   })

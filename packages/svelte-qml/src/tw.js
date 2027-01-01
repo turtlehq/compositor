@@ -408,11 +408,11 @@ const BREAKPOINTS = {
 
 const COLOR_TRANS_PROPS = new Set(['color', 'border.color']);
 const TRANS_PROP_SETS = {
-	transition: ['color', 'border.color', 'opacity', 'scale', 'rotation', 'translate.x', 'translate.y'],
+	transition: ['color', 'border.color', 'opacity', 'scale', 'rotation', 'translate.x', 'translate.y', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'],
 	'transition-colors': ['color', 'border.color'],
 	'transition-transform': ['scale', 'rotation', 'translate.x', 'translate.y'],
 	'transition-opacity': ['opacity'],
-	'transition-all': ['color', 'border.color', 'opacity', 'scale', 'rotation', 'translate.x', 'translate.y', 'radius']
+	'transition-all': ['color', 'border.color', 'opacity', 'scale', 'rotation', 'translate.x', 'translate.y', 'radius', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']
 };
 
 function parseToken(token, elementName, out, layout, fx, trans, extra) {
@@ -2736,8 +2736,17 @@ export function applyClasses(element, assign) {
 		if (!current.exists) continue;
 		if (!element.twDefaults.has(key)) {
 			// Qt gives a color as a live reference, which would follow the new one. And `visible`
-			// is false in anything that isn't shown yet, so a part that starts `hidden` would stay so.
-			element.twDefaults.set(key, key === 'visible' ? true : /color$/i.test(key) ? String(current.value) : current.value);
+			// is false in anything that isn't shown yet, while `enabled` inherits from a parent
+			// `pointer-events-none`, so capturing those raw values would lock the element off.
+			const resetValue =
+				key === 'visible'
+					? true
+					: key === 'enabled'
+						? !element.disabled
+						: /color$/i.test(key)
+							? String(current.value)
+							: current.value;
+			element.twDefaults.set(key, resetValue);
 		}
 		if (value === 'parent') {
 			element.twDeferred.set(key, value);

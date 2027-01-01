@@ -9,6 +9,7 @@ const CODE_KEYS = {
 	Slash: '/',
 	BracketLeft: '[',
 	BracketRight: ']',
+	Backslash: '\\',
 	Space: ' ',
 	Escape: 'Escape',
 	Tab: 'Tab',

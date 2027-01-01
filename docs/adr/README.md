@@ -23,6 +23,7 @@
 | [0019](./0019-app-contributions-versioning-conformance.md) | App contributions, versioning, and conformance | Proposed | [aid](../artifacts/adr-0019-contributions-versioning_aid.html) |
 | [0020](./0020-pane-grouping-grammar.md) | Pane grouping grammar: grouped by default, ungrouped panes hide the tab bar | Proposed | [aid](../artifacts/adr-0020-pane-grouping-grammar_aid.html) |
 | [0021](./0021-sku-split-compositor-and-svelte-qml.md) | Split SKU: compositor host vs publishable `@turtle/svelte-qml` | Proposed | — |
+| [0022](./0022-decoupled-sidebar-lens-and-responsive-shell.md) | Decoupled sidebar lens and 3-tier responsive shell | Accepted | — |
 
 Scaffold: `node ~/.cursor/scripts/adr-scaffold.mjs <slug> --title "…"`
 

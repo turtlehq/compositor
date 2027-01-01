@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMenuRegistry, createSettingsRegistry } from '../src/contributions.js'
+import {
+  createMenuRegistry,
+  createSettingsRegistry,
+  projectSettingsToMenuItems,
+  registerSettingsMenuBridge
+} from '../src/contributions.js'
 import { menuRegistry, settingsRegistry, BUILTIN_SETTING_SECTION_IDS } from '../../../apps/compositor/src/contributions/index.js'
 import { SETTINGS_SECTIONS, SETTINGS_SCHEMA } from '../../../apps/compositor/src/settings/settings-schema.js'
 
@@ -158,7 +163,7 @@ test('compositor contributions register all canonical settings and menu regions'
 
   const expectedRegions = [
     'workspace', 'workspace.tab', 'shell.top', 'shell.bottom',
-    'shell.navigator', 'shell.inspector', 'rail.lens', 'nav.view', 'nav.group',
+    'shell.navigator', 'shell.inspector', 'rail.bar', 'rail.lens', 'nav.view', 'nav.group',
     'nav.pinned', 'pane.tab', 'pane.bar', 'pin.tab', 'pin.bar',
     'pane.menu', 'pane.menu.group'
   ]
@@ -197,4 +202,108 @@ test('compositor contributions register all canonical settings and menu regions'
   for (const name of ['group-menu-split-right', 'group-menu-split-down', 'group-menu-new-tab', 'group-menu-pin', 'group-menu-fullscreen', 'group-menu-new-group', 'group-menu-close']) {
     assert.ok(groupMenuNames.includes(name), `missing ${name}`)
   }
+
+  // Projected component settings & deep links on tab/bar/rail surfaces
+  const settingState = { collapseInactiveTabs: true, collapseAllTabs: false, hideTabBar: false, hideToolbar: false, railPosition: 'left', mirrorSidebarsWithRail: true }
+  const settingCtx = {
+    ...ctx,
+    getSetting: (k) => settingState[k],
+    setSetting: (k, v) => { settingState[k] = v },
+    openSettings: () => {}
+  }
+  const paneTabIds = menuRegistry.resolve('pane.tab', settingCtx).items.filter((i) => !i.separator).map((i) => i.id)
+  for (const id of ['ctx-collapse-tabs', 'ctx-collapse-all-tabs', 'ctx-hide-tab-bar', 'ctx-hide-toolbar', 'ctx-open-settings-tabs']) {
+    assert.ok(paneTabIds.includes(id), `pane.tab missing ${id}`)
+  }
+  const paneBarIds = menuRegistry.resolve('pane.bar', settingCtx).items.filter((i) => !i.separator).map((i) => i.id)
+  for (const id of ['ctx-collapse-tabs', 'ctx-collapse-all-tabs', 'ctx-hide-tab-bar', 'ctx-hide-toolbar', 'ctx-open-settings-tabs']) {
+    assert.ok(paneBarIds.includes(id), `pane.bar missing ${id}`)
+  }
+  const pinBarIds = menuRegistry.resolve('pin.bar', settingCtx).items.filter((i) => !i.separator).map((i) => i.id)
+  for (const id of ['ctx-collapse-tabs', 'ctx-collapse-all-tabs', 'ctx-open-settings-tabs']) {
+    assert.ok(pinBarIds.includes(id), `pin.bar missing ${id}`)
+  }
+  const railBarItems = menuRegistry.resolve('rail.bar', settingCtx).items.filter((i) => !i.separator)
+  const railBarIds = railBarItems.map((i) => i.id)
+  for (const id of ['ctx-rail-pos', 'ctx-rail-mirror-sidebars', 'ctx-open-settings-shell']) {
+    assert.ok(railBarIds.includes(id), `rail.bar missing ${id}`)
+  }
+  const railPosItem = railBarItems.find((i) => i.id === 'ctx-rail-pos')
+  assert.equal(railPosItem.kind, 'segmented')
+  assert.deepEqual(railPosItem.options.map((o) => o.value), ['left', 'bottom', 'right'])
+  const mirrorItem = railBarItems.find((i) => i.id === 'ctx-rail-mirror-sidebars')
+  assert.equal(mirrorItem.kind, 'switch')
+  assert.equal(mirrorItem.checked, true)
+  assert.equal(mirrorItem.keepOpen, true)
+  const railLensChainIds = menuRegistry.resolve(['rail.lens', 'rail.bar'], settingCtx).items.filter((i) => !i.separator).map((i) => i.id)
+  for (const id of ['ctx-rail-move-prev', 'ctx-rail-remove', 'ctx-rail-pos', 'ctx-rail-mirror-sidebars', 'ctx-open-settings-shell']) {
+    assert.ok(railLensChainIds.includes(id), `['rail.lens', 'rail.bar'] missing ${id}`)
+  }
+})
+
+test('settings-to-menu bridge: scope/surface filters, toggle/radio/cycle projection, deep-link, dispose', () => {
+  const sReg = createSettingsRegistry()
+  const mReg = createMenuRegistry()
+  sReg.register({
+    id: 'test.widget',
+    section: { id: 'widget', group: 'Test', label: 'Widget', order: 1 },
+    fields: [
+      { key: 'compact', label: 'Compact mode', type: 'boolean', default: false, scope: 'component', surfaces: ['widget.bar', 'widget.item'], menuOrder: 20, menuId: 'w-compact' },
+      { key: 'side', label: 'Side', type: 'select', default: 'left', scope: 'component', options: [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }], surfaces: ['widget.bar'], menuMode: 'radio', menuOptionPrefix: 'Side: ', menuOrder: 10 },
+      { key: 'density', label: 'Density', type: 'select', default: 'cozy', scope: 'pane', options: ['cozy', 'compact'], surface: 'widget.item', menuMode: 'cycle', menuOrder: 5 },
+      { key: 'tabSize', label: 'Tab size', type: 'number', default: 2, min: 1, max: 8, step: 1, scope: 'component', surface: 'widget.bar', menuOrder: 30 },
+      { key: 'title', label: 'Title', type: 'string', default: 'Demo', scope: 'component', surface: 'widget.bar', menuOrder: 40 },
+      { key: 'hidden', label: 'Hidden', type: 'boolean', default: true, scope: 'global' }
+    ]
+  })
+
+  assert.throws(() => sReg.register({ id: 'bad.scope', fields: [{ key: 'x', type: 'boolean', default: false, scope: 'invalid' }] }))
+  assert.throws(() => sReg.register({ id: 'bad.mode', fields: [{ key: 'y', type: 'select', default: 'a', options: ['a'], menuMode: 'weird' }] }))
+
+  assert.deepEqual(sReg.getSchema({ surface: 'widget.bar' }).map((f) => f.key), ['compact', 'side', 'tabSize', 'title'])
+  assert.deepEqual(sReg.getSchema({ scope: 'pane' }).map((f) => f.key), ['density'])
+
+  const state = { compact: false, side: 'left', density: 'cozy', tabSize: 2, title: 'Demo' }
+  let openedSection = null
+  const ctx = {
+    getSetting: (k) => state[k],
+    setSetting: (k, v) => { state[k] = v },
+    openSettings: (sec) => { openedSection = sec }
+  }
+
+  const direct = projectSettingsToMenuItems(sReg.getSchema({ surface: 'widget.item' }), ctx)
+  assert.deepEqual(direct.map((i) => i.id), ['ctx-setting-density', 'w-compact'])
+  assert.equal(direct[1].kind, 'switch')
+  assert.equal(direct[1].checked, false)
+  assert.equal(direct[1].keepOpen, true)
+  direct[0].onSelect()
+  direct[1].onChange(true)
+  assert.equal(state.density, 'compact')
+  assert.equal(state.compact, true)
+
+  const dispose = registerSettingsMenuBridge(mReg, sReg, [
+    { id: 'bridge.bar', region: 'widget.bar', title: 'Widget', sectionId: 'widget', settingsLabel: 'Widget Settings...' }
+  ])
+  const resolved = mReg.resolve('widget.bar', ctx)
+  assert.equal(resolved.title, 'Widget')
+  assert.deepEqual(
+    resolved.items.map((i) => (i.separator ? '---' : i.id)),
+    ['ctx-setting-side-left', 'ctx-setting-side-right', 'w-compact', 'ctx-setting-tabSize', 'ctx-setting-title', '---', 'ctx-open-settings-widget']
+  )
+  assert.equal(resolved.items[0].icon, 'check')
+  assert.equal(resolved.items[1].icon, undefined)
+  assert.equal(resolved.items[2].kind, 'switch')
+  assert.equal(resolved.items[2].checked, true)
+  assert.equal(resolved.items[3].kind, 'number')
+  assert.equal(resolved.items[3].value, 2)
+  assert.equal(resolved.items[4].kind, 'input')
+  assert.equal(resolved.items[4].value, 'Demo')
+  resolved.items[1].onSelect()
+  assert.equal(state.side, 'right')
+  resolved.items[6].onSelect()
+  assert.equal(openedSection, 'widget')
+
+  assert.equal(dispose(), true)
+  assert.equal(dispose(), false)
+  assert.equal(mReg.resolve('widget.bar', ctx).items.length, 0)
 })

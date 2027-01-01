@@ -8,8 +8,8 @@ export function registerShellMenuContributions(registry) {
     priority: 10,
     title: 'Navigator',
     items: (ctx) => [
-      { id: 'ctx-nav-hide', label: 'Hide Navigator', icon: 'panel-left', onSelect: () => ctx.toggleSidebar?.('left') },
-      { id: 'ctx-nav-inspector', label: 'Toggle Inspector', icon: 'panel-right', onSelect: () => ctx.toggleSidebar?.('right') }
+      { id: 'ctx-nav-hide', label: 'Hide Navigator', icon: 'panel-left', onSelect: () => ctx.toggleSidebar?.(ctx.primarySlot || 'left') },
+      { id: 'ctx-nav-inspector', label: 'Toggle Inspector', icon: 'panel-right', onSelect: () => ctx.toggleSidebar?.(ctx.companionSlot || 'right') }
     ]
   })
 
@@ -19,7 +19,7 @@ export function registerShellMenuContributions(registry) {
     group: 'system',
     priority: 100,
     items: (ctx) => [
-      { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => ctx.openSettings?.() }
+      { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => ctx.openSettings?.('shell') }
     ]
   })
 
@@ -30,8 +30,8 @@ export function registerShellMenuContributions(registry) {
     priority: 10,
     title: 'Inspector',
     items: (ctx) => [
-      { id: 'ctx-inspector-hide', label: 'Hide Inspector', icon: 'panel-right', onSelect: () => ctx.toggleSidebar?.('right') },
-      { id: 'ctx-inspector-nav', label: 'Toggle Navigator', icon: 'panel-left', onSelect: () => ctx.toggleSidebar?.('left') }
+      { id: 'ctx-inspector-hide', label: 'Hide Inspector', icon: 'panel-right', onSelect: () => ctx.toggleSidebar?.(ctx.companionSlot || 'right') },
+      { id: 'ctx-inspector-nav', label: 'Toggle Navigator', icon: 'panel-left', onSelect: () => ctx.toggleSidebar?.(ctx.primarySlot || 'left') }
     ]
   })
 
@@ -41,7 +41,7 @@ export function registerShellMenuContributions(registry) {
     group: 'system',
     priority: 100,
     items: (ctx) => [
-      { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => ctx.openSettings?.() }
+      { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => ctx.openSettings?.('shell') }
     ]
   })
 
@@ -51,20 +51,24 @@ export function registerShellMenuContributions(registry) {
     group: 'panels',
     priority: 10,
     title: 'Status bar',
-    items: (ctx) => [
-      {
-        id: 'ctx-top-nav',
-        label: ctx.leftOpen ? 'Hide Navigator' : 'Show Navigator',
-        icon: 'panel-left',
-        onSelect: () => ctx.toggleSidebar?.('left')
-      },
-      {
-        id: 'ctx-top-inspector',
-        label: ctx.rightOpen ? 'Hide Inspector' : 'Show Inspector',
-        icon: 'panel-right',
-        onSelect: () => ctx.toggleSidebar?.('right')
-      }
-    ]
+    items: (ctx) => {
+      const pOpen = ctx.primaryOpen ?? ctx.leftOpen
+      const cOpen = ctx.companionOpen ?? ctx.rightOpen
+      return [
+        {
+          id: 'ctx-top-nav',
+          label: pOpen ? 'Hide Navigator' : 'Show Navigator',
+          icon: 'panel-left',
+          onSelect: () => ctx.toggleSidebar?.(ctx.primarySlot || 'left')
+        },
+        {
+          id: 'ctx-top-inspector',
+          label: cOpen ? 'Hide Inspector' : 'Show Inspector',
+          icon: 'panel-right',
+          onSelect: () => ctx.toggleSidebar?.(ctx.companionSlot || 'right')
+        }
+      ]
+    }
   })
 
   registry.register({
@@ -138,37 +142,10 @@ export function registerShellMenuContributions(registry) {
   })
 
   registry.register({
-    id: 'compositor.rail-lens.position',
-    region: 'rail.lens',
-    group: 'position',
-    priority: 50,
-    items: (ctx) => [
-      {
-        id: 'ctx-rail-pos-left',
-        label: 'Rail: Left',
-        icon: ctx.railPosition === 'left' ? 'check' : undefined,
-        onSelect: () => ctx.setRailPosition?.('left')
-      },
-      {
-        id: 'ctx-rail-pos-bottom',
-        label: 'Rail: Bottom',
-        icon: ctx.railPosition === 'bottom' ? 'check' : undefined,
-        onSelect: () => ctx.setRailPosition?.('bottom')
-      },
-      {
-        id: 'ctx-rail-pos-right',
-        label: 'Rail: Right',
-        icon: ctx.railPosition === 'right' ? 'check' : undefined,
-        onSelect: () => ctx.setRailPosition?.('right')
-      }
-    ]
-  })
-
-  registry.register({
     id: 'compositor.rail-lens.manage',
     region: 'rail.lens',
     group: 'manage',
-    priority: 100,
+    priority: 30,
     items: (ctx) => [
       {
         id: 'ctx-rail-remove',
@@ -177,7 +154,16 @@ export function registerShellMenuContributions(registry) {
         danger: true,
         disabled: !ctx.canRemove,
         onSelect: () => ctx.removeLens?.()
-      },
+      }
+    ]
+  })
+
+  registry.register({
+    id: 'compositor.rail-bar.manage',
+    region: 'rail.bar',
+    group: 'manage',
+    priority: 70,
+    items: (ctx) => [
       ctx.canRestore
         ? {
             id: 'ctx-rail-restore',

@@ -1,15 +1,14 @@
 <script>
   import { copyText, getLaunchArgs } from '#platform'
-  import { Markdown } from '../../src/markdown/index.js'
-  import { Button, Sidebar } from '../../src/ui/index.js'
+  import { Button, Sidebar, Message, Bubble, MessageScroller } from '../../src/ui/index.js'
   import { Chat } from './chat.svelte.js'
   import { scriptedTransport } from './scripted.js'
   import { serverTransport } from './server.js'
   import { OPENING, story } from './story.js'
-  import { followEnd } from './follow.js'
   import Approval from './Approval.svelte'
   import ChatSidebar from './ChatSidebar.svelte'
   import PromptInput from './PromptInput.svelte'
+  import ReplyBody from './ReplyBody.svelte'
   import Thought from './Thought.svelte'
   import Tools from './Tools.svelte'
 
@@ -192,53 +191,70 @@
       </box>
     {:else}
       {#key chat.activeId}
-        <scroll {@attach followEnd} class="flex min-h-0 flex-1 flex-col items-center px-4 pt-5 pb-6 select-text">
-          <box class="flex w-full max-w-[720px] flex-col gap-5">
-            {#if visibleOffset > 0}
-              <Button
-                variant="ghost"
-                size="sm"
-                objectName="load-older"
-                class="self-center"
-                onclick={() => (visibleCount += 16)}>
-                <text class="text-xs text-muted-foreground">{`Show earlier messages (${visibleOffset} more)`}</text>
-              </Button>
-            {/if}
-            {#each visibleMessages as message, j (message.id)}
-              {@const i = visibleOffset + j}
-              {#if message.role === 'user'}
-                <box class="flex w-full shrink-0 rounded-xl border border-border/60 bg-muted px-4 py-3">
-                  <text class="w-full text-sm leading-relaxed text-foreground">{message.parts[0].text}</text>
-                </box>
-              {:else if message.role === 'assistant'}
-                <box class="flex w-full shrink-0 flex-col gap-3">
-                  {#each blocks(message.parts, chat.busy && i > asked) as block (block.key)}
-                    {#if block.type === 'tools'}
-                      <Tools calls={block.calls} />
-                    {:else if block.type === 'reasoning'}
-                      <Thought text={block.part.text} live={block.live && chat.status === 'streaming'} />
-                    {:else}
-                      <Markdown text={block.part.text} breaks class="text-sm leading-relaxed text-foreground" />
+        <MessageScroller.Provider autoScroll>
+          <MessageScroller.Root class="min-h-0 flex-1" objectName="chat-scroller">
+            <MessageScroller.Viewport class="items-center px-4 pt-5 pb-6 select-text" objectName="chat-viewport">
+              <MessageScroller.Content class="w-full max-w-[720px] mx-auto gap-5">
+                {#if visibleOffset > 0}
+                  <MessageScroller.Item messageId="load-older">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      objectName="load-older"
+                      class="self-center"
+                      onclick={() => (visibleCount += 16)}>
+                      <text class="text-xs text-muted-foreground">{`Show earlier messages (${visibleOffset} more)`}</text>
+                    </Button>
+                  </MessageScroller.Item>
+                {/if}
+                {#each visibleMessages as message, j (message.id)}
+                  {@const i = visibleOffset + j}
+                  <MessageScroller.Item messageId={message.id}>
+                    {#if message.role === 'user'}
+                      <Message.Root align="end" objectName="user-message">
+                        <Message.Content>
+                          <Bubble.Root variant="muted" align="end" class="w-full max-w-none rounded-xl px-4 py-3">
+                            <Bubble.Content>
+                              <text class="w-full text-sm leading-relaxed text-foreground">{message.parts[0].text}</text>
+                            </Bubble.Content>
+                          </Bubble.Root>
+                        </Message.Content>
+                      </Message.Root>
+                    {:else if message.role === 'assistant'}
+                      <Message.Root align="start" objectName="assistant-message">
+                        <Message.Content>
+                          {#each blocks(message.parts, chat.busy && i > asked) as block (block.key)}
+                            {#if block.type === 'tools'}
+                              <Tools calls={block.calls} />
+                            {:else if block.type === 'reasoning'}
+                              <Thought text={block.part.text} live={block.live && chat.status === 'streaming'} />
+                            {:else}
+                              <ReplyBody text={block.part.text} />
+                            {/if}
+                          {/each}
+                          {#if !(chat.busy && i > asked) && message.parts.some((p) => p.type === 'text' && p.text?.trim())}
+                            <box class="flex items-center gap-1 pt-0.5 select-none">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                class="h-7 gap-1.5 px-2 text-muted-foreground"
+                                aria-label="Copy reply"
+                                onclick={() => copyReply(message.id, message.parts)}>
+                                <icon name={copiedId === message.id ? 'check' : 'copy'} class="size-3.5 text-muted-foreground" />
+                                <text class="text-xs text-muted-foreground">{copiedId === message.id ? 'Copied' : 'Copy'}</text>
+                              </Button>
+                            </box>
+                          {/if}
+                        </Message.Content>
+                      </Message.Root>
                     {/if}
-                  {/each}
-                  {#if !(chat.busy && i > asked) && message.parts.some((p) => p.type === 'text' && p.text?.trim())}
-                    <box class="flex items-center gap-1 pt-0.5 select-none">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        class="h-7 gap-1.5 px-2 text-muted-foreground"
-                        aria-label="Copy reply"
-                        onclick={() => copyReply(message.id, message.parts)}>
-                        <icon name={copiedId === message.id ? 'check' : 'copy'} class="size-3.5 text-muted-foreground" />
-                        <text class="text-xs text-muted-foreground">{copiedId === message.id ? 'Copied' : 'Copy'}</text>
-                      </Button>
-                    </box>
-                  {/if}
-                </box>
-              {/if}
-            {/each}
-          </box>
-        </scroll>
+                  </MessageScroller.Item>
+                {/each}
+              </MessageScroller.Content>
+            </MessageScroller.Viewport>
+            <MessageScroller.Button objectName="chat-scroll-jump" class="right-4 bottom-24" />
+          </MessageScroller.Root>
+        </MessageScroller.Provider>
       {/key}
 
       {#if chat.error}

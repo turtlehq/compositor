@@ -62,6 +62,13 @@ export function getSize(node) {
 	return el?.offsetWidth === undefined ? getRect(node) : { width: el.offsetWidth, height: el.offsetHeight };
 }
 
+/** Unconstrained implicit width of a node (e.g., nowrap text inside a collapsed/clipped container). */
+export function getIntrinsicWidth(node) {
+	const el = dom(node);
+	if (!el) return 0;
+	return el.scrollWidth || el.getBoundingClientRect?.().width || 0;
+}
+
 /** Where a pointer event was, on the same scale as `getRect`. */
 export function pointOf(ev) {
 	const origin = appOrigin();

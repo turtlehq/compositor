@@ -1,9 +1,29 @@
 import { getVirtualClock, pointOf, releasePointerCapture, setPointerCapture } from '#platform'
-import { pinTargetRect as pinMorphTargetRect, samplePinMorph } from '../motion/pin-morph.js'
+import { pinTargetRect as pinMorphTargetRect } from '../motion/pin-morph.js'
+import { softEaseOut } from '../motion/group-motion.js'
+import {
+  createEased,
+  easedMoving,
+  easedValue,
+  aimEased,
+  createEasedRect,
+  easedRectMoving,
+  aimEasedRect,
+  sampleEasedRect
+} from '../motion/eased.js'
+
+const PIN_OPEN_MS = 450
+const PIN_CURVE = softEaseOut
+const PIN_CLOSE_RATIO = 1.6 / 2.2 // matches looknfeel.lua specialWorkspaceOut (~0.73x)
+
+function slideVertOffset(h) {
+  return Math.max(12, Math.min(32, Math.round((h || 400) * 0.04)))
+}
 
 /**
- * Pin overlay animation, open/close, and dock-resize controller.
- * Layout mutations (pinConfig / workspace config) stay in App.svelte.
+ * Unified interruptible SEased pin-overlay controller for open/close
+ * (slidefadevert 4% + fadeDim), pane <-> pin morphs, modal <-> dock morphs,
+ * and instant dock-edge resizing. Layout mutations stay in App.svelte.
  */
 export function createPinController(host) {
   let pinOpen = $state(false)
@@ -16,20 +36,80 @@ export function createPinController(host) {
   let pinEnterShown = $state(false)
   let pinScrim = $state(0)
   let pinTintMix = $state(0)
+  let pinOpacity = $state(0)
+  let pinOffsetY = $state(0)
   let pinExiting = $state(false)
-  let pinExitTimer = 0
-  let pinEnterTimer = 0
   let pendingUnpin = null
   let pinTransferActive = $state(false)
 
+  const rectEased = createEasedRect({ x: 0, y: 0, w: 0, h: 0 })
+  const scrimEased = createEased(0)
+  const tintEased = createEased(0)
+  const opacityEased = createEased(0)
+  const offsetYEased = createEased(0)
+  let onSettleCallback = null
+
+  function clockNow() {
+    return getVirtualClock()?.now() ?? Date.now()
+  }
+
   function pinTargetRect(mode) {
     return pinMorphTargetRect(mode, host.getWsRect(), host.isMobileShell(), pinDockWidth)
+  }
+
+  function isInstant(extra = false) {
+    return host.getMotionTier() !== 'full' || host.isSystemReduced() || Boolean(extra)
   }
 
   function cancelPinAnim() {
     if (pinAnimRaf) {
       cancelAnimationFrame(pinAnimRaf)
       pinAnimRaf = 0
+    }
+    onSettleCallback = null
+  }
+
+  function sampleAll(now) {
+    pinRect = sampleEasedRect(rectEased, now, PIN_CURVE)
+    pinScrim = easedValue(scrimEased, now, PIN_CURVE)
+    pinTintMix = easedValue(tintEased, now, PIN_CURVE)
+    pinOpacity = easedValue(opacityEased, now, PIN_CURVE)
+    pinOffsetY = easedValue(offsetYEased, now, PIN_CURVE)
+  }
+
+  function anyChannelMoving(now) {
+    return (
+      easedRectMoving(rectEased, now) ||
+      easedMoving(scrimEased, now) ||
+      easedMoving(tintEased, now) ||
+      easedMoving(opacityEased, now) ||
+      easedMoving(offsetYEased, now)
+    )
+  }
+
+  function pumpLoop() {
+    pinAnimRaf = 0
+    const now = clockNow()
+    sampleAll(now)
+    if (anyChannelMoving(now)) {
+      pinAnimRaf = requestAnimationFrame(pumpLoop)
+      return
+    }
+    const cb = onSettleCallback
+    onSettleCallback = null
+    cb?.()
+  }
+
+  function startPump(onDone = null) {
+    onSettleCallback = onDone
+    const now = clockNow()
+    sampleAll(now)
+    if (anyChannelMoving(now)) {
+      if (!pinAnimRaf) pinAnimRaf = requestAnimationFrame(pumpLoop)
+    } else {
+      const cb = onSettleCallback
+      onSettleCallback = null
+      cb?.()
     }
   }
 
@@ -45,92 +125,66 @@ export function createPinController(host) {
     return stageRectToChassis(r)
   }
 
+  function snapRectState(target, scrim = 0, tint = 0, opacity = 1, offsetY = 0) {
+    const now = clockNow()
+    aimEasedRect(rectEased, target, now, 0, PIN_CURVE, true)
+    aimEased(scrimEased, scrim, now, 0, PIN_CURVE, true, 0.001)
+    aimEased(tintEased, tint, now, 0, PIN_CURVE, true, 0.001)
+    aimEased(opacityEased, opacity, now, 0, PIN_CURVE, true, 0.001)
+    aimEased(offsetYEased, offsetY, now, 0, PIN_CURVE, true, 0.1)
+    sampleAll(now)
+  }
+
   function animatePinRect(target, opts = {}) {
     cancelPinAnim()
     const targetMode = opts.mode ?? pinMode
     const toScrim = opts.toScrim ?? (targetMode === 'modal' ? 0.5 : 0)
     const toTint = opts.toTint ?? (targetMode === 'modal' ? 1 : 0)
-    const fromScrim = pinScrim
-    const fromMix = pinTintMix
+    const toOpacity = opts.toOpacity ?? 1
+    const toOffsetY = opts.toOffsetY ?? 0
     const onDone = opts.onDone
-    const instant = host.getMotionTier() !== 'full' || host.isSystemReduced() || opts.instant
+    const instant = isInstant(opts.instant)
     const targetGeo = { x: target.x, y: target.y, w: target.w, h: target.h }
-    if (instant) {
-      pinRect = targetGeo
-      pinScrim = toScrim
-      pinTintMix = toTint
-      onDone?.()
-      return
-    }
-    const clockNow = () => getVirtualClock()?.now() ?? Date.now()
-    const from = { ...pinRect }
-    const startedAt = clockNow()
-    const dur = opts.duration ?? 280
-    const step = () => {
-      const raw = Math.min(1, (clockNow() - startedAt) / dur)
-      const sample = samplePinMorph(from, targetGeo, fromScrim, toScrim, raw)
-      pinRect = { x: sample.x, y: sample.y, w: sample.w, h: sample.h }
-      pinScrim = sample.scrim
-      pinTintMix = fromMix + ((toTint - fromMix) * sample.progress)
-      if (raw < 1) {
-        pinAnimRaf = requestAnimationFrame(step)
-      } else {
-        pinAnimRaf = 0
-        pinRect = targetGeo
-        pinScrim = toScrim
-        pinTintMix = toTint
-        onDone?.()
-      }
-    }
-    step()
+    const now = clockNow()
+    const dur = instant ? 0 : (opts.duration ?? PIN_OPEN_MS)
+
+    aimEasedRect(rectEased, targetGeo, now, dur, PIN_CURVE, instant)
+    aimEased(scrimEased, toScrim, now, dur, PIN_CURVE, instant, 0.001)
+    aimEased(tintEased, toTint, now, dur, PIN_CURVE, instant, 0.001)
+    aimEased(opacityEased, toOpacity, now, dur, PIN_CURVE, instant, 0.001)
+    aimEased(offsetYEased, toOffsetY, now, dur, PIN_CURVE, instant, 0.1)
+    startPump(onDone)
   }
 
   function animatePinTo(target, nextMode = pinMode) {
     animatePinRect(target, {
       mode: nextMode,
       toScrim: nextMode === 'modal' ? 0.5 : 0,
-      toTint: nextMode === 'modal' ? 1 : 0
+      toTint: nextMode === 'modal' ? 1 : 0,
+      toOpacity: 1,
+      toOffsetY: 0
     })
   }
 
   function beginPinEnter() {
-    if (pinEnterTimer) {
-      clearTimeout(pinEnterTimer)
-      pinEnterTimer = 0
-    }
-    if (pinExitTimer) {
-      clearTimeout(pinExitTimer)
-      pinExitTimer = 0
-    }
     pinExiting = false
-    pinEnterShown = false
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        pinEnterShown = true
-      })
-    })
+    pinEnterShown = true
   }
 
   function cancelPinEnter() {
-    if (pinEnterTimer) {
-      clearTimeout(pinEnterTimer)
-      pinEnterTimer = 0
-    }
     pinEnterShown = false
   }
 
   function clearPinExitTimer() {
-    if (pinExitTimer) {
-      clearTimeout(pinExitTimer)
-      pinExitTimer = 0
-    }
+    // Unified into SEased RAF settle; kept for API compatibility.
   }
 
   function snapClosed() {
+    cancelPinAnim()
     pinExiting = false
+    pinEnterShown = false
     pinOpen = false
-    pinScrim = 0
-    pinTintMix = 0
+    snapRectState(pinRect, 0, 0, 0, 0)
   }
 
   function closePin() {
@@ -139,49 +193,60 @@ export function createPinController(host) {
       return
     }
     if (!pinOpen && !pinExiting) return
-    cancelPinAnim()
-    cancelPinEnter()
-    if (host.getMotionTier() !== 'full' || host.isSystemReduced()) {
-      pinExiting = false
-      pinOpen = false
+    if (isInstant()) {
+      snapClosed()
       return
     }
     pinExiting = true
-    if (pinExitTimer) clearTimeout(pinExitTimer)
-    pinExitTimer = setTimeout(() => {
-      pinExitTimer = 0
+    pinEnterShown = false
+    const now = clockNow()
+    const outDur = Math.round(PIN_OPEN_MS * PIN_CLOSE_RATIO)
+    const dropY = slideVertOffset(pinRect.h)
+
+    // Reverse smoothly from current visual state on the same ease-out curve.
+    aimEased(scrimEased, 0, now, outDur, PIN_CURVE, false, 0.001)
+    aimEased(tintEased, 0, now, outDur, PIN_CURVE, false, 0.001)
+    aimEased(opacityEased, 0, now, outDur, PIN_CURVE, false, 0.001)
+    aimEased(offsetYEased, dropY, now, outDur, PIN_CURVE, false, 0.1)
+    startPump(() => {
       pinExiting = false
       pinOpen = false
-    }, 160)
+    })
   }
 
   function presentPinOpen(sourceRect) {
     const target = pinTargetRect(pinMode)
     const toScrim = pinMode === 'modal' ? 0.5 : 0
     const toTint = pinMode === 'modal' ? 1 : 0
-    const canMorph =
-      sourceRect &&
-      sourceRect.w > 0 &&
-      sourceRect.h > 0 &&
-      host.getMotionTier() === 'full' &&
-      !host.isSystemReduced()
+    const instant = isInstant()
+    const canMorph = Boolean(sourceRect && sourceRect.w > 0 && sourceRect.h > 0 && !instant)
+    const reversingClose = pinOpen && pinExiting && !canMorph
+
     cancelPinAnim()
-    cancelPinEnter()
-    clearPinExitTimer()
     pinExiting = false
     pinOpen = true
+    pinEnterShown = true
+
     if (canMorph) {
-      pinEnterShown = true
-      pinRect = { x: sourceRect.x, y: sourceRect.y, w: sourceRect.w, h: sourceRect.h }
-      pinScrim = 0
-      pinTintMix = 0
-      animatePinRect(target, { toScrim, toTint })
+      snapRectState(sourceRect, 0, 0, 1, 0)
+      animatePinRect(target, { toScrim, toTint, toOpacity: 1, toOffsetY: 0 })
       return
     }
-    pinRect = target
-    pinScrim = toScrim
-    pinTintMix = toTint
-    beginPinEnter()
+
+    if (reversingClose) {
+      // Mid-close reopen: retarget seamlessly from current opacity/offsetY/scrim.
+      animatePinRect(target, { toScrim, toTint, toOpacity: 1, toOffsetY: 0 })
+      return
+    }
+
+    if (instant) {
+      snapRectState(target, toScrim, toTint, 1, 0)
+      return
+    }
+
+    // Fresh toggle open: slidefadevert 4% + fadeDim (mirrors specialWorkspaceIn).
+    snapRectState(target, 0, 0, 0, slideVertOffset(target.h))
+    animatePinRect(target, { toScrim, toTint, toOpacity: 1, toOffsetY: 0 })
   }
 
   function togglePinOpen() {
@@ -197,8 +262,6 @@ export function createPinController(host) {
       presentPinOpen(null)
     } else {
       if (pinMode === 'dock') stageApi?.captureBefore('pointer')
-      cancelPinAnim()
-      cancelPinEnter()
       closePin()
     }
   }
@@ -209,15 +272,11 @@ export function createPinController(host) {
       return
     }
     const stageApi = host.getStageApi()
-    if (!pinOpen) {
+    if (!pinOpen || pinExiting) {
       pinMode = 'dock'
       host.ensurePinConfig()
       stageApi?.captureBefore('pointer')
-      pinOpen = true
-      pinRect = pinTargetRect('dock')
-      pinScrim = 0
-      pinTintMix = 0
-      beginPinEnter()
+      presentPinOpen(null)
       return
     }
     const nextMode = pinMode === 'modal' ? 'dock' : 'modal'
@@ -242,7 +301,8 @@ export function createPinController(host) {
     if (w !== pinDockWidth) {
       cancelPinAnim()
       pinDockWidth = w
-      pinRect = pinTargetRect('dock')
+      const next = pinTargetRect('dock')
+      snapRectState(next, pinScrim, pinTintMix, pinOpacity, 0)
     }
   }
 
@@ -265,18 +325,18 @@ export function createPinController(host) {
 
   function syncRectIfOpen() {
     if (pinOpen && !pinResize && !pinAnimRaf) {
-      pinRect = pinTargetRect(pinMode)
+      const next = pinTargetRect(pinMode)
+      snapRectState(next, pinScrim, pinTintMix, pinOpacity, pinOffsetY)
     }
   }
 
   function dockInset(wsWidth) {
-    if (!(pinOpen && pinMode === 'dock')) return 0
+    if (!(pinOpen && !pinExiting && pinMode === 'dock')) return 0
     return Math.max(260, Math.min(Math.floor(Math.max(320, wsWidth) * 0.55), pinDockWidth)) + 6
   }
 
   function beginTransfer(job) {
-    cancelPinEnter()
-    clearPinExitTimer()
+    cancelPinAnim()
     pinExiting = false
     pinEnterShown = true
     pendingUnpin = job
@@ -297,7 +357,11 @@ export function createPinController(host) {
     set pinMode(v) { pinMode = v },
     get pinDockWidth() { return pinDockWidth },
     get pinRect() { return pinRect },
-    set pinRect(v) { pinRect = v },
+    set pinRect(v) {
+      pinRect = v
+      const now = clockNow()
+      aimEasedRect(rectEased, v, now, 0, PIN_CURVE, true)
+    },
     get pinResize() { return pinResize },
     get pinAnimRaf() { return pinAnimRaf },
     get pinEnterShown() { return pinEnterShown },
@@ -306,6 +370,8 @@ export function createPinController(host) {
     set pinScrim(v) { pinScrim = v },
     get pinTintMix() { return pinTintMix },
     set pinTintMix(v) { pinTintMix = v },
+    get pinOpacity() { return pinOpacity },
+    get pinOffsetY() { return pinOffsetY },
     get pinExiting() { return pinExiting },
     set pinExiting(v) { pinExiting = v },
     get pendingUnpin() { return pendingUnpin },

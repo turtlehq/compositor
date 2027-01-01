@@ -7,7 +7,9 @@ import {
 	tabCloseFrame,
 	tabEnterFrame,
 	tabFlipFrame,
+	tabContentTransitionFrame,
 	tabSlideFrame,
+	TAB_CONTENT_CROSSFADE_OFFSET_PX,
 	retireFrame,
 	recurveProgress,
 	TAB_FLIP_THRESHOLD_PX,
@@ -27,7 +29,8 @@ import {
 	SHAKE_TRANSLATE_MS,
 	SHAKE_RING_MS,
 	SHAKE_AMPLITUDE_PX,
-	REDUCED_TAB_MAX_MS
+	REDUCED_TAB_MAX_MS,
+	TAB_GEOMETRY_MS
 } from '../../../apps/compositor/src/motion/tab-motion.js';
 import { HOVER_MS, curveByName } from '../../../apps/compositor/src/motion/group-motion.js';
 
@@ -95,8 +98,8 @@ function makeTrack(clock, calls = {}) {
 
 test('resolveTabMotion full defaults and configured durations', () => {
 	const full = resolveTabMotion('full');
-	assert.equal(full.durationMs, 170);
-	assert.equal(full.closeMs, 136);
+	assert.equal(full.durationMs, TAB_GEOMETRY_MS);
+	assert.equal(full.closeMs, Math.round(TAB_GEOMETRY_MS * 0.8));
 	assert.equal(full.curveName, 'snappy');
 	assert.equal(full.hoverMs, HOVER_MS);
 	assert.equal(full.snap, false);
@@ -192,15 +195,25 @@ test('tab frames sample Snappy at midpoint and settle at duration', () => {
 	assert.equal(tabFlipFrame(40, 170, 170).dx, 0);
 });
 
-test('reveal-underneath slide moves only the outgoing view opposite tab direction', () => {
-	const forward = tabSlideFrame(85, 170, 'snappy', 500, 1);
-	assert.ok(forward.outgoingX < 0 && forward.outgoingX > -500);
-	const backward = tabSlideFrame(85, 170, 'snappy', 500, -1);
+test('tab content crossfade nudges outgoing/incoming opposite tab direction', () => {
+	const off = 8;
+	const forward = tabContentTransitionFrame(85, 170, 'snappy', off, 1);
+	assert.ok(forward.outgoingX < 0 && forward.outgoingX > -off);
+	assert.ok(forward.incomingX > 0 && forward.incomingX < off);
+	assert.ok(forward.outgoingOpacity > 0 && forward.outgoingOpacity < 1);
+	assert.ok(forward.incomingOpacity > 0 && forward.incomingOpacity < 1);
+	const backward = tabContentTransitionFrame(85, 170, 'snappy', off, -1);
 	assert.equal(backward.outgoingX || 0, -forward.outgoingX || 0);
-	const end = tabSlideFrame(170, 170, 'snappy', 500, 1);
+	assert.equal(backward.incomingX || 0, -forward.incomingX || 0);
+	const end = tabContentTransitionFrame(170, 170, 'snappy', off, 1);
 	assert.equal(end.done, true);
-	assert.equal(end.outgoingX, -500);
-	assert.equal(tabSlideFrame(0, 170, 'snappy', 500, 1).outgoingX, 0);
+	assert.equal(end.outgoingX, -off);
+	assert.ok(Math.abs(end.incomingX) < 0.001);
+	assert.equal(end.outgoingOpacity, 0);
+	assert.equal(end.incomingOpacity, 1);
+	assert.ok(Math.abs(tabContentTransitionFrame(0, 170, 'snappy', off, 1).outgoingX) < 0.001);
+	assert.equal(tabSlideFrame(85, 170, 'snappy', off, 1).incomingOpacity, forward.incomingOpacity);
+	assert.equal(TAB_CONTENT_CROSSFADE_OFFSET_PX, 8);
 });
 
 test('retire frame fades and scales to 0.96, recurve clamps', () => {
@@ -219,17 +232,20 @@ test('tab slide track runs one clock-driven slide and cleans up at duration', ()
 	const calls = { changes: [], publishes: [] };
 	const track = makeTrack(clock, calls);
 	assert.equal(
-		track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', travelPx: 400, dir: 1, durationMs: 170, curveName: 'snappy' }),
+		track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', offsetPx: 8, dir: 1, durationMs: 170, curveName: 'snappy' }),
 		true
 	);
 	assert.equal(track.slides.size, 1);
 	assert.equal(track.slides.get('p1').outgoingPx, 0);
+	assert.equal(track.slides.get('p1').incomingOpacity, 0);
 	assert.equal(clock.frames, 1);
 	assert.equal(clock.timers, 1);
 
 	clock.stepFrame(85);
 	const mid = track.slides.get('p1');
-	assert.ok(mid.outgoingPx < 0 && mid.outgoingPx > -400);
+	assert.ok(mid.outgoingPx < 0 && mid.outgoingPx > -8);
+	assert.ok(mid.incomingPx > 0 && mid.incomingPx < 8);
+	assert.ok(mid.incomingOpacity > 0 && mid.incomingOpacity < 1);
 	assert.equal(clock.frames, 1, 'keeps requesting frames while animating');
 	const emittedMid = calls.changes.at(-1).get('p1').outgoingPx;
 	assert.equal(emittedMid, mid.outgoingPx);
@@ -243,19 +259,15 @@ test('tab slide track runs one clock-driven slide and cleans up at duration', ()
 	assert.equal(calls.publishes.at(-1).size, 0);
 });
 
-test('tab slide track snaps instead of animating for instant or zero travel', () => {
+test('tab slide track snaps instead of animating for instant motion', () => {
 	const clock = makeClock();
 	const track = makeTrack(clock);
 	assert.equal(
-		track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', travelPx: 400, durationMs: 0, snap: true }),
+		track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', offsetPx: 8, durationMs: 0, snap: true }),
 		false
 	);
 	assert.equal(
-		track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', travelPx: 0, durationMs: 170 }),
-		false
-	);
-	assert.equal(
-		track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'a', travelPx: 400, durationMs: 170 }),
+		track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'a', offsetPx: 8, durationMs: 170 }),
 		false
 	);
 	assert.equal(track.slides.size, 0);
@@ -263,16 +275,31 @@ test('tab slide track snaps instead of animating for instant or zero travel', ()
 	assert.equal(clock.timers, 0);
 });
 
+test('tab slide track fades even when offset is zero', () => {
+	const clock = makeClock();
+	const track = makeTrack(clock);
+	assert.equal(
+		track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', offsetPx: 0, durationMs: 170 }),
+		true
+	);
+	clock.stepFrame(85);
+	const mid = track.slides.get('p1');
+	assert.ok(Math.abs(mid.outgoingPx) < 0.001);
+	assert.ok(Math.abs(mid.incomingPx) < 0.001);
+	assert.ok(mid.outgoingOpacity < 1);
+	assert.ok(mid.incomingOpacity > 0);
+});
+
 test('tab slide track interruption replaces the slide and old timer cannot clear the new one', () => {
 	const clock = makeClock();
 	const calls = { changes: [], publishes: [] };
 	const track = makeTrack(clock, calls);
-	track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', travelPx: 400, durationMs: 170 });
+	track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', offsetPx: 8, durationMs: 170 });
 	clock.stepFrame(60);
 	assert.equal(calls.changes.length, 2);
 
 	// Second switch interrupts: old slide finishes, new one starts at 0 offset.
-	track.start({ paneId: 'p1', fromViewId: 'b', toViewId: 'c', travelPx: 400, dir: -1, durationMs: 170 });
+	track.start({ paneId: 'p1', fromViewId: 'b', toViewId: 'c', offsetPx: 8, dir: -1, durationMs: 170 });
 	assert.equal(track.slides.size, 1);
 	assert.equal(track.slides.get('p1').fromViewId, 'b');
 	assert.equal(track.slides.get('p1').outgoingPx, 0);
@@ -297,7 +324,7 @@ test('tab slide track cleanup timer removes a slide when frames stop', () => {
 	const clock = makeClock();
 	const calls = { changes: [], publishes: [] };
 	const track = makeTrack(clock, calls);
-	track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', travelPx: 400, durationMs: 170 });
+	track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', offsetPx: 8, durationMs: 170 });
 	clock.runTimers(170 + TAB_SLIDE_CLEANUP_GRACE_MS);
 	assert.equal(track.slides.size, 0);
 	assert.equal(clock.timers, 0);
@@ -309,8 +336,8 @@ test('tab slide track tracks panes independently and stop tears everything down'
 	const clock = makeClock();
 	const calls = { changes: [], publishes: [] };
 	const track = makeTrack(clock, calls);
-	track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', travelPx: 400, durationMs: 170 });
-	track.start({ paneId: 'p2', fromViewId: 'c', toViewId: 'd', travelPx: 300, durationMs: 170 });
+	track.start({ paneId: 'p1', fromViewId: 'a', toViewId: 'b', offsetPx: 8, durationMs: 170 });
+	track.start({ paneId: 'p2', fromViewId: 'c', toViewId: 'd', offsetPx: 8, durationMs: 170 });
 	assert.equal(track.slides.size, 2);
 	assert.equal(clock.frames, 1, 'one shared RAF loop');
 	assert.equal(clock.timers, 2);

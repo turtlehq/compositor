@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	TAB_COUNTER_PAD,
+	activeTabPillRect,
 	computeRevealScroll,
 	maskAlphaColor,
 	measurePaneTabLayout,
@@ -35,6 +36,19 @@ test('measurePaneTabLayout computes cumulative rects and maxScroll', () => {
 		{ id: 'b', left: 84, right: 174, w: 90 },
 		{ id: 'c', left: 178, right: 278, w: 100 }
 	]);
+});
+
+test('activeTabPillRect applies strip scroll in layout space', () => {
+	const pane = { config: { tabs: ['a', 'b', 'c'], activeTabIndex: 2 } };
+	const entry = {
+		scrollX: 120,
+		tabs: [
+			{ id: 'a', left: 0, w: 80 },
+			{ id: 'b', left: 84, w: 90 },
+			{ id: 'c', left: 178, w: 100 }
+		]
+	};
+	assert.deepEqual(activeTabPillRect(pane, entry, 24), { x: 58, y: 0, w: 100, h: 24 });
 });
 
 test('overflowCountsFor and computeRevealScroll account for counter padding', () => {

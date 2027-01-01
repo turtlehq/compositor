@@ -1,27 +1,26 @@
 ---
-description: Agent UI smoke gate for horizon-layout Stage demo
+description: Agent stop-hook smoke for turtle-ui (Compositor + svelte-qml)
 globs:
-  - src/**/*.svelte
-  - src/**/*.css
-  - src/routes/**
+  - apps/compositor/**
+  - packages/svelte-qml/src/**
 alwaysApply: false
 ---
 
-# Agent UI smoke (horizon-layout)
+# Agent smoke (turtle-ui)
 
-When you edit Stage / compositor UI, the **stop hook** may run automated smoke if this session touched paths in `.agent/verify.json` `uiGlobs`.
+The **stop hook** runs `.agent/verify.json` when the session touched `uiGlobs` (Compositor app + runtime `src/`).
 
-## Before you claim done (executor / misc)
+## Before HANDOFF on UI wedges
 
-1. `pnpm dev` on port **7777** (or reuse existing).
-2. `bun run agent:smoke` — must exit **0** (subset of Playwright).
-3. Before reviewer HANDOFF on UI wedges: `pnpm run test:verify` (`test:unit-smoke` + full `test:e2e`).
-4. New workspace flows in e2e must use `e2e/helpers/workspace.ts` (dots hover-actions).
-
-## What smoke checks
-
-`e2e/agent-ui-smoke.spec.ts` — floating desktop has tab chrome, editor body visible, **no** `.horizon-layout-tabgroup__drop-zones` (stuck tab-drag overlay).
+1. `just verify-static` — mandatory; includes `horizon_a11y_warnings` ratchet (pre-commit too).
+2. `just horizon-fast <case>` — targeted QML while iterating.
+3. `just test-compositor-web --grep "<case>"` — web parity for chrome/interaction.
+4. `node scripts/agent-smoke.mjs` — same as hook: verify-static, then QML mount/selftest when `just` + `qmltestrunner` exist.
 
 ## Disable once
 
 `TRELLIS_AGENT_SMOKE=0` for the session.
+
+## Diagnostics → agent
+
+`just horizon-diagnostics --fix-prompt` — paste brief into Agent (webcontainer-style).

@@ -1,341 +1,654 @@
 <!doctype html>
-<html
-  lang="en"
-  data-composition-variables='[
+<html lang="en" data-composition-variables='[
     {"id":"kicker","type":"string","label":"Kicker","default":"TURTLEOS · COMPOSITOR"},
     {"id":"headline","type":"string","label":"Headline","default":"Spatial workspaces, built for flow."},
     {"id":"accent","type":"color","label":"Brand accent","default":"#7cbfa6"}
-  ]'
->
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=1920, height=1080" />
-    <title>TurtleOS Compositor — Hero Cut</title>
-    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
-    <style>
-      * {
-        box-sizing: border-box;
-      }
-      html,
-      body {
-        margin: 0;
-        padding: 0;
-        background: #0c0c0c;
-        color: #f3f5f4;
-        font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", system-ui, sans-serif;
-        -webkit-font-smoothing: antialiased;
-      }
-      #root {
-        position: relative;
-        width: 1920px;
-        height: 1080px;
-        overflow: hidden;
-      }
-      .clip {
-        position: absolute;
-        inset: 0;
-      }
+  ]'>
 
-      /* Track 0: Full-bleed studio backdrop (never on root itself) */
-      #scene-bg {
-        background: linear-gradient(180deg, #0b0e10 0%, #0d1316 58%, #090b0c 100%);
-      }
-      .bg-glow {
-        position: absolute;
-        top: -220px;
-        left: 260px;
-        width: 1400px;
-        height: 760px;
-        border-radius: 999px;
-        background: radial-gradient(ellipse at center, rgba(99, 167, 126, 0.20) 0%, rgba(99, 167, 126, 0.05) 48%, rgba(99, 167, 126, 0) 75%);
-        pointer-events: none;
-      }
-      .bg-grid {
-        position: absolute;
-        inset: 0;
-        background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-        background-size: 28px 28px;
-        opacity: 0.5;
-        pointer-events: none;
-      }
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080" />
+  <title>TurtleOS Compositor — Hero Cut</title>
+  <script src="assets/gsap.min.js"></script>
+  <style>
+    /* Turtle design system dark tokens (~/turtle/company/brand/system/tokens.css) */
+    :root {
+      --bg: #0c0c0c;
+      --bg-raised: #161616;
+      --bg-subtle: #1a1a1a;
+      --border: #2e2e2e;
+      --border-strong: #4b4b4b;
+      --text-strong: #fafafa;
+      --text: #aeaeae;
+      --text-muted: #8f8f8f;
+      --brand: var(--accent, #7cbfa6);
+      --brand-weak: #16241f;
+      --elev-tight:
+        0 0 0 1px rgba(255, 255, 255, 0.1),
+        0 1px 1px rgba(0, 0, 0, 0.3),
+        0 2px 4px -1px rgba(0, 0, 0, 0.35),
+        0 6px 12px -4px rgba(0, 0, 0, 0.45);
+      --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+    }
 
-      /* Track 1: Top editorial header */
-      #header-bar {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        padding: 36px 88px 0 88px;
-        pointer-events: none;
-      }
-      .title-stack {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        max-width: 1200px;
-      }
-      .kicker-row {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-      .brand-dot {
-        display: block;
-        width: 10px;
-        height: 10px;
-        border-radius: 999px;
-        background: var(--accent, #7cbfa6);
-      }
-      .kicker {
-        font-family: "SF Mono", ui-monospace, Menlo, monospace;
-        font-size: 18px;
-        font-weight: 600;
-        letter-spacing: 0.14em;
-        color: var(--accent, #7cbfa6);
-      }
-      .headline {
-        margin: 0;
-        font-size: 44px;
-        font-weight: 600;
-        letter-spacing: -0.025em;
-        line-height: 1.12;
-        color: #f4f7f5;
-      }
-      .meta-badge {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 10px 20px;
-        border-radius: 999px;
-        background: #141a1d;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        font-family: "SF Mono", ui-monospace, Menlo, monospace;
-        font-size: 16px;
-        font-weight: 500;
-        letter-spacing: 0.06em;
-        color: #c7d4ce;
-      }
+    * {
+      box-sizing: border-box;
+    }
 
-      /* Non-timed stage wrapper hosting the timed 60fps Qt capture (exact 16:10) */
-      #stage-shell {
-        position: absolute;
-        left: 304px;
-        top: 150px;
-        width: 1312px;
-        height: 820px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 20px;
-        overflow: hidden;
-        box-shadow: 0 32px 84px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.09);
-        background: #0b0f13;
-      }
-      #compositor-video {
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-      }
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text-strong);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
 
-      /* Track 3: Sequential event-synced callout pills in dedicated bottom shelf */
-      .beat-slot {
-        display: flex;
-        align-items: flex-end;
-        justify-content: center;
-        padding-bottom: 24px;
-        pointer-events: none;
-      }
-      .beat-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 16px;
-        padding: 12px 28px;
-        border-radius: 999px;
-        background: #111916;
-        border: 1px solid rgba(124, 191, 166, 0.44);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
-      }
-      .beat-num {
-        font-family: "SF Mono", ui-monospace, Menlo, monospace;
-        font-size: 28px;
-        font-weight: 700;
-        color: #96dec2;
-        letter-spacing: 0.04em;
-      }
-      .beat-label {
-        font-size: 28px;
-        font-weight: 500;
-        color: #f1f6f3;
-        letter-spacing: -0.01em;
-      }
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+    }
 
-      /* Track 4: Bottom scrub bar */
-      #progress-track {
-        display: flex;
-        align-items: flex-end;
-        pointer-events: none;
-      }
-      .progress-rail {
-        width: 1920px;
-        height: 4px;
-        background: rgba(255, 255, 255, 0.08);
-      }
-      #progress-fill {
-        display: block;
-        width: 1920px;
-        height: 4px;
-        background: var(--accent, #7cbfa6);
-        transform-origin: left center;
-      }
-    </style>
-  </head>
-  <body>
-    <div
-      id="root"
-      data-composition-id="compositor-hero"
-      data-start="0"
-      data-width="1920"
-      data-height="1080"
-      data-duration="7.2"
-    >
-      <!-- Track 0: Studio backdrop -->
-      <div id="scene-bg" class="clip" data-start="0" data-duration="7.2" data-track-index="0" data-layout-ignore>
-        <div id="bg-glow" class="bg-glow"></div>
-        <div class="bg-grid"></div>
+    .clip {
+      position: absolute;
+      inset: 0;
+    }
+
+    /* Track 0: Neutral Turtle gray bed with crisp dot matrix (never on #root itself) */
+    #scene-bg {
+      background: var(--bg);
+    }
+
+    .dot-matrix {
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(#2e2e2e 1px, transparent 1px);
+      background-size: 24px 24px;
+      opacity: 0.75;
+      pointer-events: none;
+    }
+
+    /* Shared Turtle mark + mono badge primitives */
+    .turtle-mark {
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .mono-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      box-shadow: var(--elev-tight);
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      color: var(--text);
+    }
+
+    /* Track 1: Intro scene */
+    #intro-scene {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    #intro-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 24px;
+      max-width: 1440px;
+    }
+
+    .intro-kicker {
+      font-family: var(--font-mono);
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      color: var(--text-muted);
+    }
+
+    #intro-title {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 56px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.12;
+      color: var(--text-strong);
+    }
+
+    /* Track 2: Demo compact top chrome bar */
+    #header-bar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 40px 88px 0 88px;
+      pointer-events: none;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .header-kicker {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: var(--text-strong);
+    }
+
+    /* Untimed stage wrapper hosting Track 3 60fps Qt capture (exact 16:10) */
+    #stage-shell {
+      position: absolute;
+      left: 304px;
+      top: 150px;
+      width: 1312px;
+      height: 820px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: var(--elev-tight);
+      background: var(--bg);
+    }
+
+    #compositor-video {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Track 4: Sequential bottom callout pills */
+    .beat-slot {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 24px;
+      pointer-events: none;
+    }
+
+    .beat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 26px;
+      border-radius: 999px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      box-shadow: var(--elev-tight);
+    }
+
+    .beat-num {
+      font-family: var(--font-mono);
+      font-size: 28px;
+      font-weight: 600;
+      color: var(--brand);
+      letter-spacing: 0.04em;
+    }
+
+    .beat-label {
+      font-family: var(--font-sans);
+      font-size: 28px;
+      font-weight: 500;
+      color: var(--text-strong);
+      letter-spacing: -0.01em;
+    }
+
+    /* Track 4 (Beat 3): Floating Turtle-styled CodeBlock card beside shifted stage */
+    #beat-3 {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 150px 72px 110px 0;
+      pointer-events: none;
+    }
+
+    #code-card {
+      width: 596px;
+      border-radius: 14px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      box-shadow: var(--elev-tight);
+      overflow: hidden;
+    }
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .code-file-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .code-filename {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-strong);
+    }
+
+    .code-lang {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--text);
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+    }
+
+    .code-body {
+      padding: 18px 0 20px 0;
+      font-family: var(--font-mono);
+      font-size: 20px;
+      line-height: 1.62;
+      color: var(--text-strong);
+    }
+
+    .code-line {
+      display: flex;
+      align-items: baseline;
+      padding: 2px 22px 2px 18px;
+      white-space: pre;
+    }
+
+    .code-line.is-active {
+      background: var(--brand-weak);
+      border-left: 3px solid var(--brand);
+      padding-left: 15px;
+    }
+
+    .ln {
+      display: inline-block;
+      width: 30px;
+      color: var(--text-muted);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .tok-kw {
+      color: var(--brand);
+    }
+
+    .tok-key {
+      color: var(--text-strong);
+    }
+
+    .tok-str {
+      color: #dbdbdb;
+    }
+
+    .tok-cmt {
+      color: var(--text-muted);
+    }
+
+    .code-footer {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 20px;
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border);
+    }
+
+    .code-caption {
+      font-family: var(--font-sans);
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    /* Track 5: Outro scene */
+    #outro-scene {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    #outro-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 22px;
+      max-width: 960px;
+    }
+
+    #outro-title {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 52px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      color: var(--text-strong);
+    }
+
+    .outro-sub {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 28px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--text);
+    }
+
+    /* Track 6: Bottom 3px progress bar */
+    #progress-track {
+      display: flex;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+
+    .progress-rail {
+      width: 1920px;
+      height: 3px;
+      background: var(--bg-subtle);
+    }
+
+    #progress-fill {
+      display: block;
+      width: 1920px;
+      height: 3px;
+      background: var(--brand);
+      transform-origin: left center;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="root" data-composition-id="compositor-hero" data-start="0" data-width="1920" data-height="1080"
+    data-duration="16.57">
+    <!-- Track 0: Neutral Turtle gray bed + dot matrix -->
+    <div id="scene-bg" class="clip" data-start="0" data-duration="16.57" data-track-index="0" data-layout-ignore>
+      <div class="dot-matrix"></div>
+    </div>
+
+    <!-- Track 1: Intro scene -->
+    <section id="intro-scene" class="clip" data-start="0" data-duration="2.6" data-track-index="1">
+      <div id="intro-stack">
+        <svg id="intro-mark" class="turtle-mark" width="72" height="72" viewBox="0 0 800 800" fill="none"
+          xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path fill="#7cbfa6"
+            d="M373.362 226.643C388.087 211.919 411.96 211.919 426.684 226.643L573.37 373.324C588.094 388.047 588.094 411.92 573.37 426.644L426.684 573.324C411.96 588.048 388.087 588.048 373.362 573.324L226.677 426.644C211.952 411.92 211.952 388.047 226.677 373.324L373.362 226.643Z" />
+          <path fill="#7cbfa6"
+            d="M586.659 513.282C594.021 505.921 605.957 505.921 613.319 513.282L686.66 586.621C694.022 593.983 694.022 605.919 686.66 613.28L613.319 686.619C605.957 693.981 594.021 693.981 586.659 686.619L513.318 613.28C505.956 605.919 505.956 593.983 513.318 586.621L586.659 513.282Z" />
+          <path fill="#7cbfa6"
+            d="M286.502 586.454C293.958 593.909 293.958 605.997 286.502 613.453L213.501 686.452C206.045 693.907 193.957 693.907 186.501 686.452L113.5 613.453C106.044 605.997 106.044 593.909 113.5 586.454L186.501 513.455C193.957 506 206.045 506 213.501 513.455L286.502 586.454Z" />
+          <path fill="#7cbfa6"
+            d="M406.524 93.4982C402.934 97.088 397.113 97.088 393.523 93.4982L356.523 56.499C352.933 52.9092 352.933 47.089 356.523 43.4992L393.523 6.50002C397.113 2.91025 402.934 2.91025 406.524 6.50003L443.524 43.4992C447.114 47.089 447.114 52.9092 443.524 56.499L406.524 93.4982Z" />
+          <path fill="#7cbfa6"
+            d="M186.502 113.498C193.958 106.042 206.047 106.042 213.503 113.498L286.503 186.496C293.959 193.952 293.959 206.04 286.503 213.496L213.503 286.494C206.047 293.95 193.958 293.95 186.502 286.494L113.501 213.496C106.046 206.04 106.046 193.952 113.501 186.496L186.502 113.498Z" />
+          <path fill="#7cbfa6"
+            d="M686.499 186.483C693.955 193.939 693.955 206.027 686.499 213.482L613.499 286.481C606.043 293.937 593.954 293.937 586.498 286.481L513.497 213.482C506.041 206.027 506.041 193.939 513.497 186.483L586.498 113.484C593.954 106.029 606.043 106.029 613.499 113.484L686.499 186.483Z" />
+          <path fill="#7cbfa6"
+            d="M356.689 756.666C353.008 752.985 353.008 747.017 356.689 743.336L393.359 706.667C397.04 702.986 403.009 702.986 406.69 706.667L443.36 743.336C447.041 747.017 447.041 752.985 443.36 756.666L406.69 793.335C403.009 797.016 397.04 797.016 393.359 793.335L356.689 756.666Z" />
+        </svg>
+        <span id="intro-kicker" class="intro-kicker" data-var-text="kicker">TURTLEOS · COMPOSITOR</span>
+        <h1 id="intro-title" data-var-text="headline">Spatial workspaces, built for flow.</h1>
+        <span id="intro-badge" class="mono-pill" data-layout-ignore>QT6 + WEB · ONE CODEBASE</span>
       </div>
+    </section>
 
-      <!-- Track 1: Editorial header -->
-      <header id="header-bar" class="clip" data-start="0" data-duration="7.2" data-track-index="1">
-        <div class="title-stack">
-          <div id="kicker-row" class="kicker-row">
-            <span class="brand-dot"></span>
-            <span class="kicker" data-var-text="kicker">TURTLEOS · COMPOSITOR</span>
+    <!-- Track 2: Demo compact top chrome bar -->
+    <header id="header-bar" class="clip" data-start="2.2" data-duration="11.97" data-track-index="2">
+      <div id="header-inner" class="header-brand" data-layout-ignore>
+        <svg class="turtle-mark" width="24" height="24" viewBox="0 0 800 800" fill="none"
+          xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path fill="#7cbfa6"
+            d="M373.362 226.643C388.087 211.919 411.96 211.919 426.684 226.643L573.37 373.324C588.094 388.047 588.094 411.92 573.37 426.644L426.684 573.324C411.96 588.048 388.087 588.048 373.362 573.324L226.677 426.644C211.952 411.92 211.952 388.047 226.677 373.324L373.362 226.643Z" />
+          <path fill="#7cbfa6"
+            d="M586.659 513.282C594.021 505.921 605.957 505.921 613.319 513.282L686.66 586.621C694.022 593.983 694.022 605.919 686.66 613.28L613.319 686.619C605.957 693.981 594.021 693.981 586.659 686.619L513.318 613.28C505.956 605.919 505.956 593.983 513.318 586.621L586.659 513.282Z" />
+          <path fill="#7cbfa6"
+            d="M286.502 586.454C293.958 593.909 293.958 605.997 286.502 613.453L213.501 686.452C206.045 693.907 193.957 693.907 186.501 686.452L113.5 613.453C106.044 605.997 106.044 593.909 113.5 586.454L186.501 513.455C193.957 506 206.045 506 213.501 513.455L286.502 586.454Z" />
+          <path fill="#7cbfa6"
+            d="M406.524 93.4982C402.934 97.088 397.113 97.088 393.523 93.4982L356.523 56.499C352.933 52.9092 352.933 47.089 356.523 43.4992L393.523 6.50002C397.113 2.91025 402.934 2.91025 406.524 6.50003L443.524 43.4992C447.114 47.089 447.114 52.9092 443.524 56.499L406.524 93.4982Z" />
+          <path fill="#7cbfa6"
+            d="M186.502 113.498C193.958 106.042 206.047 106.042 213.503 113.498L286.503 186.496C293.959 193.952 293.959 206.04 286.503 213.496L213.503 286.494C206.047 293.95 193.958 293.95 186.502 286.494L113.501 213.496C106.046 206.04 106.046 193.952 113.501 186.496L186.502 113.498Z" />
+          <path fill="#7cbfa6"
+            d="M686.499 186.483C693.955 193.939 693.955 206.027 686.499 213.482L613.499 286.481C606.043 293.937 593.954 293.937 586.498 286.481L513.497 213.482C506.041 206.027 506.041 193.939 513.497 186.483L586.498 113.484C593.954 106.029 606.043 106.029 613.499 113.484L686.499 186.483Z" />
+          <path fill="#7cbfa6"
+            d="M356.689 756.666C353.008 752.985 353.008 747.017 356.689 743.336L393.359 706.667C397.04 702.986 403.009 702.986 406.69 706.667L443.36 743.336C447.041 747.017 447.041 752.985 443.36 756.666L406.69 793.335C403.009 797.016 397.04 797.016 393.359 793.335L356.689 756.666Z" />
+        </svg>
+        <span class="header-kicker" data-var-text="kicker">TURTLEOS · COMPOSITOR</span>
+      </div>
+      <div id="meta-badge" class="mono-pill" data-layout-ignore>QT6 + WEB · 60 FPS</div>
+    </header>
+
+    <!-- Untimed stage wrapper housing Track 3 60fps Qt capture -->
+    <div id="stage-shell">
+      <video id="compositor-video" class="clip" src="assets/hero-marketing-qt.mp4" data-start="2.2"
+        data-duration="11.97" data-track-index="3" muted playsinline></video>
+    </div>
+
+    <!-- Track 4: Sequential non-overlapping demo beats -->
+    <div id="beat-1" class="clip beat-slot" data-start="3.95" data-duration="2.55" data-track-index="4">
+      <div id="beat-1-pill" class="beat-pill">
+        <span class="beat-num">01</span>
+        <span class="beat-label">Peek Inbox without leaving your stage</span>
+      </div>
+    </div>
+
+    <div id="beat-2" class="clip beat-slot" data-start="6.6" data-duration="2.9" data-track-index="4">
+      <div id="beat-2-pill" class="beat-pill">
+        <span class="beat-num">02</span>
+        <span class="beat-label">Expand any lens into full focus</span>
+      </div>
+    </div>
+
+    <div id="beat-3" class="clip" data-start="10.05" data-duration="3.15" data-track-index="4">
+      <div id="code-card" data-layout-ignore>
+        <div class="code-header">
+          <div class="code-file-row">
+            <span class="code-filename">settings-contributions.js</span>
           </div>
-          <h1 id="headline" class="headline" data-var-text="headline">Spatial workspaces, built for flow.</h1>
+          <span class="code-lang">JS</span>
         </div>
-        <div id="meta-badge" class="meta-badge" data-layout-ignore>QT6 + WEB · 60 FPS</div>
-      </header>
-
-      <!-- Non-timed perspective stage housing the 60fps Qt capture (Track 2) -->
-      <div id="stage-shell">
-        <video
-          id="compositor-video"
-          class="clip"
-          src="assets/hero-marketing-qt.mp4"
-          data-start="0.4"
-          data-duration="6.48"
-          data-track-index="2"
-          muted
-          playsinline
-        ></video>
-      </div>
-
-      <!-- Track 3: Event-synced beat callouts (timestamps = 0.4s offset + hero-marketing-events.json) -->
-      <div id="beat-1" class="clip beat-slot" data-start="1.25" data-duration="1.45" data-track-index="3">
-        <div id="beat-1-pill" class="beat-pill">
-          <span class="beat-num">01</span>
-          <span class="beat-label">Peek Inbox without leaving your stage</span>
+        <div class="code-body">
+          <div class="code-line"><span class="ln">1</span><span class="tok-kw">registerSettingsMenuBridge</span>({</div>
+          <div class="code-line"><span class="ln">2</span> <span class="tok-key">region</span>: <span
+              class="tok-str">'pane.tab'</span>,</div>
+          <div class="code-line"><span class="ln">3</span> <span class="tok-key">scope</span>: <span
+              class="tok-str">'tab'</span>,</div>
+          <div class="code-line is-active"><span class="ln">4</span> <span class="tok-key">menuMode</span>: <span
+              class="tok-str">'switch'</span>,</div>
+          <div class="code-line"><span class="ln">5</span> <span class="tok-key">keepOpen</span>: <span
+              class="tok-kw">true</span>,</div>
+          <div class="code-line"><span class="ln">6</span> <span class="tok-cmt">// One schema -> Qt6 + Web</span></div>
+          <div class="code-line"><span class="ln">7</span>})</div>
         </div>
-      </div>
-
-      <div id="beat-2" class="clip beat-slot" data-start="2.75" data-duration="1.65" data-track-index="3">
-        <div id="beat-2-pill" class="beat-pill">
-          <span class="beat-num">02</span>
-          <span class="beat-label">Expand any lens into full focus</span>
-        </div>
-      </div>
-
-      <div id="beat-3" class="clip beat-slot" data-start="4.7" data-duration="2.1" data-track-index="3">
-        <div id="beat-3-pill" class="beat-pill">
-          <span class="beat-num">03</span>
-          <span class="beat-label">Inline tab settings, zero dialog detour</span>
-        </div>
-      </div>
-
-      <!-- Track 4: Bottom timeline progress -->
-      <div id="progress-track" class="clip" data-start="0" data-duration="7.2" data-track-index="4" data-layout-ignore>
-        <div class="progress-rail">
-          <div id="progress-fill"></div>
+        <div class="code-footer">
+          <span class="beat-num" style="font-size:18px;">03</span>
+          <span class="code-caption">Inline tab settings, zero dialog detour</span>
         </div>
       </div>
     </div>
 
-    <script>
-      window.__timelines = window.__timelines || {};
-      const tl = gsap.timeline({ paused: true });
+    <!-- Track 5: Outro scene -->
+    <section id="outro-scene" class="clip" data-start="13.82" data-duration="2.75" data-track-index="5">
+      <div id="outro-stack">
+        <svg id="outro-mark" class="turtle-mark" width="68" height="68" viewBox="0 0 800 800" fill="none"
+          xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path fill="#7cbfa6"
+            d="M373.362 226.643C388.087 211.919 411.96 211.919 426.684 226.643L573.37 373.324C588.094 388.047 588.094 411.92 573.37 426.644L426.684 573.324C411.96 588.048 388.087 588.048 373.362 573.324L226.677 426.644C211.952 411.92 211.952 388.047 226.677 373.324L373.362 226.643Z" />
+          <path fill="#7cbfa6"
+            d="M586.659 513.282C594.021 505.921 605.957 505.921 613.319 513.282L686.66 586.621C694.022 593.983 694.022 605.919 686.66 613.28L613.319 686.619C605.957 693.981 594.021 693.981 586.659 686.619L513.318 613.28C505.956 605.919 505.956 593.983 513.318 586.621L586.659 513.282Z" />
+          <path fill="#7cbfa6"
+            d="M286.502 586.454C293.958 593.909 293.958 605.997 286.502 613.453L213.501 686.452C206.045 693.907 193.957 693.907 186.501 686.452L113.5 613.453C106.044 605.997 106.044 593.909 113.5 586.454L186.501 513.455C193.957 506 206.045 506 213.501 513.455L286.502 586.454Z" />
+          <path fill="#7cbfa6"
+            d="M406.524 93.4982C402.934 97.088 397.113 97.088 393.523 93.4982L356.523 56.499C352.933 52.9092 352.933 47.089 356.523 43.4992L393.523 6.50002C397.113 2.91025 402.934 2.91025 406.524 6.50003L443.524 43.4992C447.114 47.089 447.114 52.9092 443.524 56.499L406.524 93.4982Z" />
+          <path fill="#7cbfa6"
+            d="M186.502 113.498C193.958 106.042 206.047 106.042 213.503 113.498L286.503 186.496C293.959 193.952 293.959 206.04 286.503 213.496L213.503 286.494C206.047 293.95 193.958 293.95 186.502 286.494L113.501 213.496C106.046 206.04 106.046 193.952 113.501 186.496L186.502 113.498Z" />
+          <path fill="#7cbfa6"
+            d="M686.499 186.483C693.955 193.939 693.955 206.027 686.499 213.482L613.499 286.481C606.043 293.937 593.954 293.937 586.498 286.481L513.497 213.482C506.041 206.027 506.041 193.939 513.497 186.483L586.498 113.484C593.954 106.029 606.043 106.029 613.499 113.484L686.499 186.483Z" />
+          <path fill="#7cbfa6"
+            d="M356.689 756.666C353.008 752.985 353.008 747.017 356.689 743.336L393.359 706.667C397.04 702.986 403.009 702.986 406.69 706.667L443.36 743.336C447.041 747.017 447.041 752.985 443.36 756.666L406.69 793.335C403.009 797.016 397.04 797.016 393.359 793.335L356.689 756.666Z" />
+        </svg>
+        <h2 id="outro-title">turtle-ui</h2>
+        <p class="outro-sub">One Svelte + Tailwind codebase for Qt6 and Web.</p>
+        <span class="mono-pill" data-layout-ignore>github.com/turtlehq/ui</span>
+      </div>
+    </section>
 
-      // Subtle studio glow breathing across the whole cut
-      tl.fromTo(
-        "#bg-glow",
-        { opacity: 0.72, x: -40 },
-        { opacity: 1, x: 40, duration: 7.2, ease: "sine.inOut" },
-        0
-      );
+    <!-- Track 6: Bottom 3px progress bar -->
+    <div id="progress-track" class="clip" data-start="0" data-duration="16.57" data-track-index="6" data-layout-ignore>
+      <div class="progress-rail">
+        <div id="progress-fill"></div>
+      </div>
+    </div>
+  </div>
 
-      // Editorial header entrance
-      tl.fromTo(
-        "#kicker-row",
-        { y: 14, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" },
-        0.05
-      );
-      tl.fromTo(
-        "#headline",
-        { y: 18, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.55, ease: "power3.out" },
-        0.14
-      );
-      tl.fromTo(
-        "#meta-badge",
-        { y: 12, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" },
-        0.2
-      );
+  <script>
+    (() => {
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
 
-      // Floating 3D entrance settle on the untimed stage wrapper
-      tl.fromTo(
-        "#stage-shell",
-        { transformPerspective: 1600, rotateX: 3.5, y: 26, scale: 0.965, opacity: 0 },
-        { transformPerspective: 1600, rotateX: 0, y: 0, scale: 1, opacity: 1, duration: 0.75, ease: "expo.out" },
-        0.18
-      );
+    // Intro scene entrance (0.08 -> 0.75) and exit transition (2.0 -> 2.55)
+    tl.fromTo(
+      "#intro-mark",
+      { y: 14, scale: 0.92, opacity: 0 },
+      { y: 0, scale: 1, opacity: 1, duration: 0.5, ease: "expo.out" },
+      0.08
+    );
+    tl.fromTo(
+      "#intro-kicker",
+      { y: 12, opacity: 0 },
+      { y: 0, opacity: 1, duration: 0.45, ease: "expo.out" },
+      0.18
+    );
+    tl.fromTo(
+      "#intro-title",
+      { y: 18, opacity: 0 },
+      { y: 0, opacity: 1, duration: 0.55, ease: "expo.out" },
+      0.24
+    );
+    tl.fromTo(
+      "#intro-badge",
+      { y: 12, opacity: 0 },
+      { y: 0, opacity: 1, duration: 0.45, ease: "expo.out" },
+      0.34
+    );
+    tl.to(
+      "#intro-stack",
+      { y: -18, scale: 0.97, opacity: 0, duration: 0.55, ease: "power2.in" },
+      2.0
+    );
 
-      // Beat 1 pill entrance + exit (synced to btn-sidebar-left + rail-inbox)
-      tl.fromTo(
-        "#beat-1-pill",
-        { y: 16, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.28, ease: "power3.out" },
-        1.28
-      );
-      tl.to("#beat-1-pill", { y: -8, opacity: 0, duration: 0.2, ease: "power2.in" }, 2.48);
+    // Demo top bar fade in (2.2 -> 2.7) and fade out (13.72 -> 14.17)
+    tl.fromTo(
+      "#header-inner",
+      { y: 10, opacity: 0 },
+      { y: 0, opacity: 1, duration: 0.5, ease: "expo.out" },
+      2.2
+    );
+    tl.fromTo(
+      "#meta-badge",
+      { y: 10, opacity: 0 },
+      { y: 0, opacity: 1, duration: 0.5, ease: "expo.out" },
+      2.26
+    );
+    tl.to("#header-inner", { y: -8, opacity: 0, duration: 0.45, ease: "power2.in" }, 13.72);
+    tl.to("#meta-badge", { y: -8, opacity: 0, duration: 0.45, ease: "power2.in" }, 13.72);
 
-      // Beat 2 pill entrance + exit (synced to btn-sidebar-expand-lens)
-      tl.fromTo(
-        "#beat-2-pill",
-        { y: 16, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.28, ease: "power3.out" },
-        2.78
-      );
-      tl.to("#beat-2-pill", { y: -8, opacity: 0, duration: 0.2, ease: "power2.in" }, 4.18);
+    // Demo stage entrance (2.2 -> 2.85)
+    tl.fromTo(
+      "#stage-shell",
+      { y: 28, scale: 0.96, opacity: 0 },
+      { y: 0, scale: 1, opacity: 1, duration: 0.65, ease: "expo.out" },
+      2.2
+    );
 
-      // Beat 3 pill entrance + exit (synced to tab-v-main right-click + inline switches)
-      tl.fromTo(
-        "#beat-3-pill",
-        { y: 16, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.28, ease: "power3.out" },
-        4.74
-      );
-      tl.to("#beat-3-pill", { y: -8, opacity: 0, duration: 0.22, ease: "power2.in" }, 6.55);
+    // Beat 1 pill (sidebar toggle + rail-inbox peek)
+    tl.fromTo(
+      "#beat-1-pill",
+      { y: 14, opacity: 0 },
+      { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" },
+      4.0
+    );
+    tl.to("#beat-1-pill", { y: -8, opacity: 0, duration: 0.24, ease: "power2.in" }, 6.2);
 
-      // Continuous playback progress fill across the video window
-      tl.fromTo(
-        "#progress-fill",
-        { scaleX: 0 },
-        { scaleX: 1, duration: 6.48, ease: "none" },
-        0.4
-      );
+    // Beat 2 pill (expand lens + return to workbench)
+    tl.fromTo(
+      "#beat-2-pill",
+      { y: 14, opacity: 0 },
+      { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" },
+      6.65
+    );
+    tl.to("#beat-2-pill", { y: -8, opacity: 0, duration: 0.24, ease: "power2.in" }, 9.2);
 
-      window.__timelines["compositor-hero"] = tl;
-    </script>
-  </body>
+    // Beat 3: Shift stage left and reveal floating Turtle-styled CodeBlock
+    tl.to(
+      "#stage-shell",
+      { x: -272, scale: 0.86, duration: 0.55, ease: "expo.out" },
+      10.05
+    );
+    tl.fromTo(
+      "#code-card",
+      { x: 48, scale: 0.96, opacity: 0 },
+      { x: 0, scale: 1, opacity: 1, duration: 0.45, ease: "expo.out" },
+      10.18
+    );
+    tl.to("#code-card", { x: 32, opacity: 0, duration: 0.28, ease: "power2.in" }, 12.82);
+    tl.to(
+      "#stage-shell",
+      { x: 0, scale: 1, duration: 0.52, ease: "expo.out" },
+      12.88
+    );
+
+    // Demo stage exit transition into Outro (13.69 -> 14.17)
+    tl.to(
+      "#stage-shell",
+      { y: -18, scale: 0.97, opacity: 0, duration: 0.48, ease: "power2.in" },
+      13.69
+    );
+
+    // Outro scene entrance (13.82 -> 14.42) and hold through 16.57
+    tl.fromTo(
+      "#outro-stack",
+      { y: 22, scale: 0.97, opacity: 0 },
+      { y: 0, scale: 1, opacity: 1, duration: 0.6, ease: "expo.out" },
+      13.82
+    );
+
+    // Continuous 3px progress fill across the entire cut (0 -> 16.57)
+    tl.fromTo(
+      "#progress-fill",
+      { scaleX: 0 },
+      { scaleX: 1, duration: 16.57, ease: "none" },
+      0
+    );
+
+    window.__timelines["compositor-hero"] = tl;
+    })();
+  </script>
+</body>
+
 </html>

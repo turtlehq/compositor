@@ -1,0 +1,146 @@
+{
+  "slug": "tab-stress",
+  "target": "qt",
+  "preset": "marketing",
+  "width": 1280,
+  "height": 800,
+  "dpr": 1.5,
+  "pixel_width": 1920,
+  "pixel_height": 1200,
+  "fps": 60,
+  "slowmo": 1,
+  "pace": 1,
+  "ui_speed": 0.6,
+  "events": [
+    {
+      "t_ms": 417,
+      "op": "zoom",
+      "target": "tabbar-p-main",
+      "scale": 1.65,
+      "dur_ms": 380,
+      "rect": {
+        "x": 58,
+        "y": 50,
+        "w": 540,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 917,
+      "op": "click",
+      "target": "tab-v-notes",
+      "rect": {
+        "x": 151,
+        "y": 50,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 1250,
+      "op": "click",
+      "target": "tab-v-main",
+      "rect": {
+        "x": 58,
+        "y": 50,
+        "w": 57,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 1917,
+      "op": "click",
+      "target": "tab-v-notes",
+      "rect": {
+        "x": 150,
+        "y": 50,
+        "w": 25,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 2583,
+      "op": "click",
+      "target": "tab-add-p-main",
+      "rect": {
+        "x": 178,
+        "y": 50,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 3067,
+      "op": "click",
+      "target": "tab-add-p-main",
+      "rect": {
+        "x": 209,
+        "y": 50,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 3550,
+      "op": "click",
+      "target": "tab-add-p-main",
+      "rect": {
+        "x": 240,
+        "y": 50,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 4033,
+      "op": "click",
+      "target": "tab-add-p-main",
+      "rect": {
+        "x": 269,
+        "y": 50,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 4667,
+      "op": "click",
+      "target": "tab-v-main",
+      "rect": {
+        "x": 58,
+        "y": 50,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 5383,
+      "op": "click",
+      "target": "tab-v-notes",
+      "rect": {
+        "x": 150,
+        "y": 50,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 6050,
+      "op": "click",
+      "target": "tab-close-v-notes",
+      "rect": {
+        "x": 151,
+        "y": 55,
+        "w": 16,
+        "h": 16
+      }
+    },
+    {
+      "t_ms": 6633,
+      "op": "zoom",
+      "target": "reset",
+      "scale": 1,
+      "dur_ms": 420
+    }
+  ]
+}

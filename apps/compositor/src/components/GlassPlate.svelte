@@ -1,8 +1,7 @@
 <script>
   // Frosted glass plate for floating overlays (menus, pin chassis, settings, confirm).
-  // Delegates live backdrop capture + rounded-corner blur to @turtle/svelte-qml's
-  // core `backdrop-blur-*` utility on both Qt and Web — zero custom QML here.
-  import { isNativePlatform } from '#platform'
+  // Matches workspace/sidebar glass: wallpaper aligned to L0 root, blurred in-place,
+  // then alpha tint + hairline rim (backdrop-blur alone is unreliable on Qt overlays).
   import { HL_GLASS, WALLPAPER_SRC } from '../theme/palette.js'
 
   let {
@@ -18,25 +17,20 @@
     src = WALLPAPER_SRC,
     name = 'glass-plate-blur'
   } = $props()
-
-  const isQt = isNativePlatform()
 </script>
 
-{#if !isQt}
-  <box class={`absolute overflow-hidden pointer-events-none ${radius}`} x={0} y={0} {width} {height}>
-    <image
-      objectName={name}
-      src={src}
-      x={-x}
-      y={-y}
-      width={rootWidth}
-      height={rootHeight}
-      class="absolute max-w-none object-cover pointer-events-none opacity-0" />
-  </box>
-{/if}
+<box class={`absolute overflow-hidden pointer-events-none ${radius}`} x={0} y={0} {width} {height}>
+  <image
+    objectName={name}
+    src={src}
+    x={-x}
+    y={-y}
+    width={rootWidth}
+    height={rootHeight}
+    class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
+</box>
 <box
-  objectName={isQt ? name : undefined}
-  class={`absolute pointer-events-none ${radius} ${tint} backdrop-blur-2xl backdrop-saturate-150`}
+  class={`absolute pointer-events-none ${radius} ${tint}`}
   x={0}
   y={0}
   {width}
