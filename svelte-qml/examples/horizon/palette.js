@@ -23,10 +23,10 @@ function kebab(name) {
 const HL_KEYS = [
 	'panel', 'frame', 'fg', 'muted', 'accent', 'toneSuccess', 'toneWarning', 'toneDanger',
 	'textInverted', 'layer0', 'layer1', 'layer2', 'layer3muted', 'layer3', 'layer3hover',
-	'tabActiveBg', 'wellDim', 'popover', 'glassBase', 'glassScrim'
+	'tabActiveBg', 'toolbarBg', 'wellDim', 'popover', 'glassBase', 'glassScrim'
 ];
 const GLASS_KEYS = [
-	'layer1', 'layer2', 'layer3', 'layer3Dim', 'layer3muted', 'layer3hover', 'tabActiveBg',
+	'layer1', 'layer2', 'layer3', 'layer3Dim', 'layer3muted', 'layer3hover', 'tabActiveBg', 'toolbarBg',
 	'borderLayer1', 'borderLayer2', 'borderSubtle', 'borderHover', 'rim', 'rimFocused',
 	'rimTop', 'rimTopFocused', 'solidRim', 'solidRimFocused', 'solidRimTop',
 	'solidRimTopFocused', 'popover'
@@ -163,6 +163,7 @@ export function turtlePalette(scheme = 'dark') {
 		layer3: t.surface3,
 		layer3hover: dark ? mix(t.surface3, t.grey11, 0.09) : t.grey4,
 		tabActiveBg: t.surfaceActive,
+		toolbarBg: mix(t.surface0, t.surface2, 0.5),
 		wellDim: dark ? mix(t.surface2, '#000000', 0.12) : t.surface1,
 		popover: t.grey2,
 		glassBase: t.surface0,
@@ -177,6 +178,9 @@ export function turtlePalette(scheme = 'dark') {
 		layer3muted: alphaQml(t.glassSurface, Math.max(1, t.glassSurface2 - 2)),
 		layer3hover: alphaQml(t.glassSurface, Math.min(96, t.glassSurface3 + 4)),
 		tabActiveBg: alphaQml(t.glassSurface, t.glassActive),
+		// Light glass panes already composite near white, so a lower white-alpha
+		// toolbar disappears into the well. Use the solid light toolbar fill there.
+		toolbarBg: dark ? alphaQml(t.glassSurface, t.glassSurface2 / 2) : HL.toolbarBg,
 		borderLayer1: alphaQml(t.grey11, dark ? 14 : 12),
 		borderLayer2: alphaQml(t.grey11, dark ? 13 : 11),
 		borderSubtle: alphaQml(t.grey11, dark ? 11 : 10),
@@ -225,14 +229,16 @@ export function paletteFromSystem(scheme = 'dark', colors = {}) {
 	const success = colors.green ?? (dark ? '#56c271' : '#2f8f4e');
 	const warning = colors.yellow ?? (dark ? '#e0ad48' : '#a16207');
 
-	const layer0 = dark ? mix(bg, '#000000', 0.36) : mix(bg, fg, 0.05);
-	const layer1 = dark ? mix(bg, '#000000', 0.18) : mix(bg, fg, 0.025);
-	const layer2 = dark ? mix(bg, fg, 0.07) : mix(bg, fg, 0.005);
-	const layer3muted = dark ? mix(bg, fg, 0.105) : mix(bg, fg, 0.055);
-	const layer3 = dark ? mix(bg, fg, 0.14) : mix(bg, fg, 0.085);
-	const layer3hover = dark ? mix(bg, fg, 0.18) : mix(bg, fg, 0.12);
-	const tabActiveBg = dark ? mix(bg, fg, 0.23) : mix(bg, fg, 0.16);
-	const wellDim = dark ? mix(layer3, '#000000', 0.14) : mix(layer3, fg, 0.02);
+	// Dark mixes toward black at the back and toward the light foreground inward.
+	// Light keeps the same luminance climb: back steps toward black, front toward white.
+	const layer0 = dark ? mix(bg, '#000000', 0.36) : mix(bg, '#000000', 0.08);
+	const layer1 = dark ? mix(bg, '#000000', 0.18) : mix(bg, '#000000', 0.04);
+	const layer2 = dark ? mix(bg, fg, 0.07) : bg;
+	const layer3muted = dark ? mix(bg, fg, 0.105) : mix(bg, '#ffffff', 0.28);
+	const layer3 = dark ? mix(bg, fg, 0.14) : mix(bg, '#ffffff', 0.5);
+	const layer3hover = dark ? mix(bg, fg, 0.18) : mix(layer3, fg, 0.06);
+	const tabActiveBg = dark ? mix(bg, fg, 0.23) : mix(bg, '#ffffff', 0.82);
+	const wellDim = dark ? mix(layer3, '#000000', 0.14) : mix(layer3, '#000000', 0.05);
 	const popover = dark ? mix(bg, '#000000', 0.12) : mix(bg, '#ffffff', 0.55);
 
 	const HL = {
@@ -252,10 +258,11 @@ export function paletteFromSystem(scheme = 'dark', colors = {}) {
 		layer3,
 		layer3hover,
 		tabActiveBg,
+		toolbarBg: mix(layer0, layer2, 0.5),
 		wellDim,
 		popover,
 		glassBase: layer0,
-		glassScrim: '#000000'
+		glassScrim: dark ? '#000000' : '#ffffff'
 	};
 
 	const HL_GLASS = {
@@ -266,6 +273,7 @@ export function paletteFromSystem(scheme = 'dark', colors = {}) {
 		layer3muted: alphaQml(fg, 4.5),
 		layer3hover: alphaQml(fg, 10),
 		tabActiveBg: alphaQml(fg, 14),
+		toolbarBg: alphaQml(fg, 2.75),
 		borderLayer1: alphaQml(fg, 14),
 		borderLayer2: alphaQml(fg, 13),
 		borderSubtle: alphaQml(fg, 11),
@@ -283,10 +291,10 @@ export function paletteFromSystem(scheme = 'dark', colors = {}) {
 
 	const HL_NESTED = {
 		solid: {
-			layer2: dark ? mix(layer2, fg, 0.05) : mix(bg, fg, 0.03),
-			layer3: dark ? mix(layer3, fg, 0.08) : mix(bg, fg, 0.11),
-			layer3Dim: dark ? mix(layer3, '#000000', 0.08) : mix(bg, fg, 0.09),
-			tabActiveBg: dark ? mix(tabActiveBg, fg, 0.06) : mix(bg, fg, 0.2)
+			layer2: dark ? mix(layer2, fg, 0.05) : mix(layer2, '#ffffff', 0.35),
+			layer3: dark ? mix(layer3, fg, 0.08) : mix(layer3, '#ffffff', 0.4),
+			layer3Dim: dark ? mix(layer3, '#000000', 0.08) : mix(mix(layer3, '#ffffff', 0.4), '#000000', 0.04),
+			tabActiveBg: dark ? mix(tabActiveBg, fg, 0.06) : mix(tabActiveBg, '#ffffff', 0.4)
 		},
 		glass: {
 			layer2: alphaQml(fg, 8.5),
@@ -353,7 +361,7 @@ export function applyHorizonCssVars(overrides) {
 }
 
 export const WALLPAPER_OPTIONS = [
-	{ id: 'black', label: 'Solid Black', asset: 'solid-black.png' },
+	{ id: 'black', label: 'Solid', asset: 'solid-black.png' },
 	{ id: 'mountain', label: 'Mountain Dusk', asset: 'mountain-dusk.jpg' },
 	{ id: 'turtle', label: 'Turtle Logo', asset: 'turtle-logo.png' },
 	{ id: 'vignette', label: 'Vignette Matrix', asset: 'vignette-dot-matrix.png' },
@@ -368,10 +376,15 @@ function bundleAsset(asset) {
 		: `/examples/horizon/assets/${asset}`;
 }
 
-/** Resolve a wallpaper option id to a QML image source. */
-export function wallpaperSource(id, systemBackground = null) {
+function solidBedAsset(scheme = 'dark') {
+	return scheme === 'light' ? 'solid-light.png' : 'solid-black.png';
+}
+
+/** Resolve a wallpaper option id to a QML image source. The default solid bed follows the scheme. */
+export function wallpaperSource(id, systemBackground = null, scheme = 'dark') {
 	const option = WALLPAPER_OPTIONS.find((item) => item.id === id) ?? WALLPAPER_OPTIONS[0];
+	if (option.id === 'black') return bundleAsset(solidBedAsset(scheme));
 	if (option.asset) return bundleAsset(option.asset);
 	if (systemBackground) return systemBackground;
-	return bundleAsset(WALLPAPER_OPTIONS[0].asset);
+	return bundleAsset(solidBedAsset(scheme));
 }

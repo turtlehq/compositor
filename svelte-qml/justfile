@@ -310,6 +310,18 @@ horizon-web:
 test-horizon-web:
     pnpm test:e2e:horizon
 
+# Static contract & budget ratchets (<2s; pass --with-build for bundle/warning checks).
+verify-static *args:
+    node scripts/verify-static.mjs {{args}}
+
+# One-command live Qt + web inspector (status, tree, inspect, shot, click, type, web-probe).
+horizon-inspect *args:
+    node scripts/horizon-inspect.mjs {{args}}
+
+# Derived provenance & impact lookup (twins, ADRs, bug lessons, targeted tests).
+impact *args:
+    node ../scripts/horizon-impact.mjs {{args}}
+
 # Quiet check loop: build + pure Horizon tests; --visual adds QML pixel checks;
 # --stage [function...] runs the QML stage suite (optionally filtered, sharded
 # across 4 processes by default; --jobs N overrides); --all-js also runs the

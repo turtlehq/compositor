@@ -54,9 +54,9 @@
 
 <box {@attach attach} class="relative w-full h-full overflow-hidden pointer-events-none">
   {#each solved.paneList as pane (pane.id)}
-    {@const activeId = pane.config.tabs[pane.config.activeTabIndex] ?? pane.config.tabs[0] ?? ''}
-    {@const showBar = paneShowsBar(pane)}
-    {@const wellTop = inset + (showBar ? HORIZON_METRICS.tabBarHeight + HORIZON_METRICS.headerGap : 0)}
+    {const activeId = $derived(pane.config.tabs[pane.config.activeTabIndex] ?? pane.config.tabs[0] ?? '')}
+    {const showBar = $derived(paneShowsBar(pane))}
+    {const wellTop = $derived(inset + (showBar ? HORIZON_METRICS.tabBarHeight + HORIZON_METRICS.headerGap : 0))}
     <box
       class={`absolute rounded-[10px] border ${isGlass ? `border-[${HL_GLASS.borderLayer2}] bg-[${HL_GLASS.layer2}]` : 'border-[var(--hl-frame)]/40 bg-[var(--hl-layer2)]'}`}
       x={pane.x}

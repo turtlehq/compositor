@@ -4,13 +4,36 @@ import { test, expect, type Page } from '@playwright/test';
 test.describe.configure({ timeout: 40_000 });
 test.use({ actionTimeout: 8_000 });
 
-test.beforeAll(() => {
-	execFileSync(process.execPath, ['build.mjs', '--web'], {
-		env: { ...process.env, DEVTOOLS: '1', APP: 'examples/horizon/App.svelte', OUT_DIR: 'dist/horizon-e2e' }
-	});
+function runWebBuild(env: NodeJS.ProcessEnv) {
+	try {
+		execFileSync(process.execPath, ['build.mjs', '--web', '--quiet'], {
+			env,
+			stdio: 'pipe'
+		});
+	} catch (error) {
+		const err = error as { stdout?: Buffer; stderr?: Buffer; message?: string };
+		if (err.stdout?.length) process.stderr.write(err.stdout);
+		if (err.stderr?.length) process.stderr.write(err.stderr);
+		throw error;
+	}
+}
+
+let prodBuilt = false;
+function ensureProdBundle() {
+	if (prodBuilt) return;
 	const prodEnv = { ...process.env, APP: 'examples/horizon/App.svelte', OUT_DIR: 'dist/horizon-e2e-prod' };
 	delete prodEnv.DEVTOOLS;
-	execFileSync(process.execPath, ['build.mjs', '--web'], { env: prodEnv });
+	runWebBuild(prodEnv);
+	prodBuilt = true;
+}
+
+test.beforeAll(() => {
+	runWebBuild({
+		...process.env,
+		DEVTOOLS: '1',
+		APP: 'examples/horizon/App.svelte',
+		OUT_DIR: 'dist/horizon-e2e'
+	});
 });
 
 test.beforeEach(async ({ page }) => {
@@ -130,6 +153,10 @@ test('tab bars share workspace sizing and toolbar fields are borderless on the w
 		if (message.type() === 'error') errors.push(message.text());
 	});
 
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await page.reload();
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+
 	const heightOf = async (name: string) => (await at(page, name).boundingBox())?.height ?? 0;
 	const boxOf = async (name: string) => (await at(page, name).boundingBox()) ?? null;
 	const fontSizeOf = (name: string) =>
@@ -182,6 +209,20 @@ test('tab bars share workspace sizing and toolbar fields are borderless on the w
 		return [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
 	});
 	expect(border).toEqual(['0px', '0px', '0px', '0px']);
+
+	const luma = (css: string) => {
+		const m = css.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
+		if (!m) return 0;
+		const a = m[4] === undefined ? 1 : Number(m[4]);
+		return ((0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])) / 255) * a;
+	};
+	const bgOf = (name: string) =>
+		at(page, name).evaluate((el) => getComputedStyle(el).backgroundColor);
+	const toolbarLuma = luma(await bgOf('pane-toolbar-p-main'));
+	const wellLuma = luma(await bgOf('pane-well-p-main'));
+	const pillLuma = luma(await bgOf('active-pill-p-main'));
+	expect(toolbarLuma).toBeLessThan(wellLuma);
+	expect(toolbarLuma).toBeLessThan(pillLuma);
 
 	expect(errors).toEqual([]);
 });
@@ -326,11 +367,13 @@ test('workspace tabs share the resolved motion clock on the web target', async (
 	});
 
 	const slideX = async (name: string) =>
-		at(page, name).evaluate((el) => {
+		page.evaluate((target) => {
+			const el = document.querySelector(`[data-name="${target}"]`);
+			if (!el) return 0;
 			const transform = getComputedStyle(el).transform;
 			if (!transform || transform === 'none') return 0;
 			return new DOMMatrixReadOnly(transform).m41;
-		});
+		}, name);
 	const setTabGeometry = async (ms: number) => {
 		await at(page, 'btn-settings').click();
 		await expect(at(page, 'settings-dialog')).toBeVisible();
@@ -380,11 +423,13 @@ test('workspace tabs share the resolved motion clock on the web target', async (
 	await expect(at(page, 'ws-btn-6')).toBeVisible();
 	await expect(at(page, 'workspace-outgoing')).toHaveCount(0, { timeout: 2500 });
 	await expect
-		.poll(async () => {
-			const pill = await at(page, 'workspace-active-pill').boundingBox();
-			const btn = await at(page, 'ws-btn-6').boundingBox();
-			return pill && btn ? Math.max(Math.abs(pill.x - btn.x), Math.abs(pill.width - btn.width)) : 999;
-		})
+		.poll(() =>
+			page.evaluate(() => {
+				const pill = document.querySelector('[data-name="workspace-active-pill"]')?.getBoundingClientRect();
+				const btn = document.querySelector('[data-name="ws-btn-6"]')?.getBoundingClientRect();
+				return pill && btn ? Math.max(Math.abs(pill.x - btn.x), Math.abs(pill.width - btn.width)) : 999;
+			})
+		)
 		.toBeLessThan(2);
 
 	// Reduced clamps the workspace slide to 80ms; none jumps with no outgoing snapshot.
@@ -659,11 +704,13 @@ test('workspace plus and top-right debug stats work on the web target', async ({
 	await expect(at(page, 'tab-count')).toHaveText('2 tabs');
 	await expect(at(page, 'workspace-outgoing')).toHaveCount(0, { timeout: 2000 });
 	await expect
-		.poll(async () => {
-			const pill = await at(page, 'workspace-active-pill').boundingBox();
-			const btn = await at(page, 'ws-btn-6').boundingBox();
-			return pill && btn ? Math.max(Math.abs(pill.x - btn.x), Math.abs(pill.width - btn.width)) : 999;
-		})
+		.poll(() =>
+			page.evaluate(() => {
+				const pill = document.querySelector('[data-name="workspace-active-pill"]')?.getBoundingClientRect();
+				const btn = document.querySelector('[data-name="ws-btn-6"]')?.getBoundingClientRect();
+				return pill && btn ? Math.max(Math.abs(pill.x - btn.x), Math.abs(pill.width - btn.width)) : 999;
+			})
+		)
 		.toBeLessThan(2);
 
 	expect(errors).toEqual([]);
@@ -883,6 +930,29 @@ test('new keyboard shortcuts work across the workspace and pinned dialog on the 
 		await expect.poll(() => topWell.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(focusedWell);
 		await expect.poll(() => bottomWell.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(unfocusedWell);
 	}
+
+	expect(errors).toEqual([]);
+});
+
+test('Super+G toggles pane grouping and hides the ungrouped tab bar', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	await expect(at(page, 'tabbar-p-top')).toBeVisible();
+	await at(page, 'tab-v-top').click();
+	await page.keyboard.press('Meta+g');
+	await expect(at(page, 'tabbar-p-top')).toHaveCount(0);
+	await expect(at(page, 'pane-well-p-top')).toBeVisible();
+	await page.keyboard.press('Meta+g');
+	await expect(at(page, 'tabbar-p-top')).toBeVisible();
+
+	await at(page, 'tab-v-main').click();
+	await page.keyboard.press('Meta+g');
+	await expect(at(page, 'pane-count')).toHaveText('4 panes');
+	await expect(at(page, 'tabbar-p-main')).toBeVisible();
 
 	expect(errors).toEqual([]);
 });
@@ -1308,6 +1378,17 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	await expect(at(page, 'agent-shell')).toHaveCount(0);
 	await expect(at(page, 'agent-history-title')).toHaveText('History');
 	await expect(at(page, 'agent-history-item-1')).toBeVisible();
+	// Wait for the animated sidebar widths to settle before asserting exact edge alignment.
+	await expect
+		.poll(async () => {
+			return await page.evaluate(() => {
+				const left = document.querySelector('[data-name="sidebar-left"]')?.getBoundingClientRect();
+				const right = document.querySelector('[data-name="sidebar-right"]')?.getBoundingClientRect();
+				if (!left || !right) return Number.POSITIVE_INFINITY;
+				return Math.abs(left.x + left.width + 6 - right.x);
+			});
+		})
+		.toBeLessThanOrEqual(1);
 	const sharedSidebarBox = await at(page, 'sidebar-left').boundingBox();
 	const historyBox = await at(page, 'agent-history').boundingBox();
 	const agentPanelBox = await at(page, 'agent-panel').boundingBox();
@@ -1407,6 +1488,7 @@ test('formula sheet live edit, invalid fallback, reset, and persistence on the w
 });
 
 test('default web build leaves horizonFormulas unset', async ({ page }) => {
+	ensureProdBundle();
 	await page.route('**/dist/horizon/web.mjs*', (route) =>
 		route.fulfill({ path: 'dist/horizon-e2e-prod/web.mjs', contentType: 'text/javascript' })
 	);
@@ -1418,25 +1500,24 @@ test('default web build leaves horizonFormulas unset', async ({ page }) => {
 	expect(exposed).toBe(false);
 });
 
-test('Super+G toggles pane grouping and hides the ungrouped tab bar', async ({ page }) => {
+test('light scheme paints glass over the light solid bed', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	page.on('console', (message) => {
 		if (message.type() === 'error') errors.push(message.text());
 	});
 
-	await expect(at(page, 'tabbar-p-top')).toBeVisible();
-	await at(page, 'tab-v-top').click();
-	await page.keyboard.press('Meta+g');
-	await expect(at(page, 'tabbar-p-top')).toHaveCount(0);
-	await expect(at(page, 'pane-well-p-top')).toBeVisible();
-	await page.keyboard.press('Meta+g');
-	await expect(at(page, 'tabbar-p-top')).toBeVisible();
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.reload();
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+	await expect(page.locator('html')).toHaveAttribute('data-scheme', 'light');
 
-	await at(page, 'tab-v-main').click();
-	await page.keyboard.press('Meta+g');
-	await expect(at(page, 'pane-count')).toHaveText('4 panes');
-	await expect(at(page, 'tabbar-p-main')).toBeVisible();
+	const src = await at(page, 'wallpaper').getAttribute('src');
+	expect(src).toContain('solid-light.png');
+	const rootBg = await at(page, 'horizon-root').evaluate((el) => getComputedStyle(el).backgroundColor);
+	expect(rootBg).toBe('rgb(235, 235, 235)');
+	const label = await at(page, 'tab-label-v-main').evaluate((el) => getComputedStyle(el).color);
+	expect(label).toBe('rgb(22, 22, 22)');
 
 	expect(errors).toEqual([]);
 });

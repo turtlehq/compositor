@@ -20,7 +20,6 @@
     toggleWindowZoom
   } from '#platform'
   import {
-    buildNodeParentMap,
     cloneConfig,
     collectTabViewIds,
     computeLayoutRects,
@@ -30,16 +29,12 @@
     isMaximizedForView,
     isPaneGrouped,
     leavePaneGroup,
-    paneMidpoint,
     togglePaneGrouping,
     removeViewFromLayout,
     resolveEffectiveMotion,
     splitNewPaneInLayout,
     toggleMaximizedView
   } from '../../src/vendor/horizon-core.js'
-  import {
-    computeTabFlipDeltas
-  } from '../../src/vendor/formula-motion.js'
   import {
     easeLayout,
     formulaSheetRevision,
@@ -56,16 +51,13 @@
   import { slideFrame, slidePlan } from './workspace-motion.js'
   import {
     resolveTabMotion,
-    tabEnterFrame,
-    tabFlipFrame,
     TAB_ENTER_OFFSET_PX,
-    TAB_ENTER_SCALE,
-    TAB_FLIP_THRESHOLD_PX,
-    TAB_PILL_FOLLOW_GRACE_MS
+    TAB_ENTER_SCALE
   } from './tab-motion.js'
-  import { pinTargetRect as pinMorphTargetRect, samplePinMorph } from './pin-morph.js'
+  import { createPinController } from './pin-controller.svelte.js'
+  import { createWorkspaceStripController } from './workspace-strip-controller.svelte.js'
   import GlassPlate from './GlassPlate.svelte'
-  import { Input } from '../../src/ui/index.js'
+  import Input from '../../src/ui/Input.svelte'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
   import { tick as hapticTick } from '../../src/haptics.js'
   import { shortcutKey } from './key-chords.js'
@@ -86,166 +78,50 @@
     TURTLE_MARK_SRC
   } from './palette.js'
 
+  import { createClock } from './clock-helpers.js'
+  import {
+    DESK_COUNT,
+    DESK_ICONS,
+    INITIAL_FAVICONS,
+    INITIAL_ICONS,
+    INITIAL_TITLES,
+    MOTION_TIERS,
+    OVERFLOW_ICONS,
+    OVERFLOW_TITLES,
+    VIEW_SIDEBARS,
+    VIEW_TOOLBARS,
+    WS_ICON_CHOICES,
+    generatedDeskIcons,
+    generatedDeskTitles,
+    makeDeskConfig as makeDeskConfigBase,
+    makeSevenPaneConfig,
+    parseStartupFlags
+  } from './app-fixtures.js'
+  import {
+    collectGroupSubtreeIds as collectGroupSubtreeIdsBase,
+    findPaneById,
+    insertTabsIntoConfig,
+    locateView as locateViewBase
+  } from './layout-ops.js'
+  import {
+    NAV_INDENT,
+    buildNavTree,
+    collectPinnedViewIds,
+    filterPinnedNavRows,
+    flattenNavRows,
+    navSectionBg
+  } from './nav-tree.js'
+
   let { clock = null } = $props()
 
   // Optional virtual clock (deterministic keyframe capture); browser/Qt default to real time.
-  const nowMs = () => (clock && typeof clock.now === 'function' ? clock.now() : Date.now())
-  const requestFrame = (cb) =>
-    clock && typeof clock.requestAnimationFrame === 'function'
-      ? clock.requestAnimationFrame(cb)
-      : requestAnimationFrame(cb)
-  const cancelFrame = (id) =>
-    clock && typeof clock.cancelAnimationFrame === 'function'
-      ? clock.cancelAnimationFrame(id)
-      : cancelAnimationFrame(id)
-  const clockSetTimeout = (fn, ms) =>
-    clock && typeof clock.setTimeout === 'function' ? clock.setTimeout(fn, ms) : setTimeout(fn, ms)
-  const clockClearTimeout = (id) =>
-    clock && typeof clock.clearTimeout === 'function' ? clock.clearTimeout(id) : clearTimeout(id)
-
-  const INITIAL_TITLES = {
-    'v-main': 'Editor',
-    'v-notes': 'Notes',
-    'v-top': 'Preview',
-    'v-bot': 'Logs',
-    v0: 'Explorer',
-    v1: 'Search',
-    v2: 'Editor',
-    v3: 'Diff',
-    v4: 'Terminal',
-    v5: 'Preview',
-    v6: 'Inspector',
-    'v-pin-note': 'Quick Note',
-    'd2-scratch': 'Scratchpad.md',
-    'd2-logs': 'Logs',
-    'd3-shell': 'Shell',
-    'd3-notes': 'notes.md',
-    'd4-inbox': 'inbox.md',
-    'd4-outbox': 'outbox.md',
-    'd5-editor': 'Editor',
-    'd5-preview': 'Preview'
-  }
-
-  const INITIAL_ICONS = {
-    'v-main': 'code',
-    'v-notes': 'file',
-    'v-top': 'circle',
-    'v-bot': 'terminal',
-    v0: 'folder',
-    v1: 'search',
-    v2: 'code',
-    v3: 'code',
-    v4: 'terminal',
-    v5: 'circle',
-    v6: 'layers',
-    'v-pin-note': 'pin',
-    'd2-scratch': 'file',
-    'd2-logs': 'terminal',
-    'd3-shell': 'terminal',
-    'd3-notes': 'file',
-    'd4-inbox': 'file',
-    'd4-outbox': 'file',
-    'd5-editor': 'code',
-    'd5-preview': 'circle'
-  }
-
-  const INITIAL_FAVICONS = {
-    'v-main': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mP436DwnxLMMGrAqAGjBgwXAwBzz54fnpDAEAAAAABJRU5ErkJggg=='
-  }
-
-  // App-owned window toolbar descriptors (ADR 0048, 2026-12-30 ruling).
-  // Views listed here opt in to a strip directly under their pane's tab strip;
-  // unlisted views (terminals, logs, new tabs) decline and keep the full well.
-  const VIEW_TOOLBARS = {
-    'v-main': {
-      label: 'Editor toolbar',
-      controls: [{ id: 'find', icon: 'search', label: 'Find in file' }],
-      field: { icon: 'code', text: 'main.svelte' },
-      status: 'Saved'
-    },
-    'v-top': {
-      label: 'Browser toolbar',
-      controls: [
-        { id: 'back', icon: 'arrow-left', label: 'Back' },
-        { id: 'forward', icon: 'arrow-right', label: 'Forward' },
-        { id: 'reload', icon: 'refresh-cw', label: 'Reload' }
-      ],
-      field: { icon: 'globe', text: 'https://localhost:4173/preview' },
-      status: 'Live'
-    },
-    v5: {
-      label: 'Browser toolbar',
-      controls: [
-        { id: 'back', icon: 'arrow-left', label: 'Back' },
-        { id: 'forward', icon: 'arrow-right', label: 'Forward' },
-        { id: 'reload', icon: 'refresh-cw', label: 'Reload' }
-      ],
-      field: { icon: 'globe', text: 'https://turtleos.local/docs' },
-      status: 'Live'
-    },
-    'd5-preview': {
-      label: 'Browser toolbar',
-      controls: [
-        { id: 'back', icon: 'arrow-left', label: 'Back' },
-        { id: 'forward', icon: 'arrow-right', label: 'Forward' },
-        { id: 'reload', icon: 'refresh-cw', label: 'Reload' }
-      ],
-      field: { icon: 'globe', text: 'https://localhost:4173/d5' },
-      status: 'Live'
-    }
-  }
-
-  // App-owned per-pane sidebar descriptors. A view opts in per side; Stage
-  // renders toggle buttons in the pane toolbar and cards beside the content
-  // with a 6px gap. Absent views get no toggles and no sidebar cards.
-  const VIEW_SIDEBARS = {
-    'v-main': {
-      left: {
-        label: 'Explorer',
-        icon: 'panel-left',
-        width: 176,
-        defaultOpen: false,
-        items: [
-          { id: 'files', label: 'Files', icon: 'file', active: true },
-          { id: 'search', label: 'Search', icon: 'search' }
-        ]
-      },
-      right: {
-        label: 'Outline',
-        icon: 'panel-right',
-        width: 164,
-        defaultOpen: false,
-        items: [
-          { id: 'symbols', label: 'Symbols', icon: 'code', active: true },
-          { id: 'problems', label: 'Problems', icon: 'alert-triangle' }
-        ]
-      }
-    },
-    'v-top': {
-      right: {
-        label: 'Page info',
-        icon: 'panel-right',
-        width: 176,
-        defaultOpen: false,
-        items: [
-          { id: 'overview', label: 'Overview', icon: 'info', active: true },
-          { id: 'console', label: 'Console', icon: 'terminal' }
-        ]
-      }
-    },
-    'v-notes': {
-      left: {
-        label: 'Pages',
-        icon: 'panel-left',
-        width: 168,
-        defaultOpen: false,
-        items: [
-          { id: 'daily', label: 'Daily note', icon: 'file', active: true },
-          { id: 'ideas', label: 'Ideas', icon: 'file' }
-        ]
-      }
-    }
-  }
+  const {
+    nowMs,
+    requestFrame,
+    cancelFrame,
+    setTimeout: clockSetTimeout,
+    clearTimeout: clockClearTimeout
+  } = createClock(() => clock)
 
   // Default material/backdrop: glass over solid black (WALLPAPER_SRC in tokens.js).
   // Panes use the hairline rim by default; the lit highlight ring is opt-in from
@@ -265,198 +141,10 @@
   const STATUS_BTN_LABEL =
     'text-[11px] font-medium text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'
 
-  function makeThreePaneConfig() {
-    return {
-      root: {
-        direction: 'horizontal',
-        splitPoints: [0.48],
-        views: [
-          { id: 'p-main', tabs: ['v-main', 'v-notes'], activeTabIndex: 0 },
-          {
-            direction: 'vertical',
-            splitPoints: [0.5],
-            views: [
-              { id: 'p-top', tabs: ['v-top'], activeTabIndex: 0 },
-              { id: 'p-bot', tabs: ['v-bot'], activeTabIndex: 0 }
-            ]
-          }
-        ]
-      }
-    }
-  }
-
-  function makeSevenPaneConfig() {
-    return {
-      root: {
-        direction: 'horizontal',
-        splitPoints: [0.3, 0.7],
-        views: [
-          {
-            direction: 'vertical',
-            splitPoints: [0.5],
-            views: [
-              { id: 'p0', tabs: ['v0'], activeTabIndex: 0 },
-              { id: 'p1', tabs: ['v1'], activeTabIndex: 0 }
-            ]
-          },
-          {
-            direction: 'vertical',
-            splitPoints: [0.34, 0.67],
-            views: [
-              { id: 'p2', tabs: ['v2'], activeTabIndex: 0 },
-              { id: 'p3', tabs: ['v3'], activeTabIndex: 0 },
-              { id: 'p4', tabs: ['v4'], activeTabIndex: 0 }
-            ]
-          },
-          {
-            direction: 'vertical',
-            splitPoints: [0.5],
-            views: [
-              { id: 'p5', tabs: ['v5'], activeTabIndex: 0 },
-              { id: 'p6', tabs: ['v6'], activeTabIndex: 0 }
-            ]
-          }
-        ]
-      }
-    }
-  }
-
-  const args = typeof Qt === 'undefined' ? [] : [...Qt.application.arguments]
-  const startSeven = args.includes('--seven') || args.includes('--bench')
-  const startOverflow = args.includes('--overflow')
-  const startPinMode = args.includes('--pin-dock') ? 'dock' : args.includes('--pin') ? 'modal' : null
-  const startSidebars = args.includes('--sidebars')
-  const startGroup = args.includes('--group')
-  const startSettings = args.includes('--settings')
-
-  const MOTION_TIERS = ['full', 'reduced', 'none']
-
-  // Dev arg `--overflow`: ten tabs in p-main (mirrors the tab-strip-overflow fixture).
-  const OVERFLOW_TITLES = {
-    o1: 'alpha-one.md',
-    o2: 'alpha-two.ts',
-    o3: 'alpha-three.css',
-    o4: 'alpha-four.json',
-    o5: 'alpha-five.ts',
-    o6: 'alpha-six.md',
-    o7: 'alpha-seven.css',
-    o8: 'alpha-eight.ts',
-    o9: 'alpha-nine.md',
-    o10: 'alpha-ten.json'
-  }
-  const OVERFLOW_ICONS = {
-    o1: 'file',
-    o2: 'code',
-    o3: 'code',
-    o4: 'file',
-    o5: 'code',
-    o6: 'file',
-    o7: 'code',
-    o8: 'code',
-    o9: 'file',
-    o10: 'file'
-  }
-  function makeOverflowConfig() {
-    return {
-      root: {
-        direction: 'horizontal',
-        splitPoints: [0.5],
-        views: [
-          {
-            id: 'p-main',
-            tabs: ['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7', 'o8', 'o9', 'o10'],
-            activeTabIndex: 7
-          },
-          {
-            id: 'p-right',
-            tabs: ['v-top', 'v-bot'],
-            activeTabIndex: 0
-          }
-        ]
-      }
-    }
-  }
-
-  const DESK_COUNT = 5
-  const DESK_ICONS = ['layers', 'file', 'terminal', 'folder', 'code']
-  const generatedDeskTitles = (index) => {
-    const n = index + 1
-    return { [`w${n}-editor`]: 'Editor', [`w${n}-preview`]: 'Preview' }
-  }
-  const generatedDeskIcons = (index) => {
-    const n = index + 1
-    return { [`w${n}-editor`]: 'code', [`w${n}-preview`]: 'circle' }
-  }
-  const WS_ICON_CHOICES = [
-    'layers',
-    'file',
-    'terminal',
-    'folder',
-    'code',
-    'pin',
-    'sliders',
-    'square',
-    'circle',
-    'info',
-    'alert-triangle',
-    'maximize'
-  ]
-
-  function makeDeskConfig(index) {
-    if (index === 0) {
-      return startOverflow ? makeOverflowConfig() : startSeven ? makeSevenPaneConfig() : makeThreePaneConfig()
-    }
-    if (index === 1) {
-      return {
-        root: {
-          direction: 'horizontal',
-          splitPoints: [0.56],
-          views: [
-            { id: 'd2-p1', tabs: ['d2-scratch'], activeTabIndex: 0 },
-            { id: 'd2-p2', tabs: ['d2-logs'], activeTabIndex: 0 }
-          ]
-        }
-      }
-    }
-    if (index === 2) {
-      return { root: { id: 'd3-p1', tabs: ['d3-shell', 'd3-notes'], activeTabIndex: 0 } }
-    }
-    if (index === 3) {
-      return {
-        root: {
-          direction: 'horizontal',
-          splitPoints: [0.5],
-          views: [
-            { id: 'd4-p1', tabs: ['d4-inbox'], activeTabIndex: 0 },
-            { id: 'd4-p2', tabs: ['d4-outbox'], activeTabIndex: 0 }
-          ]
-        }
-      }
-    }
-    if (index === 4) {
-      return {
-        root: {
-          direction: 'vertical',
-          splitPoints: [0.62],
-          views: [
-            { id: 'd5-p1', tabs: ['d5-editor'], activeTabIndex: 0 },
-            { id: 'd5-p2', tabs: ['d5-preview'], activeTabIndex: 0 }
-          ]
-        }
-      }
-    }
-    const n = index + 1
-    return {
-      root: {
-        direction: 'horizontal',
-        splitPoints: [0.5],
-        views: [
-          { id: `w${n}-p1`, tabs: [`w${n}-editor`], activeTabIndex: 0 },
-          { id: `w${n}-p2`, tabs: [`w${n}-preview`], activeTabIndex: 0 }
-        ]
-      }
-    }
-  }
+  const startupArgs = typeof Qt === 'undefined' ? [] : [...Qt.application.arguments]
+  const { startSeven, startOverflow, startPinMode, startSidebars, startGroup, startSettings } =
+    parseStartupFlags(startupArgs)
+  const makeDeskConfig = (index) => makeDeskConfigBase(index, { startSeven, startOverflow })
 
   let seq = 100
   let desks = $state(Array.from({ length: DESK_COUNT }, (_, i) => makeDeskConfig(i)))
@@ -490,7 +178,7 @@
   }
 
   function refreshWallpaper() {
-    wallpaperSrc = wallpaperSource(wallpaperId, getSystemTheme().background || null)
+    wallpaperSrc = wallpaperSource(wallpaperId, getSystemTheme().background || null, getTheme().scheme)
   }
 
   setTheme({ system: true })
@@ -572,7 +260,6 @@
   let wsRenaming = $state(null)
   let wsRenameDraft = $state('')
   let wsRenameInputEl = $state(null)
-  const wsButtonNodes = new Map()
   const sidebarToggleNodes = { left: null, right: null }
   const sidebarNodes = { left: null, right: null }
   const sidebarMeasures = { left: null, right: null }
@@ -622,13 +309,6 @@
   // Bottom-center debug stats.
   let fpsStats = $state({ fps: 0, frameMs: 0 })
 
-  // Workspace switch transition: continuous strip x-slide with ease-out-circ.
-  // Offsets are in workspace-area widths; incomingX/outgoingX convert to px.
-  let wsOutgoing = $state(null)
-  let wsIncomingX = $state(0)
-  let wsOutgoingX = $state(0)
-  let wsAnimRaf = 0
-
   // Lens switch transition: vertical slide in the main lens area.
   let lensOutgoing = $state(null)
   let lensIncomingY = $state(0)
@@ -638,38 +318,18 @@
   let lensWheelAt = 0
   let lensWheelTimer = 0
 
-  // Workspace tab motion mirrors Stage's window tabs: FLIP siblings, spring pill,
-  // and a short pop-in for new workspaces.
-  let wsStripNode = null
-  let wsLastRects = new Map()
-  let wsSkipFlipOnce = false
-  let wsSyncTimer = 0
-  let wsFlipRaf = 0
-  let wsPillRaf = 0
-  let wsPillRect = $state(null)
-  let wsFlipDx = $state(new Map())
-  let wsEnterRaf = 0
-  let wsEntering = $state(new Map())
-  let wsPillFollowUntil = 0
-
   // Persistent pinned overlay (modal ↔ dock) with its own full layout stage.
-  let pinOpen = $state(false)
-  let pinMode = $state('modal')
-  let pinDockWidth = $state(380)
-  let pinRect = $state({ x: 0, y: 0, w: 0, h: 0 })
   let pinConfig = $state({ root: null })
-  let pinResize = null
-  let pinAnimRaf = 0
-  let pinBootstrapped = false
-  let pinEnterShown = $state(false)
-  let pinScrim = $state(0)
-  let pinTintMix = $state(0)
-  let pinExiting = $state(false)
-  let pinExitTimer = 0
-  let pinEnterTimer = 0
-  // Pending dialog → workspace transfer while the last pinned tab lands in a pane.
-  let pendingUnpin = null
-  let pinTransferActive = $state(false)
+  const pin = createPinController({
+    getWsRect: () => wsRect,
+    isMobileShell: () => mobileShell,
+    getMotionTier: () => motionTier,
+    isSystemReduced: () => systemReduced,
+    getStageApi: () => stageApi,
+    ensurePinConfig: () => ensurePinConfig(),
+    finishPendingUnpin: () => finishPendingUnpin(),
+    hapticTick
+  })
 
   // Group tabs: group view id -> nested LayoutConfig.
   let groupLayouts = $state({})
@@ -686,8 +346,22 @@
   let rightRect = $state({ x: 1214, y: 40, w: 240, h: 830 })
 
   const wsWidthPx = $derived(Math.max(0, wsRect.w))
-  const incomingX = $derived(Math.abs(wsIncomingX) > 0.0001 ? Math.round(wsIncomingX * wsWidthPx * 1000) / 1000 : 0)
-  const outgoingX = $derived(Math.abs(wsOutgoingX) > 0.0001 ? Math.round(wsOutgoingX * wsWidthPx * 1000) / 1000 : 0)
+  const ws = createWorkspaceStripController({
+    nowMs,
+    requestFrame,
+    cancelFrame,
+    setTimeout: clockSetTimeout,
+    clearTimeout: clockClearTimeout,
+    getTabMotion: () => tabMotion,
+    getStructuralSnap: () => structuralSnap,
+    getCollapseInactiveTabs: () => collapseInactiveTabs,
+    getActiveDesk: () => activeDesk,
+    getWsWidthPx: () => wsWidthPx,
+    getRect,
+    focus
+  })
+  const incomingX = $derived(Math.abs(ws.wsIncomingX) > 0.0001 ? Math.round(ws.wsIncomingX * wsWidthPx * 1000) / 1000 : 0)
+  const outgoingX = $derived(Math.abs(ws.wsOutgoingX) > 0.0001 ? Math.round(ws.wsOutgoingX * wsWidthPx * 1000) / 1000 : 0)
   const lensHeightPx = $derived(Math.max(1, wsRect.h))
   const lensIncomingPx = $derived(Math.abs(lensIncomingY) > 0.0001 ? Math.round(lensIncomingY * 100) / 100 : 0)
   const lensOutgoingPx = $derived(Math.abs(lensOutgoingY) > 0.0001 ? Math.round(lensOutgoingY * 100) / 100 : 0)
@@ -755,11 +429,7 @@
     isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'
   )
   const pinTabCount = $derived(pinConfig?.root ? (findFirstTabGroup(pinConfig.root)?.tabs?.length ?? 0) : 0)
-  const pinDockInset = $derived(
-    pinOpen && pinMode === 'dock'
-      ? Math.max(260, Math.min(Math.floor(Math.max(320, wsRect.w) * 0.55), pinDockWidth)) + 6
-      : 0
-  )
+  const pinDockInset = $derived(pin.dockInset(wsRect.w))
 
   function measureShell() {
     if (rootNode) {
@@ -783,12 +453,8 @@
           wsRect = { x: w.x, y: w.y, w: w.width, h: w.height }
           changed = true
         }
-        if (startPinMode && !pinBootstrapped) {
-          pinBootstrapped = true
-          pinMode = startPinMode
-          togglePinOpen()
-        } else if (changed && pinOpen && !pinResize && !pinAnimRaf) {
-          pinRect = pinTargetRect(pinMode)
+        if (!pin.bootstrapFromWorkspace(startPinMode) && changed) {
+          pin.syncRectIfOpen()
         }
       }
     }
@@ -1176,110 +842,16 @@
     stageApi?.activateView?.(viewId)
   }
 
-  function stopWorkspaceTransition() {
-    if (wsAnimRaf) {
-      cancelFrame(wsAnimRaf)
-      wsAnimRaf = 0
-    }
-    wsOutgoing = null
-    wsIncomingX = 0
-    wsOutgoingX = 0
-  }
-
   function switchDesk(index, cause = 'pointer') {
     if (activeLens !== 'workbench') selectLens('workbench')
     if (index === activeDesk || index < 0 || index >= desks.length) return
     hapticTick('detent')
-    if (wsAnimRaf) {
-      cancelFrame(wsAnimRaf)
-      wsAnimRaf = 0
-    }
     const oldIndex = activeDesk
     const oldConfig = config
-    const prevIncomingX = wsIncomingX
     desks[oldIndex] = oldConfig
     activeDesk = index
     config = desks[index]
-    const animated = !tabMotion.snap && wsWidthPx > 0
-    if (!animated) {
-      wsOutgoing = null
-      wsIncomingX = 0
-      wsOutgoingX = 0
-      return
-    }
-    const plan = slidePlan({ activeIndex: oldIndex, incomingX: prevIncomingX, nextIndex: index })
-    wsOutgoing = { config: oldConfig }
-    wsIncomingX = plan.incomingStartX
-    wsOutgoingX = plan.outgoingStartX
-    const startedAt = nowMs()
-    const durationMs = tabMotion.durationMs
-    const curve = tabMotion.curve
-    const step = () => {
-      const frame = slideFrame({
-        startIncomingX: plan.incomingStartX,
-        startOutgoingX: plan.outgoingStartX,
-        endOutgoingX: plan.outgoingEndX,
-        elapsedMs: nowMs() - startedAt,
-        durationMs,
-        curve
-      })
-      wsIncomingX = frame.incomingX
-      wsOutgoingX = frame.outgoingX
-      if (!frame.done) {
-        wsAnimRaf = requestFrame(step)
-      } else {
-        wsAnimRaf = 0
-        wsIncomingX = 0
-        wsOutgoingX = 0
-        wsOutgoing = null
-      }
-    }
-    step()
-  }
-
-  function attachWorkspaceButton(di) {
-    return (node) => {
-      wsButtonNodes.set(di, node)
-      return () => {
-        if (wsButtonNodes.get(di) === node) wsButtonNodes.delete(di)
-      }
-    }
-  }
-
-  function focusWorkspaceButton(di) {
-    setTimeout(() => {
-      const node = wsButtonNodes.get(di)
-      if (node) focus(node)
-    }, 0)
-  }
-
-  function stepWorkspaceEntering() {
-    wsEnterRaf = 0
-    if (wsEntering.size === 0) return
-    const now = nowMs()
-    let animating = false
-    const next = new Map()
-    wsEntering.forEach((entry, di) => {
-      const frame = tabEnterFrame(now - entry.startedAt, entry.durationMs, entry.curveName)
-      if (frame.done) return
-      animating = true
-      next.set(di, { ...entry, eased: frame.eased })
-    })
-    wsEntering = next
-    if (animating) wsEnterRaf = requestFrame(stepWorkspaceEntering)
-  }
-
-  function markWorkspaceEntering(index) {
-    if (structuralSnap || tabMotion.snap) return
-    const next = new Map(wsEntering)
-    next.set(index, {
-      startedAt: nowMs(),
-      durationMs: tabMotion.durationMs,
-      curveName: tabMotion.curveName,
-      eased: 0
-    })
-    wsEntering = next
-    if (!wsEnterRaf) wsEnterRaf = requestFrame(stepWorkspaceEntering)
+    ws.beginDeskSwitch({ oldIndex, nextIndex: index, oldConfig })
   }
 
   function addWorkspace() {
@@ -1290,166 +862,9 @@
     desks = [...desks, cfg]
     deskNames = [...deskNames, `Workspace ${index + 1}`]
     deskIcons = [...deskIcons, WS_ICON_CHOICES[index % WS_ICON_CHOICES.length]]
-    markWorkspaceEntering(index)
+    ws.markEntering(index)
     switchDesk(index, 'pointer')
-    focusWorkspaceButton(index)
-  }
-
-  function attachWorkspaceStrip(node) {
-    wsStripNode = node
-    scheduleWorkspaceSync()
-    return () => {
-      if (wsStripNode === node) wsStripNode = null
-    }
-  }
-
-  function measureWorkspaceTabs() {
-    const out = new Map()
-    if (!wsStripNode) return out
-    const sr = getRect(wsStripNode)
-    for (const [di, node] of wsButtonNodes) {
-      const r = getRect(node)
-      if (!(r.width > 0.5 && r.height > 0.5)) continue
-      out.set(di, { x: r.x - sr.x, y: r.y - sr.y, w: r.width, h: r.height })
-    }
-    return out
-  }
-
-  function startWorkspaceFlip(deltas) {
-    if (wsFlipRaf) {
-      cancelFrame(wsFlipRaf)
-      wsFlipRaf = 0
-    }
-    if (structuralSnap || tabMotion.snap) {
-      wsFlipDx = new Map()
-      return
-    }
-    const startedAt = nowMs()
-    const dur = Math.max(1, tabMotion.durationMs)
-    const curve = tabMotion.curve
-    const step = () => {
-      const frame = tabFlipFrame(1, nowMs() - startedAt, dur, curve)
-      if (frame.done) {
-        wsFlipDx = new Map()
-        wsFlipRaf = 0
-        return
-      }
-      const rem = 1 - frame.eased
-      const next = new Map()
-      deltas.forEach((dx, di) => {
-        const cur = Math.round(dx * rem)
-        if (cur !== 0) next.set(di, cur)
-      })
-      wsFlipDx = next
-      wsFlipRaf = requestFrame(step)
-    }
-    step()
-  }
-
-  function measureWorkspacePillTarget() {
-    if (!wsStripNode) return null
-    const sr = getRect(wsStripNode)
-    const node = wsButtonNodes.get(activeDesk)
-    if (!node) return null
-    const r = getRect(node)
-    if (!(r.width > 0.5 && r.height > 0.5)) return null
-    return { x: r.x - sr.x, y: r.y - sr.y, w: r.width, h: r.height }
-  }
-
-  function snapWorkspacePill() {
-    if (wsPillRaf) {
-      cancelFrame(wsPillRaf)
-      wsPillRaf = 0
-    }
-    wsPillFollowUntil = 0
-    const target = measureWorkspacePillTarget()
-    if (target) wsPillRect = target
-  }
-
-  function animateWorkspacePill(target) {
-    if (wsPillRaf) {
-      cancelFrame(wsPillRaf)
-      wsPillRaf = 0
-    }
-    const prev = wsPillRect
-    const same =
-      prev &&
-      Math.abs(prev.x - target.x) <= 0.5 &&
-      Math.abs(prev.y - target.y) <= 0.5 &&
-      Math.abs(prev.w - target.w) <= 0.5 &&
-      Math.abs(prev.h - target.h) <= 0.5
-    if (!prev || tabMotion.snap || same) {
-      wsPillRect = target
-      return
-    }
-    const from = { ...prev }
-    const startedAt = nowMs()
-    const dur = Math.max(1, tabMotion.durationMs)
-    const curve = tabMotion.curve
-    if (collapseInactiveTabs) wsPillFollowUntil = startedAt + tabMotion.durationMs + TAB_PILL_FOLLOW_GRACE_MS
-    else wsPillFollowUntil = 0
-    const step = () => {
-      wsPillRaf = 0
-      const now = nowMs()
-      const raw = Math.min(1, (now - startedAt) / dur)
-      const eased = curve(raw)
-      const currentTarget = measureWorkspacePillTarget() ?? target
-      if (raw >= 1) {
-        wsPillRect = currentTarget
-        if (collapseInactiveTabs && now < wsPillFollowUntil) {
-          wsPillRaf = requestFrame(followStep)
-        }
-        return
-      }
-      wsPillRect = {
-        x: from.x + (currentTarget.x - from.x) * eased,
-        y: from.y + (currentTarget.y - from.y) * eased,
-        w: from.w + (currentTarget.w - from.w) * eased,
-        h: from.h + (currentTarget.h - from.h) * eased
-      }
-      wsPillRaf = requestFrame(step)
-    }
-    const followStep = () => {
-      wsPillRaf = 0
-      const now = nowMs()
-      const currentTarget = measureWorkspacePillTarget()
-      if (currentTarget) wsPillRect = currentTarget
-      if (collapseInactiveTabs && now < wsPillFollowUntil) {
-        wsPillRaf = requestFrame(followStep)
-      }
-    }
-    if (!wsPillRaf) wsPillRaf = requestFrame(step)
-  }
-
-  function syncWorkspaceTabs() {
-    if (!wsStripNode) return
-    const next = measureWorkspaceTabs()
-    if (next.size === 0) return
-    const prevLefts = new Map()
-    wsLastRects.forEach((r, di) => prevLefts.set(di, r.x))
-    const nextLefts = new Map()
-    next.forEach((r, di) => nextLefts.set(di, r.x))
-    const deltas = computeTabFlipDeltas(prevLefts, nextLefts, TAB_FLIP_THRESHOLD_PX)
-    if (wsLastRects.size > 0 && !structuralSnap && !tabMotion.snap && deltas.size > 0) {
-      startWorkspaceFlip(deltas)
-    } else {
-      if (wsFlipRaf) {
-        cancelFrame(wsFlipRaf)
-        wsFlipRaf = 0
-      }
-      wsFlipDx = new Map()
-    }
-    const target = next.get(activeDesk) ?? null
-    if (target) animateWorkspacePill(target)
-    wsLastRects = next
-  }
-
-  function scheduleWorkspaceSync() {
-    if (wsSyncTimer) clockClearTimeout(wsSyncTimer)
-    wsSyncTimer = clockSetTimeout(() => {
-      wsSyncTimer = 0
-      syncWorkspaceTabs()
-    }, 0)
+    ws.focusButton(index)
   }
 
   $effect(() => {
@@ -1459,7 +874,7 @@
     deskNames
     wsRenaming
     mobileShell
-    scheduleWorkspaceSync()
+    ws.scheduleSync()
   })
 
   // Immediately clear live workspace animations when effectiveMotion drops below 'full'.
@@ -1469,35 +884,14 @@
     const sr = systemReduced
     if (eff !== 'full' || sr) {
       untrack(() => {
-        if (wsFlipRaf) {
-          cancelFrame(wsFlipRaf)
-          wsFlipRaf = 0
-        }
-        if (wsPillRaf) {
-          cancelFrame(wsPillRaf)
-          wsPillRaf = 0
-        }
-        if (wsEnterRaf) {
-          cancelFrame(wsEnterRaf)
-          wsEnterRaf = 0
-        }
-        wsFlipDx = new Map()
-        wsEntering = new Map()
-        wsPillFollowUntil = 0
-        snapWorkspacePill()
-        const measured = measureWorkspaceTabs()
-        if (measured.size > 0) wsLastRects = measured
+        ws.clampReducedMotion()
       })
     }
   })
 
   $effect(() => {
     return () => {
-      if (wsSyncTimer) clockClearTimeout(wsSyncTimer)
-      if (wsFlipRaf) cancelFrame(wsFlipRaf)
-      if (wsPillRaf) cancelFrame(wsPillRaf)
-      if (wsEnterRaf) cancelFrame(wsEnterRaf)
-      if (wsAnimRaf) cancelFrame(wsAnimRaf)
+      ws.dispose()
       if (sidebarAnims.left) cancelFrame(sidebarAnims.left)
       if (sidebarAnims.right) cancelFrame(sidebarAnims.right)
     }
@@ -1568,7 +962,7 @@
     deskNames = next
     wsRenaming = null
     wsRenameInputEl = null
-    focusWorkspaceButton(i)
+    ws.focusButton(i)
   }
 
   function cancelRenameDesk() {
@@ -1576,7 +970,7 @@
     const i = wsRenaming
     wsRenaming = null
     wsRenameInputEl = null
-    focusWorkspaceButton(i)
+    ws.focusButton(i)
   }
 
   function chooseDeskIcon(name) {
@@ -1586,94 +980,17 @@
   }
 
   // ── Pin overlay (modal ↔ dock) ──
-  function findPaneById(node, id) {
-    if (!node || !id) return null
-    if (Array.isArray(node.tabs)) return node.id === id ? node : null
-    if (Array.isArray(node.views)) {
-      for (let i = 0; i < node.views.length; i++) {
-        const hit = findPaneById(node.views[i], id)
-        if (hit) return hit
-      }
+  function ensurePinConfig() {
+    const group = pinConfig?.root ? findFirstTabGroup(pinConfig.root) : null
+    if (!group || group.tabs.length === 0) {
+      pinConfig = { root: { id: 'p-pin', tabs: ['v-pin-note'], activeTabIndex: 0 } }
     }
-    return null
-  }
-
-  function pinTargetRect(mode) {
-    return pinMorphTargetRect(mode, wsRect, mobileShell, pinDockWidth)
-  }
-
-  function cancelPinAnim() {
-    if (pinAnimRaf) {
-      cancelAnimationFrame(pinAnimRaf)
-      pinAnimRaf = 0
-    }
-  }
-
-  // Pin chassis coordinates are relative to the workspace area, while stage
-  // pane rects are in window coordinates: shift by the card's origin.
-  function stageRectToChassis(r) {
-    if (!r || !(r.w > 0) || !(r.h > 0)) return null
-    return { x: r.x - wsRect.x, y: r.y - wsRect.y, w: r.w, h: r.h }
-  }
-
-  function pinSourceRect(paneId, viewId) {
-    const r = stageApi?.getPaneRect?.(paneId) ?? stageApi?.getViewRect?.(viewId)
-    return stageRectToChassis(r)
-  }
-
-  function animatePinRect(target, opts = {}) {
-    cancelPinAnim()
-    const targetMode = opts.mode ?? pinMode
-    const toScrim = opts.toScrim ?? (targetMode === 'modal' ? 0.5 : 0)
-    const toTint = opts.toTint ?? (targetMode === 'modal' ? 1 : 0)
-    const fromScrim = pinScrim
-    const fromMix = pinTintMix
-    const onDone = opts.onDone
-    const instant = motionTier !== 'full' || systemReduced || opts.instant
-    const targetGeo = { x: target.x, y: target.y, w: target.w, h: target.h }
-    if (instant) {
-      pinRect = targetGeo
-      pinScrim = toScrim
-      pinTintMix = toTint
-      onDone?.()
-      return
-    }
-    const from = { ...pinRect }
-    const startedAt = Date.now()
-    const dur = opts.duration ?? 280
-    const step = () => {
-      const raw = Math.min(1, (Date.now() - startedAt) / dur)
-      const sample = samplePinMorph(from, targetGeo, fromScrim, toScrim, raw)
-      pinRect = { x: sample.x, y: sample.y, w: sample.w, h: sample.h }
-      pinScrim = sample.scrim
-      pinTintMix = fromMix + ((toTint - fromMix) * sample.progress)
-      if (raw < 1) {
-        pinAnimRaf = requestAnimationFrame(step)
-      } else {
-        pinAnimRaf = 0
-        pinRect = targetGeo
-        pinScrim = toScrim
-        pinTintMix = toTint
-        onDone?.()
-      }
-    }
-    step()
-  }
-
-  function animatePinTo(target, nextMode = pinMode) {
-    animatePinRect(target, {
-      mode: nextMode,
-      toScrim: nextMode === 'modal' ? 0.5 : 0,
-      toTint: nextMode === 'modal' ? 1 : 0
-    })
   }
 
   function finishPendingUnpin() {
-    const job = pendingUnpin
+    const job = pin.takePendingUnpin()
     if (!job) return false
-    pendingUnpin = null
-    pinTransferActive = false
-    cancelPinAnim()
+    pin.cancelPinAnim()
     const prevPinRoot = pinConfig.root
     const nextPin = removeViewFromLayout(pinConfig, job.viewId)
     const dest =
@@ -1695,153 +1012,20 @@
       ensureTabGroupIds(nextPin.root, prevPinRoot)
       pinConfig = nextPin
     }
-    cancelPinEnter()
-    if (pinExitTimer) {
-      clearTimeout(pinExitTimer)
-      pinExitTimer = 0
-    }
-    pinExiting = false
-    pinOpen = false
-    pinScrim = 0
-    pinTintMix = 0
+    pin.cancelPinEnter()
+    pin.clearPinExitTimer()
+    pin.snapClosed()
     return true
-  }
-
-  function ensurePinConfig() {
-    const group = pinConfig?.root ? findFirstTabGroup(pinConfig.root) : null
-    if (!group || group.tabs.length === 0) {
-      pinConfig = { root: { id: 'p-pin', tabs: ['v-pin-note'], activeTabIndex: 0 } }
-    }
-  }
-
-  function beginPinEnter() {
-    if (pinEnterTimer) {
-      clearTimeout(pinEnterTimer)
-      pinEnterTimer = 0
-    }
-    if (pinExitTimer) {
-      clearTimeout(pinExitTimer)
-      pinExitTimer = 0
-    }
-    pinExiting = false
-    pinEnterShown = false
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        pinEnterShown = true
-      })
-    })
-  }
-
-  function cancelPinEnter() {
-    if (pinEnterTimer) {
-      clearTimeout(pinEnterTimer)
-      pinEnterTimer = 0
-    }
-    pinEnterShown = false
-  }
-
-  function closePin() {
-    if (pendingUnpin) {
-      finishPendingUnpin()
-      return
-    }
-    if (!pinOpen && !pinExiting) return
-    cancelPinAnim()
-    cancelPinEnter()
-    if (motionTier !== 'full' || systemReduced) {
-      pinExiting = false
-      pinOpen = false
-      return
-    }
-    pinExiting = true
-    if (pinExitTimer) clearTimeout(pinExitTimer)
-    pinExitTimer = setTimeout(() => {
-      pinExitTimer = 0
-      pinExiting = false
-      pinOpen = false
-    }, 160)
-  }
-
-  function presentPinOpen(sourceRect) {
-    const target = pinTargetRect(pinMode)
-    const toScrim = pinMode === 'modal' ? 0.5 : 0
-    const toTint = pinMode === 'modal' ? 1 : 0
-    const canMorph =
-      sourceRect &&
-      sourceRect.w > 0 &&
-      sourceRect.h > 0 &&
-      motionTier === 'full' &&
-      !systemReduced
-    cancelPinAnim()
-    cancelPinEnter()
-    if (pinExitTimer) {
-      clearTimeout(pinExitTimer)
-      pinExitTimer = 0
-    }
-    pinExiting = false
-    pinOpen = true
-    if (canMorph) {
-      pinEnterShown = true
-      pinRect = { x: sourceRect.x, y: sourceRect.y, w: sourceRect.w, h: sourceRect.h }
-      pinScrim = 0
-      pinTintMix = 0
-      animatePinRect(target, { toScrim, toTint })
-      return
-    }
-    pinRect = target
-    pinScrim = toScrim
-    pinTintMix = toTint
-    beginPinEnter()
-  }
-
-  function togglePinOpen() {
-    if (pendingUnpin) {
-      finishPendingUnpin()
-      return
-    }
-    hapticTick('toggle')
-    if (!pinOpen || pinExiting) {
-      ensurePinConfig()
-      if (pinMode === 'dock') stageApi?.captureBefore('pointer')
-      presentPinOpen(null)
-    } else {
-      if (pinMode === 'dock') stageApi?.captureBefore('pointer')
-      cancelPinAnim()
-      cancelPinEnter()
-      closePin()
-    }
-  }
-
-  function togglePinMode() {
-    if (pendingUnpin) {
-      finishPendingUnpin()
-      return
-    }
-    if (!pinOpen) {
-      pinMode = 'dock'
-      ensurePinConfig()
-      stageApi?.captureBefore('pointer')
-      pinOpen = true
-      pinRect = pinTargetRect('dock')
-      pinScrim = 0
-      pinTintMix = 0
-      beginPinEnter()
-      return
-    }
-    const nextMode = pinMode === 'modal' ? 'dock' : 'modal'
-    stageApi?.captureBefore('pointer')
-    pinMode = nextMode
-    animatePinTo(pinTargetRect(nextMode), nextMode)
   }
 
   function handlePinActiveTab(paneId, viewId) {
     if (!viewId) return
-    if (pendingUnpin) finishPendingUnpin()
+    if (pin.pendingUnpin) finishPendingUnpin()
     if (summary.tabs <= 1) {
       stageApi?.triggerShake(paneId)
       return
     }
-    const sourceRect = pinSourceRect(paneId, viewId)
+    const sourceRect = pin.pinSourceRect(paneId, viewId)
     stageApi?.captureBefore('pointer')
     const prevRoot = config.root
     const nextWs = removeViewFromLayout(config, viewId)
@@ -1849,8 +1033,8 @@
     ensureTabGroupIds(nextWs.root, prevRoot)
     config = nextWs
 
-    const wasOpen = pinOpen
-    if (!wasOpen && pinMode === 'dock') stageApi?.captureBefore('pointer')
+    const wasOpen = pin.pinOpen
+    if (!wasOpen && pin.pinMode === 'dock') stageApi?.captureBefore('pointer')
     ensurePinConfig()
     const nextPin = cloneConfig(pinConfig)
     const group = findFirstTabGroup(nextPin.root)
@@ -1858,12 +1042,12 @@
     group.activeTabIndex = group.tabs.length - 1
     if (group.tabs.length > 1 && group.grouped === false) delete group.grouped
     pinConfig = nextPin
-    if (!wasOpen) presentPinOpen(sourceRect)
+    if (!wasOpen) pin.presentPinOpen(sourceRect)
   }
 
   function handleUnpinActiveTab(paneId, viewId) {
     if (!viewId || !pinConfig?.root) return
-    if (pendingUnpin) {
+    if (pin.pendingUnpin) {
       finishPendingUnpin()
       return
     }
@@ -1871,29 +1055,21 @@
     const dest =
       findPaneById(config.root, stageApi?.getFocusedPaneId?.()) ??
       (config.root ? findFirstTabGroup(config.root) : null)
-    const destRect = stageRectToChassis(dest ? stageApi?.getPaneRect?.(dest.id) : null)
+    const destRect = pin.stageRectToChassis(dest ? stageApi?.getPaneRect?.(dest.id) : null)
     const canMorph =
       dest &&
       destRect &&
       motionTier === 'full' &&
       !systemReduced
     if (canMorph) {
-      cancelPinEnter()
-      if (pinExitTimer) {
-        clearTimeout(pinExitTimer)
-        pinExitTimer = 0
-      }
-      pinExiting = false
-      pinEnterShown = true
-      pendingUnpin = { viewId, destPaneId: dest.id }
-      pinTransferActive = true
-      animatePinRect(
+      pin.beginTransfer({ viewId, destPaneId: dest.id })
+      pin.animatePinRect(
         destRect,
         {
           toScrim: 0,
           toTint: 0,
           onDone: () => {
-            if (pendingUnpin) finishPendingUnpin()
+            if (pin.pendingUnpin) finishPendingUnpin()
           }
         }
       )
@@ -1910,11 +1086,11 @@
     }
     if (!nextPin.root) {
       pinConfig = { root: null }
-      closePin()
+      pin.closePin()
     } else {
       ensureTabGroupIds(nextPin.root, pinConfig.root)
       pinConfig = nextPin
-      closePin()
+      pin.closePin()
     }
   }
 
@@ -1959,7 +1135,7 @@
     const next = removeViewFromLayout(pinConfig, viewId)
     if (!next.root) {
       pinConfig = { root: null }
-      closePin()
+      pin.closePin()
       dropGroupLayouts([viewId])
       return
     }
@@ -1976,7 +1152,7 @@
       const res = removeViewFromLayout(next, tabIds[i])
       if (!res.root) {
         pinConfig = { root: null }
-        closePin()
+        pin.closePin()
         dropGroupLayouts(tabIds)
         return
       }
@@ -1996,7 +1172,7 @@
   }
 
   function handlePinDropToWorkspace(clientX, clientY, payload) {
-    if (pendingUnpin) finishPendingUnpin()
+    if (pin.pendingUnpin) finishPendingUnpin()
     if (!payload || !payload.tabIds || payload.tabIds.length === 0) return false
     const drop = stageApi?.externalDragEnd?.(clientX, clientY, payload)
     if (!drop) return false
@@ -2035,42 +1211,16 @@
     if (nextPin.root) {
       ensureTabGroupIds(nextPin.root, pinConfig.root)
       pinConfig = nextPin
-      if (pinMode === 'modal') {
-        cancelPinEnter()
-        closePin()
+      if (pin.pinMode === 'modal') {
+        pin.cancelPinEnter()
+        pin.closePin()
       }
     } else {
       pinConfig = { root: null }
-      cancelPinEnter()
-      closePin()
+      pin.cancelPinEnter()
+      pin.closePin()
     }
     return true
-  }
-
-  function onPinResizeDown(ev) {
-    if (pinMode !== 'dock') return
-    pinResize = { node: ev.currentTarget, pointerId: ev.pointerId }
-    setPointerCapture(ev.currentTarget, ev.pointerId)
-  }
-
-  function onPinResizeMove(ev) {
-    if (!pinResize) return
-    const pt = pointOf(ev)
-    const cardRight = wsRect.x + wsRect.w
-    const maxW = Math.max(260, Math.floor(Math.max(320, wsRect.w) * 0.55))
-    const w = Math.max(260, Math.min(maxW, Math.round(cardRight - pt.x - 6)))
-    if (w !== pinDockWidth) {
-      cancelPinAnim()
-      pinDockWidth = w
-      pinRect = pinTargetRect('dock')
-    }
-  }
-
-  function onPinResizeUp() {
-    if (!pinResize) return
-    const { node, pointerId } = pinResize
-    pinResize = null
-    releasePointerCapture(node, pointerId)
   }
 
   function pinNavView(viewId) {
@@ -2110,8 +1260,8 @@
   })
 
   $effect(() => {
-    if (tabMotion.snap && wsOutgoing) {
-      stopWorkspaceTransition()
+    if (tabMotion.snap && ws.wsOutgoing) {
+      ws.stopSlide()
     }
   })
 
@@ -2146,9 +1296,9 @@
         else if (n) focus(n)
         return
       }
-      if (k === 'Escape' && pinOpen && pinMode === 'modal') {
+      if (k === 'Escape' && pin.pinOpen && pin.pinMode === 'modal') {
         ev.preventDefault?.()
-        closePin()
+        pin.closePin()
         return
       }
       if (contextMenu && k === 'Escape') {
@@ -2164,7 +1314,7 @@
         return
       }
       if (k === 'Escape') {
-        const exited = pinOpen
+        const exited = pin.pinOpen
           ? pinStageApi?.exitPaneFullscreen?.()
           : stageApi?.exitPaneFullscreen?.()
         if (exited) {
@@ -2174,7 +1324,7 @@
       }
       // The pin dialog is a stage of its own: while it is open, tab chords act
       // on its focused pane instead of the workspace stage underneath it.
-      const tabApi = pinOpen && pinStageApi ? pinStageApi : stageApi
+      const tabApi = pin.pinOpen && pinStageApi ? pinStageApi : stageApi
       // Qt swaps Ctrl/Meta on macOS: Command arrives as ctrlKey there.
       const cmdMod = ev.metaKey || ev.ctrlKey
       // Super+Alt+Left/Right switches workspaces; Up/Down traverses lenses.
@@ -2215,7 +1365,7 @@
         }
         if (k === '/') {
           ev.preventDefault?.()
-          togglePinOpen()
+          pin.togglePinOpen()
           return
         }
         if (k === ' ' || k === 'Space') {
@@ -2235,7 +1385,7 @@
         }
         if (k === 'p' || k === 'P') {
           ev.preventDefault?.()
-          if (pinOpen) unpinFocusedPinTab()
+          if (pin.pinOpen) unpinFocusedPinTab()
           else pinFocusedWorkspaceTab()
           return
         }
@@ -2261,7 +1411,7 @@
       if (!ev.altKey || ev.metaKey || ev.ctrlKey) return
       if (k === '/') {
         ev.preventDefault?.()
-        togglePinOpen()
+        pin.togglePinOpen()
         return
       }
       if (k === ',') {
@@ -2282,7 +1432,7 @@
       if (k === 'p' || k === 'P') {
         ev.preventDefault?.()
         if (ev.shiftKey) {
-          if (pinOpen) unpinFocusedPinTab()
+          if (pin.pinOpen) unpinFocusedPinTab()
           else pinFocusedWorkspaceTab()
         }
         return
@@ -2309,129 +1459,10 @@
     }
   })
 
-  const navTree = $derived.by(() => {
-    if (!config?.root) return []
-    const walkConfig = (cfg, prefix, depth) => {
-      if (!cfg?.root) return []
-      const solvedNav = computeLayoutRects(
-        cfg.root,
-        depth === 0 ? { width: 1024, height: 620 } : { width: 800, height: 500 },
-        HORIZON_METRICS
-      )
-      return solvedNav.paneList.map((p, idx) => {
-        const paneKey = `${prefix}-${p.id}`
-        return {
-          kind: 'pane',
-          id: paneKey,
-          label: `Pane ${idx + 1}`,
-          depth,
-          tabs: p.config.tabs.length,
-          children: p.config.tabs.map((vid) => {
-            const isGroup = Boolean(groupLayouts[vid])
-            return {
-              kind: isGroup ? 'group' : 'view',
-              id: `${paneKey}-${vid}`,
-              viewId: vid,
-              label: viewTitles[vid] ?? vid,
-              icon: isGroup ? 'layers' : viewIcons[vid] ?? 'file',
-              color: isGroup ? 'var(--hl-tone-success)' : 'var(--hl-accent)',
-              depth: depth + 1,
-              children: isGroup ? walkConfig(groupLayouts[vid], `${paneKey}-${vid}`, depth + 2) : []
-            }
-          })
-        }
-      })
-    }
-    return walkConfig(config, 'root', 0)
-  })
-
-  const pinnedViewIds = $derived.by(() => {
-    if (!pinConfig?.root) return []
-    const solvedPin = computeLayoutRects(pinConfig.root, { width: 420, height: 320 }, HORIZON_METRICS)
-    const out = []
-    for (let i = 0; i < solvedPin.paneList.length; i++) {
-      const tabs = solvedPin.paneList[i].config.tabs
-      for (let t = 0; t < tabs.length; t++) if (out.indexOf(tabs[t]) === -1) out.push(tabs[t])
-    }
-    return out
-  })
-
-  function navMatches(node, q) {
-    return (
-      String(node.label ?? '').toLowerCase().indexOf(q) !== -1 ||
-      String(node.viewId ?? node.id ?? '').toLowerCase().indexOf(q) !== -1
-    )
-  }
-
-  const NAV_INDENT = 16
-
-  function navSectionBg(node) {
-    if (!node.sectionActive) return ''
-    return `bg-[var(--hl-fg)]/5 ${node.sectionStart ? 'rounded-t' : ''} ${node.sectionEnd ? 'rounded-b' : ''}`
-  }
-
-  const navRows = $derived.by(() => {
-    const q = navSearch.trim().toLowerCase()
-    const filter = (nodes) => {
-      if (!q) return nodes
-      const out = []
-      for (let i = 0; i < nodes.length; i++) {
-        const node = nodes[i]
-        const self = navMatches(node, q)
-        const kids = node.children?.length ? filter(node.children) : []
-        if (self || kids.length) {
-          out.push({ ...node, children: self && node.kind !== 'view' ? node.children : kids })
-        }
-      }
-      return out
-    }
-    const rows = []
-    const sections = []
-    const walk = (nodes, section) => {
-      for (let i = 0; i < nodes.length; i++) {
-        const node = nodes[i]
-        const hasChildren = Boolean(node.children?.length)
-        const collapsed = navCollapsed.has(node.id) && !q
-        let sec = section
-        let isStart = false
-        if (node.kind === 'pane' && node.depth === 0) {
-          sec = { id: node.id, active: false, rows: [] }
-          sections.push(sec)
-          isStart = true
-        }
-        const row = {
-          ...node,
-          hasChildren,
-          collapsed,
-          sectionId: sec?.id ?? null,
-          sectionStart: isStart,
-          sectionEnd: false,
-          sectionActive: false
-        }
-        rows.push(row)
-        if (sec) sec.rows.push(row)
-        if (sec && node.viewId && node.viewId === navSelectedId) sec.active = true
-        if (hasChildren && !collapsed) walk(node.children, sec)
-      }
-    }
-    walk(filter(navTree), null)
-    for (const sec of sections) {
-      if (sec.rows.length) sec.rows[sec.rows.length - 1].sectionEnd = true
-      for (const row of sec.rows) row.sectionActive = sec.active
-    }
-    return rows
-  })
-
-  const pinnedNavRows = $derived.by(() => {
-    const q = navSearch.trim().toLowerCase()
-    const rows = []
-    for (let i = 0; i < pinnedViewIds.length; i++) {
-      const vid = pinnedViewIds[i]
-      const row = { viewId: vid, label: viewTitles[vid] ?? vid, icon: viewIcons[vid] ?? 'file' }
-      if (!q || navMatches(row, q)) rows.push(row)
-    }
-    return rows
-  })
+  const navTree = $derived(buildNavTree(config, groupLayouts, viewTitles, viewIcons))
+  const pinnedViewIds = $derived(collectPinnedViewIds(pinConfig))
+  const navRows = $derived(flattenNavRows(navTree, { search: navSearch, collapsed: navCollapsed, selectedId: navSelectedId }))
+  const pinnedNavRows = $derived(filterPinnedNavRows(pinnedViewIds, viewTitles, viewIcons, navSearch))
 
   function toggleNav(nodeId) {
     const next = new Set(navCollapsed)
@@ -2542,7 +1573,7 @@
 
   function selectPinnedView(viewId) {
     navSelectedId = viewId
-    if (!pinOpen) togglePinOpen()
+    if (!pin.pinOpen) pin.togglePinOpen()
   }
 
   function handleAddTab(paneConfig, insertAt) {
@@ -2581,23 +1612,9 @@
     return true
   }
 
-  function collectGroupSubtreeIds(groupId, out = new Set()) {
-    if (!groupId || out.has(groupId)) return out
-    if (!groupLayouts[groupId]) return out
-    out.add(groupId)
-    const gcfg = groupLayouts[groupId]
-    if (gcfg?.root) {
-      const tabs = collectTabViewIds(gcfg)
-      for (let i = 0; i < tabs.length; i++) {
-        if (groupLayouts[tabs[i]]) collectGroupSubtreeIds(tabs[i], out)
-      }
-    }
-    return out
-  }
-
   function dropGroupLayouts(ids) {
     const victims = new Set()
-    for (let i = 0; i < ids.length; i++) collectGroupSubtreeIds(ids[i], victims)
+    for (let i = 0; i < ids.length; i++) collectGroupSubtreeIdsBase(ids[i], groupLayouts, victims)
     let changed = false
     const next = { ...groupLayouts }
     for (const id of victims) {
@@ -2796,7 +1813,7 @@
       const next = removeViewFromLayout(pinConfig, groupId)
       if (!next.root) {
         pinConfig = { root: null }
-        closePin()
+        pin.closePin()
       } else {
         ensureTabGroupIds(next.root, pinConfig.root)
         pinConfig = next
@@ -2822,54 +1839,12 @@
   }
 
   function handleGroupClose(groupId) {
-    const victims = [...collectGroupSubtreeIds(groupId)]
+    const victims = [...collectGroupSubtreeIdsBase(groupId, groupLayouts)]
     removeGroupFromOwner(groupId)
     const next = { ...groupLayouts }
     for (let i = 0; i < victims.length; i++) delete next[victims[i]]
     delete next[groupId]
     groupLayouts = next
-  }
-
-  function insertTabsIntoConfig(cfg, targetPaneId, hoverKind, side, tabIndex, tabIds, activeTabId) {
-    if (!cfg?.root) return false
-    const dest = findPaneById(cfg.root, targetPaneId)
-    if (!dest) return false
-    const activeIdx = Math.max(0, tabIds.indexOf(activeTabId))
-    if (hoverKind === 'edge' && side) {
-      const splitDirection = side === 'left' || side === 'right' ? 'horizontal' : 'vertical'
-      const isAfter = side === 'right' || side === 'bottom'
-      const newPane = { tabs: [...tabIds], activeTabIndex: activeIdx }
-      const parentMap = buildNodeParentMap(cfg.root)
-      const parent = parentMap.get(dest)
-      if (parent) {
-        if (parent.parent.direction === splitDirection) {
-          const idx = parent.index + (isAfter ? 1 : 0)
-          parent.parent.views.splice(idx, 0, newPane)
-          parent.parent.splitPoints.splice(parent.index, 0, paneMidpoint(parent))
-        } else {
-          parent.parent.views[parent.index] = {
-            direction: splitDirection,
-            views: isAfter ? [dest, newPane] : [newPane, dest],
-            splitPoints: [0.5]
-          }
-        }
-      } else {
-        cfg.root = {
-          direction: splitDirection,
-          views: isAfter ? [dest, newPane] : [newPane, dest],
-          splitPoints: [0.5]
-        }
-      }
-      ensureTabGroupIds(cfg.root)
-      return true
-    }
-    const rawInsert = hoverKind === 'tabbar' && tabIndex !== undefined && tabIndex !== null ? tabIndex : dest.tabs.length
-    const insertAt = Math.max(0, Math.min(rawInsert, dest.tabs.length))
-    dest.tabs.splice(insertAt, 0, ...tabIds)
-    dest.activeTabIndex = insertAt + activeIdx
-    if (dest.tabs.length > 1 && dest.grouped === false) delete dest.grouped
-    ensureTabGroupIds(cfg.root)
-    return true
   }
 
   function handleCrossBoundaryDrop(p) {
@@ -2971,7 +1946,7 @@
 
     // Empty nested group closes its owning Group tab (outer or nested parent).
     if (sourceIsGroup && !nextGroups[sourceGroupId]) {
-      const victims = [...collectGroupSubtreeIds(sourceGroupId)]
+      const victims = [...collectGroupSubtreeIdsBase(sourceGroupId, nextGroups)]
       for (let i = 0; i < victims.length; i++) delete nextGroups[victims[i]]
       let removed = false
       const outer = getOuter()
@@ -3043,10 +2018,10 @@
   }
 
   function handleUngroupTabs(paneId, groupId = null) {
-    const api = pinOpen && pinStageApi ? pinStageApi : stageApi
+    const api = pin.pinOpen && pinStageApi ? pinStageApi : stageApi
     const layout = groupId
       ? groupingLayoutFor(groupId, false)
-      : pinOpen && pinStageApi && findPaneById(pinConfig?.root, paneId)
+      : pin.pinOpen && pinStageApi && findPaneById(pinConfig?.root, paneId)
         ? pinConfig
         : config
     if (!layout?.root) return
@@ -3063,7 +2038,7 @@
   }
 
   function handleTogglePaneGroup() {
-    const api = pinOpen && pinStageApi ? pinStageApi : stageApi
+    const api = pin.pinOpen && pinStageApi ? pinStageApi : stageApi
     const target = api?.getFocusedGroupingPane?.() ?? {
       paneId: api?.getFocusedPaneId?.(),
       groupId: null,
@@ -3073,7 +2048,7 @@
   }
 
   function handleLeavePaneGroup() {
-    const api = pinOpen && pinStageApi ? pinStageApi : stageApi
+    const api = pin.pinOpen && pinStageApi ? pinStageApi : stageApi
     const target = api?.getFocusedGroupingPane?.() ?? {
       paneId: api?.getFocusedPaneId?.(),
       groupId: null,
@@ -3081,7 +2056,7 @@
     if (!target?.paneId) return
     const layout = target.groupId
       ? groupingLayoutFor(target.groupId, false)
-      : pinOpen && pinStageApi && findPaneById(pinConfig?.root, target.paneId)
+      : pin.pinOpen && pinStageApi && findPaneById(pinConfig?.root, target.paneId)
         ? pinConfig
         : config
     if (!layout?.root) return
@@ -3099,8 +2074,8 @@
   function handleGroupPinView(groupId, paneId, viewId) {
     const gc = groupLayouts[groupId]
     if (!gc?.root || !viewId) return
-    if (pendingUnpin) finishPendingUnpin()
-    const sourceRect = pinSourceRect(paneId, viewId)
+    if (pin.pendingUnpin) finishPendingUnpin()
+    const sourceRect = pin.pinSourceRect(paneId, viewId)
     const nextGroup = removeViewFromLayout(gc, viewId)
     if (!nextGroup.root) {
       handleGroupClose(groupId)
@@ -3108,8 +2083,8 @@
       ensureTabGroupIds(nextGroup.root, gc.root)
       groupLayouts = { ...groupLayouts, [groupId]: nextGroup }
     }
-    const wasOpen = pinOpen
-    if (!wasOpen && pinMode === 'dock') stageApi?.captureBefore('pointer')
+    const wasOpen = pin.pinOpen
+    if (!wasOpen && pin.pinMode === 'dock') stageApi?.captureBefore('pointer')
     ensurePinConfig()
     const nextPin = cloneConfig(pinConfig)
     const grp = findFirstTabGroup(nextPin.root)
@@ -3117,7 +2092,7 @@
     grp.activeTabIndex = grp.tabs.length - 1
     if (grp.tabs.length > 1 && grp.grouped === false) delete grp.grouped
     pinConfig = nextPin
-    if (!wasOpen) presentPinOpen(sourceRect)
+    if (!wasOpen) pin.presentPinOpen(sourceRect)
   }
 
   function cycleMotion() {
@@ -3222,17 +2197,11 @@
   }
 
   function locateView(viewId) {
-    if (config.root) {
-      const grp = findTabGroupForViewId(config.root, viewId)
-      if (grp) return { groupId: null, paneId: grp.id, tabId: viewId }
-    }
-    for (const gid of Object.keys(groupLayouts)) {
-      const gcfg = groupLayouts[gid]
-      if (!gcfg?.root) continue
-      const grp = findTabGroupForViewId(gcfg.root, viewId)
-      if (grp) return { groupId: gid, paneId: grp.id, tabId: viewId }
-    }
-    return null
+    return locateViewBase(viewId, config, groupLayouts)
+  }
+
+  function collectGroupSubtreeIds(groupId, out = new Set()) {
+    return collectGroupSubtreeIdsBase(groupId, groupLayouts, out)
   }
 
   function contextAddTab(groupId, pane) {
@@ -3859,39 +2828,39 @@
       <icon name="panel-left" class={`w-3 h-3 ${leftOpen ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
     </button>
     <box
-      {@attach attachWorkspaceStrip}
+      {@attach ws.attachStrip}
       objectName="workspace-strip"
       class="relative flex flex-row items-center gap-1 h-6 shrink min-w-0 overflow-x-auto scrollbar-none">
-      {#if wsPillRect}
+      {#if ws.wsPillRect}
         <box
           objectName="workspace-active-pill"
-          x={wsPillRect.x}
-          y={wsPillRect.y}
-          width={wsPillRect.w}
-          height={wsPillRect.h}
+          x={ws.wsPillRect.x}
+          y={ws.wsPillRect.y}
+          width={ws.wsPillRect.w}
+          height={ws.wsPillRect.h}
           class={`absolute z-0 pointer-events-none rounded border ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]` : 'border-[var(--hl-frame)] bg-[var(--hl-tab-active-bg)]'}`} />
       {/if}
       {#each desks as _desk, di (di)}
-        {@const activeWs = activeDesk === di}
-        {@const renaming = wsRenaming === di}
-        {@const wsCollapsed = collapseInactiveTabs && !activeWs && !renaming}
-        {@const wsFlip = wsFlipDx.get(di) ?? 0}
-        {@const enter = wsEntering.get(di)}
-        {@const wsIsEntering = Boolean(enter)}
-        {@const enterEased = enter ? (enter.eased ?? 0) : 1}
-        {@const enterScale = TAB_ENTER_SCALE + (1 - TAB_ENTER_SCALE) * enterEased}
-        {@const enterTx = -TAB_ENTER_OFFSET_PX + TAB_ENTER_OFFSET_PX * enterEased}
-        {@const wsTransform = wsIsEntering
+        {const activeWs = $derived(activeDesk === di)}
+        {const renaming = $derived(wsRenaming === di)}
+        {const wsCollapsed = $derived(collapseInactiveTabs && !activeWs && !renaming)}
+        {const wsFlip = $derived(ws.wsFlipDx.get(di) ?? 0)}
+        {const enter = $derived(ws.wsEntering.get(di))}
+        {const wsIsEntering = $derived(Boolean(enter))}
+        {const enterEased = $derived(enter ? (enter.eased ?? 0) : 1)}
+        {const enterScale = $derived(TAB_ENTER_SCALE + (1 - TAB_ENTER_SCALE) * enterEased)}
+        {const enterTx = $derived(-TAB_ENTER_OFFSET_PX + TAB_ENTER_OFFSET_PX * enterEased)}
+        {const wsTransform = $derived(wsIsEntering
           ? `translate-x-[${enterTx.toFixed(2)}px] zoom-[${enterScale.toFixed(3)}]`
           : wsFlip !== 0
             ? `translate-x-[${wsFlip}px]`
-            : `transition duration-${effectiveHoverMs} ease-out`}
-        {@const wsFadePct = wsIsEntering ? Math.round(enterEased * 100) : 100}
-        {@const wsRest = isGlass
+            : `transition duration-${effectiveHoverMs} ease-out`)}
+        {const wsFadePct = $derived(wsIsEntering ? Math.round(enterEased * 100) : 100)}
+        {const wsRest = $derived(isGlass
           ? `bg-transparent border-[${HL_GLASS.borderSubtle}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-          : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}
+          : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65')}
         <button
-          {@attach attachWorkspaceButton(di)}
+          {@attach ws.attachButton(di)}
           objectName={`ws-btn-${di + 1}`}
           aria-label={wsLabel(di)}
           aria-pressed={activeWs}
@@ -4026,7 +2995,7 @@
                 <text class="px-2 text-[11px] text-[var(--hl-muted)]">Nothing pinned</text>
               {:else}
                 {#each pinnedNavRows as row (row.viewId)}
-                  {@const navActive = navSelectedId === row.viewId}
+                  {const navActive = $derived(navSelectedId === row.viewId)}
                   <box
                     objectName={`nav-row-${row.viewId}`}
                     class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
@@ -4074,7 +3043,7 @@
                   </box>
                 </box>
               {:else}
-                {@const navActive = navSelectedId === node.viewId}
+                {const navActive = $derived(navSelectedId === node.viewId)}
                 <box class={`w-full shrink-0 ${navSectionBg(node)}`}>
                   <box
                     objectName={`nav-row-${node.viewId}`}
@@ -4221,13 +3190,13 @@
     <box
       objectName="workspace-deck"
       class={`relative flex flex-col flex-1 min-h-0 min-w-0 w-full overflow-hidden ${activeLens === 'workbench' ? '' : 'hidden'}`}>
-      {#if wsOutgoing}
+      {#if ws.wsOutgoing}
         <box
           objectName="workspace-outgoing"
           aria-hidden="true"
           class={`absolute left-0 top-0 w-full h-full flex flex-col pointer-events-none ${outgoingX ? `translate-x-[${outgoingX}px]` : ''}`}>
           <WorkspaceSnapshot
-            config={wsOutgoing.config}
+            config={ws.wsOutgoing.config}
             {viewTitles}
             {material}
             {rim}
@@ -4255,7 +3224,7 @@
           viewSidebars={VIEW_SIDEBARS}
           toolbarHeight={hideToolbar ? 0 : toolbarH}
           outerPadding={0}
-          benchMode={args.includes('--bench')}
+          benchMode={startupArgs.includes('--bench')}
           onStageReady={(api) => { stageApi = api }}
           onFocusView={(vid) => { navSelectedId = vid }}
           onContextMenu={handleStageContextMenu}
@@ -4293,26 +3262,26 @@
     <!-- Pin overlay: scrim (modal) + chassis hosting a full nested layout stage -->
     <box
       objectName="pin-scrim"
-      style:opacity={pinOpen && !pinExiting ? pinScrim * 2 : 0} class={`absolute inset-0 z-20 bg-black/50 transition-opacity duration-150 ${pinOpen && !pinExiting && pinMode === 'modal' ? '' : 'pointer-events-none'} ${pinOpen && !pinExiting && pinScrim > 0.02 ? '' : 'opacity-0'}`}
-      onpointerdown={() => { if (pinOpen && pinMode === 'modal') togglePinOpen() }} />
-    {#if pinOpen}
+      style:opacity={pin.pinOpen && !pin.pinExiting ? pin.pinScrim * 2 : 0} class={`absolute inset-0 z-20 bg-black/50 transition-opacity duration-150 ${pin.pinOpen && !pin.pinExiting && pin.pinMode === 'modal' ? '' : 'pointer-events-none'} ${pin.pinOpen && !pin.pinExiting && pin.pinScrim > 0.02 ? '' : 'opacity-0'}`}
+      onpointerdown={() => { if (pin.pinOpen && pin.pinMode === 'modal') pin.togglePinOpen() }} />
+    {#if pin.pinOpen}
       <box
         objectName="pin-chassis"
-        x={pinRect.x}
-        y={pinRect.y}
-        width={pinRect.w}
-        height={pinRect.h}
-        class={`absolute z-30 flex flex-col rounded-[10px] overflow-hidden transition ${pinExiting ? 'duration-160 ease-in' : 'duration-200 ease-out'} ${pinEnterShown ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-98'} ${pinMode === 'modal' ? 'shadow-xl' : ''} ${pinTransferActive ? 'pointer-events-none' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
+        x={pin.pinRect.x}
+        y={pin.pinRect.y}
+        width={pin.pinRect.w}
+        height={pin.pinRect.h}
+        class={`absolute z-30 flex flex-col rounded-[10px] overflow-hidden transition ${pin.pinExiting ? 'duration-160 ease-in' : 'duration-200 ease-out'} ${pin.pinEnterShown ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-98'} ${pin.pinMode === 'modal' ? 'shadow-xl' : ''} ${pin.pinTransferActive ? 'pointer-events-none' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
         {#if isGlass}
           <GlassPlate
-            x={wsRect.x + pinRect.x}
-            y={wsRect.y + pinRect.y}
-            width={pinRect.w}
-            height={pinRect.h}
+            x={wsRect.x + pin.pinRect.x}
+            y={wsRect.y + pin.pinRect.y}
+            width={pin.pinRect.w}
+            height={pin.pinRect.h}
             rootWidth={rootSize.width}
             rootHeight={rootSize.height}
             radius="rounded-[10px]"
-            tint={`bg-[var(--hl-layer1)]/${Math.round(58 + pinTintMix * 12)}`}
+            tint={`bg-[var(--hl-layer1)]/${Math.round(58 + pin.pinTintMix * 12)}`}
             src={wallpaperSrc}
             name="pin-chassis-blur" />
         {/if}
@@ -4328,7 +3297,7 @@
           tabBarHeight={hideTabBar ? 0 : HORIZON_METRICS.tabBarHeight}
           isPinOverlay={true}
           contextScope="pin"
-          {pinMode}
+          pinMode={pin.pinMode}
           outerPadding={0}
           {viewTitles}
           {viewIcons}
@@ -4344,7 +3313,7 @@
           onCloseTab={handlePinCloseTab}
           onClosePane={applyPinClosePane}
           onRequestClosePane={requestClosePane}
-          onTogglePinMode={togglePinMode}
+          onTogglePinMode={pin.togglePinMode}
           onUnpinActive={handleUnpinActiveTab}
           onPinDragMove={handlePinDragMove}
           onPinDragCancel={handlePinDragCancel}
@@ -4357,19 +3326,19 @@
           onGroupPinView={handleGroupPinView}
           onGroupSplitView={handleGroupSplitView}
           onNewGroupTab={handlePinNewGroupTab} />
-        {#if pinMode === 'dock'}
+        {#if pin.pinMode === 'dock'}
           <box
             objectName="pin-resizer-left"
             x={-6}
             y={0}
             width={10}
-            height={Math.max(0, pinRect.h)}
+            height={Math.max(0, pin.pinRect.h)}
             class="group absolute z-40 flex items-center justify-center cursor-col-resize"
-            onpointerdown={onPinResizeDown}
-            onpointermove={onPinResizeMove}
-            onpointerup={onPinResizeUp}
-            onpointercancel={onPinResizeUp}>
-            <box class={`w-0.5 h-8 rounded-full bg-[var(--hl-accent)] transition-opacity duration-100 ${pinResize ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+            onpointerdown={pin.onPinResizeDown}
+            onpointermove={pin.onPinResizeMove}
+            onpointerup={pin.onPinResizeUp}
+            onpointercancel={pin.onPinResizeUp}>
+            <box class={`w-0.5 h-8 rounded-full bg-[var(--hl-accent)] transition-opacity duration-100 ${pin.pinResize ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
           </box>
         {/if}
       </box>
@@ -4608,7 +3577,7 @@
       onChooseIcon={chooseDeskIcon}
       onExtraChange={handleExtraChange}
       wallpaperSrc={wallpaperSrc}
-      onTogglePin={togglePinOpen}
+      onTogglePin={pin.togglePinOpen}
       onSplitRoot={splitRoot}
       onMoveMain={moveMainPane}
       onCloseNeighbor={closeNeighbor}

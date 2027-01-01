@@ -1,0 +1,10 @@
+{
+  "max_horizon_ui_barrel_imports": 0,
+  "max_platform_export_diff": 0,
+  "max_v4_banned_calls": 0,
+  "max_stale_doc_links": 0,
+  "max_horizon_bundle_kb": 1380,
+  "max_horizon_svelte_warnings": 5,
+  "max_svelte_loc": 3660,
+  "max_stage_group_dup_fns": 4
+}

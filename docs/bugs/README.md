@@ -22,6 +22,9 @@ One file per fixed bug, so agents can learn from each other's mistakes. **Skim t
 | 2026-12-30 | [Horizon QML nested menu and keyboard-delete clone already fail at efc940b4](2026-12-30-horizon-qml-nested-menu-and-keyboard-clone.md) | Rebuild named QML failures against the claimed-clean baseline before calling them a new regression |
 | 2026-12-30 | [Horizon QML hot reload crashes on the next modifier key](2026-12-30-horizon-qml-reload-alt-forwardto-crash.md) | `Window.activeFocusItem === listener` can fail after remount; do not write `Keys.forwardTo` onto the keys listener, and send a key in the reload test |
 | 2026-12-30 | [Legacy Super+G no-ops on panes without ids](2026-12-30-legacy-grouping-needs-pane-ids.md) | Layout commands that address a pane by `TabGroupConfig.id` must assign ids first; the renderer clone is not the host config |
+| 2026-12-30 | [Horizon light glass sat on the dark solid bed](2026-12-30-horizon-light-glass-black-bed.md) | White-alpha glass needs a same-scheme bed; a black default wallpaper washes light mode and leaves black gutters |
+| 2026-12-30 | [Horizon pin-tab drag missed the workspace after the lens rail landed](2026-12-30-horizon-pin-drag-misses-workspace-after-rail.md) | Drag tests must target mapped workspace coordinates after shell insets move the stage |
+| 2026-12-30 | [Horizon web workspace-slide test missed in-flight transforms](2026-12-30-horizon-web-workspace-slide-locator-evaluate.md) | Sample mid-animation web transforms with `page.evaluate`; locator helpers can wait out the motion |
 
 ## Writing one
 

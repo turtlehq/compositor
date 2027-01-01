@@ -294,8 +294,8 @@ entity floated over the workspace or canvas.
   `toolbarHeight`, width `pane.w - 2 * (borderWidth + panePadding)`. A view with
   only sidebars still keeps this row so its sidebar toggles have a home; the
   row shows toggles and an empty flexible spacer (no toolbar field).
-- The toolbar row uses the active tab's background token
-  (`--hl-tab-active-bg` flat / `HL_GLASS.tabActiveBg` glass) and matching
+- The toolbar row uses `--hl-toolbar-bg` (flat) / `HL_GLASS.toolbarBg` (glass),
+  the midpoint between the `L0` body and the `L2` pane card, and a matching
   hairline border (`--hl-frame`/35 / `HL_GLASS.borderSubtle`); the field itself
   is transparent and borderless.
 - The field is editable: `field.text` seeds a local `draft` that resyncs while

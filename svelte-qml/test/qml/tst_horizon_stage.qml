@@ -47,6 +47,11 @@ Item {
             return out
         }
 
+        function surfaceWeight(item) {
+            const c = item.color
+            return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * c.a
+        }
+
         function sectionFor(name) {
             if (name === "btn-ws-rename" || name === "btn-ws-icon") return "workspace"
             if (name === "btn-pin-toggle" || name === "btn-split-root" || name === "btn-move-pane" || name === "btn-close-neighbor" || name === "btn-7-panes" || name === "btn-reset") return "layout"
@@ -1019,7 +1024,7 @@ Item {
         function test_glassDefaultsAndLookToggles() {
             // Default look (DEFAULT_APP_SETTINGS): glass over solid black + hairline rim.
             verify(find("wallpaper") !== null, "sharp L0 wallpaper mounted")
-            verify(String(find("wallpaper").source).indexOf("solid-black.png") !== -1, "solid black is the default wallpaper")
+            verify(/solid-(black|light)\.png/.test(String(find("wallpaper").source)), "solid scheme bed is the default wallpaper")
             verify(find("wallpaper-blur") !== null, "blurred workspace backdrop mounted")
             compare(find("pane-rim-p-main"), null, "hairline rim has no lit highlight by default")
 
@@ -1082,7 +1087,7 @@ Item {
             verify(find("btn-material") !== null && find("btn-rim") !== null, "look section holds material + rim")
             verify(find("btn-theme-preset") !== null && find("btn-wallpaper") !== null, "look section holds theme preset + wallpaper")
             verify(find("theme-label").text === "Turtle", "turtle theme is the default")
-            verify(find("wallpaper-label").text === "Solid Black", "solid black wallpaper is the default")
+            verify(find("wallpaper-label").text === "Solid", "solid wallpaper is the default")
             chooseStatus("btn-wallpaper", "turtle")
             verify(find("wallpaper-label").text === "Turtle Logo", "wallpaper select updates its label")
             tryVerify(() => String(find("wallpaper").source).indexOf("turtle-logo.png") !== -1, 800, "wallpaper image follows the selector")
@@ -1684,11 +1689,14 @@ Item {
             // Drag the pinned Quick Note tab out onto the exposed left edge of the main workspace.
             const pinTab = find("tab-v-pin-note")
             verify(pinTab !== null, "pinned tab exists in dialog")
+            const wsArea = find("workspace-area")
+            verify(wsArea !== null, "workspace area is mounted")
+            const dropPt = wsArea.mapToItem(stage, 12, 200)
             mousePress(pinTab, pinTab.width / 2, pinTab.height / 2)
-            mouseMove(stage, 40, 300)
+            mouseMove(stage, dropPt.x, dropPt.y)
             wait(80)
             verify(find("external-drop-ghost") !== null, "workspace shows external drop ghost")
-            mouseRelease(stage, 40, 300)
+            mouseRelease(stage, dropPt.x, dropPt.y)
             tryVerify(() => find("pin-chassis") === null, 1500, "pin dialog closes after dragging tab out")
             tryVerify(() => find("tab-count").text === "5 tabs", 1500, "pinned tab dropped onto workspace")
             verify(find("tab-v-pin-note") !== null, "v-pin-note tab mounted in workspace")
@@ -2007,8 +2015,10 @@ Item {
             const pill = find("active-pill-p-main")
             compare(pill.border.color.toString(), well.border.color.toString(),
                     "active tab uses the same hairline as the content well")
-            compare(toolbar.color.toString(), pill.color.toString(),
-                    "pane toolbar background matches the active tab")
+            verify(surfaceWeight(toolbar) < surfaceWeight(pill),
+                    "pane toolbar sits darker than the active tab")
+            verify(surfaceWeight(toolbar) < surfaceWeight(well),
+                    "pane toolbar sits darker than the pane body")
             verify(well.radius > 0, "content well is rounded")
             compare(well.border.width, 1, "content well has a hairline border")
         }
@@ -2340,8 +2350,10 @@ Item {
             verify(field !== null, "editor toolbar field exists")
             compare(field.border.width, 0, "toolbar field has no border")
             tryVerify(() => find("active-pill-p-main") !== null, 1500, "active tab pill mounted")
-            compare(toolbarMain.color.toString(), find("active-pill-p-main").color.toString(),
-                    "toolbar background matches the active tab")
+            verify(surfaceWeight(toolbarMain) < surfaceWeight(find("active-pill-p-main")),
+                    "toolbar sits darker than the active tab")
+            verify(surfaceWeight(toolbarMain) < surfaceWeight(wellMain),
+                    "toolbar sits darker than the pane body")
 
             // The field is an editable text input: click focuses it, typing edits the draft,
             // and Escape reverts to the descriptor text.

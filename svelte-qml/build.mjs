@@ -41,6 +41,8 @@ const watchMode = process.argv.includes('--watch');
 const syncMode = process.argv.includes('--sync');
 const webMode = process.argv.includes('--web');
 const serveMode = process.argv.includes('--serve');
+const serveOnly = process.argv.includes('--serve-only');
+const quietMode = process.argv.includes('--quiet') || process.env.BUILD_QUIET === '1';
 // Put the devtools agent in the QML bundle. `pnpm devtools` sets this.
 const devtoolsMode = process.env.DEVTOOLS === '1';
 
@@ -149,7 +151,7 @@ function makeSveltePlugin(rendererPath, platformPath) {
 				return {
 					contents: js.code,
 					loader: 'js',
-					warnings: warnings.map((w) => ({ text: w.message }))
+					warnings: quietMode ? [] : warnings.map((w) => ({ text: w.message }))
 				};
 			});
 			b.onLoad({ filter: /\.svelte$/ }, async ({ path }) => {
@@ -163,7 +165,7 @@ function makeSveltePlugin(rendererPath, platformPath) {
 				});
 				return {
 					contents: js.code,
-					warnings: warnings.map((w) => ({ text: w.message }))
+					warnings: quietMode ? [] : warnings.map((w) => ({ text: w.message }))
 				};
 			});
 		}
@@ -278,7 +280,7 @@ const options = {
 	),
 	inject: ['src/globals.js', 'src/proxy.js'],
 	plugins: [formulaDevtoolsPlugin('qml'), svelte, attachments, tailCalls, hotReload],
-	logLevel: 'info'
+	logLevel: quietMode ? 'error' : 'info'
 };
 
 const MIME = {
@@ -349,7 +351,10 @@ if (devtoolsMode) options.plugins.unshift((await import('./devtools/esbuild.mjs'
 if (webMode) {
 	const port = Number(process.env.PORT) || 4173;
 	const serveHost = process.env.SERVE_HOST || '127.0.0.1';
-	const notify = serveMode ? startWebServer(port, serveHost) : () => {};
+	const notify = serveMode || serveOnly ? startWebServer(port, serveHost) : () => {};
+	if (serveOnly) {
+		// Static preview server only (used by playwright.horizon.config.js to skip showcase builds).
+	} else {
 	let builtOnce = false;
 	const webReload = {
 		name: 'web-reload',
@@ -374,7 +379,7 @@ if (webMode) {
 		target: 'es2022',
 		conditions: ['svelte-custom-renderer', 'browser', 'production'],
 		plugins: [formulaDevtoolsPlugin('web'), makeSveltePlugin(rendererWeb, platformWeb), ...(watchMode ? [webReload] : [])],
-		logLevel: 'info'
+		logLevel: quietMode ? 'error' : 'info'
 	};
 
 	if (watchMode) {
@@ -391,6 +396,7 @@ if (webMode) {
 		console.log('watching src/ and web.html for web changes… (Ctrl+C to stop)');
 	} else {
 		await build(webOptions);
+	}
 	}
 } else if (watchMode) {
 	const ctx = await context(options);

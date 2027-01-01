@@ -26,6 +26,7 @@ export const HL = {
 	layer3: '#363331', // panel 91% + fg 9%
 	layer3hover: '#3c3937', // panel 88% + fg 12%
 	tabActiveBg: '#464341', // panel 83% + fg 17%
+	toolbarBg: '#171514', // midpoint of L0 body and L2 pane card
 	wellDim: '#302d2b', // L3 * brightness(0.88) for unfocused wells
 
 	// Popover / menu plate (mockup: layer-2 96% + black)
@@ -71,6 +72,7 @@ export const HL_GLASS = {
 	layer3muted: alphaQml(HL.fg, 4.5),
 	layer3hover: alphaQml(HL.fg, 10),
 	tabActiveBg: alphaQml(HL.fg, 14),
+	toolbarBg: alphaQml(HL.fg, 2.75), // half of glass L2, between body and pane
 	borderLayer1: alphaQml(HL.fg, 14),
 	borderLayer2: alphaQml(HL.fg, 13),
 	borderSubtle: alphaQml(HL.fg, 11),

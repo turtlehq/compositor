@@ -2,28 +2,20 @@
   import { untrack } from 'svelte'
   import { getRect, onWheelOver, pointOf, releasePointerCapture, setPointerCapture } from '#platform'
   import {
-    applySplitRatio,
     canSplitRect,
     cloneConfig,
     computeLayoutRects,
     computeTabFlipDeltas,
-    equalizeSplitRatio,
     ensureTabGroupIds,
-    isPaneGrouped,
-    nudgeSplitRatio,
-    PANE_KEYBOARD_NUDGE_STEP,
-    pointerToSplitRatio,
     removeViewFromLayout,
     resolveEffectiveMotion,
     splitNewPaneInLayout,
     toggleMaximizedView,
   } from '../../src/vendor/horizon-core.js'
-  import { contentRectForPane } from '../../src/vendor/formula-motion.js'
   import { easeTab, formulaSheetRevision, subscribeFormulaSheet } from './formula-sheet.js'
   import { onMotionChange, prefersReducedMotion } from '../../src/theme/motion.js'
   import { tick as hapticTick } from '../../src/haptics.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from './scroll-motion.js'
-  import { curveByName } from './group-motion.js'
   import {
     resolveTabMotion,
     createTabSlideTrack,
@@ -36,7 +28,6 @@
     TAB_ENTER_SCALE,
     TAB_FLIP_THRESHOLD_PX,
     TAB_PILL_DRAG_OPACITY,
-    TAB_PILL_FOLLOW_GRACE_MS,
     TAB_PILL_OPACITY_MS,
   } from './tab-motion.js'
   import { effectivePaneRoot, paneFullscreenActive } from './pane-fullscreen.js'
@@ -44,20 +35,20 @@
   import GroupContentRecursive from './GroupContent.svelte'
   import ViewSidebar from './ViewSidebar.svelte'
   import ViewToolbar from './ViewToolbar.svelte'
+  import { createPaneChromeController } from './pane-chrome-controller.svelte.js'
   import {
-    activeTabIdForPane,
-    hasChromeForPane,
-    sidebarLayout,
-    sidebarOpenKey,
-    sidebarSpecsForPane,
-    toolbarHeightForPane
-  } from './toolbars.js'
-  import {
-    applyJunctionResize,
-    computeResizeJunctions,
-    equalizeJunction,
-    nudgeJunction
-  } from './junctions.js'
+    TAB_COUNTER_PAD,
+    maskAlphaColor,
+    measurePaneTabLayout,
+    overflowCountsFor,
+    computeRevealScroll,
+    nextStepScrollTarget
+  } from './tab-strip-layout.js'
+  import { computeResizeJunctions } from './junctions.js'
+  import { createClock } from './clock-helpers.js'
+  import { resolveViewTitle, resolveViewIcon, resolveViewFavicon } from './view-meta.js'
+  import { createResizeController } from './resize-controller.svelte.js'
+  import { createTabPillController } from './tab-pill-controller.svelte.js'
 
   // Nested Group tab content: a full Horizon layout instance inside the outer
   // pane's content well. Panes step one surface notch lighter than the parent L2.
@@ -108,33 +99,18 @@
   } = $props()
 
   // Optional virtual clock (deterministic keyframe capture); browser/Qt default to real time.
-  const nowMs = () => (clock && typeof clock.now === 'function' ? clock.now() : Date.now())
-  const requestFrame = (cb) =>
-    clock && typeof clock.requestAnimationFrame === 'function'
-      ? clock.requestAnimationFrame(cb)
-      : requestAnimationFrame(cb)
-  const cancelFrame = (id) =>
-    clock && typeof clock.cancelAnimationFrame === 'function'
-      ? clock.cancelAnimationFrame(id)
-      : cancelAnimationFrame(id)
-  const clockSetTimeout = (fn, ms) =>
-    clock && typeof clock.setTimeout === 'function' ? clock.setTimeout(fn, ms) : setTimeout(fn, ms)
-  const clockClearTimeout = (id) =>
-    clock && typeof clock.clearTimeout === 'function' ? clock.clearTimeout(id) : clearTimeout(id)
+  const {
+    nowMs,
+    requestFrame,
+    cancelFrame,
+    setTimeout: clockSetTimeout,
+    clearTimeout: clockClearTimeout,
+    scheduleTimer,
+    clearTimers
+  } = createClock(() => clock)
 
   const PANE_MENU_WIDTH = 232
 
-  let toolbarRaf = 0
-  let toolbarInitialized = false
-  let toolbarPresence = $state(new Map())
-  let tabbarRaf = 0
-  let tabbarInitialized = false
-  // paneId -> animated tab-bar presence { progress, from, to, startedAt, durationMs, curveName, baseHeight }
-  let tabbarPresence = $state(new Map())
-  let sidebarRaf = 0
-  let sidebarInitialized = false
-  // paneId:side -> animated sidebar presence { progress, from, to, descriptor }
-  let sidebarPresence = $state(new Map())
   let localSidebarOpenState = $state(new Map())
   const openMap = $derived(sidebarOpenState ?? localSidebarOpenState)
   function updateSidebarOpenState(next) {
@@ -142,415 +118,28 @@
     else localSidebarOpenState = next
   }
 
-  function chromeRowForPane(pane) {
-    const id = activeTabIdForPane(pane)
-    const sideSpec = sidebarSpecsForPane(pane, viewSidebars)
-    return {
-      viewId: id,
-      toolbar: id && viewToolbars ? (viewToolbars[id] ?? null) : null,
-      leftSidebar: sideSpec.left,
-      rightSidebar: sideSpec.right,
-    }
-  }
-
-  function animatedToolbarHeight(pane) {
-    const entry = toolbarPresence.get(pane.id)
-    if (entry) return Math.max(0, entry.toolbarHeight * Math.max(0, Math.min(1, entry.progress)))
-    return toolbarHeightForPane(pane, viewToolbars, toolbarHeight, viewSidebars)
-  }
-
-  function animatedTabbarMetrics(pane) {
-    const entry = tabbarPresence.get(pane.id)
-    if (entry) {
-      const progress = Math.max(0, Math.min(1, entry.progress))
-      return { height: Math.max(0, entry.baseHeight * progress), progress }
-    }
-    const active = Number(tabBarHeight) > 0 && isPaneGrouped(pane?.config)
-    return { height: active ? Number(tabBarHeight) : 0, progress: active ? 1 : 0 }
-  }
-
-  function animatedTabbarHeight(pane) {
-    return animatedTabbarMetrics(pane).height
-  }
-
-  function contentOptsForPane(pane) {
-    return {
-      panePadding: HORIZON_METRICS.panePadding,
-      borderWidth: HORIZON_METRICS.borderWidth,
-      tabBarHeight: animatedTabbarHeight(pane),
-      headerGap: HORIZON_METRICS.headerGap,
-      toolbarHeight: animatedToolbarHeight(pane),
-      toolbarSide: 'top',
-    }
-  }
-
-  function sidebarKey(pane, viewId, side) {
-    return sidebarOpenKey(pane.id, viewId, side, `group:${groupId}:`)
-  }
-
-  function isPaneSidebarOpen(pane, side) {
-    const row = chromeRowForPane(pane)
-    const desc = side === 'left' ? row.leftSidebar : row.rightSidebar
-    if (!row.viewId || !desc) return false
-    const key = sidebarKey(pane, row.viewId, side)
-    return openMap.has(key) ? Boolean(openMap.get(key)) : Boolean(desc.defaultOpen)
-  }
-
-  function togglePaneSidebar(pane, side) {
-    const row = chromeRowForPane(pane)
-    const desc = side === 'left' ? row.leftSidebar : row.rightSidebar
-    if (!row.viewId || !desc) return
-    const key = sidebarKey(pane, row.viewId, side)
-    const current = openMap.has(key) ? Boolean(openMap.get(key)) : Boolean(desc.defaultOpen)
-    const next = !current
-    const map = new Map(openMap)
-    map.set(key, next)
-    updateSidebarOpenState(map)
-    onSidebarToggle?.(row.viewId, side, next, pane.id)
-  }
-
-  function animatedSidebarDescriptor(pane, side) {
-    const entry = sidebarPresence.get(`${pane.id}:${side}`)
-    if (entry) {
-      if (entry.progress <= 0.001) return null
-      return { ...entry.descriptor, progress: entry.progress }
-    }
-    const row = chromeRowForPane(pane)
-    const desc = side === 'left' ? row.leftSidebar : row.rightSidebar
-    if (!desc) return null
-    return isPaneSidebarOpen(pane, side) ? { ...desc, progress: 1 } : null
-  }
-
-  function openSidebarSpecsForPane(pane) {
-    return {
-      left: animatedSidebarDescriptor(pane, 'left'),
-      right: animatedSidebarDescriptor(pane, 'right'),
-    }
-  }
-
-  function sidebarRectsForPane(pane) {
-    const base = contentRectForPane(pane, contentOptsForPane(pane))
-    const specs = openSidebarSpecsForPane(pane)
-    return { ...sidebarLayout(base, specs, HORIZON_METRICS.gap), left: specs.left, right: specs.right }
-  }
-
-  function contentRect(pane) {
-    return sidebarRectsForPane(pane).content
-  }
-
-  function reconcileToolbarPresence(panes, { durationMs, curveName, snap }) {
-    const now = nowMs()
-    const next = new Map()
-    let animating = false
-    for (let i = 0; i < panes.length; i++) {
-      const pane = panes[i]
-      const row = chromeRowForPane(pane)
-      const present = Number(toolbarHeight) > 0 && hasChromeForPane(pane, viewToolbars, viewSidebars)
-      const baseHeight = Number(toolbarHeight) > 0 ? Number(toolbarHeight) : HORIZON_METRICS.toolbarHeight
-      const prev = toolbarPresence.get(pane.id)
-      if (!toolbarInitialized || !prev) {
-        if (present) {
-          next.set(pane.id, {
-            progress: 1,
-            from: 1,
-            to: 1,
-            startedAt: now,
-            durationMs: 0,
-            curveName,
-            toolbar: row.toolbar,
-            leftSidebar: row.leftSidebar,
-            rightSidebar: row.rightSidebar,
-            toolbarHeight: baseHeight,
-          })
-        }
-        continue
-      }
-      if (present) {
-        if (prev.to === 1) {
-          next.set(pane.id, {
-            ...prev,
-            toolbar: row.toolbar,
-            leftSidebar: row.leftSidebar,
-            rightSidebar: row.rightSidebar,
-            toolbarHeight: baseHeight,
-          })
-        } else if (snap) {
-          next.set(pane.id, {
-            ...prev,
-            progress: 1,
-            from: 1,
-            to: 1,
-            startedAt: now,
-            durationMs: 0,
-            toolbar: row.toolbar,
-            leftSidebar: row.leftSidebar,
-            rightSidebar: row.rightSidebar,
-            toolbarHeight: baseHeight,
-          })
-        } else {
-          animating = true
-          next.set(pane.id, {
-            ...prev,
-            from: Math.max(0, Math.min(1, prev.progress)),
-            to: 1,
-            startedAt: now,
-            durationMs,
-            curveName,
-            toolbar: row.toolbar,
-            leftSidebar: row.leftSidebar,
-            rightSidebar: row.rightSidebar,
-            toolbarHeight: baseHeight,
-          })
-        }
-      } else {
-        if (prev.to === 0) {
-          if (snap) continue
-          next.set(pane.id, prev)
-          if (prev.progress > 0) animating = true
-        } else if (prev.progress > 0 && !snap) {
-          animating = true
-          next.set(pane.id, {
-            ...prev,
-            from: Math.max(0, Math.min(1, prev.progress)),
-            to: 0,
-            startedAt: now,
-            durationMs,
-            curveName,
-          })
-        }
-      }
-    }
-    toolbarInitialized = true
-    toolbarPresence = next
-    if (animating && !toolbarRaf) toolbarRaf = requestFrame(stepToolbarPresence)
-  }
-
-  function stepToolbarPresence() {
-    toolbarRaf = 0
-    if (toolbarPresence.size === 0) return
-    const now = nowMs()
-    const next = new Map()
-    let animating = false
-    toolbarPresence.forEach((entry, paneId) => {
-      if (entry.from === entry.to || entry.durationMs <= 0) {
-        if (entry.to === 0) {
-          if (entry.durationMs > 0) next.set(paneId, { ...entry, progress: 0, from: 0 })
-          return
-        }
-        next.set(paneId, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const raw = Math.max(0, Math.min(1, (now - entry.startedAt) / entry.durationMs))
-      if (raw >= 1) {
-        if (entry.to === 0) {
-          next.set(paneId, { ...entry, progress: 0, from: 0 })
-          return
-        }
-        next.set(paneId, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const eased = curveByName(entry.curveName)(raw)
-      const progress = entry.from + (entry.to - entry.from) * eased
-      animating = true
-      next.set(paneId, { ...entry, progress })
-    })
-    toolbarPresence = next
-    if (animating) toolbarRaf = requestFrame(stepToolbarPresence)
-  }
-
-  function reconcileTabbarPresence(panes, { durationMs, curveName, snap }) {
-    const now = nowMs()
-    const next = new Map()
-    let animating = false
-    const activeHeight = Number(tabBarHeight) > 0 ? Number(tabBarHeight) : 0
-    for (let i = 0; i < panes.length; i++) {
-      const pane = panes[i]
-      const present = activeHeight > 0 && isPaneGrouped(pane.config)
-      const prev = tabbarPresence.get(pane.id)
-      const baseHeight = present ? activeHeight : prev?.baseHeight ?? (activeHeight || HORIZON_METRICS.tabBarHeight)
-      if (!tabbarInitialized || !prev) {
-        if (present) {
-          next.set(pane.id, { progress: 1, from: 1, to: 1, startedAt: now, durationMs: 0, curveName, baseHeight })
-        } else if (!snap) {
-          next.set(pane.id, { progress: 0, from: 0, to: 0, startedAt: now, durationMs: 0, curveName, baseHeight })
-        }
-        continue
-      }
-      if (present) {
-        if (prev.to === 1) {
-          next.set(pane.id, { ...prev, baseHeight })
-        } else if (snap) {
-          next.set(pane.id, { ...prev, progress: 1, from: 1, to: 1, startedAt: now, durationMs: 0, baseHeight })
-        } else {
-          animating = true
-          next.set(pane.id, {
-            ...prev,
-            from: Math.max(0, Math.min(1, prev.progress)),
-            to: 1,
-            startedAt: now,
-            durationMs,
-            curveName,
-            baseHeight,
-          })
-        }
-      } else if (prev.to === 0) {
-        if (snap) continue
-        next.set(pane.id, { ...prev, baseHeight })
-        if (prev.progress > 0) animating = true
-      } else if (snap) {
-        // Snap-hide: drop the entry so the bar unmounts immediately.
-      } else if (prev.progress > 0) {
-        animating = true
-        next.set(pane.id, {
-          ...prev,
-          from: Math.max(0, Math.min(1, prev.progress)),
-          to: 0,
-          startedAt: now,
-          durationMs,
-          curveName,
-          baseHeight,
-        })
-      } else {
-        next.set(pane.id, { ...prev, baseHeight })
-      }
-    }
-    tabbarInitialized = true
-    tabbarPresence = next
-    if (animating && !tabbarRaf) tabbarRaf = requestFrame(stepTabbarPresence)
-  }
-
-  function stepTabbarPresence() {
-    tabbarRaf = 0
-    if (tabbarPresence.size === 0) return
-    const now = nowMs()
-    const next = new Map()
-    let animating = false
-    tabbarPresence.forEach((entry, paneId) => {
-      if (entry.from === entry.to || entry.durationMs <= 0) {
-        next.set(paneId, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const raw = Math.max(0, Math.min(1, (now - entry.startedAt) / entry.durationMs))
-      if (raw >= 1) {
-        next.set(paneId, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const eased = curveByName(entry.curveName)(raw)
-      next.set(paneId, { ...entry, progress: entry.from + (entry.to - entry.from) * eased })
-      animating = true
-    })
-    tabbarPresence = next
-    if (animating) tabbarRaf = requestFrame(stepTabbarPresence)
-  }
-
-  function emitSidebarPresence() {
+  function emitSidebarPresence(map) {
     if (!onSidebarPresenceChange) return
     const out = new Map()
-    sidebarPresence.forEach((entry, key) => out.set(key, entry))
+    map.forEach((entry, key) => out.set(key, entry))
     onSidebarPresenceChange(groupId, out)
   }
 
-  function reconcileSidebarPresence(panes, { durationMs, curveName, snap }) {
-    const now = nowMs()
-    const next = new Map()
-    let animating = false
-    const sides = ['left', 'right']
-    for (let i = 0; i < panes.length; i++) {
-      const pane = panes[i]
-      const row = chromeRowForPane(pane)
-      for (let s = 0; s < 2; s++) {
-        const side = sides[s]
-        const desc = side === 'left' ? row.leftSidebar : row.rightSidebar
-        const open = Boolean(row.viewId && desc && isPaneSidebarOpen(pane, side))
-        const key = `${pane.id}:${side}`
-        const prev = sidebarPresence.get(key)
-        if (!sidebarInitialized) {
-          if (open) next.set(key, { progress: 1, from: 1, to: 1, startedAt: now, durationMs: 0, curveName, descriptor: desc })
-          continue
-        }
-        if (open) {
-          if (!prev) {
-            if (snap) {
-              next.set(key, { progress: 1, from: 1, to: 1, startedAt: now, durationMs: 0, curveName, descriptor: desc })
-            } else {
-              animating = true
-              next.set(key, { progress: 0, from: 0, to: 1, startedAt: now, durationMs, curveName, descriptor: desc })
-            }
-          } else if (prev.to === 1) {
-            next.set(key, { ...prev, descriptor: desc })
-            if (prev.progress < 1 && prev.from !== prev.to) animating = true
-          } else if (snap) {
-            next.set(key, { ...prev, progress: 1, from: 1, to: 1, startedAt: now, durationMs: 0, curveName, descriptor: desc })
-          } else {
-            animating = true
-            next.set(key, {
-              ...prev,
-              from: Math.max(0, Math.min(1, prev.progress)),
-              to: 1,
-              startedAt: now,
-              durationMs,
-              curveName,
-              descriptor: desc,
-            })
-          }
-        } else if (prev) {
-          if (prev.to === 0) {
-            if (!snap) {
-              next.set(key, prev)
-              if (prev.progress > 0 && prev.from !== prev.to) animating = true
-            }
-          } else if (snap) {
-            // Drop the card immediately.
-          } else if (prev.progress > 0) {
-            animating = true
-            next.set(key, {
-              ...prev,
-              from: Math.max(0, Math.min(1, prev.progress)),
-              to: 0,
-              startedAt: now,
-              durationMs,
-              curveName,
-            })
-          }
-        }
-      }
-    }
-    sidebarInitialized = true
-    const presenceChanged = next.size !== 0 || sidebarPresence.size !== 0
-    if (presenceChanged) {
-      sidebarPresence = next
-      emitSidebarPresence()
-    }
-    if (animating && !sidebarRaf) sidebarRaf = requestFrame(stepSidebarPresence)
-  }
-
-  function stepSidebarPresence() {
-    sidebarRaf = 0
-    if (sidebarPresence.size === 0) return
-    const now = nowMs()
-    const next = new Map()
-    let animating = false
-    sidebarPresence.forEach((entry, key) => {
-      if (entry.from === entry.to || entry.durationMs <= 0) {
-        if (entry.to === 0) return
-        next.set(key, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const raw = Math.max(0, Math.min(1, (now - entry.startedAt) / entry.durationMs))
-      if (raw >= 1) {
-        if (entry.to === 0) return
-        next.set(key, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const eased = curveByName(entry.curveName)(raw)
-      const progress = entry.from + (entry.to - entry.from) * eased
-      animating = true
-      next.set(key, { ...entry, progress })
-    })
-    sidebarPresence = next
-    emitSidebarPresence()
-    if (animating) sidebarRaf = requestFrame(stepSidebarPresence)
-  }
+  const chrome = createPaneChromeController({
+    getViewToolbars: () => viewToolbars,
+    getViewSidebars: () => viewSidebars,
+    getToolbarHeight: () => toolbarHeight,
+    getTabBarHeight: () => tabBarHeight,
+    getMetrics: () => HORIZON_METRICS,
+    getKeyPrefix: () => `group:${groupId}:`,
+    getOpenMap: () => openMap,
+    setOpenMap: updateSidebarOpenState,
+    onSidebarToggle: (viewId, side, next, paneId) => onSidebarToggle?.(viewId, side, next, paneId),
+    onSidebarPresenceChange: emitSidebarPresence,
+    nowMs,
+    requestFrame,
+    cancelFrame
+  })
 
   // Immediately clear live tab animations when effectiveMotion drops below 'full'.
   $effect(() => {
@@ -572,19 +161,27 @@
     viewSidebars
     sidebarOpenState
     openMap
-    untrack(() => reconcileSidebarPresence(panes, { durationMs, curveName, snap }))
+    untrack(() => chrome.reconcileSidebars(panes, { durationMs, curveName, snap }))
   })
 
   let rootNode = null
   let focusedPaneId = $state(null)
   let menuPaneId = $state(null)
-  let activeResizerId = $state(null)
-  let resizeState = null
-  let activeJunctionId = $state(null)
-  let junctionState = null
+  const resizer = createResizeController({
+    getRootNode: () => rootNode,
+    getGap: () => HORIZON_METRICS.gap,
+    onBeforeDown: () => {
+      menuPaneId = null
+    },
+    onLiveResize: () => {
+      onGroupConfigChange?.(groupId, { ...config })
+    },
+    onEqualize: () => {
+      onGroupConfigChange?.(groupId, { ...config })
+    }
+  })
 
   // Nested tab overflow (same ghost counters + gradient mask as the outer strip).
-  const TAB_COUNTER_PAD = 42
   const nestedStripNodes = new Map()
   const nestedViewportNodes = new Map()
   const nestedTabNodes = new Map()
@@ -620,12 +217,45 @@
   let nestedEntering = $state(new Map())
   let tabExitClones = $state([])
   let tabFlipDx = $state(new Map())
-  let pillRects = $state(new Map())
-  const pillTweens = new Map()
-  let pillRaf = 0
-  let pillFollowUntil = 0
   let snapRetryCount = 0
-  let suppressPillGlide = false
+  const pills = createTabPillController({
+    getPaneList: () => solved.paneList,
+    measureActiveRect: (pane) => measureNestedActiveTabLocalRect(pane),
+    getTabMotion: () => tabMotion,
+    getCollapseInactiveTabs: () => collapseInactiveTabs,
+    recoverMissingPrev: (prevRects, before) => {
+      if (prevRects.size >= solved.paneList.length) return prevRects
+      let patched = null
+      for (let i = 0; i < solved.paneList.length; i++) {
+        const pane = solved.paneList[i]
+        if (prevRects.has(pane.id)) continue
+        const prevTabs = before.paneTabs.get(pane.id)
+        const prevIdx = before.activeIndices.get(pane.id)
+        const prevActive = prevTabs ? prevTabs[prevIdx] : null
+        const rect = measureNestedTabRect(pane, prevActive)
+        if (!rect) continue
+        if (!patched) patched = new Map(prevRects)
+        patched.set(pane.id, rect)
+      }
+      return patched ?? prevRects
+    },
+    onAfterSnap: (next, api) => {
+      // Nested panes can mount before their tab nodes are measurable; retry a
+      // few frames so every pane gets a pill (otherwise the first switch snaps).
+      if (next.size < solved.paneList.length && snapRetryCount < 8) {
+        snapRetryCount += 1
+        scheduleTimer(() => {
+          if (!api.hasActiveTweens && api.size < solved.paneList.length) api.snapAll()
+          else if (api.size >= solved.paneList.length) snapRetryCount = 0
+        }, 16)
+      } else if (next.size >= solved.paneList.length) {
+        snapRetryCount = 0
+      }
+    },
+    nowMs,
+    requestFrame,
+    cancelFrame
+  })
   let tabSlides = $state(new Map())
   const tabSlideTrack = createTabSlideTrack({
     now: nowMs,
@@ -639,7 +269,6 @@
   let enterRaf = 0
   let closeRaf = 0
   let flipRaf = 0
-  const pendingTimers = new Set()
 
   const isGlass = $derived(material === 'glass')
   const isLitRim = $derived(rim === 'lit')
@@ -711,7 +340,7 @@
     const out = []
     for (let i = 0; i < solved.paneList.length; i++) {
       const pane = solved.paneList[i]
-      const rect = contentRect(pane)
+      const rect = chrome.contentRect(pane)
       for (let t = 0; t < pane.config.tabs.length; t++) {
         out.push({
           viewId: pane.config.tabs[t],
@@ -723,15 +352,6 @@
     }
     return out
   })
-
-  function scheduleTimer(fn, ms) {
-    const id = clockSetTimeout(() => {
-      pendingTimers.delete(id)
-      fn()
-    }, ms)
-    pendingTimers.add(id)
-    return id
-  }
 
   $effect(() => {
     const sig =
@@ -775,14 +395,14 @@
       return
     }
     untrack(() => {
-      if (resizeState || junctionState) {
-        scheduleTimer(() => snapAllNestedPills(), 0)
+      if (resizer.isAnyActive) {
+        scheduleTimer(() => pills.snapAll(), 0)
         return
       }
       if (!stableBefore) {
         scheduleTimer(() => {
           stableBefore = snapshotNestedState('pointer')
-          snapAllNestedPills()
+          pills.snapAll()
         }, 0)
         return
       }
@@ -800,7 +420,7 @@
         return
       }
       scheduleTimer(() => {
-        if (pillRects.size === 0 || pillRects.size !== panes.length) snapAllNestedPills()
+        if (pills.size === 0 || pills.size !== panes.length) pills.snapAll()
       }, 0)
     })
   })
@@ -814,10 +434,7 @@
     viewSidebars
     toolbarHeight
     tabBarHeight
-    untrack(() => {
-      reconcileToolbarPresence(panes, { durationMs, curveName, snap })
-      reconcileTabbarPresence(panes, { durationMs, curveName, snap })
-    })
+    untrack(() => chrome.reconcileBars(panes, { durationMs, curveName, snap }))
   })
 
   function attachRoot(node) {
@@ -832,21 +449,9 @@
         cancelFrame(scrollRaf)
         scrollRaf = 0
       }
-      if (toolbarRaf) {
-        cancelFrame(toolbarRaf)
-        toolbarRaf = 0
-      }
-      if (tabbarRaf) {
-        cancelFrame(tabbarRaf)
-        tabbarRaf = 0
-      }
-      if (sidebarRaf) {
-        cancelFrame(sidebarRaf)
-        sidebarRaf = 0
-      }
+      chrome.cancel()
       stopTabAnimations()
-      for (const id of [...pendingTimers]) clockClearTimeout(id)
-      pendingTimers.clear()
+      clearTimers()
       for (const paneId of [...nestedFadeEffects.keys()]) disposeNestedFade(paneId)
     }
   }
@@ -999,13 +604,6 @@
     } catch {}
   }
 
-  function maskAlphaColor(a) {
-    const h = Math.round(Math.max(0, Math.min(1, a)) * 255)
-      .toString(16)
-      .padStart(2, '0')
-    return `#${h}ffffff`
-  }
-
   function updateNestedFadeMasks() {
     for (const [paneId, node] of nestedFadeNodes) {
       const item = node?.item
@@ -1124,7 +722,7 @@ Component {
           rootY: tr.y - (rootRect ? rootRect.y : 0),
           w: tr.width,
           h: tr.height,
-          title: viewTitle(tid),
+          title: resolveViewTitle(viewTitles, tid),
         })
       }
     }
@@ -1152,7 +750,7 @@ Component {
       x: tr.x - sr.x - scrollX,
       y: 0,
       w: tr.width,
-      h: animatedTabbarHeight(pane),
+      h: chrome.tabbarHeight(pane),
     }
   }
 
@@ -1230,9 +828,9 @@ Component {
     stableBefore = baselineAfter
     scheduleTimer(() => {
       if (tabsChanged) startNestedTabFlipAnimation(before, before.cause)
-      if (geometryChanged && !tabsChanged && pillTweens.size === 0) snapAllNestedPills()
-      if (tabsChanged || activeChanged) animateNestedPills(before.cause, before)
-      else if (pillRects.size === 0) snapAllNestedPills()
+      if (geometryChanged && !tabsChanged && !pills.hasActiveTweens) pills.snapAll()
+      if (tabsChanged || activeChanged) pills.animate(before.cause, before)
+      else if (pills.size === 0) pills.snapAll()
     }, 0)
   }
 
@@ -1286,10 +884,7 @@ Component {
       cancelFrame(flipRaf)
       flipRaf = 0
     }
-    if (pillRaf) {
-      cancelFrame(pillRaf)
-      pillRaf = 0
-    }
+    pills.cancel()
     if (enterRaf) {
       cancelFrame(enterRaf)
       enterRaf = 0
@@ -1298,8 +893,6 @@ Component {
       cancelFrame(closeRaf)
       closeRaf = 0
     }
-    pillTweens.clear()
-    pillFollowUntil = 0
     nestedEntering = new Map()
     tabExitClones = []
     tabFlipDx = new Map()
@@ -1449,173 +1042,6 @@ Component {
     step()
   }
 
-  function snapAllNestedPills() {
-    if (pillRaf) {
-      cancelFrame(pillRaf)
-      pillRaf = 0
-    }
-    pillTweens.clear()
-    pillFollowUntil = 0
-    const next = new Map()
-    for (let i = 0; i < solved.paneList.length; i++) {
-      const pane = solved.paneList[i]
-      const rect = measureNestedActiveTabLocalRect(pane)
-      if (rect) next.set(pane.id, rect)
-    }
-    pillRects = next
-    // Nested panes can mount before their tab nodes are measurable; retry a
-    // few frames so every pane gets a pill (otherwise the first switch snaps).
-    if (next.size < solved.paneList.length && snapRetryCount < 8) {
-      snapRetryCount += 1
-      scheduleTimer(() => {
-        if (pillTweens.size === 0 && pillRects.size < solved.paneList.length) snapAllNestedPills()
-        else if (pillRects.size >= solved.paneList.length) snapRetryCount = 0
-      }, 16)
-    } else if (next.size >= solved.paneList.length) {
-      snapRetryCount = 0
-    }
-  }
-
-  function animateNestedPills(cause, before = null) {
-    const targets = new Map()
-    for (let i = 0; i < solved.paneList.length; i++) {
-      const pane = solved.paneList[i]
-      const rect = measureNestedActiveTabLocalRect(pane)
-      if (rect) targets.set(pane.id, rect)
-    }
-    let prevRects = pillRects
-    // Initial mount can miss a pane's tab node for a frame; recover the previous
-    // active tab rect from the pre-transition snapshot so the first glide runs.
-    if (before && prevRects.size < solved.paneList.length) {
-      let patched = null
-      for (let i = 0; i < solved.paneList.length; i++) {
-        const pane = solved.paneList[i]
-        if (prevRects.has(pane.id)) continue
-        const prevTabs = before.paneTabs.get(pane.id)
-        const prevIdx = before.activeIndices.get(pane.id)
-        const prevActive = prevTabs ? prevTabs[prevIdx] : null
-        const rect = measureNestedTabRect(pane, prevActive)
-        if (!rect) continue
-        if (!patched) patched = new Map(prevRects)
-        patched.set(pane.id, rect)
-      }
-      if (patched) prevRects = patched
-    }
-    const snapNow = suppressPillGlide || tabMotion.snap || prevRects.size === 0
-    if (snapNow) {
-      suppressPillGlide = false
-      if (pillRaf) {
-        cancelFrame(pillRaf)
-        pillRaf = 0
-      }
-      pillTweens.clear()
-      pillFollowUntil = 0
-      pillRects = targets
-      return
-    }
-
-    const nextImmediate = new Map(prevRects)
-    const startedAt = nowMs()
-    const dur = Math.max(1, tabMotion.durationMs)
-    const curve = tabMotion.curve
-    if (collapseInactiveTabs) pillFollowUntil = startedAt + tabMotion.durationMs + TAB_PILL_FOLLOW_GRACE_MS
-    else pillFollowUntil = 0
-    targets.forEach((t, paneId) => {
-      const prev = prevRects.get(paneId)
-      if (!prev) {
-        pillTweens.delete(paneId)
-        nextImmediate.set(paneId, t)
-        return
-      }
-      if (
-        Math.abs(prev.x - t.x) > 0.5 ||
-        Math.abs(prev.w - t.w) > 0.5 ||
-        Math.abs(prev.y - t.y) > 0.5 ||
-        Math.abs(prev.h - t.h) > 0.5
-      ) {
-        pillTweens.set(paneId, { from: { ...prev }, startedAt })
-      } else {
-        pillTweens.delete(paneId)
-        nextImmediate.set(paneId, t)
-      }
-    })
-    for (const id of [...pillTweens.keys()]) {
-      if (!targets.has(id)) pillTweens.delete(id)
-    }
-    if (pillTweens.size === 0) {
-      pillRects = targets
-      if (pillFollowUntil > 0 && !pillRaf) pillRaf = requestFrame(followStep)
-      return
-    }
-    pillRects = nextImmediate
-
-    function curTargetsNow() {
-      const cur = new Map()
-      for (let i = 0; i < solved.paneList.length; i++) {
-        const pane = solved.paneList[i]
-        const rect = measureNestedActiveTabLocalRect(pane)
-        if (rect) cur.set(pane.id, rect)
-      }
-      return cur
-    }
-
-    const step = () => {
-      pillRaf = 0
-      const now = nowMs()
-      const curTargets = curTargetsNow()
-      const next = new Map()
-      curTargets.forEach((t, paneId) => {
-        const tw = pillTweens.get(paneId)
-        if (!tw) {
-          next.set(paneId, t)
-          return
-        }
-        const raw = Math.min(1, (now - tw.startedAt) / dur)
-        if (raw >= 1) {
-          pillTweens.delete(paneId)
-          next.set(paneId, t)
-        } else {
-          const eased = curve(raw)
-          next.set(paneId, {
-            x: tw.from.x + (t.x - tw.from.x) * eased,
-            y: tw.from.y + (t.y - tw.from.y) * eased,
-            w: tw.from.w + (t.w - tw.from.w) * eased,
-            h: tw.from.h + (t.h - tw.from.h) * eased,
-          })
-        }
-      })
-      for (const id of [...pillTweens.keys()]) {
-        if (!curTargets.has(id)) pillTweens.delete(id)
-      }
-      pillRects = next
-      if (pillTweens.size === 0) {
-        if (collapseInactiveTabs && now < pillFollowUntil) {
-          pillRaf = requestFrame(followStep)
-          return
-        }
-        pillRaf = 0
-        return
-      }
-      pillRaf = requestFrame(step)
-    }
-
-    function followStep() {
-      pillRaf = 0
-      const now = nowMs()
-      const curTargets = curTargetsNow()
-      if (pillTweens.size === 0) {
-        pillRects = curTargets
-        if (collapseInactiveTabs && now < pillFollowUntil) {
-          pillRaf = requestFrame(followStep)
-        }
-        return
-      }
-      pillRaf = requestFrame(step)
-    }
-
-    if (!pillRaf) pillRaf = requestFrame(step)
-  }
-
   // Nested leaves render in Stage's flat view layer (for m:1 across groups), and
   // nested groups render inside this group's host. Report every outgoing slide
   // upward so Stage can move leaf hosts and raise the host that clips a
@@ -1646,58 +1072,12 @@ Component {
       paneId: pane.id,
       fromViewId,
       toViewId,
-      travelPx: contentRect(pane).w,
+      travelPx: chrome.contentRect(pane).w,
       dir,
       durationMs: tabMotion.durationMs,
       curveName: tabMotion.curveName,
       snap: tabMotion.snap,
     })
-  }
-
-  function measurePaneTabLayout(pane) {
-    const vpNode = nestedViewportNodes.get(pane.id)
-    if (!vpNode) return null
-    const vpRect = getRect(vpNode)
-    const viewportW = vpRect.width
-    if (viewportW <= 0) return null
-    const tabs = []
-    let x = 0
-    for (let i = 0; i < pane.config.tabs.length; i++) {
-      const tid = pane.config.tabs[i]
-      const tn = nestedTabNodes.get(pane.id + ':' + tid)
-      if (!tn) continue
-      const w = getRect(tn).width
-      if (w <= 0) continue
-      tabs.push({ id: tid, left: x, right: x + w, w })
-      x += w + HORIZON_METRICS.tabGap
-    }
-    const contentW = tabs.length > 0 ? tabs[tabs.length - 1].right : 0
-    return { viewportW, contentW, tabs, maxScroll: Math.max(0, contentW - viewportW) }
-  }
-
-  function overflowCountsFor(tabs, viewportW, scrollX) {
-    let left = 0
-    let right = 0
-    for (let i = 0; i < tabs.length; i++) {
-      const t = tabs[i]
-      if (t.left < scrollX - 1) left++
-      if (t.right > scrollX + viewportW + 1) right++
-    }
-    return { left, right }
-  }
-
-  function computeRevealScroll(pane, m, scrollX) {
-    const active = m.tabs[pane.config.activeTabIndex]
-    if (!active) return scrollX
-    const counts = overflowCountsFor(m.tabs, m.viewportW, scrollX)
-    const padL = counts.left > 0 ? TAB_COUNTER_PAD : 0
-    const padR = counts.right > 0 ? TAB_COUNTER_PAD : 0
-    const viewLeft = scrollX + padL
-    const viewRight = scrollX + m.viewportW - padR
-    let next = scrollX
-    if (active.left < viewLeft) next = active.left - padL
-    else if (active.right > viewRight) next = active.right - m.viewportW + padR
-    return Math.max(0, Math.min(m.maxScroll, next))
   }
 
   function refreshNestedOverflow(revealIds) {
@@ -1707,7 +1087,7 @@ Component {
     const revealAnims = []
     for (let i = 0; i < solved.paneList.length; i++) {
       const pane = solved.paneList[i]
-      const m = measurePaneTabLayout(pane)
+      const m = measurePaneTabLayout(pane, nestedViewportNodes, nestedTabNodes, getRect, HORIZON_METRICS.tabGap)
       if (!m) continue
       seen.add(pane.id)
       const prev = nestedOverflow.get(pane.id)
@@ -1795,34 +1175,6 @@ Component {
     step()
   }
 
-  function scrollTabsStep(pane, dir) {
-    const entry = nestedOverflow.get(pane.id)
-    if (!entry) return
-    const padL = entry.leftCount > 0 ? TAB_COUNTER_PAD : 0
-    const padR = entry.rightCount > 0 ? TAB_COUNTER_PAD : 0
-    let target = entry.scrollX
-    if (dir > 0) {
-      const viewRight = entry.scrollX + entry.viewportW - padR
-      for (let i = 0; i < entry.tabs.length; i++) {
-        const t = entry.tabs[i]
-        if (t.right > viewRight + 1) {
-          target = entry.scrollX + (t.right - viewRight)
-          break
-        }
-      }
-    } else {
-      const viewLeft = entry.scrollX + padL
-      for (let i = entry.tabs.length - 1; i >= 0; i--) {
-        const t = entry.tabs[i]
-        if (t.left < viewLeft - 1) {
-          target = entry.scrollX + (t.left - viewLeft)
-          break
-        }
-      }
-    }
-    animateNestedScroll(pane.id, target)
-  }
-
   function handleTabPointerDown(ev, pane, idx, tabId) {
     activateTab(pane, idx)
     onGroupTabDragStart?.(groupId, ev, pane, tabId)
@@ -1845,18 +1197,6 @@ Component {
       if (viewEntries[i].viewId === viewId) return viewEntries[i]
     }
     return null
-  }
-
-  function viewTitle(id) {
-    return viewTitles[id] ?? id
-  }
-
-  function viewIcon(id) {
-    return viewIcons[id] ?? 'file'
-  }
-
-  function viewFavicon(id) {
-    return viewFavicons[id] ?? ''
   }
 
   function emitGroupContextMenu(ev, info) {
@@ -1994,94 +1334,6 @@ Component {
     onGroupConfigChange?.(groupId, res.config)
   }
 
-  // ── Nested resizers ──
-  function onResizerDown(ev, rz) {
-    menuPaneId = null
-    activeResizerId = rz.id
-    resizeState = { rz, target: ev.currentTarget, pointerId: ev.pointerId }
-    setPointerCapture(ev.currentTarget, ev.pointerId)
-  }
-
-  function onResizerMove(ev, rz) {
-    if (!resizeState || resizeState.rz.id !== rz.id || !rootNode) return
-    const pt = pointOf(ev)
-    const rr = getRect(rootNode)
-    const isHoriz = rz.direction === 'horizontal'
-    const pos = isHoriz ? pt.x - rr.x : pt.y - rr.y
-    const nextRatio = pointerToSplitRatio(rz, pos, HORIZON_METRICS.gap)
-    const res = applySplitRatio(rz.split, rz.index, nextRatio, {
-      min: rz.minRatio,
-      max: rz.maxRatio,
-    })
-    if (res.changed) onGroupConfigChange?.(groupId, { ...config })
-  }
-
-  function onResizerUp() {
-    if (!resizeState) return
-    const { target, pointerId } = resizeState
-    resizeState = null
-    activeResizerId = null
-    releasePointerCapture(target, pointerId)
-  }
-
-  function onResizerDoubleClick(rz) {
-    const nextRatio = equalizeSplitRatio(rz)
-    const res = applySplitRatio(rz.split, rz.index, nextRatio, {
-      min: rz.minRatio,
-      max: rz.maxRatio,
-    })
-    if (res.changed) onGroupConfigChange?.(groupId, { ...config })
-  }
-
-  function onResizerKeyDown(ev, rz) {
-    const dec = rz.direction === 'horizontal' ? 'ArrowLeft' : 'ArrowUp'
-    const inc = rz.direction === 'horizontal' ? 'ArrowRight' : 'ArrowDown'
-    if (ev.key !== dec && ev.key !== inc) return
-    ev.preventDefault?.()
-    const delta = ev.key === dec ? -PANE_KEYBOARD_NUDGE_STEP : PANE_KEYBOARD_NUDGE_STEP
-    const nextRatio = nudgeSplitRatio(rz, delta)
-    const res = applySplitRatio(rz.split, rz.index, nextRatio, {
-      min: rz.minRatio,
-      max: rz.maxRatio,
-    })
-    if (res.changed) onGroupConfigChange?.(groupId, { ...config })
-  }
-
-  // ── Nested junctions: both split points move together ──
-  function onJunctionDown(ev, j) {
-    menuPaneId = null
-    activeJunctionId = j.id
-    const target = ev.currentTarget
-    junctionState = { j, target, pointerId: ev.pointerId }
-    setPointerCapture(target, ev.pointerId)
-  }
-
-  function onJunctionMove(ev, j) {
-    if (!junctionState || junctionState.j.id !== j.id || !rootNode) return
-    const rr = getRect(rootNode)
-    const pt = pointOf(ev)
-    if (applyJunctionResize(j, pt.x - rr.x, pt.y - rr.y, HORIZON_METRICS.gap)) {
-      onGroupConfigChange?.(groupId, { ...config })
-    }
-  }
-
-  function onJunctionUp() {
-    if (!junctionState) return
-    const { target, pointerId } = junctionState
-    junctionState = null
-    activeJunctionId = null
-    releasePointerCapture(target, pointerId)
-  }
-
-  function onJunctionDoubleClick(j) {
-    if (equalizeJunction(j)) onGroupConfigChange?.(groupId, { ...config })
-  }
-
-  function onJunctionKeyDown(ev, j) {
-    if (!nudgeJunction(j, ev.key, Boolean(ev.shiftKey), PANE_KEYBOARD_NUDGE_STEP)) return
-    ev.preventDefault?.()
-    onGroupConfigChange?.(groupId, { ...config })
-  }
 </script>
 
 <box
@@ -2090,36 +1342,36 @@ Component {
   class="relative w-full h-full overflow-hidden">
   <!-- Nested L2 pane cards (one surface notch lighter) -->
   {#each solved.paneList as pane (pane.id)}
-    {@const nov = nestedOverflow.get(pane.id)}
-    {@const nscroll = nov ? nov.scrollX : 0}
-    {@const compactHeader = pane.w < 360}
-    {@const minimalHeader = pane.w < 250}
-    {@const collapseActiveTab = compactHeader && collapseInactiveTabs}
-    {@const paneFocused = effectiveFocusedPaneId === pane.id}
-    {@const well = contentRect(pane)}
-    {@const activeTabId = pane.config.tabs[pane.config.activeTabIndex]}
-    {@const paneFs = paneFullscreenActive(config)}
-    {@const chromeRow = chromeRowForPane(pane)}
-    {@const chromeEntry = toolbarPresence.get(pane.id)}
-    {@const viewToolbar = chromeEntry ? chromeEntry.toolbar : chromeRow.toolbar}
-    {@const leftSidebar = chromeEntry ? chromeEntry.leftSidebar : chromeRow.leftSidebar}
-    {@const rightSidebar = chromeEntry ? chromeEntry.rightSidebar : chromeRow.rightSidebar}
-    {@const toolbarH = animatedToolbarHeight(pane)}
-    {@const toolbarProgress = chromeEntry ? chromeEntry.progress : 1}
-    {@const tabMetrics = animatedTabbarMetrics(pane)}
-    {@const tabH = tabMetrics.height}
-    {@const tabP = tabMetrics.progress}
-    {@const tabHClass = `h-[${tabH}px]`}
-    {@const tabWClass = `w-[${tabH}px]`}
-    {@const sideRects = sidebarRectsForPane(pane)}
-    {@const leftSidebarOpen = isPaneSidebarOpen(pane, 'left')}
-    {@const rightSidebarOpen = isPaneSidebarOpen(pane, 'right')}
-    {@const activeIsGroup = Boolean(activeTabId && groupLayouts[activeTabId])}
-    {@const activePill = pillRects.get(pane.id)}
-    {@const activeIsDragging = isNestedTabDragging(activeTabId)}
-    {@const tabSlide = tabSlides.get(pane.id)}
-    {@const paneSliding = Boolean(tabSlide && tabSlide.toViewId === activeTabId && pane.config.tabs.indexOf(tabSlide.fromViewId) !== -1)}
-    {@const faceBorder = isGlass
+    {const nov = $derived(nestedOverflow.get(pane.id))}
+    {const nscroll = $derived(nov ? nov.scrollX : 0)}
+    {const compactHeader = $derived(pane.w < 360)}
+    {const minimalHeader = $derived(pane.w < 250)}
+    {const collapseActiveTab = $derived(compactHeader && collapseInactiveTabs)}
+    {const paneFocused = $derived(effectiveFocusedPaneId === pane.id)}
+    {const well = $derived(chrome.contentRect(pane))}
+    {const activeTabId = $derived(pane.config.tabs[pane.config.activeTabIndex])}
+    {const paneFs = $derived(paneFullscreenActive(config))}
+    {const chromeRow = $derived(chrome.chromeRow(pane))}
+    {const chromeEntry = $derived(chrome.toolbarEntry(pane.id))}
+    {const viewToolbar = $derived(chromeEntry ? chromeEntry.toolbar : chromeRow.toolbar)}
+    {const leftSidebar = $derived(chromeEntry ? chromeEntry.leftSidebar : chromeRow.leftSidebar)}
+    {const rightSidebar = $derived(chromeEntry ? chromeEntry.rightSidebar : chromeRow.rightSidebar)}
+    {const toolbarH = $derived(chrome.toolbarHeight(pane))}
+    {const toolbarProgress = $derived(chromeEntry ? chromeEntry.progress : 1)}
+    {const tabMetrics = $derived(chrome.tabbarMetrics(pane))}
+    {const tabH = $derived(tabMetrics.height)}
+    {const tabP = $derived(tabMetrics.progress)}
+    {const tabHClass = $derived(`h-[${tabH}px]`)}
+    {const tabWClass = $derived(`w-[${tabH}px]`)}
+    {const sideRects = $derived(chrome.sidebarRects(pane))}
+    {const leftSidebarOpen = $derived(chrome.isSidebarOpen(pane, 'left'))}
+    {const rightSidebarOpen = $derived(chrome.isSidebarOpen(pane, 'right'))}
+    {const activeIsGroup = $derived(Boolean(activeTabId && groupLayouts[activeTabId]))}
+    {const activePill = $derived(pills.get(pane.id))}
+    {const activeIsDragging = $derived(isNestedTabDragging(activeTabId))}
+    {const tabSlide = $derived(tabSlides.get(pane.id))}
+    {const paneSliding = $derived(Boolean(tabSlide && tabSlide.toViewId === activeTabId && pane.config.tabs.indexOf(tabSlide.fromViewId) !== -1))}
+    {const faceBorder = $derived(isGlass
       ? isLitRim
         ? paneFocused
           ? `border-[${HL_GLASS.rimFocused}]`
@@ -2133,15 +1385,15 @@ Component {
           : `border-[${HL_GLASS.solidRim}]`
         : paneFocused
           ? 'border-[var(--hl-frame)]/75'
-          : 'border-[var(--hl-frame)]/40'}
-    {@const rimTopColor = isGlass
+          : 'border-[var(--hl-frame)]/40')}
+    {const rimTopColor = $derived(isGlass
       ? paneFocused
         ? HL_GLASS.rimTopFocused
         : HL_GLASS.rimTop
       : paneFocused
         ? HL_GLASS.solidRimTopFocused
-        : HL_GLASS.solidRimTop}
-    {@const wellClass = `absolute rounded border ${wellBorder} ${paneFocused ? `bg-[${nestedLayer3}]` : `bg-[${nestedLayer3Dim}]`} opacity-100`}
+        : HL_GLASS.solidRimTop)}
+    {const wellClass = $derived(`absolute rounded border ${wellBorder} ${paneFocused ? `bg-[${nestedLayer3}]` : `bg-[${nestedLayer3Dim}]`} opacity-100`)}
     <box
       objectName={`group-pane-${pane.id}`}
       x={pane.x}
@@ -2233,27 +1485,27 @@ Component {
               role="tablist"
               class={`relative z-1 flex flex-row items-center gap-1 ${tabHClass} shrink-0 ${nscroll > 0.5 ? `translate-x-[-${nscroll.toFixed(2)}px]` : ''}`}>
                 {#each pane.config.tabs as tabId, idx (tabId)}
-                  {@const isActive = idx === pane.config.activeTabIndex}
-                  {@const isCollapsed = collapseAllTabs || (collapseInactiveTabs && (!isActive || collapseActiveTab))}
-                  {@const title = viewTitle(tabId)}
-                  {@const longTitle = title.length > 16}
-                  {@const tabRest = isGlass
+                  {const isActive = $derived(idx === pane.config.activeTabIndex)}
+                  {const isCollapsed = $derived(collapseAllTabs || (collapseInactiveTabs && (!isActive || collapseActiveTab)))}
+                  {const title = $derived(resolveViewTitle(viewTitles, tabId))}
+                  {const longTitle = $derived(title.length > 16)}
+                  {const tabRest = $derived(isGlass
                     ? `bg-transparent border-[${HL_GLASS.borderSubtle}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-                    : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}
-                  {@const favicon = viewFavicon(tabId)}
-                  {@const isDraggingThis = isNestedTabDragging(tabId)}
-                  {@const enterEntry = nestedEntering.get(pane.id + ':' + tabId)}
-                  {@const isEntering = Boolean(enterEntry)}
-                  {@const enterEased = enterEntry ? (enterEntry.eased ?? 0) : 1}
-                  {@const enterScale = TAB_ENTER_SCALE + (1 - TAB_ENTER_SCALE) * enterEased}
-                  {@const enterTx = -TAB_ENTER_OFFSET_PX + TAB_ENTER_OFFSET_PX * enterEased}
-                  {@const flipDx = tabFlipDx.get(pane.id + ':' + tabId) ?? 0}
-                  {@const fadePct = isEntering ? Math.round(enterEased * 100) : isDraggingThis ? Math.round(TAB_PILL_DRAG_OPACITY * 100) : 100}
-                  {@const tabTransform = isEntering
+                    : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65')}
+                  {const favicon = $derived(resolveViewFavicon(viewFavicons, tabId))}
+                  {const isDraggingThis = $derived(isNestedTabDragging(tabId))}
+                  {const enterEntry = $derived(nestedEntering.get(pane.id + ':' + tabId))}
+                  {const isEntering = $derived(Boolean(enterEntry))}
+                  {const enterEased = $derived(enterEntry ? (enterEntry.eased ?? 0) : 1)}
+                  {const enterScale = $derived(TAB_ENTER_SCALE + (1 - TAB_ENTER_SCALE) * enterEased)}
+                  {const enterTx = $derived(-TAB_ENTER_OFFSET_PX + TAB_ENTER_OFFSET_PX * enterEased)}
+                  {const flipDx = $derived(tabFlipDx.get(pane.id + ':' + tabId) ?? 0)}
+                  {const fadePct = $derived(isEntering ? Math.round(enterEased * 100) : isDraggingThis ? Math.round(TAB_PILL_DRAG_OPACITY * 100) : 100)}
+                  {const tabTransform = $derived(isEntering
                     ? `translate-x-[${enterTx.toFixed(2)}px] zoom-[${enterScale.toFixed(3)}]`
                     : flipDx !== 0
                       ? `translate-x-[${flipDx}px]`
-                      : `transition duration-${effectiveHoverMs} ease-out`}
+                      : `transition duration-${effectiveHoverMs} ease-out`)}
                   <box
                     {@attach attachTab(pane.id, tabId)}
                     objectName={`group-tab-${tabId}`}
@@ -2270,7 +1522,7 @@ Component {
                     {#if favicon}
                       <image objectName={`group-tab-favicon-${tabId}`} src={favicon} class="w-3 h-3 shrink-0 object-contain" />
                     {:else}
-                      <icon name={viewIcon(tabId)} class={`w-3 h-3 shrink-0 text-[${groupLayouts[tabId] ? 'var(--hl-tone-success)' : 'var(--hl-accent)'}]`} />
+                      <icon name={resolveViewIcon(viewIcons, tabId)} class={`w-3 h-3 shrink-0 text-[${groupLayouts[tabId] ? 'var(--hl-tone-success)' : 'var(--hl-accent)'}]`} />
                     {/if}
                     {#if !isCollapsed}
                       <text
@@ -2295,14 +1547,14 @@ Component {
               objectName={`group-scroll-left-${pane.id}`}
               aria-label="Scroll nested tabs left"
               class={`group absolute z-2 left-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${nov && nov.leftCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-              onclick={() => scrollTabsStep(pane, -1)}>
+              onclick={() => { const t = nextStepScrollTarget(nestedOverflow.get(pane.id), -1); if (t != null) animateNestedScroll(pane.id, t) }}>
               <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`} />
             </button>
             <button
               objectName={`group-scroll-right-${pane.id}`}
               aria-label="Scroll nested tabs right"
               class={`group absolute z-2 right-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${nov && nov.rightCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-              onclick={() => scrollTabsStep(pane, 1)}>
+              onclick={() => { const t = nextStepScrollTarget(nestedOverflow.get(pane.id), 1); if (t != null) animateNestedScroll(pane.id, t) }}>
               <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`} />
             </button>
           </box>
@@ -2367,7 +1619,7 @@ Component {
             {material}
             onAction={(actionId) => { if (activeTabId) onToolbarAction?.(activeTabId, actionId) }}
             onNavigate={(url) => { if (activeTabId) onToolbarNavigate?.(activeTabId, url) }}
-            onToggleSidebar={(side) => togglePaneSidebar(pane, side)} />
+            onToggleSidebar={(side) => chrome.toggleSidebar(pane, side)} />
         {/if}
       </box>
     </box>
@@ -2375,9 +1627,9 @@ Component {
 
   <!-- Nested group views (recursive chrome; leaf ViewCards render in the outer stage layer for m:1) -->
   {#each viewEntries as entry (entry.viewId)}
-    {@const r = entry.rect}
-    {@const slide = tabSlides.get(entry.pane.id)}
-    {@const isOutgoingView = Boolean(slide && slide.fromViewId === entry.viewId && slide.toViewId !== entry.viewId)}
+    {const r = $derived(entry.rect)}
+    {const slide = $derived(tabSlides.get(entry.pane.id))}
+    {const isOutgoingView = $derived(Boolean(slide && slide.fromViewId === entry.viewId && slide.toViewId !== entry.viewId))}
     {#if groupLayouts[entry.viewId]}
       <box
         objectName={`group-view-${entry.viewId}`}
@@ -2438,8 +1690,8 @@ Component {
 
   <!-- Nested resizers -->
   {#each solved.resizers as rz (rz.id)}
-    {@const isActive = activeResizerId === rz.id}
-    {@const isHoriz = rz.direction === 'horizontal'}
+    {const isActive = $derived(resizer.activeResizerId === rz.id)}
+    {const isHoriz = $derived(rz.direction === 'horizontal')}
     <box
       objectName={`group-resizer-${rz.id}`}
       role="separator"
@@ -2451,19 +1703,19 @@ Component {
       width={rz.w}
       height={rz.h}
       class={`group absolute flex items-center justify-center bg-transparent ${isHoriz ? 'cursor-col-resize' : 'cursor-row-resize'}`}
-      onpointerdown={(ev) => onResizerDown(ev, rz)}
-      onpointermove={(ev) => onResizerMove(ev, rz)}
-      onpointerup={onResizerUp}
-      onpointercancel={onResizerUp}
-      ondblclick={() => onResizerDoubleClick(rz)}
-      onkeydown={(ev) => onResizerKeyDown(ev, rz)}>
+      onpointerdown={(ev) => resizer.onResizerDown(ev, rz)}
+      onpointermove={(ev) => resizer.onResizerMove(ev, rz)}
+      onpointerup={resizer.onResizerUp}
+      onpointercancel={resizer.onResizerUp}
+      ondblclick={() => resizer.onResizerDoubleClick(rz)}
+      onkeydown={(ev) => resizer.onResizerKeyDown(ev, rz)}>
       <box class={`rounded-full bg-[var(--hl-accent)] ${isHoriz ? `w-0.5 ${gripHClass}` : `h-0.5 ${gripWClass}`} ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
     </box>
   {/each}
 
   <!-- Nested junctions: both axes resize where 3+ nested panes meet -->
   {#each junctions as j (j.id)}
-    {@const isActive = activeJunctionId === j.id}
+    {const isActive = $derived(resizer.activeJunctionId === j.id)}
     <box
       objectName={`group-junction-${j.id}`}
       role="separator"
@@ -2474,19 +1726,19 @@ Component {
       width={j.w}
       height={j.h}
       class="group absolute z-2 flex items-center justify-center bg-transparent cursor-move"
-      onpointerdown={(ev) => onJunctionDown(ev, j)}
-      onpointermove={(ev) => onJunctionMove(ev, j)}
-      onpointerup={onJunctionUp}
-      onpointercancel={onJunctionUp}
-      ondblclick={() => onJunctionDoubleClick(j)}
-      onkeydown={(ev) => onJunctionKeyDown(ev, j)}>
+      onpointerdown={(ev) => resizer.onJunctionDown(ev, j)}
+      onpointermove={(ev) => resizer.onJunctionMove(ev, j)}
+      onpointerup={resizer.onJunctionUp}
+      onpointercancel={resizer.onJunctionUp}
+      ondblclick={() => resizer.onJunctionDoubleClick(j)}
+      onkeydown={(ev) => resizer.onJunctionKeyDown(ev, j)}>
       <box class={`w-1.5 h-1.5 rounded-full bg-[var(--hl-accent)] ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
     </box>
   {/each}
 
   <!-- Closing tab clones (group-root overlay survives nested pane removal) -->
   {#each tabExitClones as c (c.key)}
-    {@const ce = c.eased ?? 0}
+    {const ce = $derived(c.eased ?? 0)}
     <box
       objectName={`group-exit-clone-${c.tabId}`}
       x={c.rootX}
@@ -2500,21 +1752,21 @@ Component {
 
   <!-- Nested pane actions menu -->
   {#if menuPane}
-    {@const mp = menuPane}
-    {@const menuActiveId = mp ? mp.config.tabs[mp.config.activeTabIndex] : null}
-    {@const canH = mp ? canSplit(mp, 'right') : false}
-    {@const canV = mp ? canSplit(mp, 'bottom') : false}
-    {@const paneFullscreen = paneFullscreenActive(config)}
-    {@const menuRows = 6 + (onNewGroupTab ? 1 : 0)}
-    {@const menuH = menuRows * 28 + 9 + 10}
-    {@const menuX = mp
+    {const mp = $derived(menuPane)}
+    {const menuActiveId = $derived(mp ? mp.config.tabs[mp.config.activeTabIndex] : null)}
+    {const canH = $derived(mp ? canSplit(mp, 'right') : false)}
+    {const canV = $derived(mp ? canSplit(mp, 'bottom') : false)}
+    {const paneFullscreen = $derived(paneFullscreenActive(config))}
+    {const menuRows = $derived(6 + (onNewGroupTab ? 1 : 0))}
+    {const menuH = $derived(menuRows * 28 + 9 + 10)}
+    {const menuX = $derived(mp
       ? Math.max(4, Math.min(mp.x + mp.w - 7 - PANE_MENU_WIDTH, width - PANE_MENU_WIDTH - 4))
-      : 0}
-    {@const menuTabH = mp ? animatedTabbarHeight(mp) : 0}
-    {@const menuY = mp
+      : 0)}
+    {const menuTabH = $derived(mp ? chrome.tabbarHeight(mp) : 0)}
+    {const menuY = $derived(mp
       ? Math.max(4, Math.min(mp.y + menuTabH + 11, height - menuH - 4))
-      : 0}
-    {@const rootRect = rootNode ? getRect(rootNode) : { x: 0, y: 0 }}
+      : 0)}
+    {const rootRect = $derived(rootNode ? getRect(rootNode) : { x: 0, y: 0 })}
     <portal>
       <box
         objectName="group-pane-menu"

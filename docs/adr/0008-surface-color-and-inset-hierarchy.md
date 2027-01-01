@@ -87,3 +87,11 @@ The base layer (`L0`, `.demo-root` / `.demo-frame`) is always the darkest on-the
 - **Lighter active tab (`--hl-tab-active-bg`):** Active tabs step lighter than the `L3` pane content card across solid, inset-layers, light, and glass modes.
 - **Overlaid overflow counters:** `< N` and `N >` render `position: absolute` inside `.horizon-layout-tabgroup__tabs-viewport` directly over the scrolling tabs (zero tab-row shift on enter/exit) with eased `mask-image` fades and directional drop shadows; `scrollTabs()` and `scrollTabIntoContainer()` offset bounds by the counter width so scrolled tabs land fully clear of the pill.
 - **Vertical empty pane launcher:** `EmptyPane.svelte` stacks actions vertically (`grid-template-columns: 1fr`, `max-width: 16rem`) at all container widths.
+
+### 2026-12-30: Pane view toolbars sit between body and pane
+
+Horizon Stage view toolbars no longer reuse `--hl-tab-active-bg`. They paint `--hl-toolbar-bg`, the midpoint of `--hl-layer-0` (body) and `--hl-layer-2` (pane card). In frosted glass the same role is half the pane `L2` white-alpha, so the strip stays darker than the active tab and the content well. Active tabs keep `--hl-tab-active-bg`.
+
+### 2026-12-30: Light scheme uses a light solid bed
+
+The default solid wallpaper (`black`) follows the active scheme. Dark keeps `solid-black.png`. Light uses `solid-light.png`, the Turtle light `L0` `#ebebeb`, so white-alpha glass sits on a light bed and gutters stay on the ladder. Photo wallpapers stay as chosen. The system-theme light ladder also climbs in luminance (`L0` toward black, front layers toward white) instead of mixing higher layers toward the dark foreground. Light glass panes composite near white on that bed, so the light glass toolbar uses the opaque solid toolbar fill (`#f0f0f0`) rather than a lower white-alpha, which would disappear into the well.

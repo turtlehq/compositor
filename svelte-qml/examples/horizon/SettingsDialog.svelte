@@ -5,7 +5,9 @@
   // (popover/card/foreground/muted/border/accent...) plus HL accent tokens.
   import { pointOf, releasePointerCapture, setPointerCapture } from '#platform'
   import { Dialog, Select } from '../../src/bits/index.js'
-  import { Input, Switch, Textarea } from '../../src/ui/index.js'
+  import Input from '../../src/ui/Input.svelte'
+  import Switch from '../../src/ui/Switch.svelte'
+  import Textarea from '../../src/ui/Textarea.svelte'
   import GlassPlate from './GlassPlate.svelte'
   import { applySettingsJson, snapshotSettings } from './settings-json.js'
   import { SETTINGS_BRAND, SETTINGS_SECTIONS, sectionGroups } from './settings-schema.js'
@@ -335,7 +337,7 @@
               {#each SECTION_GROUPS as group, gi (group)}
                 <text class={`px-2 text-[12px] leading-[18px] text-muted-foreground ${gi === 0 ? 'mt-1 mb-1' : 'mt-3.5 mb-1'}`}>{group}</text>
                 {#each SECTIONS.filter((entry) => entry.group === group) as section (section.id)}
-                  {@const active = viewMode === 'ui' && activeSection === section.id}
+                  {const active = $derived(viewMode === 'ui' && activeSection === section.id)}
                   <button
                     objectName={`settings-nav-${section.id}`}
                     aria-current={active ? 'page' : undefined}

@@ -44,3 +44,16 @@ build:
 
 lint:
     pnpm lint
+
+# Empirical agent ergonomics & static ratchets
+agent-metrics *args:
+    node scripts/agent-telemetry.mjs {{args}}
+
+verify-static *args:
+    cd "{{justfile_directory()}}/svelte-qml" && node scripts/verify-static.mjs {{args}}
+
+horizon-inspect *args:
+    cd "{{justfile_directory()}}/svelte-qml" && node scripts/horizon-inspect.mjs {{args}}
+
+impact *args:
+    node scripts/horizon-impact.mjs {{args}}

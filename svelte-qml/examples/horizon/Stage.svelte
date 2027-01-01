@@ -27,7 +27,6 @@
     retireFrame,
     TAB_FLIP_THRESHOLD_PX,
     TAB_CLOSE_CLEANUP_GRACE_MS,
-    TAB_PILL_FOLLOW_GRACE_MS,
     TAB_CLOSE_SCALE_DELTA,
     TAB_ENTER_SCALE,
     TAB_ENTER_OFFSET_PX,
@@ -53,10 +52,7 @@
     computeLayoutRects,
     ensureTabGroupIds,
     isPaneGrouped,
-    equalizeSplitRatio,
     inferPaneEntrySide,
-    nudgeSplitRatio,
-    PANE_KEYBOARD_NUDGE_STEP,
     pointerToSplitRatio,
     resolveEffectiveMotion,
     toggleMaximizedView,
@@ -78,24 +74,29 @@
   import ViewSidebar from './ViewSidebar.svelte'
   import ViewToolbar from './ViewToolbar.svelte'
   import {
-    activeTabIdForPane,
-    hasChromeForPane,
     sidebarLayout,
     sidebarOpenKey,
     sidebarSpecsForPane,
-    toolbarForPane,
     toolbarHeightForPane
   } from './toolbars.js'
+  import { createPaneChromeController } from './pane-chrome-controller.svelte.js'
+  import {
+    TAB_COUNTER_PAD,
+    maskAlphaColor,
+    measurePaneTabLayout,
+    overflowCountsFor,
+    computeRevealScroll,
+    nextStepScrollTarget
+  } from './tab-strip-layout.js'
   import { groupDragPayload, isInvalidGroupTarget, moveGroupInConfig } from './group-drag.js'
   import { effectivePaneRoot, paneFullscreenActive } from './pane-fullscreen.js'
   import GroupContent from './GroupContent.svelte'
   import { HL, HL_GLASS, HORIZON_METRICS, MOTION } from './palette.js'
-  import {
-    applyJunctionResize,
-    computeResizeJunctions,
-    equalizeJunction,
-    nudgeJunction
-  } from './junctions.js'
+  import { computeResizeJunctions } from './junctions.js'
+  import { createClock } from './clock-helpers.js'
+  import { resolveViewTitle, resolveViewIcon, resolveViewFavicon } from './view-meta.js'
+  import { createResizeController } from './resize-controller.svelte.js'
+  import { createTabPillController } from './tab-pill-controller.svelte.js'
   import {
     canInsertPaneAtGutter,
     INSERT_DWELL_MS,
@@ -169,26 +170,19 @@
   } = $props()
 
   // Optional virtual clock (deterministic keyframe capture); browser/Qt default to real time.
-  const nowMs = () => (clock && typeof clock.now === 'function' ? clock.now() : Date.now())
-  const requestFrame = (cb) =>
-    clock && typeof clock.requestAnimationFrame === 'function'
-      ? clock.requestAnimationFrame(cb)
-      : requestAnimationFrame(cb)
-  const cancelFrame = (id) =>
-    clock && typeof clock.cancelAnimationFrame === 'function'
-      ? clock.cancelAnimationFrame(id)
-      : cancelAnimationFrame(id)
-  const clockSetTimeout = (fn, ms) =>
-    clock && typeof clock.setTimeout === 'function' ? clock.setTimeout(fn, ms) : setTimeout(fn, ms)
-  const clockClearTimeout = (id) =>
-    clock && typeof clock.clearTimeout === 'function' ? clock.clearTimeout(id) : clearTimeout(id)
+  const {
+    nowMs,
+    requestFrame,
+    cancelFrame,
+    setTimeout: clockSetTimeout,
+    clearTimeout: clockClearTimeout,
+    scheduleTimer,
+    cancelTimer,
+    clearTimers
+  } = createClock(() => clock)
 
   let stageNode = null
   let stageSize = $state({ width: 1024, height: 620 })
-  let activeResizerId = $state(null)
-  let resizeState = null
-  let activeJunctionId = $state(null)
-  let junctionState = null
   let dwellPending = null
   let dwellTimerId = 0
   let hoverDwell = $state(null)
@@ -239,7 +233,6 @@
   const groupNodeRegistry = { tabStripNodes, tabNodes }
 
   // Tab-strip overflow: paneId -> { scrollX, leftCount, rightCount, viewportW, contentW, maxScroll, tabs }
-  const TAB_COUNTER_PAD = 42
   let overflowByPane = $state(new Map())
   let pendingRevealPanes = new Set()
   let overflowBootstrapped = false
@@ -263,38 +256,36 @@
   let reflowRaf = 0
   let reflowLastTs = 0
   let ghostRaf = 0
-  let pillRaf = 0
   let flipRaf = 0
   let shakeRaf = 0
   let scrollRaf = 0
   let enterRaf = 0
   let closeRaf = 0
   let retireRaf = 0
-  let pillFollowUntil = 0
-  let toolbarRaf = 0
-  let toolbarInitialized = false
-  // Pane id -> animated chrome presence { progress, from, to, startedAt, durationMs, curveName, toolbar, leftSidebar, rightSidebar, toolbarHeight }
-  let toolbarPresence = $state(new Map())
-  let tabbarRaf = 0
-  let tabbarInitialized = false
-  // Pane id -> animated tab-bar presence { progress, from, to, startedAt, durationMs, curveName, baseHeight }
-  let tabbarPresence = $state(new Map())
-  let sidebarRaf = 0
-  let sidebarInitialized = false
-  // paneId:side -> animated sidebar presence { progress, from, to, descriptor }
-  let sidebarPresence = $state(new Map())
   // paneId:viewId:side -> open override
   let sidebarOpenState = $state(new Map())
+  const chrome = createPaneChromeController({
+    getViewToolbars: () => viewToolbars,
+    getViewSidebars: () => viewSidebars,
+    getToolbarHeight: () => toolbarHeight,
+    getTabBarHeight: () => tabBarHeight,
+    getMetrics: () => ({ panePadding, borderWidth, headerGap, gap }),
+    getKeyPrefix: () => 'root:',
+    getOpenMap: () => sidebarOpenState,
+    setOpenMap: (next) => { sidebarOpenState = next },
+    onSidebarToggle: (viewId, side, next, paneId) => onSidebarToggle?.(viewId, side, next, paneId),
+    nowMs,
+    requestFrame,
+    cancelFrame
+  })
   // Nested GroupContent panes share their open flags with the stage so leaf
   // view hosts are placed beside open sidebar cards.
   let groupSidebarOpen = $state(new Map())
   // groupId:paneId:side -> animated sidebar presence emitted by GroupContent
   let groupSidebarPresence = $state(new Map())
   const tabWheelPending = new Map()
-  const pendingTimers = new Set()
   const livePaneSprings = new Map() // paneId -> SpringRectState
   const liveViewSprings = new Map() // viewId -> SpringRectState
-  const pillTweens = new Map() // paneId -> { from, startedAt }
 
   let reflowPanes = $state(new Map()) // paneId -> ClippedReflowBox
   let reflowViews = $state(new Map()) // viewId -> ClippedReflowBox
@@ -306,7 +297,46 @@
   let shakeState = $state(null) // { paneId, dx } | null
 
   // Active tab pill rects in tabbar-local coords: paneId -> Rect
-  let pillRects = $state(new Map())
+  const pills = createTabPillController({
+    getPaneList: () => solved.paneList,
+    measureActiveRect: (pane) => measureActiveTabLocalRect(pane),
+    getTabMotion: () => tabMotion,
+    getCollapseInactiveTabs: () => collapseInactiveTabs,
+    shouldSnapExtra: () => livePaneSprings.size > 0,
+    nowMs,
+    requestFrame,
+    cancelFrame
+  })
+  const resizer = createResizeController({
+    getRootNode: () => stageNode,
+    getGap: () => gap,
+    onBeforeDown: () => {
+      disarmDwell()
+      menuPaneId = null
+    },
+    onHoverMove: (ev, rz) => {
+      if (resizer.isJunctionActive || dragState || !onInsertPaneAtGutter) return
+      const key = `pane:${rz.id}`
+      if (hoverDwell?.key === key) return
+      const point = pointInStage(ev)
+      if (!point) return
+      armDwell(key, point, { kind: 'pane', resizerId: rz.id })
+    },
+    onHoverLeave: (rz) => {
+      cancelDwellKey(`pane:${rz.id}`)
+    },
+    onLiveResize: () => {
+      pills.suppressNextGlide()
+      bumpConfig()
+    },
+    onEqualize: () => {
+      captureBefore('pointer')
+      bumpConfig()
+    },
+    onPointerEnd: () => {
+      pills.snapAll()
+    }
+  })
   // Sibling tab FLIP horizontal offsets (px): "paneId:tabId" -> number
   let tabFlipDx = $state(new Map())
   // Newly added tabs: tabId -> { startedAt, durationMs, curveName, eased }
@@ -324,12 +354,10 @@
 
   let cloneSeq = 0
   let pendingBefore = $state(null) // snapshot captured right before a mutation (read on frame 0!)
-  let suppressPillGlide = false
 
   function clearDwellTimer() {
     if (!dwellTimerId) return
-    clockClearTimeout(dwellTimerId)
-    pendingTimers.delete(dwellTimerId)
+    cancelTimer(dwellTimerId)
     dwellTimerId = 0
   }
 
@@ -371,11 +399,10 @@
     const entry = { key, anchorX: point.x, anchorY: point.y, ...target }
     dwellPending = entry
     let id = 0
-    id = clockSetTimeout(() => {
-      pendingTimers.delete(id)
+    id = scheduleTimer(() => {
       if (dwellTimerId === id) dwellTimerId = 0
       if (dwellPending !== entry) return
-      if (resizeState || junctionState || dragState?.active) {
+      if (resizer.isAnyActive || dragState?.active) {
         dwellPending = null
         return
       }
@@ -397,16 +424,6 @@
       hoverDwell = { ...entry }
     }, INSERT_DWELL_MS)
     dwellTimerId = id
-    pendingTimers.add(id)
-  }
-
-  function scheduleTimer(fn, ms) {
-    const id = clockSetTimeout(() => {
-      pendingTimers.delete(id)
-      fn()
-    }, ms)
-    pendingTimers.add(id)
-    return id
   }
 
   function stopAllAnimations() {
@@ -419,10 +436,7 @@
       cancelFrame(ghostRaf)
       ghostRaf = 0
     }
-    if (pillRaf) {
-      cancelFrame(pillRaf)
-      pillRaf = 0
-    }
+    pills.cancel()
     if (flipRaf) {
       cancelFrame(flipRaf)
       flipRaf = 0
@@ -447,24 +461,11 @@
       cancelFrame(retireRaf)
       retireRaf = 0
     }
-    if (toolbarRaf) {
-      cancelFrame(toolbarRaf)
-      toolbarRaf = 0
-    }
-    if (tabbarRaf) {
-      cancelFrame(tabbarRaf)
-      tabbarRaf = 0
-    }
-    if (sidebarRaf) {
-      cancelFrame(sidebarRaf)
-      sidebarRaf = 0
-    }
+    chrome.cancel()
     reflowLastTs = 0
     livePaneSprings.clear()
     liveViewSprings.clear()
-    pillTweens.clear()
-    for (const id of [...pendingTimers]) clockClearTimeout(id)
-    pendingTimers.clear()
+    clearTimers()
     reflowPanes = new Map()
     reflowViews = new Map()
     enteringPanes = new Set()
@@ -473,7 +474,6 @@
     tabFlipDx = new Map()
     enteringTabs = new Map()
     tabSlideTrack.stop()
-    pillFollowUntil = 0
     shakeState = null
   }
 
@@ -504,7 +504,7 @@
         if (dragState?.active && dragState.hover?.ghostRect) {
           ghostPos = { ...dragState.hover.ghostRect }
         }
-        snapAllActivePills()
+        pills.snapAll()
       })
     }
   })
@@ -517,7 +517,7 @@
         const snapWidth = shouldSnapLayout({ prevWidth: stageSize.width, nextWidth: sz.width })
         stageSize = { width: sz.width, height: sz.height }
         disarmDwell()
-        suppressPillGlide = true
+        pills.suppressNextGlide()
         if (snapWidth) tabFlipDx = new Map()
       }
     }
@@ -707,13 +707,6 @@
       }
       entry.comp?.destroy?.()
     } catch {}
-  }
-
-  function maskAlphaColor(a) {
-    const h = Math.round(Math.max(0, Math.min(1, a)) * 255)
-      .toString(16)
-      .padStart(2, '0')
-    return `#${h}ffffff`
   }
 
   function updateFadeMasks() {
@@ -920,7 +913,7 @@ Component {
       for (let t = 0; t < sp.config.tabs.length; t++) {
         const tid = sp.config.tabs[t]
         if (!groupLayouts[tid]) continue
-        walkGroup(tid, contentRect(sp), [], sp.id, tid === activeId, new Set())
+        walkGroup(tid, chrome.contentRect(sp), [], sp.id, tid === activeId, new Set())
       }
     }
     return out
@@ -1076,7 +1069,7 @@ Component {
       const sp = solved.paneList[i]
       const activeId = sp.config.tabs[sp.config.activeTabIndex]
       if (!activeId || !groupLayouts[activeId]) continue
-      walk(activeId, contentRect(sp), sp.id, [], new Set())
+      walk(activeId, chrome.contentRect(sp), sp.id, [], new Set())
     }
     return out
   })
@@ -1108,7 +1101,7 @@ Component {
       (onNewGroupTab ? 1 : 0)
     const height = menuRows * 28 + 2 * 9 + 10
     const x = Math.max(4, Math.min(mp.x + mp.w - 7 - PANE_MENU_WIDTH, stageSize.width - PANE_MENU_WIDTH - 4))
-    const tabH = animatedTabbarHeight(mp)
+    const tabH = chrome.tabbarHeight(mp)
     const y = Math.max(4, Math.min(mp.y + tabH + 11, stageSize.height - height - 4))
     return { x, y, width: PANE_MENU_WIDTH, height }
   }
@@ -1121,18 +1114,6 @@ Component {
     ev.preventDefault?.()
     ev.stopPropagation?.()
     onContextMenu?.({ ...info, scope: contextScope, x: ev.clientX ?? 0, y: ev.clientY ?? 0 })
-  }
-
-  function viewTitle(id) {
-    return viewTitles[id] ?? id
-  }
-
-  function viewIcon(id) {
-    return viewIcons[id] ?? 'file'
-  }
-
-  function viewFavicon(id) {
-    return viewFavicons[id] ?? ''
   }
 
   function handleClosePaneClick(pane) {
@@ -1158,100 +1139,6 @@ Component {
     onNewGroupTab(pane.id)
   }
 
-  function chromeRowForPane(pane) {
-    const id = activeTabIdForPane(pane)
-    const sideSpec = sidebarSpecsForPane(pane, viewSidebars)
-    return {
-      viewId: id,
-      toolbar: id && viewToolbars ? (viewToolbars[id] ?? null) : null,
-      leftSidebar: sideSpec.left,
-      rightSidebar: sideSpec.right,
-    }
-  }
-
-  function animatedToolbarHeight(pane) {
-    const entry = toolbarPresence.get(pane.id)
-    if (entry) return Math.max(0, entry.toolbarHeight * Math.max(0, Math.min(1, entry.progress)))
-    return toolbarHeightForPane(pane, viewToolbars, toolbarHeight, viewSidebars)
-  }
-
-  function animatedTabbarMetrics(pane) {
-    const entry = tabbarPresence.get(pane.id)
-    if (entry) {
-      const progress = Math.max(0, Math.min(1, entry.progress))
-      return { height: Math.max(0, entry.baseHeight * progress), progress }
-    }
-    const active = Number(tabBarHeight) > 0 && isPaneGrouped(pane?.config)
-    return { height: active ? Number(tabBarHeight) : 0, progress: active ? 1 : 0 }
-  }
-
-  function animatedTabbarHeight(pane) {
-    return animatedTabbarMetrics(pane).height
-  }
-
-  function contentOptsForPane(pane) {
-    return {
-      panePadding,
-      borderWidth,
-      tabBarHeight: animatedTabbarHeight(pane),
-      headerGap,
-      toolbarHeight: animatedToolbarHeight(pane),
-      toolbarSide: 'top',
-    }
-  }
-
-  function isPaneSidebarOpen(pane, side) {
-    const row = chromeRowForPane(pane)
-    const desc = side === 'left' ? row.leftSidebar : row.rightSidebar
-    if (!row.viewId || !desc) return false
-    const key = sidebarOpenKey(pane.id, row.viewId, side, 'root:')
-    return sidebarOpenState.has(key) ? Boolean(sidebarOpenState.get(key)) : Boolean(desc.defaultOpen)
-  }
-
-  function togglePaneSidebar(pane, side) {
-    const row = chromeRowForPane(pane)
-    const desc = side === 'left' ? row.leftSidebar : row.rightSidebar
-    if (!row.viewId || !desc) return
-    const key = sidebarOpenKey(pane.id, row.viewId, side, 'root:')
-    const current = sidebarOpenState.has(key) ? Boolean(sidebarOpenState.get(key)) : Boolean(desc.defaultOpen)
-    const next = !current
-    const map = new Map(sidebarOpenState)
-    map.set(key, next)
-    sidebarOpenState = map
-    onSidebarToggle?.(row.viewId, side, next, pane.id)
-  }
-
-  function animatedSidebarDescriptor(pane, side) {
-    const key = `${pane.id}:${side}`
-    const entry = sidebarPresence.get(key)
-    if (entry) {
-      if (entry.progress <= 0.001) return null
-      return { ...entry.descriptor, progress: entry.progress }
-    }
-    const row = chromeRowForPane(pane)
-    const desc = side === 'left' ? row.leftSidebar : row.rightSidebar
-    if (!desc) return null
-    return isPaneSidebarOpen(pane, side) ? { ...desc, progress: 1 } : null
-  }
-
-  function openSidebarSpecsForPane(pane) {
-    return {
-      left: animatedSidebarDescriptor(pane, 'left'),
-      right: animatedSidebarDescriptor(pane, 'right'),
-    }
-  }
-
-  function sidebarRectsForPane(pane) {
-    const base = contentRectForPane(pane, contentOptsForPane(pane))
-    const specs = openSidebarSpecsForPane(pane)
-    const layout = sidebarLayout(base, specs, gap)
-    return { ...layout, left: specs.left, right: specs.right }
-  }
-
-  function contentRect(pane) {
-    return sidebarRectsForPane(pane).content
-  }
-
   function groupAnimatedSidebarDescriptor(pane, groupId, side) {
     const spec = sidebarSpecsForPane(pane, viewSidebars)
     const desc = side === 'left' ? spec.left : spec.right
@@ -1267,7 +1154,7 @@ Component {
   }
 
   function groupPaneContentRect(pane, groupId) {
-    const base = contentRectForPane(pane, contentOptsForPane(pane))
+    const base = contentRectForPane(pane, chrome.contentOpts(pane))
     return sidebarLayout(
       base,
       {
@@ -1286,216 +1173,6 @@ Component {
     groupSidebarPresence = next
   }
 
-  function reconcileToolbarPresence(panes, { durationMs, curveName, snap }) {
-    const now = nowMs()
-    const next = new Map()
-    const seen = new Set()
-    let animating = false
-    const rowFor = (pane) => chromeRowForPane(pane)
-    for (let i = 0; i < panes.length; i++) {
-      const pane = panes[i]
-      seen.add(pane.id)
-      const row = rowFor(pane)
-      const present = Number(toolbarHeight) > 0 && hasChromeForPane(pane, viewToolbars, viewSidebars)
-      const baseHeight = Number(toolbarHeight) > 0 ? Number(toolbarHeight) : HORIZON_METRICS.toolbarHeight
-      const prev = toolbarPresence.get(pane.id)
-      if (!toolbarInitialized || !prev) {
-        if (present) {
-          next.set(pane.id, {
-            progress: 1,
-            from: 1,
-            to: 1,
-            startedAt: now,
-            durationMs: 0,
-            curveName,
-            toolbar: row.toolbar,
-            leftSidebar: row.leftSidebar,
-            rightSidebar: row.rightSidebar,
-            toolbarHeight: baseHeight,
-          })
-        }
-        continue
-      }
-      if (present) {
-        if (prev.to === 1) {
-          next.set(pane.id, {
-            ...prev,
-            toolbar: row.toolbar,
-            leftSidebar: row.leftSidebar,
-            rightSidebar: row.rightSidebar,
-            toolbarHeight: baseHeight,
-          })
-        } else if (snap) {
-          next.set(pane.id, {
-            ...prev,
-            progress: 1,
-            from: 1,
-            to: 1,
-            startedAt: now,
-            durationMs: 0,
-            toolbar: row.toolbar,
-            leftSidebar: row.leftSidebar,
-            rightSidebar: row.rightSidebar,
-            toolbarHeight: baseHeight,
-          })
-        } else {
-          animating = true
-          next.set(pane.id, {
-            ...prev,
-            from: Math.max(0, Math.min(1, prev.progress)),
-            to: 1,
-            startedAt: now,
-            durationMs,
-            curveName,
-            toolbar: row.toolbar,
-            leftSidebar: row.leftSidebar,
-            rightSidebar: row.rightSidebar,
-            toolbarHeight: baseHeight,
-          })
-        }
-      } else {
-        if (prev.to === 0) {
-          if (snap) continue
-          next.set(pane.id, prev)
-          if (prev.progress > 0) animating = true
-        } else if (prev.progress > 0 && !snap) {
-          animating = true
-          next.set(pane.id, {
-            ...prev,
-            from: Math.max(0, Math.min(1, prev.progress)),
-            to: 0,
-            startedAt: now,
-            durationMs,
-            curveName,
-          })
-        }
-      }
-    }
-    toolbarInitialized = true
-    toolbarPresence = next
-    if (animating && !toolbarRaf) toolbarRaf = requestFrame(stepToolbarPresence)
-  }
-
-  function stepToolbarPresence() {
-    toolbarRaf = 0
-    if (toolbarPresence.size === 0) return
-    const now = nowMs()
-    const next = new Map()
-    let animating = false
-    toolbarPresence.forEach((entry, paneId) => {
-      if (entry.from === entry.to || entry.durationMs <= 0) {
-        if (entry.to === 0) {
-          if (entry.durationMs > 0) next.set(paneId, { ...entry, progress: 0, from: 0 })
-          return
-        }
-        next.set(paneId, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const raw = Math.max(0, Math.min(1, (now - entry.startedAt) / entry.durationMs))
-      if (raw >= 1) {
-        if (entry.to === 0) {
-          next.set(paneId, { ...entry, progress: 0, from: 0 })
-          return
-        }
-        next.set(paneId, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const eased = curveByName(entry.curveName)(raw)
-      const progress = entry.from + (entry.to - entry.from) * eased
-      animating = true
-      next.set(paneId, { ...entry, progress })
-    })
-    toolbarPresence = next
-    if (animating) toolbarRaf = requestFrame(stepToolbarPresence)
-  }
-
-  function reconcileTabbarPresence(panes, { durationMs, curveName, snap }) {
-    const now = nowMs()
-    const next = new Map()
-    let animating = false
-    const activeHeight = Number(tabBarHeight) > 0 ? Number(tabBarHeight) : 0
-    for (let i = 0; i < panes.length; i++) {
-      const pane = panes[i]
-      const present = activeHeight > 0 && isPaneGrouped(pane.config)
-      const prev = tabbarPresence.get(pane.id)
-      const baseHeight = present ? activeHeight : prev?.baseHeight ?? (activeHeight || HORIZON_METRICS.tabBarHeight)
-      if (!tabbarInitialized || !prev) {
-        if (present) {
-          next.set(pane.id, { progress: 1, from: 1, to: 1, startedAt: now, durationMs: 0, curveName, baseHeight })
-        } else if (!snap) {
-          // Keep a zero-progress entry so a later show can animate open.
-          next.set(pane.id, { progress: 0, from: 0, to: 0, startedAt: now, durationMs: 0, curveName, baseHeight })
-        }
-        continue
-      }
-      if (present) {
-        if (prev.to === 1) {
-          next.set(pane.id, { ...prev, baseHeight })
-        } else if (snap) {
-          next.set(pane.id, { ...prev, progress: 1, from: 1, to: 1, startedAt: now, durationMs: 0, baseHeight })
-        } else {
-          animating = true
-          next.set(pane.id, {
-            ...prev,
-            from: Math.max(0, Math.min(1, prev.progress)),
-            to: 1,
-            startedAt: now,
-            durationMs,
-            curveName,
-            baseHeight,
-          })
-        }
-      } else if (prev.to === 0) {
-        if (snap) continue
-        next.set(pane.id, { ...prev, baseHeight })
-        if (prev.progress > 0) animating = true
-      } else if (snap) {
-        // Snap-hide: drop the presence entry and unmount the bar immediately.
-      } else if (prev.progress > 0) {
-        animating = true
-        next.set(pane.id, {
-          ...prev,
-          from: Math.max(0, Math.min(1, prev.progress)),
-          to: 0,
-          startedAt: now,
-          durationMs,
-          curveName,
-          baseHeight,
-        })
-      } else {
-        next.set(pane.id, { ...prev, baseHeight })
-      }
-    }
-    tabbarInitialized = true
-    tabbarPresence = next
-    if (animating && !tabbarRaf) tabbarRaf = requestFrame(stepTabbarPresence)
-  }
-
-  function stepTabbarPresence() {
-    tabbarRaf = 0
-    if (tabbarPresence.size === 0) return
-    const now = nowMs()
-    const next = new Map()
-    let animating = false
-    tabbarPresence.forEach((entry, paneId) => {
-      if (entry.from === entry.to || entry.durationMs <= 0) {
-        next.set(paneId, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const raw = Math.max(0, Math.min(1, (now - entry.startedAt) / entry.durationMs))
-      if (raw >= 1) {
-        next.set(paneId, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const eased = curveByName(entry.curveName)(raw)
-      const progress = entry.from + (entry.to - entry.from) * eased
-      animating = true
-      next.set(paneId, { ...entry, progress })
-    })
-    tabbarPresence = next
-    if (animating) tabbarRaf = requestFrame(stepTabbarPresence)
-  }
-
   $effect(() => {
     const panes = solved.paneList
     const durationMs = Number.isFinite(Number(motionCfg.tabGeometryMs)) ? Math.max(0, Number(motionCfg.tabGeometryMs)) : MOTION.tabGeometryMs
@@ -1506,109 +1183,8 @@ Component {
     viewSidebars
     toolbarHeight
     tabBarHeight
-    untrack(() => {
-      reconcileToolbarPresence(panes, { durationMs, curveName, snap })
-      reconcileTabbarPresence(panes, { durationMs, curveName, snap })
-    })
+    untrack(() => chrome.reconcileBars(panes, { durationMs, curveName, snap }))
   })
-
-  function reconcileSidebarPresence(panes, { durationMs, curveName, snap }) {
-    const now = nowMs()
-    const next = new Map()
-    let animating = false
-    const sides = ['left', 'right']
-    for (let i = 0; i < panes.length; i++) {
-      const pane = panes[i]
-      const row = chromeRowForPane(pane)
-      for (let s = 0; s < 2; s++) {
-        const side = sides[s]
-        const desc = side === 'left' ? row.leftSidebar : row.rightSidebar
-        const open = Boolean(row.viewId && desc && isPaneSidebarOpen(pane, side))
-        const key = `${pane.id}:${side}`
-        const prev = sidebarPresence.get(key)
-        if (!sidebarInitialized) {
-          if (open) next.set(key, { progress: 1, from: 1, to: 1, startedAt: now, durationMs: 0, curveName, descriptor: desc })
-          continue
-        }
-        if (open) {
-          if (!prev) {
-            if (snap) {
-              next.set(key, { progress: 1, from: 1, to: 1, startedAt: now, durationMs: 0, curveName, descriptor: desc })
-            } else {
-              animating = true
-              next.set(key, { progress: 0, from: 0, to: 1, startedAt: now, durationMs, curveName, descriptor: desc })
-            }
-          } else if (prev.to === 1) {
-            next.set(key, { ...prev, descriptor: desc })
-            if (prev.progress < 1 && prev.from !== prev.to) animating = true
-          } else if (snap) {
-            next.set(key, { ...prev, progress: 1, from: 1, to: 1, startedAt: now, durationMs: 0, curveName, descriptor: desc })
-          } else {
-            animating = true
-            next.set(key, {
-              ...prev,
-              from: Math.max(0, Math.min(1, prev.progress)),
-              to: 1,
-              startedAt: now,
-              durationMs,
-              curveName,
-              descriptor: desc,
-            })
-          }
-        } else if (prev) {
-          if (prev.to === 0) {
-            if (!snap) {
-              next.set(key, prev)
-              if (prev.progress > 0 && prev.from !== prev.to) animating = true
-            }
-          } else if (snap) {
-            // Drop the card immediately.
-          } else if (prev.progress > 0) {
-            animating = true
-            next.set(key, {
-              ...prev,
-              from: Math.max(0, Math.min(1, prev.progress)),
-              to: 0,
-              startedAt: now,
-              durationMs,
-              curveName,
-            })
-          }
-        }
-      }
-    }
-    sidebarInitialized = true
-    const presenceChanged = next.size !== 0 || sidebarPresence.size !== 0
-    if (presenceChanged) sidebarPresence = next
-    if (animating && !sidebarRaf) sidebarRaf = requestFrame(stepSidebarPresence)
-  }
-
-  function stepSidebarPresence() {
-    sidebarRaf = 0
-    if (sidebarPresence.size === 0) return
-    const now = nowMs()
-    const next = new Map()
-    let animating = false
-    sidebarPresence.forEach((entry, key) => {
-      if (entry.from === entry.to || entry.durationMs <= 0) {
-        if (entry.to === 0) return
-        next.set(key, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const raw = Math.max(0, Math.min(1, (now - entry.startedAt) / entry.durationMs))
-      if (raw >= 1) {
-        if (entry.to === 0) return
-        next.set(key, { ...entry, progress: entry.to, from: entry.to })
-        return
-      }
-      const eased = curveByName(entry.curveName)(raw)
-      const progress = entry.from + (entry.to - entry.from) * eased
-      animating = true
-      next.set(key, { ...entry, progress })
-    })
-    sidebarPresence = next
-    if (animating) sidebarRaf = requestFrame(stepSidebarPresence)
-  }
 
   $effect(() => {
     const panes = solved.paneList
@@ -1617,7 +1193,7 @@ Component {
     const snap = effectiveMotion !== 'full' || systemReduced || durationMs <= 0
     viewSidebars
     sidebarOpenState
-    untrack(() => reconcileSidebarPresence(panes, { durationMs, curveName, snap }))
+    untrack(() => chrome.reconcileSidebars(panes, { durationMs, curveName, snap }))
   })
 
   // The L3 body card surface. Used by the resting pane well and by the
@@ -1671,7 +1247,7 @@ Component {
           stageY: tr.y - stageRect.y,
           w: tr.width,
           h: tr.height,
-          title: viewTitle(tid),
+          title: resolveViewTitle(viewTitles, tid),
         })
       }
     }
@@ -1692,57 +1268,11 @@ Component {
       x: tr.x - sr.x - scrollX,
       y: 0,
       w: tr.width,
-      h: animatedTabbarHeight(pane),
+      h: chrome.tabbarHeight(pane),
     }
   }
 
   // ── Tab-strip overflow: measure, fade, counters, and scroll-into-view ──
-  function measurePaneTabLayout(pane) {
-    const vpNode = tabViewportNodes.get(pane.id)
-    if (!vpNode) return null
-    const vpRect = getRect(vpNode)
-    const viewportW = vpRect.width
-    if (viewportW <= 0) return null
-    const tabs = []
-    let x = 0
-    for (let i = 0; i < pane.config.tabs.length; i++) {
-      const tid = pane.config.tabs[i]
-      const tn = tabNodes.get(pane.id + ':' + tid)
-      if (!tn) continue
-      const w = getRect(tn).width
-      if (w <= 0) continue
-      tabs.push({ id: tid, left: x, right: x + w, w })
-      x += w + HORIZON_METRICS.tabGap
-    }
-    const contentW = tabs.length > 0 ? tabs[tabs.length - 1].right : 0
-    return { viewportW, contentW, tabs, maxScroll: Math.max(0, contentW - viewportW) }
-  }
-
-  function overflowCountsFor(tabs, viewportW, scrollX) {
-    let left = 0
-    let right = 0
-    for (let i = 0; i < tabs.length; i++) {
-      const t = tabs[i]
-      if (t.left < scrollX - 1) left++
-      if (t.right > scrollX + viewportW + 1) right++
-    }
-    return { left, right }
-  }
-
-  function computeRevealScroll(pane, m, scrollX) {
-    const active = m.tabs[pane.config.activeTabIndex]
-    if (!active) return scrollX
-    const counts = overflowCountsFor(m.tabs, m.viewportW, scrollX)
-    const padL = counts.left > 0 ? TAB_COUNTER_PAD : 0
-    const padR = counts.right > 0 ? TAB_COUNTER_PAD : 0
-    const viewLeft = scrollX + padL
-    const viewRight = scrollX + m.viewportW - padR
-    let next = scrollX
-    if (active.left < viewLeft) next = active.left - padL
-    else if (active.right > viewRight) next = active.right - m.viewportW + padR
-    return Math.max(0, Math.min(m.maxScroll, next))
-  }
-
   function refreshOverflow(revealIds) {
     if (!config?.root) return
     let next = overflowByPane
@@ -1750,7 +1280,7 @@ Component {
     const revealAnims = []
     for (let i = 0; i < solved.paneList.length; i++) {
       const pane = solved.paneList[i]
-      const m = measurePaneTabLayout(pane)
+      const m = measurePaneTabLayout(pane, tabViewportNodes, tabNodes, getRect, HORIZON_METRICS.tabGap)
       if (!m) continue
       seen.add(pane.id)
       const prev = overflowByPane.get(pane.id)
@@ -1815,13 +1345,11 @@ Component {
     }
     if (!pane) return
     const at = entry.tabs[pane.config.activeTabIndex]
-    const pill = pillRects.get(paneId)
+    const pill = pills.get(paneId)
     if (!at || !pill) return
     const nx = at.left - scrollX
     if (Math.abs(pill.x - nx) < 0.25 && Math.abs(pill.w - at.w) < 0.25) return
-    const next = new Map(pillRects)
-    next.set(paneId, { x: nx, y: 0, w: at.w, h: animatedTabbarHeight(pane) })
-    pillRects = next
+    pills.setSingle(paneId, { x: nx, y: 0, w: at.w, h: chrome.tabbarHeight(pane) })
   }
 
   function setPaneScroll(paneId, scrollX) {
@@ -1862,36 +1390,6 @@ Component {
     step()
   }
 
-  function scrollTabsStep(pane, dir) {
-    const entry = overflowByPane.get(pane.id)
-    if (!entry) return
-    const padL = entry.leftCount > 0 ? TAB_COUNTER_PAD : 0
-    const padR = entry.rightCount > 0 ? TAB_COUNTER_PAD : 0
-    let target = entry.scrollX
-    if (dir > 0) {
-      const viewRight = entry.scrollX + entry.viewportW - padR
-      for (let i = 0; i < entry.tabs.length; i++) {
-        const t = entry.tabs[i]
-        if (t.right > viewRight + 1) {
-          target = entry.scrollX + (t.right - viewRight)
-          break
-        }
-      }
-    } else {
-      const viewLeft = entry.scrollX + padL
-      for (let i = entry.tabs.length - 1; i >= 0; i--) {
-        const t = entry.tabs[i]
-        if (t.left < viewLeft - 1) {
-          target = entry.scrollX + (t.left - viewLeft)
-          break
-        }
-      }
-    }
-    animatePaneScroll(pane.id, target)
-  }
-
-
-
   function snapshotState(cause) {
     const panes = new Map()
     const paneTitles = new Map()
@@ -1902,10 +1400,10 @@ Component {
       const liveP = livePaneSprings.get(p.id)
       panes.set(p.id, liveP ? { x: liveP.x, y: liveP.y, w: liveP.w, h: liveP.h } : { x: p.x, y: p.y, w: p.w, h: p.h })
       const activeId = p.config.tabs[p.config.activeTabIndex]
-      paneTitles.set(p.id, activeId ? viewTitle(activeId) : p.id)
+      paneTitles.set(p.id, activeId ? resolveViewTitle(viewTitles, activeId) : p.id)
       if (activeId) {
         const liveV = liveViewSprings.get(activeId)
-        views.set(activeId, liveV ? { x: liveV.x, y: liveV.y, w: liveV.w, h: liveV.h } : contentRect(p))
+        views.set(activeId, liveV ? { x: liveV.x, y: liveV.y, w: liveV.w, h: liveV.h } : chrome.contentRect(p))
       }
       for (let t = 0; t < p.config.tabs.length; t++) allTabs.add(p.config.tabs[t])
     }
@@ -2248,7 +1746,7 @@ Component {
       const pane = solved.paneList[i]
       const activeId = pane.config.tabs[pane.config.activeTabIndex]
       if (!activeId || groupLayouts[activeId]) continue
-      const r = contentRect(pane)
+      const r = chrome.contentRect(pane)
       rects.push({ viewId: activeId, paneId: pane.id, x: r.x, y: r.y, width: r.w, height: r.h })
     }
     for (const [vid, nested] of nestedLeafViews) {
@@ -2325,7 +1823,7 @@ Component {
       if (!activeId) continue
       const vst = liveViewSprings.get(activeId)
       if (vst) {
-        const vBox = computeClippedReflowBox(vst, contentRect(pane), 0)
+        const vBox = computeClippedReflowBox(vst, chrome.contentRect(pane), 0)
         if (vBox.active) nextViews.set(activeId, vBox)
       }
     }
@@ -2384,7 +1882,7 @@ Component {
         }
       } else if (!prevPane && inSpec.enabled && before.panes.size > 0) {
         const side = inferPaneEntrySide(pane, before.panes)
-        const toView = contentRect(pane)
+        const toView = chrome.contentRect(pane)
         const viewFrom = computePaneEntryFromRect(toView, side, inSpec.minRatio)
         liveViewSprings.set(activeId, createSpringRectState(viewFrom))
       }
@@ -2432,7 +1930,7 @@ Component {
         if (!activeId) continue
         const vst = liveViewSprings.get(activeId)
         if (vst) {
-          const vRes = stepSpringRect(vst, contentRect(pane), dt, springParams)
+          const vRes = stepSpringRect(vst, chrome.contentRect(pane), dt, springParams)
           if (vRes.settled) liveViewSprings.delete(activeId)
           else liveViewSprings.set(activeId, vRes.state)
         }
@@ -2641,149 +2139,6 @@ Component {
     step()
   }
 
-  // ── Interruptible duration-based active-tab pill (tabDurMs Snappy) ──
-  function snapAllActivePills() {
-    if (pillRaf) {
-      cancelFrame(pillRaf)
-      pillRaf = 0
-    }
-    pillTweens.clear()
-    pillFollowUntil = 0
-    const next = new Map()
-    for (let i = 0; i < solved.paneList.length; i++) {
-      const pane = solved.paneList[i]
-      const rect = measureActiveTabLocalRect(pane)
-      if (rect) next.set(pane.id, rect)
-    }
-    pillRects = next
-  }
-
-  function animateActivePills(cause) {
-    const targets = new Map()
-    for (let i = 0; i < solved.paneList.length; i++) {
-      const pane = solved.paneList[i]
-      const rect = measureActiveTabLocalRect(pane)
-      if (rect) targets.set(pane.id, rect)
-    }
-    const snapNow = suppressPillGlide || tabMotion.snap || livePaneSprings.size > 0 || pillRects.size === 0
-    if (snapNow) {
-      suppressPillGlide = false
-      if (pillRaf) {
-        cancelFrame(pillRaf)
-        pillRaf = 0
-      }
-      pillTweens.clear()
-      pillFollowUntil = 0
-      pillRects = targets
-      return
-    }
-
-    const nextImmediate = new Map(pillRects)
-    const startedAt = nowMs()
-    const dur = Math.max(1, tabMotion.durationMs)
-    const curve = tabMotion.curve
-    if (collapseInactiveTabs) pillFollowUntil = startedAt + tabMotion.durationMs + TAB_PILL_FOLLOW_GRACE_MS
-    else pillFollowUntil = 0
-    targets.forEach((t, paneId) => {
-      const prev = pillRects.get(paneId)
-      if (!prev) {
-        pillTweens.delete(paneId)
-        nextImmediate.set(paneId, t)
-        return
-      }
-      if (
-        Math.abs(prev.x - t.x) > 0.5 ||
-        Math.abs(prev.w - t.w) > 0.5 ||
-        Math.abs(prev.y - t.y) > 0.5 ||
-        Math.abs(prev.h - t.h) > 0.5
-      ) {
-        pillTweens.set(paneId, { from: { ...prev }, startedAt })
-      } else {
-        pillTweens.delete(paneId)
-        nextImmediate.set(paneId, t)
-      }
-    })
-    for (const id of [...pillTweens.keys()]) {
-      if (!targets.has(id)) pillTweens.delete(id)
-    }
-    if (pillTweens.size === 0) {
-      pillRects = targets
-      if (pillFollowUntil > 0) {
-        if (!pillRaf) pillRaf = requestFrame(followStep)
-        return
-      }
-      return
-    }
-    pillRects = nextImmediate
-
-    function curTargetsNow() {
-      const cur = new Map()
-      for (let i = 0; i < solved.paneList.length; i++) {
-        const pane = solved.paneList[i]
-        const rect = measureActiveTabLocalRect(pane)
-        if (rect) cur.set(pane.id, rect)
-      }
-      return cur
-    }
-
-    const step = () => {
-      pillRaf = 0
-      const now = nowMs()
-      const curTargets = curTargetsNow()
-      const next = new Map()
-      curTargets.forEach((t, paneId) => {
-        const tw = pillTweens.get(paneId)
-        if (!tw) {
-          next.set(paneId, t)
-          return
-        }
-        const raw = Math.min(1, (now - tw.startedAt) / dur)
-        if (raw >= 1) {
-          pillTweens.delete(paneId)
-          next.set(paneId, t)
-        } else {
-          const eased = curve(raw)
-          next.set(paneId, {
-            x: tw.from.x + (t.x - tw.from.x) * eased,
-            y: tw.from.y + (t.y - tw.from.y) * eased,
-            w: tw.from.w + (t.w - tw.from.w) * eased,
-            h: tw.from.h + (t.h - tw.from.h) * eased,
-          })
-        }
-      })
-      for (const id of [...pillTweens.keys()]) {
-        if (!curTargets.has(id)) pillTweens.delete(id)
-      }
-      pillRects = next
-      if (pillTweens.size === 0) {
-        if (collapseInactiveTabs && now < pillFollowUntil) {
-          pillRaf = requestFrame(followStep)
-          return
-        }
-        pillRaf = 0
-        return
-      }
-      pillRaf = requestFrame(step)
-    }
-
-    function followStep() {
-      pillRaf = 0
-      const now = nowMs()
-      const curTargets = curTargetsNow()
-      if (pillTweens.size === 0) {
-        pillRects = curTargets
-        if (collapseInactiveTabs && now < pillFollowUntil) {
-          pillRaf = requestFrame(followStep)
-        }
-        return
-      }
-      // Active tween still running: reuse the tween stepper next frame.
-      pillRaf = requestFrame(step)
-    }
-
-    if (!pillRaf) pillRaf = requestFrame(step)
-  }
-
   // ── Blocked min-size split red-border shake (280ms translate + 360ms ring) ──
   function triggerPaneShake(paneId) {
     if (shakeRaf) {
@@ -2971,25 +2326,25 @@ Component {
         pendingBefore = null
         scheduleTimer(() => {
           if (tabsChanged) startTabFlipAnimation(before.tabLefts, before.cause)
-          animateActivePills(before.cause)
+          pills.animate(before.cause)
         }, 0)
       })
-    } else if (!resizeState) {
+    } else if (!resizer.isResizing) {
       untrack(() => {
         scheduleTimer(() => {
-          if (resizeState) return
-          let pillsStale = pillRects.size === 0 || pillRects.size !== solved.paneList.length
+          if (resizer.isResizing) return
+          let pillsStale = pills.size === 0 || pills.size !== solved.paneList.length
           if (!pillsStale) {
             for (let i = 0; i < solved.paneList.length; i++) {
-              if (!pillRects.has(solved.paneList[i].id)) {
+              if (!pills.has(solved.paneList[i].id)) {
                 pillsStale = true
                 break
               }
             }
           }
           if (pillsStale) {
-            snapAllActivePills()
-            suppressPillGlide = false
+            pills.snapAll()
+            pills.clearSuppress()
           }
         }, 0)
       })
@@ -3030,7 +2385,7 @@ Component {
       paneId: pane.id,
       fromViewId,
       toViewId,
-      travelPx: contentRect(pane).w,
+      travelPx: chrome.contentRect(pane).w,
       dir,
       durationMs: tabMotion.durationMs,
       curveName: tabMotion.curveName,
@@ -3185,7 +2540,7 @@ Component {
   }
 
   function onTabStripPointerMove(ev, pane) {
-    if (!stageNode || dragState || resizeState || junctionState || !onAddTab) return
+    if (!stageNode || dragState || resizer.isAnyActive || !onAddTab) return
     if (hoverDwell && hoverDwell.kind === 'tab' && hoverDwell.paneId === pane.id) return
     if (pane.config.tabs.length < 2) {
       cancelTabDwell(pane.id)
@@ -3584,127 +2939,6 @@ Component {
   }
 
   // ── Resizers: pure core pointer / equalize / keyboard nudge ──
-  function onResizerPointerDown(ev, rz) {
-    disarmDwell()
-    menuPaneId = null
-    activeResizerId = rz.id
-    const target = ev.currentTarget
-    resizeState = { rz, target, pointerId: ev.pointerId }
-    setPointerCapture(target, ev.pointerId)
-  }
-
-  function onResizerPointerMove(ev, rz) {
-    if (!stageNode) return
-    if (!resizeState) {
-      if (junctionState || dragState || !onInsertPaneAtGutter) return
-      const key = `pane:${rz.id}`
-      if (hoverDwell?.key === key) return
-      const point = pointInStage(ev)
-      if (!point) return
-      armDwell(key, point, { kind: 'pane', resizerId: rz.id })
-      return
-    }
-    if (resizeState.rz.id !== rz.id) return
-    const stageRect = getRect(stageNode)
-    const pt = pointOf(ev)
-    const isHoriz = rz.direction === 'horizontal'
-    const posInStage = isHoriz ? pt.x - stageRect.x : pt.y - stageRect.y
-    const nextRatio = pointerToSplitRatio(rz, posInStage, gap)
-    const res = applySplitRatio(rz.split, rz.index, nextRatio, {
-      min: rz.minRatio,
-      max: rz.maxRatio,
-    })
-    if (res.changed) {
-      suppressPillGlide = true
-      bumpConfig()
-    }
-  }
-
-  function onResizerPointerLeave(rz) {
-    if (resizeState) return
-    cancelDwellKey(`pane:${rz.id}`)
-  }
-
-  function onResizerPointerUp(ev) {
-    if (!resizeState) return
-    const { target, pointerId } = resizeState
-    resizeState = null
-    activeResizerId = null
-    releasePointerCapture(target, pointerId)
-    snapAllActivePills()
-  }
-
-  function onResizerDoubleClick(rz) {
-    const nextRatio = equalizeSplitRatio(rz)
-    const res = applySplitRatio(rz.split, rz.index, nextRatio, {
-      min: rz.minRatio,
-      max: rz.maxRatio,
-    })
-    if (res.changed) {
-      captureBefore('pointer')
-      bumpConfig()
-    }
-  }
-
-  function onResizerKeyDown(ev, rz) {
-    const dec = rz.direction === 'horizontal' ? 'ArrowLeft' : 'ArrowUp'
-    const inc = rz.direction === 'horizontal' ? 'ArrowRight' : 'ArrowDown'
-    if (ev.key !== dec && ev.key !== inc) return
-    ev.preventDefault?.()
-    const delta = ev.key === dec ? -PANE_KEYBOARD_NUDGE_STEP : PANE_KEYBOARD_NUDGE_STEP
-    const nextRatio = nudgeSplitRatio(rz, delta)
-    const res = applySplitRatio(rz.split, rz.index, nextRatio, {
-      min: rz.minRatio,
-      max: rz.maxRatio,
-    })
-    if (res.changed) {
-      suppressPillGlide = true
-      bumpConfig()
-    }
-  }
-
-  // ── Junctions: both split points move together when 3+ panes meet ──
-  function onJunctionDown(ev, j) {
-    disarmDwell()
-    menuPaneId = null
-    activeJunctionId = j.id
-    const target = ev.currentTarget
-    junctionState = { j, target, pointerId: ev.pointerId }
-    setPointerCapture(target, ev.pointerId)
-  }
-
-  function onJunctionMove(ev, j) {
-    if (!junctionState || junctionState.j.id !== j.id || !stageNode) return
-    const stageRect = getRect(stageNode)
-    const pt = pointOf(ev)
-    const changed = applyJunctionResize(j, pt.x - stageRect.x, pt.y - stageRect.y, gap)
-    if (changed) {
-      suppressPillGlide = true
-      bumpConfig()
-    }
-  }
-
-  function onJunctionUp() {
-    if (!junctionState) return
-    const { target, pointerId } = junctionState
-    junctionState = null
-    activeJunctionId = null
-    releasePointerCapture(target, pointerId)
-    snapAllActivePills()
-  }
-
-  function onJunctionDoubleClick(j) {
-    if (!equalizeJunction(j)) return
-    captureBefore('pointer')
-    bumpConfig()
-  }
-
-  function onJunctionKeyDown(ev, j) {
-    if (!nudgeJunction(j, ev.key, Boolean(ev.shiftKey), PANE_KEYBOARD_NUDGE_STEP)) return
-    ev.preventDefault?.()
-    suppressPillGlide = true
-    bumpConfig()
-  }
 </script>
 
 <box
@@ -3730,43 +2964,43 @@ Component {
 
   <!-- Layer 1: Flat keyed panes (Translate + Clip outer wrapper, final-size inner card) -->
   {#each solved.paneList as pane (pane.id)}
-    {@const pClip = resolvePaneClipBox(pane)}
-    {@const isShaking = shakeState && shakeState.paneId === pane.id}
-    {@const shakeDx = isShaking ? shakeState.dx : 0}
-    {@const px = (pClip ? pClip.x : pane.x) + shakeDx}
-    {@const py = pClip ? pClip.y : pane.y}
-    {@const pw = pClip ? pClip.w : pane.w}
-    {@const ph = pClip ? pClip.h : pane.h}
-    {@const pill = pillRects.get(pane.id)}
-    {@const activeTabId = pane.config.tabs[pane.config.activeTabIndex]}
-    {@const paneFs = paneFullscreenActive(config)}
-    {@const activeIsGroup = Boolean(activeTabId && groupLayouts[activeTabId])}
-    {@const activeIsDragging = Boolean(
+    {const pClip = $derived(resolvePaneClipBox(pane))}
+    {const isShaking = $derived(shakeState && shakeState.paneId === pane.id)}
+    {const shakeDx = $derived(isShaking ? shakeState.dx : 0)}
+    {const px = $derived((pClip ? pClip.x : pane.x) + shakeDx)}
+    {const py = $derived(pClip ? pClip.y : pane.y)}
+    {const pw = $derived(pClip ? pClip.w : pane.w)}
+    {const ph = $derived(pClip ? pClip.h : pane.h)}
+    {const pill = $derived(pills.get(pane.id))}
+    {const activeTabId = $derived(pane.config.tabs[pane.config.activeTabIndex])}
+    {const paneFs = $derived(paneFullscreenActive(config))}
+    {const activeIsGroup = $derived(Boolean(activeTabId && groupLayouts[activeTabId]))}
+    {const activeIsDragging = $derived(Boolean(
       dragState && dragState.active && activeTabId && dragState.tabIds.indexOf(activeTabId) !== -1,
-    )}
-    {@const isPaneEntering = isPaneEnteringNow(pane.id)}
-    {@const paneFocused = effectiveFocusedPaneId === pane.id}
-    {@const well = contentRect(pane)}
-    {@const tabSlide = tabSlides.get(pane.id)}
-    {@const paneSliding = Boolean(tabSlide && tabSlide.toViewId === activeTabId && pane.config.tabs.indexOf(tabSlide.fromViewId) !== -1)}
-    {@const chromeRow = chromeRowForPane(pane)}
-    {@const chromeEntry = toolbarPresence.get(pane.id)}
-    {@const viewToolbar = chromeEntry ? chromeEntry.toolbar : chromeRow.toolbar}
-    {@const leftSidebar = chromeEntry ? chromeEntry.leftSidebar : chromeRow.leftSidebar}
-    {@const rightSidebar = chromeEntry ? chromeEntry.rightSidebar : chromeRow.rightSidebar}
-    {@const toolbarH = animatedToolbarHeight(pane)}
-    {@const toolbarProgress = chromeEntry ? chromeEntry.progress : 1}
-    {@const tabMetrics = animatedTabbarMetrics(pane)}
-    {@const tabH = tabMetrics.height}
-    {@const tabP = tabMetrics.progress}
-    {@const tabHClass = `h-[${tabH}px]`}
-    {@const tabWClass = `w-[${tabH}px]`}
-    {@const sideRects = sidebarRectsForPane(pane)}
-    {@const leftSidebarOpen = isPaneSidebarOpen(pane, 'left')}
-    {@const rightSidebarOpen = isPaneSidebarOpen(pane, 'right')}
-    {@const faceBg = isGlass ? HL_GLASS.layer2 : HL.layer2}
-    {@const singlePane = solved.paneList.length <= 1}
-    {@const faceBorder = isShaking
+    ))}
+    {const isPaneEntering = $derived(isPaneEnteringNow(pane.id))}
+    {const paneFocused = $derived(effectiveFocusedPaneId === pane.id)}
+    {const well = $derived(chrome.contentRect(pane))}
+    {const tabSlide = $derived(tabSlides.get(pane.id))}
+    {const paneSliding = $derived(Boolean(tabSlide && tabSlide.toViewId === activeTabId && pane.config.tabs.indexOf(tabSlide.fromViewId) !== -1))}
+    {const chromeRow = $derived(chrome.chromeRow(pane))}
+    {const chromeEntry = $derived(chrome.toolbarEntry(pane.id))}
+    {const viewToolbar = $derived(chromeEntry ? chromeEntry.toolbar : chromeRow.toolbar)}
+    {const leftSidebar = $derived(chromeEntry ? chromeEntry.leftSidebar : chromeRow.leftSidebar)}
+    {const rightSidebar = $derived(chromeEntry ? chromeEntry.rightSidebar : chromeRow.rightSidebar)}
+    {const toolbarH = $derived(chrome.toolbarHeight(pane))}
+    {const toolbarProgress = $derived(chromeEntry ? chromeEntry.progress : 1)}
+    {const tabMetrics = $derived(chrome.tabbarMetrics(pane))}
+    {const tabH = $derived(tabMetrics.height)}
+    {const tabP = $derived(tabMetrics.progress)}
+    {const tabHClass = $derived(`h-[${tabH}px]`)}
+    {const tabWClass = $derived(`w-[${tabH}px]`)}
+    {const sideRects = $derived(chrome.sidebarRects(pane))}
+    {const leftSidebarOpen = $derived(chrome.isSidebarOpen(pane, 'left'))}
+    {const rightSidebarOpen = $derived(chrome.isSidebarOpen(pane, 'right'))}
+    {const faceBg = $derived(isGlass ? HL_GLASS.layer2 : HL.layer2)}
+    {const singlePane = $derived(solved.paneList.length <= 1)}
+    {const faceBorder = $derived(isShaking
       ? 'border-[var(--hl-tone-danger)]'
       : singlePane
         ? 'border-transparent'
@@ -3778,23 +3012,23 @@ Component {
               : `border-[${HL_GLASS.borderLayer2}]`
             : isLitRim
               ? `border-[${HL_GLASS.solidRim}]`
-              : 'border-[var(--hl-frame)]/40'}
-    {@const rimTopColor = isGlass
+              : 'border-[var(--hl-frame)]/40')}
+    {const rimTopColor = $derived(isGlass
       ? paneFocused
         ? HL_GLASS.rimTopFocused
         : HL_GLASS.rimTop
       : paneFocused
         ? HL_GLASS.solidRimTopFocused
-        : HL_GLASS.solidRimTop}
-    {@const wellClass = `absolute ${wellSurfaceClass(paneFocused)}`}
-    {@const barHover = isGlass
+        : HL_GLASS.solidRimTop)}
+    {const wellClass = $derived(`absolute ${wellSurfaceClass(paneFocused)}`)}
+    {const barHover = $derived(isGlass
       ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-      : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}
-    {@const ov = overflowByPane.get(pane.id)}
-    {@const scrollX = ov ? ov.scrollX : 0}
-    {@const compactHeader = pane.w < 360}
-    {@const minimalHeader = pane.w < 250}
-    {@const collapseActiveTab = compactHeader && collapseInactiveTabs}
+      : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65')}
+    {const ov = $derived(overflowByPane.get(pane.id))}
+    {const scrollX = $derived(ov ? ov.scrollX : 0)}
+    {const compactHeader = $derived(pane.w < 360)}
+    {const minimalHeader = $derived(pane.w < 250)}
+    {const collapseActiveTab = $derived(compactHeader && collapseInactiveTabs)}
     <box
       objectName={`pane-${pane.id}`}
       class={`absolute rounded-[10px] overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config ? 'opacity-55' : 'opacity-100'}`}
@@ -3884,28 +3118,28 @@ Component {
               onpointermove={(ev) => onTabStripPointerMove(ev, pane)}
               onpointerleave={() => onTabStripPointerLeave(pane)}>
               {#each pane.config.tabs as tabId, idx (tabId)}
-                {@const isActive = idx === pane.config.activeTabIndex}
-                {@const isCollapsed = collapseAllTabs || (collapseInactiveTabs && (!isActive || collapseActiveTab))}
-                {@const tabTitle = viewTitle(tabId)}
-                {@const longTitle = tabTitle.length > 16}
-                {@const isDraggingThis = Boolean(dragState && dragState.active && dragState.tabIds.indexOf(tabId) !== -1)}
-                {@const enterEntry = enteringTabs.get(tabId)}
-                {@const isEntering = Boolean(enterEntry)}
-                {@const enterEased = enterEntry ? (enterEntry.eased ?? 0) : 1}
-                {@const enterScale = TAB_ENTER_SCALE + (1 - TAB_ENTER_SCALE) * enterEased}
-                {@const enterTx = -TAB_ENTER_OFFSET_PX + TAB_ENTER_OFFSET_PX * enterEased}
-                {@const flipDx = tabFlipDx.get(pane.id + ':' + tabId) ?? 0}
-                {@const tabRest = isGlass
+                {const isActive = $derived(idx === pane.config.activeTabIndex)}
+                {const isCollapsed = $derived(collapseAllTabs || (collapseInactiveTabs && (!isActive || collapseActiveTab)))}
+                {const tabTitle = $derived(resolveViewTitle(viewTitles, tabId))}
+                {const longTitle = $derived(tabTitle.length > 16)}
+                {const isDraggingThis = $derived(Boolean(dragState && dragState.active && dragState.tabIds.indexOf(tabId) !== -1))}
+                {const enterEntry = $derived(enteringTabs.get(tabId))}
+                {const isEntering = $derived(Boolean(enterEntry))}
+                {const enterEased = $derived(enterEntry ? (enterEntry.eased ?? 0) : 1)}
+                {const enterScale = $derived(TAB_ENTER_SCALE + (1 - TAB_ENTER_SCALE) * enterEased)}
+                {const enterTx = $derived(-TAB_ENTER_OFFSET_PX + TAB_ENTER_OFFSET_PX * enterEased)}
+                {const flipDx = $derived(tabFlipDx.get(pane.id + ':' + tabId) ?? 0)}
+                {const tabRest = $derived(isGlass
                   ? `bg-transparent border-[${HL_GLASS.borderSubtle}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-                  : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}
-                {@const isGroupTab = Boolean(groupLayouts[tabId])}
-                {@const favicon = viewFavicon(tabId)}
-                {@const fadePct = isEntering ? Math.round(enterEased * 100) : isDraggingThis ? Math.round(TAB_PILL_DRAG_OPACITY * 100) : 100}
-                {@const tabTransform = isEntering
+                  : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65')}
+                {const isGroupTab = $derived(Boolean(groupLayouts[tabId]))}
+                {const favicon = $derived(resolveViewFavicon(viewFavicons, tabId))}
+                {const fadePct = $derived(isEntering ? Math.round(enterEased * 100) : isDraggingThis ? Math.round(TAB_PILL_DRAG_OPACITY * 100) : 100)}
+                {const tabTransform = $derived(isEntering
                   ? `translate-x-[${enterTx.toFixed(2)}px] zoom-[${enterScale.toFixed(3)}]`
                   : flipDx !== 0
                     ? `translate-x-[${flipDx}px]`
-                    : `transition duration-${effectiveHoverMs} ease-out`}
+                    : `transition duration-${effectiveHoverMs} ease-out`)}
                 <box
                   {@attach attachTabEl(pane.id, tabId)}
                   objectName={`tab-${tabId}`}
@@ -3922,7 +3156,7 @@ Component {
                   {#if favicon}
                     <image objectName={`tab-favicon-${tabId}`} src={favicon} class="w-3 h-3 shrink-0 object-contain" />
                   {:else}
-                    <icon name={viewIcon(tabId)} class={`w-3 h-3 shrink-0 text-[${isGroupTab ? 'var(--hl-tone-success)' : 'var(--hl-accent)'}]`} />
+                    <icon name={resolveViewIcon(viewIcons, tabId)} class={`w-3 h-3 shrink-0 text-[${isGroupTab ? 'var(--hl-tone-success)' : 'var(--hl-accent)'}]`} />
                   {/if}
                   {#if !isCollapsed}
                     <text
@@ -3964,14 +3198,14 @@ Component {
               objectName={`tab-scroll-left-${pane.id}`}
               aria-label="Scroll tabs left"
               class={`group absolute z-2 left-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${ov && ov.leftCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-              onclick={() => scrollTabsStep(pane, -1)}>
+              onclick={() => { const t = nextStepScrollTarget(overflowByPane.get(pane.id), -1); if (t != null) animatePaneScroll(pane.id, t) }}>
               <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`} />
             </button>
             <button
               objectName={`tab-scroll-right-${pane.id}`}
               aria-label="Scroll tabs right"
               class={`group absolute z-2 right-0 top-0 ${tabHClass} w-[10px] flex items-center justify-center transition-opacity duration-150 ${ov && ov.rightCount > 0 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-              onclick={() => scrollTabsStep(pane, 1)}>
+              onclick={() => { const t = nextStepScrollTarget(overflowByPane.get(pane.id), 1); if (t != null) animatePaneScroll(pane.id, t) }}>
               <box class={`w-px h-4 rounded-full ${isGlass ? 'bg-[var(--hl-fg)]/35 group-hover:bg-[var(--hl-fg)]/75' : 'bg-[var(--hl-frame)] group-hover:bg-[var(--hl-fg)]/60'}`} />
             </button>
           </box>
@@ -4052,7 +3286,7 @@ Component {
             {material}
             onAction={(actionId) => onToolbarAction?.(activeTabId, actionId)}
             onNavigate={(url) => { if (activeTabId) onToolbarNavigate?.(activeTabId, url) }}
-            onToggleSidebar={(side) => togglePaneSidebar(pane, side)} />
+            onToggleSidebar={(side) => chrome.toggleSidebar(pane, side)} />
         {/if}
       </box>
     </box>
@@ -4060,23 +3294,23 @@ Component {
 
   <!-- Layer 2: Flat keyed view hosts across outer panes + nested groups (m:1) -->
   {#each orderedViewIds as viewId (viewId)}
-    {@const owner = viewOwnership.ownerMap.get(viewId)}
-    {@const nested = nestedLeafViews.get(viewId)}
-    {@const isNestedLeaf = !owner && Boolean(nested)}
-    {@const rect = isNestedLeaf ? nested.rect : owner ? contentRect(owner.pane) : { x: 0, y: 0, w: 0, h: 0 }}
-    {@const vClip = isNestedLeaf ? null : resolveViewClipBox(viewId, owner, rect)}
-    {@const isShaking = !isNestedLeaf && owner && shakeState && shakeState.paneId === owner.pane.id}
-    {@const shakeDx = isShaking ? shakeState.dx : 0}
-    {@const isViewPaneEntering = !isNestedLeaf && Boolean(owner && isPaneEnteringNow(owner.pane.id))}
-    {@const isGroupView = !isNestedLeaf && Boolean(groupLayouts[viewId])}
-    {@const slide = isNestedLeaf ? nestedLeafSlideViews.get(viewId) : tabSlideViews.get(viewId)}
-    {@const slideDx = slide ? slide.dx : 0}
-    {@const isSlideOutgoing = Boolean(slide && slide.outgoing)}
-    {@const slideCardClass = slide && owner && !isGroupView ? wellSurfaceClass(effectiveFocusedPaneId === owner.pane.id) : ''}
-    {@const viewVisible = isNestedLeaf ? Boolean(nested.visible || isSlideOutgoing) : Boolean(owner && (owner.isActive || isSlideOutgoing))}
-    {@const wrapperClass = isNestedLeaf
+    {const owner = $derived(viewOwnership.ownerMap.get(viewId))}
+    {const nested = $derived(nestedLeafViews.get(viewId))}
+    {const isNestedLeaf = $derived(!owner && Boolean(nested))}
+    {const rect = $derived(isNestedLeaf ? nested.rect : owner ? chrome.contentRect(owner.pane) : { x: 0, y: 0, w: 0, h: 0 })}
+    {const vClip = $derived(isNestedLeaf ? null : resolveViewClipBox(viewId, owner, rect))}
+    {const isShaking = $derived(!isNestedLeaf && owner && shakeState && shakeState.paneId === owner.pane.id)}
+    {const shakeDx = $derived(isShaking ? shakeState.dx : 0)}
+    {const isViewPaneEntering = $derived(!isNestedLeaf && Boolean(owner && isPaneEnteringNow(owner.pane.id)))}
+    {const isGroupView = $derived(!isNestedLeaf && Boolean(groupLayouts[viewId]))}
+    {const slide = $derived(isNestedLeaf ? nestedLeafSlideViews.get(viewId) : tabSlideViews.get(viewId))}
+    {const slideDx = $derived(slide ? slide.dx : 0)}
+    {const isSlideOutgoing = $derived(Boolean(slide && slide.outgoing))}
+    {const slideCardClass = $derived(slide && owner && !isGroupView ? wellSurfaceClass(effectiveFocusedPaneId === owner.pane.id) : '')}
+    {const viewVisible = $derived(isNestedLeaf ? Boolean(nested.visible || isSlideOutgoing) : Boolean(owner && (owner.isActive || isSlideOutgoing)))}
+    {const wrapperClass = $derived(isNestedLeaf
       ? `absolute overflow-hidden rounded ${viewVisible ? '' : 'hidden'}`
-      : `absolute overflow-hidden transition-opacity duration-150 ease-out ${isGroupView ? 'rounded-[10px]' : 'rounded'} ${isViewPaneEntering ? 'opacity-0' : 'opacity-100'}${viewVisible ? '' : ' hidden'}`}
+      : `absolute overflow-hidden transition-opacity duration-150 ease-out ${isGroupView ? 'rounded-[10px]' : 'rounded'} ${isViewPaneEntering ? 'opacity-0' : 'opacity-100'}${viewVisible ? '' : ' hidden'}`)}
     <box
       objectName={isNestedLeaf ? `group-view-${viewId}` : `view-${viewId}`}
       x={(vClip ? vClip.x : rect.x) + shakeDx}
@@ -4133,7 +3367,7 @@ Component {
         {:else if !plainViews}
           <ViewCard
             {viewId}
-            title={viewTitle(viewId)}
+            title={resolveViewTitle(viewTitles, viewId)}
             labelW={isNestedLeaf ? nested.labelW : owner ? owner.pane.w : rect.w}
             labelH={isNestedLeaf ? nested.labelH : owner ? owner.pane.h : rect.h}
             frameW={rect.w}
@@ -4169,8 +3403,8 @@ Component {
 
   <!-- Layer 3: Flat keyed resizers -->
   {#each solved.resizers as rz (rz.id)}
-    {@const isActive = activeResizerId === rz.id}
-    {@const isHoriz = rz.direction === 'horizontal'}
+    {const isActive = $derived(resizer.activeResizerId === rz.id)}
+    {const isHoriz = $derived(rz.direction === 'horizontal')}
     <box
       objectName={`resizer-${rz.id}`}
       role="separator"
@@ -4185,13 +3419,13 @@ Component {
       width={rz.w}
       height={rz.h}
       class={`group absolute flex items-center justify-center bg-transparent ${isHoriz ? 'cursor-col-resize' : 'cursor-row-resize'}`}
-      onpointerdown={(ev) => onResizerPointerDown(ev, rz)}
-      onpointermove={(ev) => onResizerPointerMove(ev, rz)}
-      onpointerleave={() => onResizerPointerLeave(rz)}
-      onpointerup={onResizerPointerUp}
-      onpointercancel={onResizerPointerUp}
-      ondblclick={() => onResizerDoubleClick(rz)}
-      onkeydown={(ev) => onResizerKeyDown(ev, rz)}>
+      onpointerdown={(ev) => resizer.onResizerDown(ev, rz)}
+      onpointermove={(ev) => resizer.onResizerMove(ev, rz)}
+      onpointerleave={() => resizer.onResizerLeave(rz)}
+      onpointerup={resizer.onResizerUp}
+      onpointercancel={resizer.onResizerUp}
+      ondblclick={() => resizer.onResizerDoubleClick(rz)}
+      onkeydown={(ev) => resizer.onResizerKeyDown(ev, rz)}>
       <box class={`rounded-full bg-[var(--hl-accent)] ${isHoriz ? `w-0.5 ${gripHClass}` : `h-0.5 ${gripWClass}`} ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
       {#if hoverDwell && hoverDwell.kind === 'pane' && hoverDwell.resizerId === rz.id}
         <button
@@ -4213,7 +3447,7 @@ Component {
 
   <!-- Layer 3b: Junction handles — one grab resizes both axes where 3+ panes meet -->
   {#each junctions as j (j.id)}
-    {@const isActive = activeJunctionId === j.id}
+    {const isActive = $derived(resizer.activeJunctionId === j.id)}
     <box
       objectName={`junction-${j.id}`}
       role="separator"
@@ -4224,24 +3458,24 @@ Component {
       width={j.w}
       height={j.h}
       class="group absolute z-2 flex items-center justify-center bg-transparent cursor-move"
-      onpointerdown={(ev) => onJunctionDown(ev, j)}
-      onpointermove={(ev) => onJunctionMove(ev, j)}
-      onpointerup={onJunctionUp}
-      onpointercancel={onJunctionUp}
-      ondblclick={() => onJunctionDoubleClick(j)}
-      onkeydown={(ev) => onJunctionKeyDown(ev, j)}>
+      onpointerdown={(ev) => resizer.onJunctionDown(ev, j)}
+      onpointermove={(ev) => resizer.onJunctionMove(ev, j)}
+      onpointerup={resizer.onJunctionUp}
+      onpointercancel={resizer.onJunctionUp}
+      ondblclick={() => resizer.onJunctionDoubleClick(j)}
+      onkeydown={(ev) => resizer.onJunctionKeyDown(ev, j)}>
       <box class={`w-1.5 h-1.5 rounded-full bg-[var(--hl-accent)] ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
     </box>
   {/each}
 
   <!-- Pane actions menu (⋯ trigger in the tab bar) -->
   {#if menuPane}
-    {@const mp = menuPane}
-    {@const menuActiveId = mp ? mp.config.tabs[mp.config.activeTabIndex] : null}
-    {@const menu = paneMenuMetrics(mp)}
-    {@const canH = mp ? canSplitRect(mp, 'right', { gap, outerPadding, minPaneW, minPaneH }) : false}
-    {@const canV = mp ? canSplitRect(mp, 'bottom', { gap, outerPadding, minPaneW, minPaneH }) : false}
-    {@const paneFullscreen = paneFullscreenActive(config)}
+    {const mp = $derived(menuPane)}
+    {const menuActiveId = $derived(mp ? mp.config.tabs[mp.config.activeTabIndex] : null)}
+    {const menu = $derived(paneMenuMetrics(mp))}
+    {const canH = $derived(mp ? canSplitRect(mp, 'right', { gap, outerPadding, minPaneW, minPaneH }) : false)}
+    {const canV = $derived(mp ? canSplitRect(mp, 'bottom', { gap, outerPadding, minPaneW, minPaneH }) : false)}
+    {const paneFullscreen = $derived(paneFullscreenActive(config))}
     <box
       objectName="pane-menu"
       x={menu.x}
@@ -4264,7 +3498,7 @@ Component {
         <text class={`text-[10px] font-mono shrink-0 whitespace-nowrap ${canV ? 'text-[var(--hl-muted)]' : 'text-[var(--hl-tone-danger)]'}`}>{canV ? 'down' : 'min'}</text>
       </button>
       {#if onUngroupTabs && mp && mp.config.tabs.length > 1}
-        {@const canUngroup = canH || canV}
+        {const canUngroup = $derived(canH || canV)}
         <button
           objectName="pane-menu-ungroup"
           class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
@@ -4351,7 +3585,7 @@ Component {
 
   <!-- Layer 4: Closing tab exit clones (stage-level overlay survives pane removal), drop ghost, floating drag chip -->
   {#each tabExitClones as c (c.key)}
-    {@const ce = c.eased ?? 0}
+    {const ce = $derived(c.eased ?? 0)}
     <box
       objectName={`tab-exit-clone-${c.tabId}`}
       x={c.stageX}
@@ -4365,7 +3599,7 @@ Component {
 
   {#if dragState && dragState.active}
     {#if dragState.hover && ghostPos}
-      {@const h = dragState.hover}
+      {const h = $derived(dragState.hover)}
       <box
         objectName="drop-ghost"
         x={ghostPos.x}
@@ -4380,13 +3614,13 @@ Component {
       x={dragState.px - dragState.grabOffsetX}
       y={dragState.py - dragState.grabOffsetY}
       class={`absolute pointer-events-none rounded border px-2 py-1 opacity-95 ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[${HL_GLASS.tabActiveBg}]` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-tab-active-bg)]'}`}>
-      <text class="text-[11px] font-medium text-[var(--hl-fg)]">{viewTitle(dragState.activeTabId)}</text>
+      <text class="text-[11px] font-medium text-[var(--hl-fg)]">{resolveViewTitle(viewTitles, dragState.activeTabId)}</text>
     </box>
   {/if}
 
   {#if externalDrag && externalDrag.active && externalDrag.hover && externalDrag.hover.ghostRect}
-    {@const eh = externalDrag.hover}
-    {@const eg = eh.ghostRect}
+    {const eh = $derived(externalDrag.hover)}
+    {const eg = $derived(eh.ghostRect)}
     <box
       objectName="external-drop-ghost"
       x={eg.x}

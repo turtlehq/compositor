@@ -1,5 +1,6 @@
 <script>
-  import { Button, Input } from '../../src/ui/index.js'
+  import Button from '../../src/ui/Button.svelte'
+  import Input from '../../src/ui/Input.svelte'
 
   // Module-level mount counter so every remount of a pane id is observable in Qt tests.
   const mountCounts = new Map()

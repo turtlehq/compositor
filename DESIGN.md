@@ -36,6 +36,14 @@ Automated checks live in `src/lib/design-taste.smoke.ts` (run via `bun run test:
   Why: *inferred:* keeps dark/light themes and custom presets consistent without bypassing the elevation ladder.
   <!-- 2026-12-26: "i would also like to add a rule about color and formalize how these layers / inset heirarchy works." -->
 
+- **Pane view toolbars use `--hl-toolbar-bg`, the midpoint between the `L0` body and the `L2` pane card, so they sit darker than the pane body and the active tab.**
+  Why: keeps the address/editor strip from reading as a second active-tab pill.
+  <!-- 2026-12-30: "lets make the toolbars darker. somewhere between the body and the pane bg" -->
+
+- **The default solid wallpaper follows the active color scheme: dark uses the solid black bed, light uses the light `L0` bed. Chosen photo wallpapers stay as selected.**
+  Why: light glass is white-alpha, so a black bed turns gutters and chrome into dark gaps under a washed pane.
+  <!-- 2026-12-30: "realizing we need better support for light mode" -->
+
 ## Typography & Iconography
 
 - **All chrome action icons across the status bar, workspace bar, and pane tab bars use `size={12}`, `strokeWidth={2}`, `--hl-muted` at rest → `--hl-fg` on hover, and `--hl-radius` hover plates.**
@@ -80,7 +88,7 @@ Automated checks live in `src/lib/design-taste.smoke.ts` (run via `bun run test:
   Why: *inferred:* eliminates repeating icon clutter and visual ambiguity across every split pane header.
   <!-- 2026-12-26: "lets collapse the three buttons on the right into a single ellipsis button with a context menu on click." -->
 
-
 - **Grouped panes show a tab bar even with one tab. Ungrouped panes hide the tab bar and reclaim that height. Super+G toggles grouping; adding a second tab regroups the pane.**
   Why: Horizon keeps grouped chrome as the default, and ungrouped is an explicit pane state (ADR-0020).
   <!-- 2026-12-30: "i think we should include it here, but with grouped as the default." -->
+

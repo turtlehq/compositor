@@ -46,6 +46,7 @@ test('turtlePalette follows the brand light/dark tokens', () => {
 	assert.equal(dark.HL.layer0, '#060606');
 	assert.equal(dark.HL.layer1, '#111111');
 	assert.equal(dark.HL.layer2, '#191919');
+	assert.equal(dark.HL.toolbarBg, '#101010');
 	assert.equal(dark.HL.fg, '#fafafa');
 	assert.equal(dark.HL.accent, '#7cbfa6');
 	assert.equal(dark.HL.toneDanger, '#ed5a5a');
@@ -57,6 +58,9 @@ test('turtlePalette follows the brand light/dark tokens', () => {
 	// Glass surfaces are white-alpha in both schemes so stacked panes lighten.
 	assert.match(dark.HL_GLASS.layer2, /^#[0-9a-f]{2}ffffff$/);
 	assert.match(light.HL_GLASS.layer2, /^#[0-9a-f]{2}ffffff$/);
+	assert.equal(dark.HL_GLASS.toolbarBg, '#06ffffff');
+	assert.equal(light.HL.toolbarBg, '#f0f0f0');
+	assert.equal(light.HL_GLASS.toolbarBg, '#f0f0f0');
 	assert.match(dark.HL_NESTED.glass.layer2, /^#[0-9a-f]{2}ffffff$/);
 	assert.match(light.HL_GLASS.layer1, /^#[0-9a-f]{8}$/);
 	assert.notEqual(light.HL.layer0, dark.HL.layer0);
@@ -76,7 +80,7 @@ test('paletteFromSystem derives the ladder and accent from the desktop theme', (
 	assert.equal(p.HL.muted, '#97968c');
 	assert.equal(p.HL.toneDanger, '#ee6b5f');
 	assert.equal(p.HL.toneSuccess, '#66b878');
-	for (const value of [p.HL.layer0, p.HL.layer1, p.HL.layer2, p.HL.layer3muted, p.HL.layer3, p.HL.layer3hover, p.HL.tabActiveBg]) {
+	for (const value of [p.HL.layer0, p.HL.layer1, p.HL.layer2, p.HL.layer3muted, p.HL.layer3, p.HL.layer3hover, p.HL.tabActiveBg, p.HL.toolbarBg]) {
 		assert.match(value, /^#[0-9a-f]{6}$/)
 	}
 	assert.equal(p.scheme, 'dark');
@@ -85,17 +89,28 @@ test('paletteFromSystem derives the ladder and accent from the desktop theme', (
 	assert.equal(light.HL.accent, '#2563eb');
 	assert.equal(light.scheme, 'light');
 	assert.notEqual(light.HL.layer0, p.HL.layer0);
+	const luma = (hex) => {
+		const n = hex.replace('#', '');
+		return 0.2126 * parseInt(n.slice(0, 2), 16) + 0.7152 * parseInt(n.slice(2, 4), 16) + 0.0722 * parseInt(n.slice(4, 6), 16);
+	};
+	const ladder = [light.HL.layer0, light.HL.layer1, light.HL.layer2, light.HL.layer3muted, light.HL.layer3, light.HL.tabActiveBg];
+	for (let i = 1; i < ladder.length; i++) assert.ok(luma(ladder[i]) > luma(ladder[i - 1]), `light system ladder climbs at ${ladder[i]}`);
+	assert.ok(luma(light.HL.toolbarBg) > luma(light.HL.layer0));
+	assert.ok(luma(light.HL.toolbarBg) < luma(light.HL.layer2));
 });
 
 test('wallpaper options resolve bundled assets and the desktop background', () => {
 	assert.equal(WALLPAPER_OPTIONS[0].id, 'black');
 	assert.match(wallpaperSource('black'), /solid-black\.png$/);
-	assert.match(wallpaperSource('mountain'), /mountain-dusk\.jpg$/);
+	assert.match(wallpaperSource('black', null, 'light'), /solid-light\.png$/);
+	assert.match(wallpaperSource('mountain', null, 'light'), /mountain-dusk\.jpg$/);
 	assert.match(wallpaperSource('turtle'), /turtle-logo\.png$/);
 	assert.match(wallpaperSource('osaka'), /osaka-jade\.png$/);
 	assert.equal(wallpaperSource('system', 'file:///tmp/os-bg.png'), 'file:///tmp/os-bg.png');
 	assert.match(wallpaperSource('system', null), /solid-black\.png$/)
+	assert.match(wallpaperSource('system', null, 'light'), /solid-light\.png$/)
 	assert.match(wallpaperSource('unknown'), /solid-black\.png$/)
+	assert.equal(WALLPAPER_OPTIONS[0].label, 'Solid');
 });
 
 test('sanitizeCssVars keeps only valid custom-property overrides', () => {

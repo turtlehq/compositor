@@ -25,3 +25,14 @@ Rebuilt `dist/horizon` with `DEVTOOLS` unset. `rg -c horizonFormulas dist/horizo
 Started a `DEVTOOLS=1` Qt hub from `dist/horizon-devtools` and called MCP `sheet`, `setFormula`, and `resetFormulas`. A linear snappy patch raised revision 1. An invalid `$unknown($t)` patch returned `Unknown function: $unknown` and left last-good `$t` active. `resetFormulas` restored `$bezier($t, 0.2, 0, 0, 1)`.
 
 `trellis issue check TRL-22` still fails the QML criterion because that command runs the full `horizon-stage.test.mjs` suite, which includes the two baseline failures above. The named formula stage test itself passed.
+
+## 2026-12-30 · strategist · resume after dirty-tree land
+
+Paused TRL-22, landed TRL-30 and TRL-29, then resumed. Named formula QML test and formula web e2e still pass. MCP schema tests and formula-sheet tests pass (9/9). MCP and curve-registry criteria were marked passed from that unit evidence; they still have no `test:` commands, so a later `issue check` can skip them again.
+
+Full web e2e failed 4 cases: toolbar luma (`tab bars share workspace sizing`), window tab motion (`ERR_CONNECTION_REFUSED` on `:4173`), pane-level app sidebars, and shell-rail/agent sidebar. The two formula web cases passed. A later isolated grep of the toolbar case passed after leftover toolbar files stayed dirty.
+
+Full QML stage suite (`just horizon-check --stage --visual`) failed 13 named cases, including the two documented baseline failures (`test_deeplyNestedGroupsRenderInteractAndCleanUp`, `test_keyboardDeleteSkipsExitClone`). `test_formulaSheetLiveEditInvalidFallbackAndReset` passed. Leftover dirty files are toolbar tokens, agent-lens `App.svelte`/`lenses.js`, light-glass, and `.vscode/settings.json`.
+
+**Trap:** When re-checking TRL-22, run the named formula stage test and the formula web grep; the full suites currently include unrelated dirty-tree and baseline failures.
+**Look at:** `docs/issues/TRL-22/summary.md`

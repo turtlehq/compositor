@@ -3,7 +3,7 @@
   // The app supplies the descriptors; Stage/GroupContent own the slot, animated
   // presence height, and per-pane sidebar open state.
   import { blur, focus } from '#platform'
-  import { HL_GLASS } from './palette.js'
+  import { HL, HL_GLASS } from './palette.js'
   import { bindRefAttach } from '../../src/bits/bind-ref.js'
 
   let {
@@ -63,7 +63,7 @@
     width={Math.max(0, width)}
     height={height}
     style:opacity={Math.max(0, Math.min(1, progress))}
-    class={`absolute flex flex-row items-center gap-1 px-1.5 rounded border overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]` : 'border-[var(--hl-frame)]/35 bg-[var(--hl-tab-active-bg)]'}`}>
+    class={`absolute flex flex-row items-center gap-1 px-1.5 rounded border overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.toolbarBg}]` : `border-[var(--hl-frame)]/35 bg-[${HL.toolbarBg}]`}`}>
     {#if leftSidebar}
       <button
         objectName={`${objectName}-sidebar-toggle-left`}
