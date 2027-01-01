@@ -16,7 +16,7 @@ Before building or changing UI, read `DESIGN.md`.
 - `docs/adr/` — decisions (ADRs touching layout, state, motion, or UI attach a visual aid/mock in `docs/artifacts/` linked from `Visual:`)
 - `docs/issues/` — issue diaries
 - `docs/bugs/` — bug reports and lessons
-- `docs/plans/` — captured plans
+- `docs/plans/` — captured plans (`docs/plans/svelte-qml-positioning-and-sku.md` — runtime vs compositor SKU; **ADR-0021**, epic **TRL-31**)
 - `docs/devlog/` — shipped narrative
 - `docs/artifacts/` — design mocks and ADR visual aids (`adr-NNNN-<slug>_aid.html`, `*_mockup.html`)
 

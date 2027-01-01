@@ -2,6 +2,8 @@
 
 **Status:** Draft, from a conversation on 2026-12-24. "Direction" is Trent's; everything marked proposed is open.
 
+**Monorepo positioning (2026-12-31):** [ADR-0021](../../../../docs/adr/0021-sku-split-compositor-and-svelte-qml.md) (split SKU), plan [docs/plans/svelte-qml-positioning-and-sku.md](../../../../docs/plans/svelte-qml-positioning-and-sku.md), epic **TRL-31**. Engineering sequencing is compositor-first; this document keeps the **layer-0 npm pitch** (primitives, TurtleOS out of the elevator pitch).
+
 ## Direction
 
 - **Be the native target for Svelte.** Another maintained one exists: see [gpuix-svelte](#gpuix-svelte-checked-2026-12-26).

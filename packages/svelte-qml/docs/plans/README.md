@@ -12,6 +12,7 @@ Link plans from the issue description: `**Plan:** docs/plans/TRL-N-plan.md`.
 
 | Plan | ADR / notes |
 | ---- | ----------- |
+| [svelte-qml-positioning-and-sku.md](../../../../docs/plans/svelte-qml-positioning-and-sku.md) | **Repo root** — SKU split, matrix, publish phases |
 | [architecture-roadmap.md](architecture-roadmap.md) | Layered stack overview |
 | [phase-1b-bits-foundation.md](phase-1b-bits-foundation.md) | Layer 2 bits; spread parity spec |
 | [spread-attribute-integrity.md](spread-attribute-integrity.md) | **Shipped** — QML `setAttribute` + mount gates ([ADR-0002](../adr/0002-spread-attribute-integrity.md)) |

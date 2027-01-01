@@ -22,6 +22,7 @@
 | [0018](./0018-app-state-identity-events-undo.md) | App state, identity, events, and undo | Proposed | [aid](../artifacts/adr-0018-state-events-undo_aid.html) |
 | [0019](./0019-app-contributions-versioning-conformance.md) | App contributions, versioning, and conformance | Proposed | [aid](../artifacts/adr-0019-contributions-versioning_aid.html) |
 | [0020](./0020-pane-grouping-grammar.md) | Pane grouping grammar: grouped by default, ungrouped panes hide the tab bar | Proposed | [aid](../artifacts/adr-0020-pane-grouping-grammar_aid.html) |
+| [0021](./0021-sku-split-compositor-and-svelte-qml.md) | Split SKU: compositor host vs publishable `@turtle/svelte-qml` | Proposed | — |
 
 Scaffold: `node ~/.cursor/scripts/adr-scaffold.mjs <slug> --title "…"`
 
