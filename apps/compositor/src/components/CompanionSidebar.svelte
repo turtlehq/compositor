@@ -1,20 +1,22 @@
 <script>
   // In-shell turtle-agent sidebar pane (Qt + Web parity).
-  // Supports live HTTP + SSE streaming, Trace tool rows, inline approval cards,
-  // and offline StageCommands slash commands (/desk, /undo, /redo, /status, /problems, /help).
+  // Supports live HTTP + SSE streaming, kit transcript (MessageScroller / ReplyBody / Tools),
+  // inline approval cards, and offline StageCommands slash commands.
   import { untrack } from 'svelte'
   import SidebarHeader from '@turtle/svelte-qml/ui/sidebar/Header.svelte'
   import SidebarContent from '@turtle/svelte-qml/ui/sidebar/Content.svelte'
   import Button from '@turtle/svelte-qml/ui/Button.svelte'
   import Input from '@turtle/svelte-qml/ui/Input.svelte'
-  import MentionInput from '@turtle/svelte-qml/ui/entity/MentionInput.svelte'
-  import TraceRoot from '@turtle/svelte-qml/ui/trace/Root.svelte'
-  import TraceLine from '@turtle/svelte-qml/ui/trace/Line.svelte'
-  import TraceIcon from '@turtle/svelte-qml/ui/trace/Icon.svelte'
-  import TraceTitle from '@turtle/svelte-qml/ui/trace/Title.svelte'
+  import * as Message from '@turtle/svelte-qml/ui/message/index.js'
+  import * as Bubble from '@turtle/svelte-qml/ui/bubble/index.js'
+  import * as MessageScroller from '@turtle/svelte-qml/ui/message-scroller/index.js'
   import { AGENT_LENS } from '../model/lenses.js'
   import { createAgentSession } from '../model/agent-client.svelte.js'
   import AgentApprovalCard from './AgentApprovalCard.svelte'
+  import AgentPromptComposer from './agent/AgentPromptComposer.svelte'
+  import ReplyBody from '../../../../packages/svelte-qml/examples/agent/ReplyBody.svelte'
+  import Thought from '../../../../packages/svelte-qml/examples/agent/Thought.svelte'
+  import Tools from '../../../../packages/svelte-qml/examples/agent/Tools.svelte'
 
   let { width, stageBus = null } = $props()
 
@@ -30,6 +32,14 @@
     if (!showConnect && session.url) urlInput = session.url
   })
 
+  const hints = {
+    ready: 'Ask turtle-agent, @mention, or /desk…',
+    connecting: 'Connecting…',
+    error: 'Try again',
+    streaming: 'On it…',
+    'awaiting-input': 'Answer the approval prompt',
+  }
+
   const statusLabel = $derived(
     session.status === 'ready'
       ? (session.provider === 'ollama' ? session.model : 'Live')
@@ -42,6 +52,18 @@
             : session.status === 'error'
               ? 'Error'
               : 'Local'
+  )
+
+  const canSend = $derived(
+    session.status === 'ready' ||
+      session.status === 'disconnected' ||
+      (session.status === 'error' && session.messages.length > 0)
+  )
+
+  const composerPlaceholder = $derived(
+    session.connected
+      ? (hints[session.status] ?? hints.ready)
+      : 'Try @Horizon, /desk coding, /help'
   )
 
   const results = $derived.by(() => {
@@ -63,38 +85,42 @@
     return -1
   })
 
-  function briefResult(part) {
+  function brief(part) {
     if (!part) return null
     if (part.error) return String(part.error)
     if (typeof part.result === 'string') return part.result.split('\n')[0].slice(0, 80)
     return 'Done'
   }
 
-  function groupBlocks(parts, running) {
+  function blocks(parts, running) {
     const out = []
     if (!Array.isArray(parts)) return out
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]
       if (!part) continue
       if (part.type === 'tool-call') {
-        const name = String(part.toolName || 'tool').replace(/_/g, ' ')
         const call = {
           id: part.id || `tc-${i}`,
-          toolName: name,
-          result: briefResult(results[part.id]) ?? (running ? null : 'Stopped')
+          toolName: String(part.toolName || 'tool').replace(/_/g, ' '),
+          result: brief(results[part.id]) ?? (running ? null : 'Stopped'),
         }
-        const tail = out.length > 0 ? out[out.length - 1] : null
-        if (tail && tail.type === 'tools') tail.calls.push(call)
+        const last = out.length > 0 ? out[out.length - 1] : null
+        if (last && last.type === 'tools') last.calls.push(call)
         else out.push({ key: `tools-${i}`, type: 'tools', calls: [call] })
-      } else if (part.type === 'text' && typeof part.text === 'string' && part.text.trim()) {
-        out.push({ key: `text-${i}`, type: 'text', text: part.text })
+      } else if ((part.type === 'text' || part.type === 'reasoning') && typeof part.text === 'string' && part.text.trim()) {
+        out.push({
+          key: `part-${i}`,
+          type: part.type,
+          part,
+          live: running && i === parts.length - 1,
+        })
       }
     }
     return out
   }
 
-  function submit() {
-    const text = draft.trim()
+  function submit(textFromComposer) {
+    const text = String(textFromComposer ?? draft).trim()
     if (!text) return
     if (session.send(text)) draft = ''
   }
@@ -117,7 +143,7 @@
     if (session.connect({
       provider: isOllama ? 'ollama' : 'server',
       url: urlInput,
-      code: pairInput
+      code: pairInput,
     })) {
       pairInput = ''
       showConnect = false
@@ -216,44 +242,55 @@
           </box>
         </box>
       {:else}
-        <box objectName="agent-messages" class="flex flex-col flex-1 min-h-0 min-w-0 gap-2 overflow-y-auto px-0.5">
-          {#each session.messages as message, mi (message.id)}
-            {#if message.role === 'user'}
-              <box class="flex flex-col items-end w-full">
-                <box class="max-w-[92%] rounded-lg bg-[var(--hl-layer3hover)] px-2.5 py-1.5">
-                  <text class="text-[11px] text-[var(--hl-fg)]">
-                    {(message.parts || []).filter((p) => p.type === 'text').map((p) => p.text).join('\n')}
-                  </text>
-                </box>
-              </box>
-            {:else}
-              <box class="flex flex-col items-start gap-1.5 w-full min-w-0">
-                {#each groupBlocks(message.parts, session.busy && mi > lastUserIndex) as block (block.key)}
-                  {#if block.type === 'tools'}
-                    <TraceRoot objectName="agent-tools" class="w-full rounded-lg border border-[var(--hl-border-subtle)] bg-[var(--hl-layer3muted)] px-1 py-1">
-                      {#each block.calls as call (call.id)}
-                        <TraceLine
-                          objectName="agent-tool-row"
-                          status={call.result == null ? 'running' : call.result === 'Stopped' ? 'error' : undefined}
-                          class="min-h-6 px-1.5 py-0.5 gap-1.5">
-                          <TraceIcon>
-                            <icon name="terminal" class="w-3.5 h-3.5 shrink-0 text-[var(--hl-muted)]"></icon>
-                          </TraceIcon>
-                          <TraceTitle class="min-w-0 flex-1 flex-row items-center gap-2">
-                            <text class="text-[10px] font-mono text-[var(--hl-muted)] shrink-0">{call.toolName}</text>
-                            <text class="min-w-0 flex-1 text-[10px] font-medium text-[var(--hl-fg)]">{call.result ?? 'Working…'}</text>
-                          </TraceTitle>
-                        </TraceLine>
-                      {/each}
-                    </TraceRoot>
-                  {:else}
-                    <text class="text-[11px] leading-snug text-[var(--hl-fg)] w-full">{block.text}</text>
-                  {/if}
+        <MessageScroller.Provider autoScroll>
+          <MessageScroller.Root class="min-h-0 flex-1" objectName="chat-scroller">
+            <MessageScroller.Viewport class="px-0.5 pt-1 pb-2 select-text" objectName="chat-viewport">
+              <MessageScroller.Content class="w-full gap-3">
+                {#each session.messages as message, mi (message.id)}
+                  <MessageScroller.Item messageId={message.id}>
+                    {#if message.role === 'user'}
+                      <Message.Root align="end" objectName="user-message">
+                        <Message.Content>
+                          <Bubble.Root
+                            variant="muted"
+                            align="end"
+                            objectName="user-message"
+                            class="w-full max-w-[92%] rounded-lg px-2.5 py-1.5">
+                            <Bubble.Content>
+                              <text class="text-[11px] leading-relaxed text-[var(--hl-fg)]">
+                                {(message.parts || [])
+                                  .filter((p) => p.type === 'text')
+                                  .map((p) => p.text)
+                                  .join('\n')}
+                              </text>
+                            </Bubble.Content>
+                          </Bubble.Root>
+                        </Message.Content>
+                      </Message.Root>
+                    {:else}
+                      <Message.Root align="start" objectName="assistant-message">
+                        <Message.Content class="gap-2">
+                          {#each blocks(message.parts, session.busy && mi > lastUserIndex) as block (block.key)}
+                            {#if block.type === 'tools'}
+                              <Tools calls={block.calls} />
+                            {:else if block.type === 'reasoning'}
+                              <Thought text={block.part.text} live={block.live && session.status === 'streaming'} />
+                            {:else}
+                              <ReplyBody
+                                text={block.part.text}
+                                class="text-[11px] leading-snug text-[var(--hl-fg)]" />
+                            {/if}
+                          {/each}
+                        </Message.Content>
+                      </Message.Root>
+                    {/if}
+                  </MessageScroller.Item>
                 {/each}
-              </box>
-            {/if}
-          {/each}
-        </box>
+              </MessageScroller.Content>
+            </MessageScroller.Viewport>
+            <MessageScroller.Button objectName="chat-scroll-jump" class="right-2 bottom-16" />
+          </MessageScroller.Root>
+        </MessageScroller.Provider>
       {/if}
 
       {#if session.error}
@@ -268,46 +305,16 @@
         <AgentApprovalCard
           part={session.pendingQuestion}
           onanswer={(answers) => session.answer(session.pendingQuestion.id, answers)} />
-      {/if}
-
-      <box
-        objectName="agent-composer"
-        class="flex flex-row items-center gap-1.5 pt-1 border-t border-[var(--hl-border-subtle)] shrink-0">
-        <MentionInput
+      {:else}
+        <AgentPromptComposer
           bind:value={draft}
-          objectName="agent-prompt-input"
-          ariaLabel="Message turtle-agent"
-          popupObjectName="mention-popup"
-          popupSide="top"
-          resolve={(q, ctx) => {
-            const res = stageBus?.runCommand?.('entity.resolve', {
-              query: q,
-              surface: ctx?.surface ?? 'mention',
-              limit: ctx?.limit ?? 8
-            })
-            return res && res.ok && res.data && Array.isArray(res.data.items) ? res.data.items : []
-          }}
-          placeholder={session.connected ? 'Ask turtle-agent, @mention, or /desk…' : 'Try @Horizon, /desk coding, /help'}
-          class="flex-1 min-w-0 h-7 rounded border border-[var(--hl-border-subtle)] bg-[var(--hl-layer3muted)] px-2 text-[11px] text-[var(--hl-fg)]"
-          onSubmit={submit} />
-        {#if session.busy}
-          <Button
-            variant="secondary"
-            objectName="agent-send-btn"
-            class="h-7 px-2 rounded shrink-0"
-            onclick={() => session.cancel()}>
-            <text class="text-[10px] font-medium text-[var(--hl-fg)]">Stop</text>
-          </Button>
-        {:else}
-          <Button
-            variant="default"
-            objectName="agent-send-btn"
-            class="h-7 px-2 rounded shrink-0"
-            onclick={submit}>
-            <text class="text-[10px] font-medium text-primary-foreground">Send</text>
-          </Button>
-        {/if}
-      </box>
+          placeholder={composerPlaceholder}
+          busy={session.busy}
+          {canSend}
+          {stageBus}
+          onsend={submit}
+          oncancel={() => session.cancel()} />
+      {/if}
     </box>
   </SidebarContent>
 </box>
