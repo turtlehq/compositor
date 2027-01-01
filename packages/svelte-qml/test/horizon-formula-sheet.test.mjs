@@ -142,6 +142,19 @@ test('tree field override changes resolveTabMotion and reset restores defaults',
   almostEqual(snappy(0.5), cubicBezier(0.2, 0, 0, 1)(0.5));
 });
 
+test('formula sheet stays session-only when localStorage is absent', () => {
+  assert.equal(globalThis.localStorage, undefined);
+  const initial = readSheet();
+  assert.equal(initial.sheet.persistence, 'session');
+  assert.equal(initial.sheet.storageKey, null);
+  const patched = setFormula('curves.snappy', '$t');
+  assert.equal(patched.ok, true);
+  const after = readSheet();
+  assert.equal(after.sheet.persistence, 'session');
+  assert.equal(after.sheet.storageKey, null);
+  assert.equal(after.sheet.overrides['curves.snappy'], '$t');
+});
+
 test('web persistence uses a dedicated localStorage key and discards invalid payloads', () => {
   const store = new Map();
   globalThis.localStorage = {
@@ -152,6 +165,9 @@ test('web persistence uses a dedicated localStorage key and discards invalid pay
   resetFormulaSheetForTests();
   const patched = setFormula('curves.outExpo', '$t');
   assert.equal(patched.ok, true);
+  const sheet = readSheet();
+  assert.equal(sheet.sheet.persistence, 'localStorage');
+  assert.equal(sheet.sheet.storageKey, STORAGE_KEY);
   assert.equal(store.has(STORAGE_KEY), true);
   assert.equal(store.has('horizon-settings-extra:v1'), false);
   const saved = JSON.parse(store.get(STORAGE_KEY));

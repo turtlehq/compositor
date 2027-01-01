@@ -1,6 +1,5 @@
 // Horizon runtime formula sheet v1: source defaults, live overrides, compile-on-apply.
 // Qt keeps overrides in session memory. Web persists under STORAGE_KEY, separate from settings.
-import { getStorage } from '#platform'
 import {
   MOTION_REGISTRY_V2,
   createExpressionCompiler
@@ -326,8 +325,10 @@ function persistOverrides() {
 
 function runtimeStorage() {
   try {
+    // Web persists overrides in localStorage. Qt has no localStorage and stays
+    // session-only in memory; never fall back to QtCore.Settings here.
     if (typeof globalThis !== 'undefined' && globalThis.localStorage) return globalThis.localStorage
-    return getStorage()
+    return null
   } catch {
     return null
   }
@@ -519,12 +520,13 @@ export function readSheet(path) {
       layer: layerFor(p)
     }
   }
+  const storage = runtimeStorage()
   const doc = {
     version: SHEET_VERSION,
     dialect: SHEET_DIALECT,
     revision,
-    persistence: runtimeStorage() ? 'localStorage' : 'session',
-    storageKey: runtimeStorage() ? STORAGE_KEY : null,
+    persistence: storage ? 'localStorage' : 'session',
+    storageKey: storage ? STORAGE_KEY : null,
     aliases: { ...CURVE_ALIASES },
     curves,
     tree,

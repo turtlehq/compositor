@@ -10,6 +10,12 @@
       "svelte-qml-devtools-web": "./src/devtools/formula-devtools-web.js",
       "default": "./src/devtools/formula-devtools-stub.js"
     },
+    "#horizon-formula-probes": {
+      "svelte-qml-devtools-qml": "./src/probes/FormulaProbes.svelte",
+      "svelte-qml-devtools-web": "./src/probes/FormulaProbes.svelte",
+      "svelte-qml-test-probes": "./src/probes/FormulaProbes.svelte",
+      "default": "./src/probes/FormulaProbesStub.svelte"
+    },
     "#horizon-stage-devtools": {
       "svelte-qml-devtools-qml": "./src/devtools/stage-devtools-qml.js",
       "svelte-qml-devtools-web": "./src/devtools/stage-devtools-web.js",

@@ -15,6 +15,7 @@ test('horizon Qt stage: input & mounts survive split/move/close and drag clamps'
 		...process.env,
 		APP: '../../apps/compositor/src/App.svelte',
 		OUT_DIR: 'dist/horizon-stage-test',
+		HORIZON_TEST_PROBES: '1',
 		QT_QPA_PLATFORM: 'offscreen',
 		QT_FORCE_STDERR_LOGGING: '1',
 		QT_LOGGING_RULES: 'qt.qml.usedbeforedeclared=false'

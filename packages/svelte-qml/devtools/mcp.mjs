@@ -83,7 +83,7 @@ export const tools = [
 	{
 		name: 'sheet',
 		description:
-			'Read the Horizon runtime formula sheet: source defaults, live overrides, revision, and curve samples. Optional path returns one leaf such as curves.snappy or tree.tabsMove.durationMs. Fails with a clear error if Horizon has not registered the command in this build.',
+			'Read the Horizon runtime formula sheet: source defaults, live overrides, revision, and curve samples. Optional path returns one leaf such as curves.snappy or tree.tabsMove.durationMs. Web persists overrides to localStorage key horizon-formula-sheet:v1; Qt overrides are session-only in memory. Fails with a clear error if Horizon has not registered the command in this build.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -95,7 +95,7 @@ export const tools = [
 	{
 		name: 'setFormula',
 		description:
-			'Compile and apply one kernel-fn formula override. On success the next animation or evaluation uses the new value. Invalid patches return structured errors and keep the last-good sheet.',
+			'Compile and apply one kernel-fn formula override. On success the next animation or evaluation uses the new value. Web persists the override under localStorage key horizon-formula-sheet:v1; Qt overrides are session-only in memory. Invalid patches return structured errors and keep the last-good sheet.',
 		inputSchema: {
 			type: 'object',
 			properties: {

@@ -56,3 +56,16 @@ Full QML stage suite skips by default without `SVELTE_QML_FULL_STAGE=1` (gate fr
 REVIEW: REJECT on TRL-22 (findings recorded as review child TRL-72). Blocker: test-only probe hooks (`formula-probe-*`, hidden `formula-cmd` + `onFormulaCmdKey`) mount unconditionally in `App.svelte` and ship in default production bundles. Major: Qt overrides persist through `getStorage()` while summary/ADR-0014/MCP/`readSheet()` claim session-only/localStorage. Route back to executor to fix both, rerun targeted gates + `trellis issue check TRL-22`, partial-stage only the formula hunks in the two shared test files, then re-review.
 
 **Look at:** `apps/compositor/src/App.svelte:2762`, `apps/compositor/src/motion/formula-sheet.js:327`, `docs/ADR/0014`
+
+## 2027-01-01 · executor · fix (TRL-72)
+
+Gated the test-only formula probe hooks behind the `#horizon-formula-probes` conditional import. `FormulaProbes.svelte` resolves only for `svelte-qml-devtools-qml`, `svelte-qml-devtools-web` (web e2e), and `svelte-qml-test-probes` (`HORIZON_TEST_PROBES=1`, set by `horizon-check.mjs` and `horizon-stage.test.mjs`). Default production builds resolve `FormulaProbesStub.svelte`. App.svelte no longer defines `formulaProbeSnappy`, `applyFormula*`, or `onFormulaCmdKey`; the handler and hidden `formula-cmd` target live in the probe component.
+
+Rebuilt default bundles (`dist/horizon/app.mjs`, `dist/horizon/web.mjs`, `dist/horizon-e2e-prod/web.mjs`) with `DEVTOOLS` unset. `rg -c "formula-cmd|formula-probe-snappy|formula-probe-duration|onFormulaCmdKey|formulaProbeSnappy|horizonFormulas"` returns no matches in all three (exit 1). The stage-test and devtools web bundles still contain the probe strings.
+
+Made Qt formula overrides session-only in memory: `runtimeStorage()` no longer falls back to `getStorage()`, so only browser `localStorage` persists. `readSheet()` now reports `persistence: 'session'` and `storageKey: null` on Qt, and `localStorage` plus the key on web. Updated MCP `sheet` and `setFormula` descriptions to match. Added a pure test for session-only reporting.
+
+Verification: `node --test test/horizon-formula-sheet.test.mjs test/horizon-devtools.test.mjs` 10 passed; `just horizon-check --stage test_formulaSheetLiveEditInvalidFallbackAndReset` 3 passed; `pnpm test:e2e:horizon -g "formula"` 4 passed; `trellis issue check TRL-22` 6/6 passed.
+
+**Trap:** When adding a test-only hook to `App.svelte`, gate it through a conditional import with a production stub; a direct `{#if}` or handler in App.svelte keeps the string in default bundles even when the branch is false.
+**Look at:** `apps/compositor/src/probes/FormulaProbes.svelte`, `apps/compositor/src/motion/formula-sheet.js:327`, `packages/svelte-qml/build.mjs:31`

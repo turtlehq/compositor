@@ -1494,7 +1494,9 @@ test('formula sheet live edit, invalid fallback, reset, and persistence on the w
 
 	await expect(at(page, 'formula-probe-snappy')).toHaveText(/0\.\d+/);
 	const baseline = await at(page, 'formula-probe-snappy').textContent();
-	await expect(at(page, 'formula-probe-duration')).toHaveText('170');
+	const baselineDuration = await at(page, 'formula-probe-duration').textContent();
+	expect(baselineDuration).toMatch(/^\d+$/);
+	expect(baselineDuration).not.toBe('240');
 
 	const api = () =>
 		page.evaluate(() => (window as unknown as { horizonFormulas?: unknown }).horizonFormulas != null);
@@ -1551,7 +1553,7 @@ test('formula sheet live edit, invalid fallback, reset, and persistence on the w
 	);
 	expect(reset.ok).toBe(true);
 	await expect(at(page, 'formula-probe-snappy')).toHaveText(baseline ?? '');
-	await expect(at(page, 'formula-probe-duration')).toHaveText('170');
+	await expect(at(page, 'formula-probe-duration')).toHaveText(baselineDuration ?? '');
 	const cleared = await page.evaluate(() => localStorage.getItem('horizon-formula-sheet:v1'));
 	expect(cleared).toBeNull();
 

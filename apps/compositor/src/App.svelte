@@ -37,15 +37,13 @@
   import {
     easeLayout,
     formulaSheetRevision,
-    resetFormulas,
     resolveGeometryTokens,
-    sampleNamedCurve,
-    setFormula,
     subscribeFormulaSheet
   } from './motion/formula-sheet.js'
   import { setThemeTokens } from '@turtle/svelte-qml/css-vars.js'
   import { installHorizonFormulaDevtools } from '#horizon-formula-devtools'
   import { installHorizonStageDevtools } from '#horizon-stage-devtools'
+  import FormulaProbes from '#horizon-formula-probes'
   import { createStageCommandBus } from './commands/stage-commands.js'
   import { createHorizonEntityResolver } from './model/entity-resolver.js'
   import { createTrellisSyncController } from './controllers/trellis-sync-controller.js'
@@ -392,10 +390,6 @@
   const tabMotion = $derived.by(() => {
     formulaRev
     return resolveTabMotion(effectiveMotion, motionOptions, { curveName: motionOptions.tabCurve })
-  })
-  const formulaProbeSnappy = $derived.by(() => {
-    formulaRev
-    return sampleNamedCurve('snappy', 0.5)
   })
   const structuralSnap = $derived(effectiveMotion !== 'full' || systemReduced)
 
@@ -852,27 +846,6 @@
   const paletteCommands = stageBus.listCommands()
   const paletteKeymap = $derived(resolveKeymap(extraSettings.shortcutOverrides).entries)
   const undoTop = $derived.by(() => { stageBusRev; return stageBus.getHistory(1).undo[0] ?? null })
-
-  function applyFormulaSnappyLinear() {
-    setFormula('curves.snappy', '$t')
-  }
-  function applyFormulaInvalid() {
-    setFormula('curves.snappy', '$unknown($t)')
-  }
-  function applyFormulaDuration() {
-    setFormula('tree.tabsMove.durationMs', '240')
-  }
-  function applyFormulaReset() {
-    resetFormulas()
-  }
-
-  function onFormulaCmdKey(ev) {
-    const key = String(ev.key || '').toLowerCase()
-    if (key === 'l') applyFormulaSnappyLinear()
-    else if (key === 'i') applyFormulaInvalid()
-    else if (key === 'd') applyFormulaDuration()
-    else if (key === 'r') applyFormulaReset()
-  }
 
   function attachRoot(node) {
     rootNode = node
@@ -2743,13 +2716,7 @@
   objectName="horizon-root"
   class={`relative flex flex-col w-full h-full pt-[6px] pb-[6px] pl-[6px] pr-[6px] gap-[6px] bg-[${HL.layer0}] overflow-hidden`}
   oncontextmenu={(ev) => contextWorkspaceMenu(ev)}>
-  <text objectName="formula-probe-snappy" class="absolute w-0 h-0 opacity-0 pointer-events-none">{formulaProbeSnappy.toFixed(6)}</text>
-  <text objectName="formula-probe-duration" class="absolute w-0 h-0 opacity-0 pointer-events-none">{String(tabMotion.durationMs)}</text>
-  <box
-    objectName="formula-cmd"
-    tabindex={0}
-    class="absolute left-0 top-0 w-px h-px opacity-0"
-    onkeydown={onFormulaCmdKey}></box>
+  <FormulaProbes duration={tabMotion.durationMs} />
   {#if isGlass}
     <image
       objectName="wallpaper"

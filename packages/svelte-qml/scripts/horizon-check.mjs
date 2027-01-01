@@ -100,7 +100,7 @@ function filterFailureLines(text, patterns, fallbackLines = 40) {
 
 function build(outDir, verbose) {
 	const started = Date.now();
-	const env = { ...process.env, APP, OUT_DIR: outDir };
+	const env = { ...process.env, APP, OUT_DIR: outDir, HORIZON_TEST_PROBES: '1' };
 	const res = spawnSync(process.execPath, ['build.mjs'], {
 		cwd: ROOT,
 		env,

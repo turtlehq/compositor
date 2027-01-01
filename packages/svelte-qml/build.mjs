@@ -29,6 +29,9 @@ const serveOnly = process.argv.includes('--serve-only');
 const quietMode = process.argv.includes('--quiet') || process.env.BUILD_QUIET === '1';
 // Put the devtools agent in the QML bundle. `pnpm devtools` sets this.
 const devtoolsMode = process.env.DEVTOOLS === '1';
+// Include test-only probe hooks (QML stage live-edit tests) without shipping them
+// in default or devtools production bundles.
+const testProbesMode = process.env.HORIZON_TEST_PROBES === '1';
 
 // Build another app than examples/App.svelte, into its own folder:
 //   APP=examples/agent/App.svelte OUT_DIR=dist/agent node build.mjs
@@ -252,7 +255,7 @@ const options = {
 	format: 'esm',
 	platform: 'neutral',
 	mainFields: ['module', 'main'],
-	conditions: ['svelte-custom-renderer', ...(devtoolsMode ? ['svelte-qml-devtools-qml'] : []), 'production'],
+	conditions: ['svelte-custom-renderer', ...(devtoolsMode ? ['svelte-qml-devtools-qml'] : []), ...(testProbesMode ? ['svelte-qml-test-probes'] : []), 'production'],
 	// QML's JS engine (V4) is not a current browser: it has no async
 	// functions and no class private fields, so lower both. es2016 turns
 	// async functions into generators, which V4 does run.
@@ -379,7 +382,7 @@ if (webMode) {
 		format: 'esm',
 		platform: 'browser',
 		target: 'es2022',
-		conditions: ['svelte-custom-renderer', 'browser', ...(devtoolsMode ? ['svelte-qml-devtools-web'] : []), 'production'],
+		conditions: ['svelte-custom-renderer', 'browser', ...(devtoolsMode ? ['svelte-qml-devtools-web'] : []), ...(testProbesMode ? ['svelte-qml-test-probes'] : []), 'production'],
 		plugins: [makeSveltePlugin(rendererWeb, platformWeb), ...(watchMode ? [webReload] : [])],
 		logLevel: quietMode ? 'error' : 'info'
 	};

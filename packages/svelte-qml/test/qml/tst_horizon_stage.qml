@@ -2969,7 +2969,9 @@ Item {
             const duration = find("formula-probe-duration")
             verify(snappy !== null && duration !== null, "formula probes are mounted")
             const baseline = snappy.text
-            compare(duration.text, "170")
+            const baselineDuration = duration.text
+            verify(/^\d+$/.test(baselineDuration), "baseline duration is numeric")
+            verify(baselineDuration !== "240", "baseline duration differs from the override target")
 
             applyFormulaCmd(Qt.Key_L)
             tryVerify(() => find("formula-probe-snappy").text === "0.500000", 1000,
@@ -2986,7 +2988,7 @@ Item {
             applyFormulaCmd(Qt.Key_R)
             tryVerify(() => find("formula-probe-snappy").text === baseline, 1000,
                       "reset restores the source snappy sample")
-            compare(find("formula-probe-duration").text, "170")
+            compare(find("formula-probe-duration").text, baselineDuration)
         }
 
         function test_shellRailSwitchesLensesAndCreatesCustomLens() {
