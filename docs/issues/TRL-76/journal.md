@@ -19,3 +19,14 @@ Implemented TRL-76 in `~/repos/turtlehq/turtleos/packages/turtle-agent` (turtleo
 Evidence: `trellis issue check TRL-76` passes the three machine AC (patchWorker tests, laneRunner contract tests, fake eval); combined targeted vitest 23/23; `pnpm check` 0 errors; eval 4/4 scenarios.
 
 **Trap:** global `trellis -p` is denied by the lane guard, so the binder runs `trellis` with `cwd` set to the repo root and no `-p` flag. `pnpm test -- <file>` from the graph AC would run the whole suite; targeted vitest uses `pnpm exec vitest run <file>`.
+
+## 2027-01-01 — executor · verification gate
+
+Recorded real outcomes for the handoff gate.
+
+## Verification
+- pnpm check: exit 0 (svelte-check 0 errors, 12 warnings)
+- trellis issue check TRL-76: exit 0, 3/6 criteria passing (3 machine AC pass, 3 prose AC left for reviewer)
+- targeted vitest: exit 0 (23/23 passed)
+- fake eval: exit 0 (4/4 scenarios passed)
+- e2e: deferred to reviewer (backend-only lane runner, no Playwright specs)
