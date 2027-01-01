@@ -3,6 +3,7 @@
 // QV4-safe: no .at(), .findLast(), .flatMap(), .toSorted(), .toReversed(), .toSpliced(), structuredClone().
 import { resolveKeymap, validateShortcutOverrides } from '../model/keymap.js'
 import { validateStageSnapshot } from '../model/stage-store.js'
+import { compileDeskRecipe, DESK_RECIPE_PRESETS } from '../layout/desk-recipes.js'
 import { applySettingsObject, snapshotFullSettings } from '../settings/settings-json.js'
 import {
   readSheet as defaultReadSheet,
@@ -76,6 +77,23 @@ export const STAGE_COMMAND_DESCRIPTORS = [
     dryRun: true,
     capabilities: ['stage:write'],
     confirm: 'confirm'
+  },
+  {
+    id: 'desk.applyRecipe',
+    title: 'Apply desk recipe',
+    summary: 'Compile a declarative desk preset (single, split, coding, tri-column, grid-2x2) into the active or new workspace.',
+    args: {
+      preset: { type: 'enum', values: DESK_RECIPE_PRESETS, required: true },
+      name: { type: 'string', required: false },
+      icon: { type: 'string', required: false },
+      createWorkspace: { type: 'boolean', required: false },
+      panes: { type: 'array', required: false },
+      ratios: { type: 'array', required: false }
+    },
+    mutating: true,
+    dryRun: true,
+    capabilities: ['stage:write'],
+    confirm: 'free'
   },
 
   // Panes & tabs
@@ -592,6 +610,10 @@ function validateArgs(desc, rawArgs) {
       if (!isPlainObject(val)) {
         return { ok: false, message: `Argument "${field}" must be an object`, details: { field, expected: 'object', actual: Array.isArray(val) ? 'array' : typeof val } }
       }
+    } else if (spec.type === 'array') {
+      if (!Array.isArray(val)) {
+        return { ok: false, message: `Argument "${field}" must be an array`, details: { field, expected: 'array', actual: typeof val } }
+      }
     } else if (spec.type === 'enum') {
       if (spec.values.indexOf(val) === -1) {
         return {
@@ -614,6 +636,7 @@ const REVERSIBLE_COMMANDS = {
   'workspace.rename': true,
   'workspace.setIcon': true,
   'workspace.reset': true,
+  'desk.applyRecipe': true,
   'pane.split': true,
   'pane.close': true,
   'pane.toggleFullscreen': true,
@@ -959,6 +982,50 @@ export function createStageCommandBus(host) {
           if (dryRun) return okResult({ dryRun: true, action: 'workspace.reset' }, meta)
           host.resetWorkspace?.()
           return commitOk({ reset: true })
+        }
+        case 'desk.applyRecipe': {
+          const iconChoices = typeof host.getIconChoices === 'function' ? host.getIconChoices() : []
+          const compiled = compileDeskRecipe(args, {
+            iconChoices,
+            allocId: dryRun ? undefined : host.allocId,
+            computeLayoutRects: host.computeLayoutRects,
+            metrics: host.metrics
+          })
+          if (!compiled.ok) {
+            if (!dryRun) {
+              reportProblem({
+                source: 'stage',
+                severity: 'error',
+                code: 'validationFailed',
+                entityId: 'desk.applyRecipe',
+                path: (compiled.errors && compiled.errors[0] && compiled.errors[0].path) || 'preset',
+                message: compiled.error,
+                fixHint: `Use a valid preset (${DESK_RECIPE_PRESETS.join(', ')}) and valid ratios/panes.`
+              })
+            }
+            return errResult('validationFailed', compiled.error, { errors: compiled.errors }, meta)
+          }
+          if (dryRun) {
+            return okResult(
+              {
+                dryRun: true,
+                preset: compiled.preset,
+                paneCount: compiled.paneCount,
+                tabCount: compiled.tabCount,
+                createWorkspace: Boolean(args.createWorkspace)
+              },
+              meta
+            )
+          }
+          clearProblemSource('stage', 'desk.applyRecipe')
+          host.applyDeskRecipe?.(compiled, { createWorkspace: Boolean(args.createWorkspace) })
+          return commitOk({
+            applied: true,
+            preset: compiled.preset,
+            paneCount: compiled.paneCount,
+            tabCount: compiled.tabCount,
+            createWorkspace: Boolean(args.createWorkspace)
+          })
         }
         case 'pane.split': {
           if (dryRun) return okResult({ dryRun: true, direction: args.direction ?? 'horizontal' }, meta)

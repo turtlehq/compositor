@@ -700,6 +700,7 @@
     const merged = { ...extraSettings }
     for (const k of Object.keys(extraSettings)) { if (next[k] !== undefined) merged[k] = next[k] }
     saveExtraSettings(merged); handleExtraChange(merged)
+    trellis.schedulePushSettings(getSettingsFromHost())
   }
   const applySnapshotFromHost = (snap) => {
     seq = Math.max(seq, nextSeqFromSnapshot(snap, 100))
@@ -736,7 +737,17 @@
     isProblemsOpen: () => problemsOpen, setProblemsOpen: (v) => { problemsOpen = v },
     getSnapshot: getStageSnapshotFromHost, getSettings: getSettingsFromHost,
     applySettings: applySettingsFromHost, applySnapshot: applySnapshotFromHost,
-    setShortcutOverrides: (overrides) => { const merged = { ...extraSettings, shortcutOverrides: overrides }; saveExtraSettings(merged); handleExtraChange(merged) },
+    setShortcutOverrides: (overrides) => { const merged = { ...extraSettings, shortcutOverrides: overrides }; saveExtraSettings(merged); handleExtraChange(merged); trellis.schedulePushSettings(getSettingsFromHost()) },
+    allocId: (prefix) => nextId(prefix),
+    applyDeskRecipe: (compiled, recipeOpts = {}) => {
+      if (recipeOpts.createWorkspace) addWorkspace()
+      viewTitles = { ...viewTitles, ...compiled.viewTitles }
+      viewIcons = { ...viewIcons, ...compiled.viewIcons }
+      config = compiled.config
+      desks[activeDesk] = config
+      if (compiled.name) setWorkspaceName(compiled.name)
+      if (compiled.icon) chooseDeskIcon(compiled.icon)
+    },
     createWorkspace: (name, icon) => { addWorkspace(); if (name !== undefined) setWorkspaceName(name); if (icon !== undefined) chooseDeskIcon(icon); return { activeDesk, name: deskNames[activeDesk], icon: deskIcons[activeDesk] } },
     switchDesk,
     renameWorkspace: (name, idx) => { const i = idx === undefined ? activeDesk : idx; if (i === activeDesk) setWorkspaceName(name); else if (i >= 0 && i < deskNames.length) { const n = [...deskNames]; n[i] = name; deskNames = n } },

@@ -1928,6 +1928,51 @@ test('command palette executes StageCommands and undoes last mutation', async ({
 	expect(errors).toEqual([]);
 });
 
+test('desk.applyRecipe builds a coding desk and stage.undo restores the previous layout', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const applied = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string; args?: Record<string, unknown> }) => {
+						ok: boolean;
+						data?: { paneCount: number; tabCount: number };
+					};
+				};
+			}
+		).horizonStageCommands.runStageCommand({
+			command: 'desk.applyRecipe',
+			args: { preset: 'coding', name: 'Code Desk', icon: 'code' }
+		})
+	);
+	expect(applied.ok).toBe(true);
+	expect(applied.data?.paneCount).toBe(3);
+	expect(applied.data?.tabCount).toBe(4);
+	await expect.poll(() => page.locator('[data-name^="pane-p-"]').count()).toBe(3);
+	await expect(at(page, 'ws-btn-1')).toContainText('Code Desk');
+
+	const undone = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string }) => { ok: boolean; data?: { command: string } };
+				};
+			}
+		).horizonStageCommands.runStageCommand({ command: 'stage.undo' })
+	);
+	expect(undone.ok).toBe(true);
+	expect(undone.data?.command).toBe('desk.applyRecipe');
+	await expect(at(page, 'pane-p-main')).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
 test('light scheme paints glass over the light solid bed', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
