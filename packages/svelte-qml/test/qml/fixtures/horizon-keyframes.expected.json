@@ -16,37 +16,37 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 108,
+				"x": 106,
 				"y": 13,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 108,
+				"x": 106,
 				"y": 13,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 214,
+				"x": 209,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 330,
+				"x": 323,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -132,30 +132,30 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 108,
+				"x": 118,
 				"y": 13,
-				"w": 106,
+				"w": 109,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 170.93,
+				"x": 167,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 286.93,
+				"x": 281,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -209,9 +209,9 @@
 				"visible": false
 			},
 			"tab-exit-clone-preview": {
-				"x": 113.202,
+				"x": 111.049,
 				"y": 14.428,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			}
@@ -234,7 +234,7 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 108,
+				"x": 109,
 				"y": 13,
 				"w": 110,
 				"h": 28,
@@ -243,21 +243,21 @@
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 126.1,
+				"x": 124,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 242.1,
+				"x": 238,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -311,9 +311,9 @@
 				"visible": false
 			},
 			"tab-exit-clone-preview": {
-				"x": 114.783,
+				"x": 112.584,
 				"y": 14.862,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			}
@@ -336,30 +336,30 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 108,
+				"x": 107,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 111.83,
+				"x": 110,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 227.83,
+				"x": 224,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -413,9 +413,9 @@
 				"visible": false
 			},
 			"tab-exit-clone-preview": {
-				"x": 115.14,
+				"x": 112.93,
 				"y": 14.96,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			}
@@ -440,21 +440,21 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 108,
+				"x": 106,
 				"y": 13,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			},
@@ -482,21 +482,21 @@
 			"active-pill-p2": {
 				"x": 729,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 729,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 845,
+				"x": 843,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -591,21 +591,21 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 108,
+				"x": 106,
 				"y": 13,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			},
@@ -626,14 +626,14 @@
 			"active-pill-split-pane": {
 				"x": 521,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-kf-1": {
-				"x": 520.914,
-				"y": 13.308,
-				"w": 94,
+				"x": 521,
+				"y": 13,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
@@ -654,21 +654,21 @@
 			"active-pill-p2": {
 				"x": 730,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 730,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 846,
+				"x": 844,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -784,21 +784,21 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 108,
+				"x": 106,
 				"y": 13,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			},
@@ -819,14 +819,14 @@
 			"active-pill-split-pane": {
 				"x": 417,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-kf-1": {
-				"x": 416.977,
-				"y": 13.014,
-				"w": 94,
+				"x": 417,
+				"y": 13,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
@@ -847,21 +847,21 @@
 			"active-pill-p2": {
 				"x": 732,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 732,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 848,
+				"x": 846,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -977,21 +977,21 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 108,
+				"x": 106,
 				"y": 13,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			},
@@ -1012,14 +1012,14 @@
 			"active-pill-split-pane": {
 				"x": 375,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
 			"tab-kf-1": {
 				"x": 375,
 				"y": 13,
-				"w": 94,
+				"w": 92,
 				"h": 28,
 				"visible": true
 			},
@@ -1040,21 +1040,21 @@
 			"active-pill-p2": {
 				"x": 732,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
 				"x": 732,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 848,
+				"x": 846,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -1170,35 +1170,35 @@
 			"active-pill-p1": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 108,
+				"x": 106,
 				"y": 13,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 214,
+				"x": 209,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 330,
+				"x": 323,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -1284,37 +1284,37 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 68,
+				"x": 67,
 				"y": 13,
-				"w": 97,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 108,
+				"x": 106,
 				"y": 13,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 214,
+				"x": 209,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 330,
+				"x": 323,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -1325,6 +1325,20 @@
 				"h": 28,
 				"visible": true
 			},
+			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
+			"view-slide-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
 			"view-preview": {
 				"x": 13,
 				"y": 47,
@@ -1333,7 +1347,7 @@
 				"visible": true
 			},
 			"view-slide-preview": {
-				"x": 15.126,
+				"x": 13,
 				"y": 47,
 				"w": 872,
 				"h": 538,
@@ -1366,20 +1380,6 @@
 				"w": 872,
 				"h": 538,
 				"visible": false
-			},
-			"view-editor": {
-				"x": 13,
-				"y": 47,
-				"w": 872,
-				"h": 538,
-				"visible": true
-			},
-			"view-slide-editor": {
-				"x": 7.126,
-				"y": 47,
-				"w": 872,
-				"h": 538,
-				"visible": true
 			}
 		}
 	},
@@ -1400,37 +1400,37 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 100,
+				"x": 98,
 				"y": 13,
-				"w": 101,
+				"w": 100,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 108,
+				"x": 106,
 				"y": 13,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 214,
+				"x": 209,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 330,
+				"x": 323,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -1441,6 +1441,20 @@
 				"h": 28,
 				"visible": true
 			},
+			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
+			"view-slide-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
 			"view-preview": {
 				"x": 13,
 				"y": 47,
@@ -1449,7 +1463,7 @@
 				"visible": true
 			},
 			"view-slide-preview": {
-				"x": 13.377,
+				"x": 13,
 				"y": 47,
 				"w": 872,
 				"h": 538,
@@ -1482,20 +1496,6 @@
 				"w": 872,
 				"h": 538,
 				"visible": false
-			},
-			"view-editor": {
-				"x": 13,
-				"y": 47,
-				"w": 872,
-				"h": 538,
-				"visible": true
-			},
-			"view-slide-editor": {
-				"x": 5.377,
-				"y": 47,
-				"w": 872,
-				"h": 538,
-				"visible": true
 			}
 		}
 	},
@@ -1516,37 +1516,37 @@
 				"visible": true
 			},
 			"active-pill-p1": {
-				"x": 108,
+				"x": 106,
 				"y": 13,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			},
 			"tab-editor": {
 				"x": 13,
 				"y": 13,
-				"w": 91,
+				"w": 89,
 				"h": 28,
 				"visible": true
 			},
 			"tab-preview": {
-				"x": 108,
+				"x": 106,
 				"y": 13,
-				"w": 102,
+				"w": 99,
 				"h": 28,
 				"visible": true
 			},
 			"tab-notes": {
-				"x": 214,
+				"x": 209,
 				"y": 13,
-				"w": 112,
+				"w": 110,
 				"h": 28,
 				"visible": true
 			},
 			"tab-terminal": {
-				"x": 330,
+				"x": 323,
 				"y": 13,
-				"w": 106,
+				"w": 103,
 				"h": 28,
 				"visible": true
 			},
@@ -1556,6 +1556,20 @@
 				"w": 28,
 				"h": 28,
 				"visible": true
+			},
+			"view-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
+			},
+			"view-slide-editor": {
+				"x": 13,
+				"y": 47,
+				"w": 872,
+				"h": 538,
+				"visible": false
 			},
 			"view-preview": {
 				"x": 13,
@@ -1598,20 +1612,6 @@
 				"w": 872,
 				"h": 538,
 				"visible": false
-			},
-			"view-editor": {
-				"x": 13,
-				"y": 47,
-				"w": 872,
-				"h": 538,
-				"visible": true
-			},
-			"view-slide-editor": {
-				"x": 5,
-				"y": 47,
-				"w": 872,
-				"h": 538,
-				"visible": true
 			}
 		}
 	}
