@@ -55,12 +55,67 @@ function toWebMotionClass(token) {
 	return token;
 }
 
+const MASK_TOKEN = /^mask-([tblr])-from-(?:(\d+(?:\.\d+)?)%?|\[(\d+(?:\.\d+)?)px\])$/;
+
+export function toWebMaskClasses(tokens) {
+	const edges = {};
+	const rest = [];
+	for (const tok of tokens) {
+		if (tok === 'mask-none') continue;
+		const m = MASK_TOKEN.exec(tok);
+		if (m) {
+			edges[m[1]] = m[3] !== undefined ? { px: Math.max(1, Number(m[3])) } : { pct: Math.max(0, Math.min(100, Number(m[2]))) };
+		} else {
+			rest.push(tok);
+		}
+	}
+	const addGradient = (dir, startEdge, endEdge) => {
+		const stops = [];
+		if (startEdge) {
+			if (startEdge.px != null) {
+				const px = startEdge.px;
+				stops.push(
+					`transparent_0px`,
+					`rgba(0,0,0,0.14)_${Math.round(px * 0.41)}px`,
+					`rgba(0,0,0,0.62)_${Math.round(px * 0.72)}px`,
+					`black_${px}px`
+				);
+			} else {
+				stops.push(`transparent_0%`, `black_${100 - startEdge.pct}%`);
+			}
+		} else {
+			stops.push('black_0%');
+		}
+		if (endEdge) {
+			if (endEdge.px != null) {
+				const px = endEdge.px;
+				stops.push(
+					`black_calc(100%-${px}px)`,
+					`rgba(0,0,0,0.62)_calc(100%-${Math.round(px * 0.72)}px)`,
+					`rgba(0,0,0,0.14)_calc(100%-${Math.round(px * 0.41)}px)`,
+					`transparent_100%`
+				);
+			} else {
+				stops.push(`black_${endEdge.pct}%`, `transparent_100%`);
+			}
+		} else {
+			stops.push('black_100%');
+		}
+		const expr = `linear-gradient(${dir},${stops.join(',')})`;
+		rest.push(`[mask-image:${expr}]`, `[-webkit-mask-image:${expr}]`);
+	};
+	if (edges.l || edges.r) addGradient('to_right', edges.l, edges.r);
+	if (edges.t || edges.b) addGradient('to_bottom', edges.t, edges.b);
+	return rest;
+}
+
 export function toWebClasses(classes) {
 	if (!classes) return classes;
-	return toSafeAreaClasses(classes)
+	const tokens = toSafeAreaClasses(classes)
 		.split(/\s+/)
+		.filter(Boolean)
 		.map(toWebMotionClass)
 		.map(toColorMixClass)
-		.map(toArbitraryAlphaClass)
-		.join(' ');
+		.map(toArbitraryAlphaClass);
+	return toWebMaskClasses(tokens).join(' ');
 }

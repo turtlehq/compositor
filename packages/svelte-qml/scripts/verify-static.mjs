@@ -321,10 +321,37 @@ async function runBuildCheckWithStderr() {
 	};
 }
 
+function checkAppQtLeaks() {
+	const appsDir = join(REPO_ROOT, 'apps');
+	const files = walkFiles(appsDir, (f) => /\.(svelte|js|mjs|ts)$/.test(f));
+	const hits = [];
+	const re = /\bQt\.|\bcreateQmlObject\b|\bShaderEffectSource\b|\bMultiEffect\b|\.layer\.(?:effect|enabled)\b/;
+	for (const file of files) {
+		const lines = readFileSync(file, 'utf8').split('\n');
+		for (let i = 0; i < lines.length; i++) {
+			const trimmed = lines[i].trim();
+			if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*') || trimmed.startsWith('<!--')) {
+				continue;
+			}
+			const m = re.exec(trimmed);
+			if (m) {
+				hits.push({
+					file: file.replace(`${REPO_ROOT}/`, ''),
+					line: i + 1,
+					match: m[0],
+					text: trimmed
+				});
+			}
+		}
+	}
+	return hits;
+}
+
 const budgets = JSON.parse(readFileSync(BUDGETS_PATH, 'utf8'));
 const t0 = Date.now();
 
 const uiBarrels = checkHorizonUiBarrelImports();
+const appQtLeaks = checkAppQtLeaks();
 const platform = checkPlatformParity();
 const v4 = checkV4BannedCalls();
 const staleDocs = checkStaleDocLinks();
@@ -340,6 +367,7 @@ const checkBudget = (metric, actual, maxKey, detail = '') => {
 };
 
 checkBudget('horizon_ui_barrel_imports', uiBarrels.length, 'max_horizon_ui_barrel_imports');
+checkBudget('app_qt_leaks', appQtLeaks.length, 'max_app_qt_leaks');
 checkBudget('platform_export_diff', platform.diff_count, 'max_platform_export_diff');
 checkBudget('v4_banned_calls', v4.hits.length, 'max_v4_banned_calls');
 checkBudget('stale_doc_links', staleDocs.length, 'max_stale_doc_links');
@@ -360,6 +388,7 @@ const report = {
 	elapsed_ms: elapsedMs,
 	metrics: {
 		horizon_ui_barrel_imports: uiBarrels.length,
+		app_qt_leaks: appQtLeaks.length,
 		platform_export_diff: platform.diff_count,
 		v4_banned_calls: v4.hits.length,
 		stale_doc_links: staleDocs.length,
@@ -377,6 +406,7 @@ const report = {
 	},
 	details: {
 		uiBarrels,
+		appQtLeaks,
 		platform,
 		v4_hits: v4.hits,
 		v4_parse_errors: v4.parseErrors,
@@ -392,6 +422,7 @@ if (asJson) {
 	console.log(`verify-static: ${status} (${elapsedMs}ms)`);
 	console.log(
 		`  ui_barrels=${uiBarrels.length}/${budgets.max_horizon_ui_barrel_imports} ` +
+			`app_qt_leaks=${appQtLeaks.length}/${budgets.max_app_qt_leaks} ` +
 			`platform_diff=${platform.diff_count}/${budgets.max_platform_export_diff} ` +
 			`v4_banned=${v4.hits.length}/${budgets.max_v4_banned_calls} ` +
 			`stale_docs=${staleDocs.length}/${budgets.max_stale_doc_links}`
@@ -409,6 +440,10 @@ if (asJson) {
 	if (uiBarrels.length) {
 		console.log('  UI barrel imports:');
 		for (const h of uiBarrels) console.log(`    - ${h.file}:${h.line} ${h.text}`);
+	}
+	if (appQtLeaks.length) {
+		console.log('  Raw Qt/QML leaks in apps/:');
+		for (const h of appQtLeaks) console.log(`    - ${h.file}:${h.line} [${h.match}] ${h.text}`);
 	}
 	if (platform.diff_count) {
 		if (platform.missing_in_web.length) console.log(`  #platform missing in web: ${platform.missing_in_web.join(', ')}`);

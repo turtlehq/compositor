@@ -681,16 +681,31 @@ function parseToken(token, elementName, out, layout, fx, trans, extra) {
 		}
 		return;
 	}
+	if (token.startsWith('backdrop-saturate-')) {
+		const n = Number(token.slice(18));
+		if (Number.isFinite(n)) extra.backdropSaturate = Math.max(-1, Math.min(1, (n - 100) / 100));
+		return;
+	}
+	if (token.startsWith('backdrop-contrast-')) {
+		const n = Number(token.slice(18));
+		if (Number.isFinite(n)) extra.backdropContrast = Math.max(-1, Math.min(1, (n - 100) / 100));
+		return;
+	}
 
-	// Directional alpha gradient masks (mask-t/b/l/r-from-N%, mask-none)
+	// Directional alpha gradient masks (mask-t/b/l/r-from-N%, mask-t/b/l/r-from-[Npx], mask-none)
 	if (token === 'mask-none') {
 		extra.mask = null;
 		return;
 	}
 	if (token.startsWith('mask-')) {
-		const m = /^mask-([tblr])-from-(\d+(?:\.\d+)?)%?$/.exec(token);
-		if (m) {
-			extra.mask = { dir: m[1], from: Math.max(0, Math.min(1, Number(m[2]) / 100)) };
+		const mPct = /^mask-([tblr])-from-(\d+(?:\.\d+)?)%?$/.exec(token);
+		if (mPct) {
+			extra.mask = { ...(extra.mask || {}), [mPct[1]]: { pct: Math.max(0, Math.min(1, Number(mPct[2]) / 100)) } };
+			return;
+		}
+		const mPx = /^mask-([tblr])-from-\[(\d+(?:\.\d+)?)px\]$/.exec(token);
+		if (mPx) {
+			extra.mask = { ...(extra.mask || {}), [mPx[1]]: { px: Math.max(1, Number(mPx[2])) } };
 		}
 		return;
 	}
@@ -1591,15 +1606,111 @@ function applyInputStyles(element, next, layout, extra) {
 }
 
 let fxWarned = false;
+function isSinglePctMask(mask) {
+	if (!mask) return false;
+	const entries = Object.entries(mask);
+	return entries.length === 1 && entries[0][1].pct != null;
+}
+
+function buildMaskSpec(mask) {
+	if (!mask) return '';
+	return Object.entries(mask)
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([dir, v]) => (v.px != null ? `mask:${dir}:${v.px}px` : `mask:${dir}:${v.pct}`))
+		.join(',');
+}
+
 function buildMaskQml(mask) {
 	if (!mask) return '';
-	const horiz = mask.dir === 'l' || mask.dir === 'r';
-	const reverse = mask.dir === 't' || mask.dir === 'l';
-	const f = mask.from;
+	const [[dir, spec]] = Object.entries(mask);
+	const horiz = dir === 'l' || dir === 'r';
+	const reverse = dir === 't' || dir === 'l';
+	const f = spec.pct;
 	const stops = reverse
 		? `GradientStop { position: 0.0; color: "#00ffffff" } GradientStop { position: ${1 - f}; color: "#ffffffff" }`
 		: `GradientStop { position: ${f}; color: "#ffffffff" } GradientStop { position: 1.0; color: "#00ffffff" }`;
 	return `maskEnabled: true; maskSource: ShaderEffectSource { hideSource: true; sourceItem: Rectangle { width: 64; height: 64; gradient: Gradient { orientation: ${horiz ? 'Gradient.Horizontal' : 'Gradient.Vertical'}; ${stops} } } }`;
+}
+
+function buildComplexMaskHelperQml(mask, qmlProps) {
+	const horiz = 'l' in mask || 'r' in mask;
+	const startEdge = horiz ? mask.l : mask.t;
+	const endEdge = horiz ? mask.r : mask.b;
+	const dimExpr = horiz ? 'Math.max(1, maskRect.width)' : 'Math.max(1, maskRect.height)';
+	const hasStart = Boolean(startEdge);
+	const hasEnd = Boolean(endEdge);
+	const stops = [];
+
+	if (hasStart) {
+		if (startEdge.px != null) {
+			const cap = hasEnd ? 0.5 : 1;
+			const lenExpr = `Math.min(${startEdge.px} / ${dimExpr}, ${cap})`;
+			stops.push(`GradientStop { position: 0.0; color: "#00ffffff" }`);
+			stops.push(`GradientStop { position: ${lenExpr} * 0.41; color: "#24ffffff" }`);
+			stops.push(`GradientStop { position: ${lenExpr} * 0.72; color: "#9effffff" }`);
+			stops.push(`GradientStop { position: ${lenExpr}; color: "#ffffffff" }`);
+		} else {
+			const endPos = hasEnd ? Math.min(1 - startEdge.pct, 0.5) : 1 - startEdge.pct;
+			stops.push(`GradientStop { position: 0.0; color: "#00ffffff" }`);
+			stops.push(`GradientStop { position: ${endPos}; color: "#ffffffff" }`);
+		}
+	} else {
+		stops.push(`GradientStop { position: 0.0; color: "#ffffffff" }`);
+	}
+
+	if (hasEnd) {
+		if (endEdge.px != null) {
+			const cap = hasStart ? 0.5 : 1;
+			const lenExpr = `Math.min(${endEdge.px} / ${dimExpr}, ${cap})`;
+			stops.push(`GradientStop { position: 1.0 - ${lenExpr}; color: "#ffffffff" }`);
+			stops.push(`GradientStop { position: 1.0 - ${lenExpr} * 0.72; color: "#9effffff" }`);
+			stops.push(`GradientStop { position: 1.0 - ${lenExpr} * 0.41; color: "#24ffffff" }`);
+			stops.push(`GradientStop { position: 1.0; color: "#00ffffff" }`);
+		} else {
+			const startPos = hasStart ? Math.max(endEdge.pct, 0.5) : endEdge.pct;
+			stops.push(`GradientStop { position: ${startPos}; color: "#ffffffff" }`);
+			stops.push(`GradientStop { position: 1.0; color: "#00ffffff" }`);
+		}
+	} else {
+		stops.push(`GradientStop { position: 1.0; color: "#ffffffff" }`);
+	}
+
+	const fxPart = qmlProps ? `${qmlProps}; ` : '';
+	return `import QtQuick
+import QtQuick.Effects
+Item {
+	id: helper
+	anchors.fill: parent
+	visible: true
+	Rectangle {
+		id: maskRect
+		width: Math.max(1, helper.width)
+		height: Math.max(1, helper.height)
+		visible: false
+		gradient: Gradient {
+			orientation: ${horiz ? 'Gradient.Horizontal' : 'Gradient.Vertical'}
+			${stops.join('\n\t\t\t')}
+		}
+	}
+	ShaderEffectSource {
+		id: maskSrc
+		width: maskRect.width
+		height: maskRect.height
+		sourceItem: maskRect
+		hideSource: true
+		live: true
+		visible: false
+	}
+	property Component effectComp: Component {
+		MultiEffect {
+			autoPaddingEnabled: true
+			${fxPart}maskEnabled: true
+			maskSource: maskSrc
+			maskThresholdMin: 0.5
+			maskSpreadAtMin: 1.0
+		}
+	}
+}`;
 }
 
 function clearLayerFx(element, item) {
@@ -1636,7 +1747,7 @@ function applyEffects(element, fx, mask) {
 	}
 
 	const keys = Object.keys(fx).sort();
-	const maskSpec = mask ? `mask:${mask.dir}:${mask.from}` : '';
+	const maskSpec = buildMaskSpec(mask);
 	const spec = [keys.map((k) => `${k}:${JSON.stringify(fx[k])}`).join(';'), maskSpec].filter(Boolean).join('|');
 	if (spec === (element.twFxSpec ?? '')) return;
 
@@ -1649,18 +1760,26 @@ function applyEffects(element, fx, mask) {
 		const v = fx[k];
 		return `${k}: ${typeof v === 'string' ? JSON.stringify(v) : v}`;
 	});
-	if (mask) qmlParts.push(buildMaskQml(mask));
+	const useComplexMask = Boolean(mask) && !isSinglePctMask(mask);
+	if (mask && !useComplexMask) qmlParts.push(buildMaskQml(mask));
 	const qmlProps = qmlParts.join('; ');
 	try {
 		const prev = element.twFx;
-		const comp = Qt.createQmlObject(
-			`import QtQuick\nimport QtQuick.Effects\nComponent { MultiEffect { autoPaddingEnabled: true; ${qmlProps} } }`,
-			item,
-			'svelte-qml:fx'
-		);
-		item.layer.enabled = true;
-		item.layer.effect = comp;
-		element.twFx = comp;
+		if (useComplexMask) {
+			const helper = Qt.createQmlObject(buildComplexMaskHelperQml(mask, qmlProps), item, 'svelte-qml:fx-mask');
+			item.layer.enabled = true;
+			item.layer.effect = helper.effectComp ?? helper;
+			element.twFx = helper;
+		} else {
+			const comp = Qt.createQmlObject(
+				`import QtQuick\nimport QtQuick.Effects\nComponent { MultiEffect { autoPaddingEnabled: true; ${qmlProps} } }`,
+				item,
+				'svelte-qml:fx'
+			);
+			item.layer.enabled = true;
+			item.layer.effect = comp;
+			element.twFx = comp;
+		}
 		element.twFxSpec = spec;
 		if (prev) prev.destroy();
 	} catch (err) {
@@ -2025,8 +2144,10 @@ function findBackdropSourceItem(element) {
 	return null;
 }
 
-function applyBackdropBlur(element, cfg) {
+function applyBackdropBlur(element, cfg, saturate = 0, contrast = 0) {
 	element.twBackdropCfg = cfg ?? null;
+	element.twBackdropSaturate = saturate;
+	element.twBackdropContrast = contrast;
 	if (!cfg) {
 		if (element.twBackdrop) {
 			element.twBackdrop.destroy();
@@ -2038,7 +2159,7 @@ function applyBackdropBlur(element, cfg) {
 	const srcItem = findBackdropSourceItem(element);
 	if (!srcItem) return;
 
-	const spec = `${cfg.blur}:${cfg.blurMax}:${cfg.blurMultiplier ?? 0}`;
+	const spec = `${cfg.blur}:${cfg.blurMax}:${cfg.blurMultiplier ?? 0}:${saturate}:${contrast}`;
 	if (element.twBackdrop && element.twBackdropSpec === spec && element.twBackdrop.srcItem === srcItem) {
 		return;
 	}
@@ -2047,6 +2168,8 @@ function applyBackdropBlur(element, cfg) {
 		element.twBackdrop = null;
 	}
 	const mult = cfg.blurMultiplier != null ? `blurMultiplier: ${cfg.blurMultiplier};` : '';
+	const satProp = saturate !== 0 ? `saturation: ${saturate};` : '';
+	const conProp = contrast !== 0 ? `contrast: ${contrast};` : '';
 	try {
 		const bd = Qt.createQmlObject(
 			`import QtQuick
@@ -2111,6 +2234,8 @@ function applyBackdropBlur(element, cfg) {
 					blur: ${cfg.blur}
 					blurMax: ${cfg.blurMax}
 					${mult}
+					${satProp}
+					${conProp}
 					maskEnabled: root.rad > 0
 					maskSource: root.rad > 0 ? maskSrc : null
 					maskThresholdMin: 0.5
@@ -2342,7 +2467,7 @@ function applyExtras(element, extra, next, trans) {
 	applyDashedBorder(element, extra.borderStyle, next['border.width'] ?? 0, next['border.color']);
 	applyRing(element, extra.ring);
 	applyOutline(element, extra.outline);
-	applyBackdropBlur(element, extra.backdropBlur);
+	applyBackdropBlur(element, extra.backdropBlur, extra.backdropSaturate ?? 0, extra.backdropContrast ?? 0);
 	applyKeyframeAnim(element, extra.animate);
 
 	// Icon stroke color from text-* utilities
@@ -2574,7 +2699,7 @@ export function applyClasses(element, assign) {
 		next.color = 'transparent';
 		next['border.width'] = 0;
 		for (const key of Object.keys(fx)) if (key.startsWith('shadow')) delete fx[key];
-		for (const key of ['gradient', 'sideBorders', 'borderStyle', 'backdropBlur']) delete extra[key];
+		for (const key of ['gradient', 'sideBorders', 'borderStyle', 'backdropBlur', 'backdropSaturate', 'backdropContrast']) delete extra[key];
 	}
 
 	if (!element.twDefaults) element.twDefaults = new Map();
@@ -2644,7 +2769,7 @@ export function applyDataAttribute(element, assign) {
 function refreshDescendantBackdrops(node) {
 	if (!node) return;
 	if (node.twBackdropCfg && !node.twBackdrop) {
-		applyBackdropBlur(node, node.twBackdropCfg);
+		applyBackdropBlur(node, node.twBackdropCfg, node.twBackdropSaturate ?? 0, node.twBackdropContrast ?? 0);
 	}
 	const kids = node.children;
 	if (!Array.isArray(kids)) return;

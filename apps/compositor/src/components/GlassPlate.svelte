@@ -2,6 +2,7 @@
   // Frosted glass plate for floating overlays (menus, pin chassis, settings, confirm).
   // Delegates live backdrop capture + rounded-corner blur to @turtle/svelte-qml's
   // core `backdrop-blur-*` utility on both Qt and Web — zero custom QML here.
+  import { isNativePlatform } from '#platform'
   import { HL_GLASS, WALLPAPER_SRC } from '../theme/palette.js'
 
   let {
@@ -18,7 +19,7 @@
     name = 'glass-plate-blur'
   } = $props()
 
-  const isQt = typeof Qt !== 'undefined' && typeof Qt.createQmlObject === 'function'
+  const isQt = isNativePlatform()
 </script>
 
 {#if !isQt}

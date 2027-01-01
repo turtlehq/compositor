@@ -3,6 +3,7 @@
   import {
     focus,
     getActiveNode,
+    getLaunchArgs,
     getRect,
     onMoved,
     onViewportResize,
@@ -141,7 +142,7 @@
   const STATUS_BTN_LABEL =
     'text-[11px] font-medium text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]'
 
-  const startupArgs = typeof Qt === 'undefined' ? [] : [...Qt.application.arguments]
+  const startupArgs = getLaunchArgs()
   const { startSeven, startOverflow, startPinMode, startSidebars, startGroup, startSettings } =
     parseStartupFlags(startupArgs)
   const makeDeskConfig = (index) => makeDeskConfigBase(index, { startSeven, startOverflow })

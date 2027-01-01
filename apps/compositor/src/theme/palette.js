@@ -12,6 +12,7 @@ import {
 	WALLPAPER_SRC
 } from './tokens.js';
 import { setThemeTokens } from '@turtle/svelte-qml/css-vars.js';
+import { resolveAsset } from '#platform';
 
 export { HORIZON_METRICS, MOTION, TURTLE_MARK_SRC };
 export { WALLPAPER_SRC };
@@ -370,9 +371,7 @@ export const WALLPAPER_OPTIONS = [
 ];
 
 function bundleAsset(asset) {
-	return typeof Qt !== 'undefined' && typeof Qt.resolvedUrl === 'function'
-		? Qt.resolvedUrl(`../../apps/compositor/assets/${asset}`)
-		: `/apps/compositor/assets/${asset}`;
+	return resolveAsset(`apps/compositor/assets/${asset}`);
 }
 
 function solidBedAsset(scheme = 'dark') {

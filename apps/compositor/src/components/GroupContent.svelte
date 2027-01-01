@@ -38,7 +38,6 @@
   import { createPaneChromeController } from '../controllers/pane-chrome-controller.svelte.js'
   import {
     TAB_COUNTER_PAD,
-    maskAlphaColor,
     measurePaneTabLayout,
     overflowCountsFor,
     computeRevealScroll,
@@ -185,8 +184,6 @@
   const nestedStripNodes = new Map()
   const nestedViewportNodes = new Map()
   const nestedTabNodes = new Map()
-  const nestedFadeNodes = new Map()
-  const nestedFadeEffects = new Map()
   let nestedOverflow = $state(new Map())
   let pendingReveal = new Set()
   let overflowBootstrapped = false
@@ -373,11 +370,6 @@
     }, 0)
   })
 
-  $effect(() => {
-    nestedOverflow
-    updateNestedFadeMasks()
-  })
-
   // Consume snapshots after frame-0 render and drive tab-row animations.
   $effect(() => {
     const _sig =
@@ -452,7 +444,6 @@
       chrome.cancel()
       stopTabAnimations()
       clearTimers()
-      for (const paneId of [...nestedFadeEffects.keys()]) disposeNestedFade(paneId)
     }
   }
 
@@ -577,104 +568,6 @@
       }
     }
     step()
-  }
-
-  function attachFadeMask(paneId) {
-    return (node) => {
-      nestedFadeNodes.set(paneId, node)
-      return () => {
-        if (nestedFadeNodes.get(paneId) === node) {
-          nestedFadeNodes.delete(paneId)
-          disposeNestedFade(paneId)
-        }
-      }
-    }
-  }
-
-  function disposeNestedFade(paneId) {
-    const entry = nestedFadeEffects.get(paneId)
-    if (!entry) return
-    nestedFadeEffects.delete(paneId)
-    try {
-      if (entry.node?.item) {
-        entry.node.item.layer.effect = null
-        entry.node.item.layer.enabled = false
-      }
-      entry.comp?.destroy?.()
-    } catch {}
-  }
-
-  function updateNestedFadeMasks() {
-    for (const [paneId, node] of nestedFadeNodes) {
-      const item = node?.item
-      if (!item) continue
-      const ov = nestedOverflow.get(paneId)
-      const w = item.width || 0
-      const h = item.height || 0
-      if (!ov || w <= 1 || h <= 1 || (ov.leftCount === 0 && ov.rightCount === 0)) {
-        disposeNestedFade(paneId)
-        continue
-      }
-      const fadeL = ov.leftCount > 0
-      const fadeR = ov.rightCount > 0
-      const key = `${Math.round(w)}x${Math.round(h)}:${fadeL ? 1 : 0}${fadeR ? 1 : 0}`
-      const existing = nestedFadeEffects.get(paneId)
-      if (existing && existing.key === key) continue
-      const F = 58
-      const stops = []
-      if (fadeL) {
-        stops.push([0, 0], [Math.min(24, w), 0.14], [Math.min(42, w), 0.62], [Math.min(F, w), 1])
-      } else stops.push([0, 1])
-      if (fadeR) {
-        stops.push([Math.max(w - F, 0), 1], [Math.max(w - 42, 0), 0.62], [Math.max(w - 24, 0), 0.14], [w, 0])
-      } else stops.push([w, 1])
-      stops.sort((a, b) => a[0] - b[0])
-      const merged = []
-      for (let i = 0; i < stops.length; i++) {
-        const pos = Math.max(0, Math.min(1, stops[i][0] / Math.max(1, w)))
-        if (merged.length && Math.abs(merged[merged.length - 1][0] - pos) < 0.0001) {
-          merged[merged.length - 1] = [pos, stops[i][1]]
-        } else merged.push([pos, stops[i][1]])
-      }
-      if (merged.length < 2) continue
-      const stopStr = merged
-        .map(([p, a]) => `GradientStop { position: ${p.toFixed(4)}; color: "${maskAlphaColor(a)}" }`)
-        .join('\n')
-      const rw = Math.round(w)
-      const rh = Math.round(h)
-      const qml = `import QtQuick
-import QtQuick.Effects
-Component {
-  MultiEffect {
-    maskEnabled: true
-    maskThresholdMin: 0.5
-    maskSpreadAtMin: 1.0
-    maskSource: ShaderEffectSource {
-      hideSource: true
-      live: true
-      width: ${rw}
-      height: ${rh}
-      sourceItem: Rectangle {
-        width: ${rw}
-        height: ${rh}
-        gradient: Gradient {
-          orientation: Gradient.Horizontal
-          ${stopStr}
-        }
-      }
-    }
-  }
-}`
-      try {
-        const comp = Qt.createQmlObject(qml, item, `horizon-group-tab-fade-${paneId}`)
-        if (existing) disposeNestedFade(paneId)
-        item.layer.enabled = true
-        item.layer.effect = comp
-        nestedFadeEffects.set(paneId, { key, comp, node })
-      } catch (err) {
-        console.warn('horizon group tab fade mask unavailable:', err?.message ?? err)
-      }
-    }
   }
 
   // ── Nested tab-row motion (pill, FLIP, entering, closing, content slide) ──
@@ -1469,7 +1362,7 @@ Component {
           <box
             {@attach attachViewport(pane.id)}
             objectName={`group-tabviewport-${pane.id}`}
-            class={`relative flex flex-row items-center ${tabHClass} min-w-0 shrink overflow-hidden`}>
+            class={`relative flex flex-row items-center ${tabHClass} min-w-0 shrink overflow-hidden ${nov?.leftCount > 0 ? 'mask-l-from-[58px]' : ''} ${nov?.rightCount > 0 ? 'mask-r-from-[58px]' : ''} ${!nov || (nov.leftCount === 0 && nov.rightCount === 0) ? 'mask-none' : ''}`}>
             {#if activePill}
               <box
                 objectName={`group-active-pill-${pane.id}`}

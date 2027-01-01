@@ -758,6 +758,30 @@ test('tw: backdrop-blur skips scrims, crosses portals, and masks rounded corners
 	}
 });
 
+test('tw: backdrop-saturate and backdrop-contrast forward into MultiEffect', () => {
+	const parent = makeEl('box', 'relative');
+	const bg = makeEl('box', 'bg-zinc-800');
+	const panel = makeEl('box', 'absolute rounded-[10px] backdrop-blur-2xl backdrop-saturate-150 backdrop-contrast-106');
+	append(parent, bg, panel);
+	assert.ok(panel.twBackdrop);
+	assert.match(panel.twBackdrop._qml, /saturation: 0\.5/);
+	assert.match(panel.twBackdrop._qml, /contrast: 0\.06/);
+});
+
+test('tw: dual-edge pixel masks create scene-parented reactive gradient helper', () => {
+	const strip = makeEl('box', 'mask-l-from-[58px] mask-r-from-[58px]');
+	assert.equal(strip.item.layer.enabled, true);
+	const qml = strip.item.layer.effect._qml;
+	assert.match(qml, /maskEnabled: true/);
+	assert.match(qml, /Gradient\.Horizontal/);
+	assert.match(qml, /Math\.min\(58 \/ Math\.max\(1, maskRect\.width\), 0\.5\)/);
+	assert.match(qml, /1\.0 - Math\.min\(58 \/ Math\.max\(1, maskRect\.width\), 0\.5\)/);
+	assert.match(qml, /sourceItem: maskRect/);
+	setClass(strip, 'mask-none');
+	assert.equal(strip.item.layer.enabled, false);
+	assert.equal(strip.item.layer.effect, null);
+});
+
 test('tw: xl and 2xl responsive breakpoints react to viewport resize', () => {
 	const stage = createMockItem('Rectangle', { width: 500, height: 400 });
 	const root = { type: 'fragment', item: stage, children: [] };

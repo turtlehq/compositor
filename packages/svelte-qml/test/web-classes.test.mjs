@@ -48,3 +48,17 @@ test('web-classes: named colour opacity off the Tailwind 5% scale lowers to arbi
 test('web-classes: named opacity rewrite leaves font-size / line-height classes alone', () => {
 	assert.equal(toWebClasses('text-sm/6 text-2xl/8 text-xs/5'), 'text-sm/6 text-2xl/8 text-xs/5');
 });
+
+test('web-classes: pixel and dual-edge masks lower to CSS mask-image gradients', () => {
+	const left = toWebClasses('overflow-hidden mask-l-from-[58px]');
+	assert.match(left, /\[mask-image:linear-gradient\(to_right,transparent_0px,rgba\(0,0,0,0\.14\)_24px,rgba\(0,0,0,0\.62\)_42px,black_58px,black_100%\)\]/);
+	assert.match(left, /\[-webkit-mask-image:linear-gradient\(to_right,/);
+
+	const right = toWebClasses('mask-r-from-[58px]');
+	assert.match(right, /black_0%,black_calc\(100%-58px\),rgba\(0,0,0,0\.62\)_calc\(100%-42px\),rgba\(0,0,0,0\.14\)_calc\(100%-24px\),transparent_100%/);
+
+	const both = toWebClasses('mask-l-from-[58px] mask-r-from-[58px]');
+	assert.match(both, /transparent_0px.*black_58px,black_calc\(100%-58px\).*transparent_100%/);
+
+	assert.equal(toWebClasses('mask-none flex'), 'flex');
+});

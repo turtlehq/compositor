@@ -265,3 +265,19 @@ export function startWindowDrag() {
 export function toggleWindowZoom() {
 	return false;
 }
+
+/** True when running under native Qt/QML; false in the browser. */
+export function isNativePlatform() {
+	return false;
+}
+
+/** Resolve a repo-relative asset path for the web server. */
+export function resolveAsset(relPath) {
+	const clean = String(relPath ?? '').replace(/^\/+/, '');
+	return `/${clean}`;
+}
+
+/** Launch CLI arguments (always empty in the browser). */
+export function getLaunchArgs() {
+	return [];
+}

@@ -1,5 +1,5 @@
 <script>
-  import { copyText } from '#platform'
+  import { copyText, getLaunchArgs } from '#platform'
   import { Markdown } from '../../src/markdown/index.js'
   import { Button, Sidebar } from '../../src/ui/index.js'
   import { Chat } from './chat.svelte.js'
@@ -14,7 +14,7 @@
   import Tools from './Tools.svelte'
 
   // `--pair CODE` talks to a turtle-agent server; without it the demo plays.
-  const args = typeof Qt === 'undefined' ? [] : [...Qt.application.arguments]
+  const args = getLaunchArgs()
   const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback)
   const pair = option('--pair', '')
   const chat = new Chat(

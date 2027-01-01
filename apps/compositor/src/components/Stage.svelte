@@ -82,7 +82,6 @@
   import { createPaneChromeController } from '../controllers/pane-chrome-controller.svelte.js'
   import {
     TAB_COUNTER_PAD,
-    maskAlphaColor,
     measurePaneTabLayout,
     overflowCountsFor,
     computeRevealScroll,
@@ -236,12 +235,6 @@
   let overflowByPane = $state(new Map())
   let pendingRevealPanes = new Set()
   let overflowBootstrapped = false
-
-  $effect(() => {
-    // Rebuild the edge-fade gradient only when overflow side / viewport width changes.
-    overflowByPane
-    untrack(() => updateFadeMasks())
-  })
 
   let dragState = $state(null)
   let groupGhost = $state(null)
@@ -677,121 +670,6 @@
       }
     }
     step()
-  }
-
-  // True alpha-edge fade for the tab strip via a MultiEffect gradient mask
-  // (same stops as the mockup mask-image: 0 / 24 / 42 / 58 px).
-  const fadeMaskNodes = new Map()
-  const fadeMaskEffects = new Map()
-
-  function attachTabFadeMask(paneId) {
-    return (node) => {
-      fadeMaskNodes.set(paneId, node)
-      return () => {
-        if (fadeMaskNodes.get(paneId) === node) {
-          fadeMaskNodes.delete(paneId)
-          disposeFadeMask(paneId)
-        }
-      }
-    }
-  }
-
-  function disposeFadeMask(paneId) {
-    const entry = fadeMaskEffects.get(paneId)
-    if (!entry) return
-    fadeMaskEffects.delete(paneId)
-    try {
-      if (entry.node?.item) {
-        entry.node.item.layer.effect = null
-        entry.node.item.layer.enabled = false
-      }
-      entry.comp?.destroy?.()
-    } catch {}
-  }
-
-  function updateFadeMasks() {
-    for (const [paneId, node] of fadeMaskNodes) {
-      const item = node?.item
-      if (!item) continue
-      const ov = overflowByPane.get(paneId)
-      const w = item.width || 0
-      const h = item.height || 0
-      if (!ov || w <= 1 || h <= 1 || (ov.leftCount === 0 && ov.rightCount === 0)) {
-        disposeFadeMask(paneId)
-        continue
-      }
-      const fadeL = ov.leftCount > 0
-      const fadeR = ov.rightCount > 0
-      const key = `${Math.round(w)}x${Math.round(h)}:${fadeL ? 1 : 0}${fadeR ? 1 : 0}`
-      const existing = fadeMaskEffects.get(paneId)
-      if (existing && existing.key === key) continue
-      const F = 58
-      const stops = []
-      if (fadeL) {
-        stops.push([0, 0])
-        stops.push([Math.min(24, w), 0.14])
-        stops.push([Math.min(42, w), 0.62])
-        stops.push([Math.min(F, w), 1])
-      } else {
-        stops.push([0, 1])
-      }
-      if (fadeR) {
-        stops.push([Math.max(w - F, 0), 1])
-        stops.push([Math.max(w - 42, 0), 0.62])
-        stops.push([Math.max(w - 24, 0), 0.14])
-        stops.push([w, 0])
-      } else {
-        stops.push([w, 1])
-      }
-      stops.sort((a, b) => a[0] - b[0])
-      const merged = []
-      for (let i = 0; i < stops.length; i++) {
-        const pos = Math.max(0, Math.min(1, stops[i][0] / Math.max(1, w)))
-        if (merged.length && Math.abs(merged[merged.length - 1][0] - pos) < 0.0001) {
-          merged[merged.length - 1] = [pos, stops[i][1]]
-        } else {
-          merged.push([pos, stops[i][1]])
-        }
-      }
-      if (merged.length < 2) continue
-      const stopStr = merged
-        .map(([p, a]) => `GradientStop { position: ${p.toFixed(4)}; color: "${maskAlphaColor(a)}" }`)
-        .join('\n')
-      const rw = Math.round(w)
-      const rh = Math.round(h)
-      const qml = `import QtQuick
-import QtQuick.Effects
-Component {
-  MultiEffect {
-    maskEnabled: true
-    maskThresholdMin: 0.5
-    maskSpreadAtMin: 1.0
-    maskSource: ShaderEffectSource {
-      hideSource: true
-      live: true
-      width: ${rw}
-      height: ${rh}
-      sourceItem: Rectangle {
-        width: ${rw}
-        height: ${rh}
-        gradient: Gradient {
-          orientation: Gradient.Horizontal
-          ${stopStr}
-        }
-      }
-    }
-  }
-}`
-      try {
-        const comp = Qt.createQmlObject(qml, item, `horizon-tab-fade-${paneId}`)
-        if (existing) disposeFadeMask(paneId)
-        item.layer.enabled = true
-        item.layer.effect = comp
-        fadeMaskEffects.set(paneId, { key, comp, node })
-      } catch (err) {
-        console.warn('horizon tab fade mask unavailable:', err?.message ?? err)
-      }
-    }
   }
 
   function attachTabEl(paneId, tabId) {
@@ -3100,7 +2978,7 @@ Component {
           <box
             {@attach attachTabViewport(pane.id)}
             objectName={`tabviewport-${pane.id}`}
-            class={`relative z-1 flex flex-row items-center ${tabHClass} min-w-0 shrink overflow-hidden`}>
+            class={`relative z-1 flex flex-row items-center ${tabHClass} min-w-0 shrink overflow-hidden ${ov?.leftCount > 0 ? 'mask-l-from-[58px]' : ''} ${ov?.rightCount > 0 ? 'mask-r-from-[58px]' : ''} ${!ov || (ov.leftCount === 0 && ov.rightCount === 0) ? 'mask-none' : ''}`}>
             {#if pill}
               <box
                 objectName={`active-pill-${pane.id}`}

@@ -395,3 +395,25 @@ export function loadImage(src, done) {
 export function openUrl(href) {
 	if (opens(href)) Qt.openUrlExternally(href);
 }
+
+/** True when running under native Qt/QML; false in the browser. */
+export function isNativePlatform() {
+	return typeof Qt !== 'undefined' && typeof Qt.createQmlObject === 'function';
+}
+
+/** Resolve a repo-relative asset path (e.g. `apps/compositor/assets/solid-black.png`) for Qt QML. */
+export function resolveAsset(relPath) {
+	const clean = String(relPath ?? '').replace(/^\/+/, '');
+	if (typeof Qt !== 'undefined' && typeof Qt.resolvedUrl === 'function') {
+		return Qt.resolvedUrl(`../../${clean}`);
+	}
+	return `/${clean}`;
+}
+
+/** Launch CLI arguments passed to the native host (empty array outside Qt). */
+export function getLaunchArgs() {
+	if (typeof Qt !== 'undefined' && Qt.application?.arguments) {
+		return [...Qt.application.arguments];
+	}
+	return [];
+}

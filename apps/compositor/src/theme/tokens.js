@@ -6,6 +6,8 @@
 // Alpha borders use the Tailwind slash form (`border-[#5e5854]/40`), which
 // svelte-qml lowers to Qt's #AARRGGBB.
 
+import { resolveAsset } from '#platform';
+
 export const HL = {
 	// Base swatches (mockup :root)
 	panel: '#242120',
@@ -39,17 +41,11 @@ export const HL = {
 };
 
 // Default wallpaper used by the L0 bed and by every frosted overlay/menu plate.
-// QML resolves it against the app bundle; the browser uses the served example path.
-export const WALLPAPER_SRC =
-	typeof Qt !== 'undefined' && typeof Qt.resolvedUrl === 'function'
-		? Qt.resolvedUrl('../../apps/compositor/assets/solid-black.png')
-		: '/apps/compositor/assets/solid-black.png';
+// #platform resolves it against the app bundle on QML and the served path on web.
+export const WALLPAPER_SRC = resolveAsset('apps/compositor/assets/solid-black.png');
 
 // Turtle mark shown in the bottom-left corner of the status bar.
-export const TURTLE_MARK_SRC =
-	typeof Qt !== 'undefined' && typeof Qt.resolvedUrl === 'function'
-		? Qt.resolvedUrl('../../apps/compositor/assets/turtle-mark.svg')
-		: '/apps/compositor/assets/turtle-mark.svg';
+export const TURTLE_MARK_SRC = resolveAsset('apps/compositor/assets/turtle-mark.svg');
 
 // Qt hex colour is #AARRGGBB (unlike CSS #RRGGBBAA).
 export function alphaQml(hex, pct) {
