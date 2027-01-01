@@ -1,5 +1,5 @@
 // Horizon DEVTOOLS hook for Qt: register sheet commands on the app-agnostic agent.
-import { registerCommand } from '../../devtools/agent/commands.js'
+import { registerCommand } from '@turtle/svelte-qml/devtools/agent/commands.js'
 import { readSheet, resetFormulas, setFormula } from '../motion/formula-sheet.js'
 
 export function installHorizonFormulaDevtools() {

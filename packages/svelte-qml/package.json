@@ -7,6 +7,7 @@
       "browser": "./src/platform-web.js",
       "default": "./src/platform.js"
     },
+    "./devtools/*": "./devtools/*",
     "./*": "./src/*"
   },
   "imports": {
