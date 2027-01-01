@@ -1,0 +1,16 @@
+---
+description: Synthesist architectural hygiene and documentation freshness loop for turtle-ui
+alwaysApply: true
+---
+
+# Synthesist & Docs Loop
+
+Before committing or handing off work in `turtle-ui`, run this 3-step loop:
+
+1. **Synthesist check (`trellis-agent-synthesist`):** Do not leave recurring workarounds inside `apps/` when the fix belongs in `@turtle/svelte-qml` (`src/tw.js`, `src/platform.js`, `src/ui/`, `src/contributions.js`). Promote reusable patterns into core and encode a mechanical ratchet in `packages/svelte-qml/scripts/verify-static.mjs` + `.agent/budgets.json` so regressions cannot return.
+2. **Docs & bug-report freshness:** Run `just doc-check --staged` and `just verify-static`.
+   - Update `packages/svelte-qml/docs/ui.md`, `packages/svelte-qml/docs/horizon.md`, or `README.md` whenever public primitives, runtime utilities, `#platform` helpers, contribution regions, or static ratchets change.
+   - Log every bug fix in `docs/bugs/YYYY-MM-DD-<slug>.md` and add a row to `docs/bugs/README.md`.
+3. **VCS gates (`lefthook.yml`):**
+   - `pre-commit` enforces `verify-static` (`stale_docs=0`, `doc_coverage_gaps=0`, `app_qt_leaks=0`, `ui_barrels=0`, `platform_diff=0`, `v4_banned=0`) and prints advisory `doc-drift` notices.
+   - `pre-push` enforces `verify-static --with-build` and core unit/parity/doc-drift tests.

@@ -55,6 +55,10 @@ horizon-fast *args:
 verify-static *args:
     cd "{{justfile_directory()}}/packages/svelte-qml" && node scripts/verify-static.mjs {{args}}
 
+# Check staged or recent changes for documentation drift (--staged | --base REF | --strict)
+doc-check *args:
+    node scripts/check-doc-drift.mjs {{args}}
+
 # One-command live Qt + web inspector
 horizon-inspect *args:
     cd "{{justfile_directory()}}/packages/svelte-qml" && node scripts/horizon-inspect.mjs {{args}}

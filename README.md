@@ -35,7 +35,7 @@ just impact <file|topic>    # Derived parity twins, ADRs, bug lessons, and targe
 
 ## Architecture highlights
 
-- **Dual-target Qt + Web parity:** `apps/compositor/` renders identically on Qt 6/QML and the browser from one source tree. Platform and styling differences live behind `#platform` (`src/platform.js` ↔ `src/platform-web.js`), `src/tw.js` ↔ `src/web-classes.js`, and `src/css-vars.js`.
+- **Dual-target Qt + Web parity:** `apps/compositor/` renders identically on Qt 6/QML and the browser from one source tree. Platform and styling differences live behind `#platform` (`packages/svelte-qml/src/platform.js` ↔ `packages/svelte-qml/src/platform-web.js`), `packages/svelte-qml/src/tw.js` ↔ `packages/svelte-qml/src/web-classes.js`, and `packages/svelte-qml/src/css-vars.js`.
 - **Declarative contributions (ADR-0019):** `@turtle/svelte-qml/contributions.js` exports renderer-agnostic `createMenuRegistry()` and `createSettingsRegistry()`. Domain modules declare menu commands and settings schemas as data; the shell owns one `<PopupMenu>`, one `<SettingsDialog>`, persistence, and validation.
 - **Mechanical ratchets:** `just verify-static` enforces budgets in `.agent/budgets.json` — zero UI barrel imports, zero raw Qt leaks in `apps/`, zero `#platform` export drift, zero Qt V4 banned calls, zero stale doc paths, and bounded bundle size/warnings.
 

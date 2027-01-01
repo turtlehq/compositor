@@ -1,0 +1,14 @@
+pre-commit:
+  parallel: true
+  commands:
+    verify-static:
+      run: node packages/svelte-qml/scripts/verify-static.mjs
+    doc-drift:
+      run: node scripts/check-doc-drift.mjs --staged
+
+pre-push:
+  commands:
+    verify-static-build:
+      run: node packages/svelte-qml/scripts/verify-static.mjs --with-build
+    core-unit-smokes:
+      run: node --test packages/svelte-qml/test/contributions.test.mjs packages/svelte-qml/test/doc-drift.test.mjs packages/svelte-qml/test/horizon-settings-*.test.mjs packages/svelte-qml/test/theme.test.mjs

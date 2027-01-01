@@ -51,6 +51,7 @@ export * as NativeSelect from './native-select/index.js';
 export * as NavigationMenu from './navigation-menu/index.js';
 export * as Pagination from './pagination/index.js';
 export * as Popover from './popover/index.js';
+export { default as PopupMenu } from './menu/PopupMenu.svelte';
 export * as RadioGroup from './radio-group/index.js';
 export * as Resizable from './resizable/index.js';
 export { ScrollArea, ScrollAreaScrollbar } from './scroll-area/index.js';

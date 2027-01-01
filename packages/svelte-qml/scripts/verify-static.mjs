@@ -215,9 +215,12 @@ function checkV4BannedCalls() {
 
 function checkStaleDocLinks() {
 	const docs = [
+		{ path: join(REPO_ROOT, 'README.md'), root: REPO_ROOT },
 		{ path: join(REPO_ROOT, 'AGENTS.md'), root: REPO_ROOT },
 		{ path: join(SVELTE_QML_ROOT, 'AGENTS.md'), root: SVELTE_QML_ROOT },
+		{ path: join(SVELTE_QML_ROOT, 'docs', 'ui.md'), root: SVELTE_QML_ROOT },
 		{ path: join(SVELTE_QML_ROOT, 'docs', 'horizon.md'), root: SVELTE_QML_ROOT },
+		{ path: join(REPO_ROOT, 'docs', 'bugs', 'README.md'), root: join(REPO_ROOT, 'docs', 'bugs') },
 		{ path: join(REPO_ROOT, '.agents', 'skills', 'svelte-qml-horizon', 'SKILL.md'), root: REPO_ROOT }
 	];
 
@@ -258,9 +261,109 @@ function checkStaleDocLinks() {
 					missing.push({ doc: relDoc, line: i + 1, ref: candidate });
 				}
 			}
+			// Validate relative bug-report markdown links in docs/bugs/README.md
+			if (relDoc === 'docs/bugs/README.md') {
+				const mdRe = /\]\((20[0-9]{2}-[^)#\s]+\.md)\)/g;
+				let mm;
+				while ((mm = mdRe.exec(lines[i])) !== null) {
+					if (!existsSync(join(doc.root, mm[1]))) {
+						missing.push({ doc: relDoc, line: i + 1, ref: mm[1] });
+					}
+				}
+			}
 		}
 	}
 	return missing;
+}
+
+function escapeRe(s) {
+	return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function docMentions(text, symbol) {
+	if (text.includes(`\`${symbol}\``)) return true;
+	const re = new RegExp(`\\b${escapeRe(symbol)}\\b`);
+	return re.test(text);
+}
+
+function extractTopLevelExports(file) {
+	const src = readFileSync(file, 'utf8');
+	const ast = parseModule(src, file);
+	const names = new Set();
+	for (const node of ast.body) {
+		if (node.type === 'ExportNamedDeclaration') {
+			if (node.declaration?.id?.name) names.add(node.declaration.id.name);
+			if (node.declaration?.declarations) {
+				for (const d of node.declaration.declarations) {
+					if (d.id?.name) names.add(d.id.name);
+				}
+			}
+			for (const spec of node.specifiers || []) {
+				names.add(spec.exported.name ?? spec.exported.value);
+			}
+		} else if (node.type === 'ExportAllDeclaration' && node.exported) {
+			names.add(node.exported.name ?? node.exported.value);
+		}
+	}
+	return names;
+}
+
+function checkDocCoverage() {
+	const gaps = [];
+	const uiDocPath = join(SVELTE_QML_ROOT, 'docs', 'ui.md');
+	const horizonDocPath = join(SVELTE_QML_ROOT, 'docs', 'horizon.md');
+	const bugsReadmePath = join(REPO_ROOT, 'docs', 'bugs', 'README.md');
+
+	const uiDoc = existsSync(uiDocPath) ? readFileSync(uiDocPath, 'utf8') : '';
+	const horizonDoc = existsSync(horizonDocPath) ? readFileSync(horizonDocPath, 'utf8') : '';
+	const bugsReadme = existsSync(bugsReadmePath) ? readFileSync(bugsReadmePath, 'utf8') : '';
+
+	// 1. UI catalog: top-level PascalCase exports from src/ui/index.js
+	const uiExports = extractTopLevelExports(join(SVELTE_QML_ROOT, 'src', 'ui', 'index.js'));
+	for (const sym of [...uiExports].sort()) {
+		if (!/^[A-Z][A-Za-z0-9]*$/.test(sym)) continue;
+		if (!docMentions(uiDoc, sym)) {
+			gaps.push({ surface: 'ui-catalog', symbol: sym, doc: 'packages/svelte-qml/docs/ui.md' });
+		}
+	}
+
+	// 2. Contribution API exports from src/contributions.js
+	const contribExports = extractExports(join(SVELTE_QML_ROOT, 'src', 'contributions.js'));
+	for (const sym of [...contribExports].sort()) {
+		if (!docMentions(uiDoc, sym)) {
+			gaps.push({ surface: 'contributions-api', symbol: sym, doc: 'packages/svelte-qml/docs/ui.md' });
+		}
+	}
+
+	// 3. Compositor menu regions from apps/compositor/src/contributions/*.js
+	const contribDir = join(COMPOSITOR_APP_ROOT, 'src', 'contributions');
+	if (existsSync(contribDir)) {
+		const regions = new Set();
+		const regionRe = /\bregion\s*:\s*['"]([^'"]+)['"]/g;
+		for (const file of walkFiles(contribDir, (f) => f.endsWith('.js'))) {
+			const raw = readFileSync(file, 'utf8');
+			let m;
+			while ((m = regionRe.exec(raw)) !== null) regions.add(m[1]);
+		}
+		for (const region of [...regions].sort()) {
+			if (!horizonDoc.includes(region)) {
+				gaps.push({ surface: 'compositor-menu-region', symbol: region, doc: 'packages/svelte-qml/docs/horizon.md' });
+			}
+		}
+	}
+
+	// 4. Bug reports index completeness (docs/bugs/20*.md)
+	const bugsDir = join(REPO_ROOT, 'docs', 'bugs');
+	if (existsSync(bugsDir)) {
+		const entries = readdirSync(bugsDir).filter((f) => /^20.*\.md$/.test(f)).sort();
+		for (const filename of entries) {
+			if (!bugsReadme.includes(filename)) {
+				gaps.push({ surface: 'bug-index', symbol: filename, doc: 'docs/bugs/README.md' });
+			}
+		}
+	}
+
+	return gaps;
 }
 
 function computeStructuralMetrics() {
@@ -355,6 +458,7 @@ const appQtLeaks = checkAppQtLeaks();
 const platform = checkPlatformParity();
 const v4 = checkV4BannedCalls();
 const staleDocs = checkStaleDocLinks();
+const docCoverage = checkDocCoverage();
 const structural = computeStructuralMetrics();
 const buildInfo = withBuild ? await runBuildCheckWithStderr() : null;
 
@@ -371,6 +475,7 @@ checkBudget('app_qt_leaks', appQtLeaks.length, 'max_app_qt_leaks');
 checkBudget('platform_export_diff', platform.diff_count, 'max_platform_export_diff');
 checkBudget('v4_banned_calls', v4.hits.length, 'max_v4_banned_calls');
 checkBudget('stale_doc_links', staleDocs.length, 'max_stale_doc_links');
+checkBudget('doc_coverage_gaps', docCoverage.length, 'max_doc_coverage_gaps');
 checkBudget('max_svelte_loc', structural.max_svelte_loc, 'max_svelte_loc');
 checkBudget('stage_group_dup_fns', structural.stage_group_dup_fns, 'max_stage_group_dup_fns');
 if (buildInfo) {
@@ -392,6 +497,7 @@ const report = {
 		platform_export_diff: platform.diff_count,
 		v4_banned_calls: v4.hits.length,
 		stale_doc_links: staleDocs.length,
+		doc_coverage_gaps: docCoverage.length,
 		max_svelte_loc: structural.max_svelte_loc,
 		max_svelte_file: structural.max_svelte_file,
 		stage_group_dup_fns: structural.stage_group_dup_fns,
@@ -410,7 +516,8 @@ const report = {
 		platform,
 		v4_hits: v4.hits,
 		v4_parse_errors: v4.parseErrors,
-		staleDocs
+		staleDocs,
+		docCoverage
 	},
 	violations
 };
@@ -425,7 +532,8 @@ if (asJson) {
 			`app_qt_leaks=${appQtLeaks.length}/${budgets.max_app_qt_leaks} ` +
 			`platform_diff=${platform.diff_count}/${budgets.max_platform_export_diff} ` +
 			`v4_banned=${v4.hits.length}/${budgets.max_v4_banned_calls} ` +
-			`stale_docs=${staleDocs.length}/${budgets.max_stale_doc_links}`
+			`stale_docs=${staleDocs.length}/${budgets.max_stale_doc_links} ` +
+			`doc_gaps=${docCoverage.length}/${budgets.max_doc_coverage_gaps}`
 	);
 	console.log(
 		`  max_svelte_loc=${structural.max_svelte_loc}/${budgets.max_svelte_loc} (${structural.max_svelte_file}) ` +
@@ -456,6 +564,10 @@ if (asJson) {
 	if (staleDocs.length) {
 		console.log('  Stale doc paths:');
 		for (const s of staleDocs) console.log(`    - ${s.doc}:${s.line ?? '?'} -> ${s.ref}`);
+	}
+	if (docCoverage.length) {
+		console.log('  Doc coverage gaps:');
+		for (const g of docCoverage) console.log(`    - [${g.surface}] ${g.symbol} missing from ${g.doc}`);
 	}
 	if (v4.parseErrors.length) {
 		console.log(`  Note: ${v4.parseErrors.length} file(s) skipped by AST parse`);
