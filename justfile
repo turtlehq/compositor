@@ -40,8 +40,12 @@ test-svelte-qml:
     bun run test:svelte-qml
 
 # Run Compositor browser regression checks (Playwright)
+[positional-arguments]
 test-compositor-web *args:
-    cd "{{justfile_directory()}}/packages/svelte-qml" && bunx playwright test --config=playwright.horizon.config.js e2e/horizon-web.spec.ts {{args}}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{justfile_directory()}}/packages/svelte-qml"
+    exec bunx playwright test --config=playwright.horizon.config.js e2e/horizon-web.spec.ts "$@"
 
 # Compositor check loop (build + pure tests; --stage / --visual / --js)
 horizon-check *args:
@@ -92,3 +96,7 @@ impact *args:
 # Empirical agent ergonomics metrics
 agent-metrics *args:
     node scripts/agent-telemetry.mjs {{args}}
+
+# Svelte compiler diagnostics for Compositor (a11y + compile warnings); --fix-prompt for agent handoff
+horizon-diagnostics *args:
+    node "{{justfile_directory()}}/scripts/horizon-svelte-diagnostics.mjs" {{args}}

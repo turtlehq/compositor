@@ -454,28 +454,40 @@ Item {
             closeSettings()
         }
 
-        function test_tabSlideRevealsUnderneathAndNewTabUsesIt() {
+        function test_tabContentCrossfadeAndNewTabUsesIt() {
             const well = find("pane-well-p-main")
             verify(well !== null, "resting body well mounted")
             compare(well.opacity, 1)
             setTabGeometryMs(800)
             click("tab-v-notes")
-            tryVerify(() => transformX("view-slide-v-main") < 0, 1200, "tab switch slides outgoing left")
-            compare(transformX("view-slide-v-notes"), 0, "incoming host stays at rest underneath")
+            tryVerify(() => {
+                const x = transformX("view-slide-v-main")
+                return x < 0 && x > -12
+            }, 1200, "tab switch nudges outgoing left")
+            tryVerify(() => {
+                const x = transformX("view-slide-v-notes")
+                return x > 0 && x < 12
+            }, 1200, "incoming nudges in from the right during crossfade")
+            tryVerify(() => {
+                const o = find("view-slide-v-main")
+                const n = find("view-slide-v-notes")
+                return o !== null && n !== null && o.opacity < 1 && n.opacity > 0.05 && n.opacity < 1
+            }, 1200, "both hosts crossfade during transition")
             compare(find("pane-well-p-main").opacity, 1, "body well stays visible during slide")
             verify(find("view-v-main").visible, "outgoing host visible during slide")
             verify(find("view-v-notes").visible, "incoming host visible during slide")
             tryVerify(() => !find("view-v-main").visible, 1500, "outgoing host hidden after slide cleanup")
+            tryVerify(() => Math.abs(transformX("view-slide-v-notes")) < 0.5, 800, "incoming settles at x=0")
 
-            // New tab enters: previous active leaves left, new host stays at rest.
             click("tab-add-p-main")
             tryVerify(() => find("tab-count").text === "5 tabs", 1200, "new tab appended")
             const order = tabOrderIn("p-main")
             const addedId = order[order.length - 1]
             verify(addedId !== "v-notes" && addedId !== "v-main", "new tab has fresh id")
-            tryVerify(() => transformX("view-slide-v-notes") < 0, 1200,
-                        "previous active tab leaves to the left: " + transformX("view-slide-v-notes"))
-            compare(transformX("view-slide-" + addedId), 0, "new tab host stays at rest underneath")
+            tryVerify(() => {
+                const x = transformX("view-slide-v-notes")
+                return x < 0 && x > -12
+            }, 1200, "previous active tab nudges left: " + transformX("view-slide-v-notes"))
             verify(find("view-" + addedId).visible, "new tab view visible during slide")
             compare(find("pane-well-p-main").opacity, 1, "well stays visible during new-tab slide")
             tryVerify(() => !find("view-v-notes").visible, 1500, "previous active tab hidden after slide")
@@ -1571,13 +1583,23 @@ Item {
             compare(find("mount-v-main").text, "m:1")
         }
 
-        function test_superSpaceSpawnsNewTab() {
+        function test_superTSpawnsNewTab() {
             compare(tabOrderIn("p-main").length, 2)
             click("tab-v-main")
             wait(300)
-            keyUntil(Qt.Key_Space, Qt.MetaModifier, () => tabOrderIn("p-main").length === 3)
-            tryVerify(() => tabOrderIn("p-main").length === 3, 3000, "Cmd/Ctrl+Space adds a tab to the focused pane")
+            keyUntil(Qt.Key_T, Qt.MetaModifier, () => tabOrderIn("p-main").length === 3)
+            tryVerify(() => tabOrderIn("p-main").length === 3, 3000, "Cmd/Ctrl+T adds a tab to the focused pane")
             compare(find("tab-count").text, "5 tabs")
+        }
+
+        function test_superSpaceOpensCommandPalette() {
+            compare(find("command-palette"), null)
+            click("tab-v-main")
+            wait(200)
+            keyUntil(Qt.Key_Space, Qt.MetaModifier, () => find("command-palette") !== null)
+            tryVerify(() => find("command-palette") !== null, 2000, "Cmd/Ctrl+Space opens the command palette")
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => find("command-palette") === null, 2000, "Escape closes the command palette")
         }
 
         function test_workspaceRenameAndIconPicker() {
@@ -1707,9 +1729,11 @@ Item {
             const left = find("btn-sidebar-left")
             const right = find("btn-sidebar-right")
             const ws = find("workspace-strip")
+            const reloadBtn = find("btn-reload-host")
             const settings = find("btn-settings")
             const stats = find("top-stats")
             verify(top !== null)
+            verify(reloadBtn !== null, "reload control in top bar")
             compare(top.height, 24)
             compare(find("status-bar"), null, "bottom status bar hidden")
             verify(hasAncestor(left, top), "left sidebar toggle lives in the top bar")
@@ -1717,6 +1741,8 @@ Item {
             verify(hasAncestor(stats, top), "debug stats live in the top bar")
             verify(left.mapToItem(top, 0, 0).x < ws.mapToItem(top, 0, 0).x,
                    "left sidebar toggle sits left of the workspace tabs")
+            verify(settings.mapToItem(top, 0, 0).x > reloadBtn.mapToItem(top, 0, 0).x,
+                   "settings sits right of reload")
             verify(right.mapToItem(top, 0, 0).x > settings.mapToItem(top, 0, 0).x,
                    "right sidebar toggle sits right of the settings icon")
             verify(stats.mapToItem(top, 0, 0).x > ws.mapToItem(top, 0, 0).x,
@@ -2932,19 +2958,24 @@ Item {
             verify(rightPt.x + find("sidebar-right").width <= shellRight + 1, "right sidebar sits inside the unified workbench card")
 
             click("rail-inbox")
-            tryVerify(() => find("lens-sidebar-label") !== null && find("lens-main-label") !== null, 1000,
-                      "inbox lens mounts sidebar and main placeholders")
+            tryVerify(() => find("lens-sidebar-label") !== null && find("btn-sidebar-expand-lens") !== null, 1000,
+                      "single-click inbox peeks in primary sidebar")
             compare(find("lens-sidebar-label").text, "Inbox", "inbox sidebar label")
-            compare(find("lens-main-label").text, "Inbox", "inbox main label")
+            verify(find("workspace-deck").visible, "workbench deck stays visible during sidebar peek")
             verify(find("sidebar-left") !== null && find("sidebar-left").visible,
                    "left sidebar stays mounted for the active lens")
             verify(find("sidebar-right") !== null && find("sidebar-right").visible,
                    "right sidebar persists across lenses")
             compare(find("sidebar-right-title").text, "Turtle", "right sidebar keeps Turtle title")
-            compare(find("workspace-deck").visible, false, "workbench deck hides outside workbench")
-            compare(find("nav-search"), null, "workbench navigator search hides outside workbench")
+            compare(find("nav-search"), null, "workbench navigator search hides during sidebar peek")
             verify(find("telemetry-bar") !== null && find("telemetry-bar").visible,
-                   "top bar remains visible outside workbench")
+                   "top bar remains visible during sidebar peek")
+
+            click("btn-sidebar-expand-lens")
+            tryVerify(() => find("lens-main-label") !== null && !find("workspace-deck").visible, 1000,
+                      "expand button promotes inbox lens to stage")
+            compare(find("lens-main-label").text, "Inbox", "inbox main label")
+            compare(find("workspace-deck").visible, false, "workbench deck hides when inbox expands")
 
             const tabsBefore = collectPrefix("tab-v-").length
             click("rail-new-lens")
