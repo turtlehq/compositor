@@ -6,7 +6,7 @@
   "max_v4_banned_calls": 0,
   "max_stale_doc_links": 0,
   "max_doc_coverage_gaps": 0,
-  "max_horizon_bundle_kb": 1725,
+  "max_horizon_bundle_kb": 1740,
   "max_horizon_svelte_warnings": 5,
   "max_horizon_a11y_warnings": 23,
   "max_svelte_loc": 3730,

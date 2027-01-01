@@ -511,6 +511,13 @@ const GATED_OLLAMA_TOOLS = {
   formula_set: true,
   stage_undo: true
 }
+const OLLAMA_TOOL_COMMANDS = {
+  entity_resolve: 'entity.resolve',
+  desk_apply_recipe: 'desk.applyRecipe',
+  entity_open: 'entity.open',
+  formula_set: 'formula.set',
+  stage_undo: 'stage.undo'
+}
 
 export const OLLAMA_MAX_STEPS = 6
 export const OLLAMA_STEP_LIMIT_NOTICE =
@@ -525,7 +532,63 @@ function ollamaResultText(result) {
   }
 }
 
-function executeOllamaTool(name, args, stageBus) {
+function readStageRevision(stageBus) {
+  if (!stageBus) return null
+  try {
+    if (typeof stageBus.getRevision === 'function') {
+      const rev = stageBus.getRevision()
+      if (Number.isInteger(rev)) return rev
+    }
+    if (typeof stageBus.getSnapshot === 'function') {
+      const snap = stageBus.getSnapshot()
+      if (snap && Number.isInteger(snap.stageRevision)) return snap.stageRevision
+    }
+  } catch {
+    /* revision stays unknown */
+  }
+  return null
+}
+
+function previewGatedTool(name, args, stageBus) {
+  if (!stageBus) return { ok: false, error: 'Stage command bus unavailable' }
+  const cmd = OLLAMA_TOOL_COMMANDS[name]
+  if (!cmd) return { ok: false, error: `Unknown tool "${name}"` }
+  const revision = readStageRevision(stageBus)
+  try {
+    const res = stageBus.runCommand(cmd, args || {}, { actor: 'ollama', origin: 'agent-pane', dryRun: true })
+    if (!res || !res.ok) {
+      return { ok: false, error: (res && res.error && res.error.message) || `Command ${cmd} failed validation` }
+    }
+    return { ok: true, command: cmd, data: res.data || {}, revision }
+  } catch (error) {
+    return { ok: false, error: `Command ${cmd} failed: ${error?.message || error}` }
+  }
+}
+
+function describeToolPreview(name, args, preview) {
+  const data = preview.data || {}
+  if (name === 'desk_apply_recipe') {
+    const parts = [`Preset ${data.preset || args.preset || '(none)'}`]
+    if (Number.isInteger(data.paneCount)) parts.push(`${data.paneCount} panes, ${data.tabCount ?? 0} tabs`)
+    if (args.name) parts.push(`workspace "${args.name}"`)
+    if (data.createWorkspace || args.createWorkspace) parts.push('new workspace')
+    return parts.join(' · ')
+  }
+  if (name === 'entity_open') {
+    const action = data.action || args.action || 'open'
+    const title = data.title || args.title || args.uri || ''
+    return `${action} ${title} (${data.uri || args.uri || ''})`
+  }
+  if (name === 'formula_set') {
+    return `${data.path || args.path} = ${data.expression || args.expression}`
+  }
+  if (name === 'stage_undo') {
+    return data.command ? `undo last command: ${data.command}` : 'undo last reversible stage command'
+  }
+  return JSON.stringify(args || {})
+}
+
+function executeOllamaTool(name, args, stageBus, opts = {}) {
   if (!stageBus) return { ok: false, result: 'Stage command bus unavailable' }
   if (name === 'stage_snapshot') {
     const snap = typeof stageBus.getSnapshot === 'function' ? stageBus.getSnapshot() : null
@@ -545,17 +608,12 @@ function executeOllamaTool(name, args, stageBus) {
       })
     }
   }
-  const map = {
-    entity_resolve: 'entity.resolve',
-    desk_apply_recipe: 'desk.applyRecipe',
-    entity_open: 'entity.open',
-    formula_set: 'formula.set',
-    stage_undo: 'stage.undo'
-  }
-  const cmd = map[name]
+  const cmd = OLLAMA_TOOL_COMMANDS[name]
   if (!cmd) return { ok: false, result: `Unknown tool "${name}"` }
   try {
-    const res = stageBus.runCommand(cmd, args || {}, { actor: 'ollama', origin: 'agent-pane' })
+    const callOpts = { actor: 'ollama', origin: 'agent-pane' }
+    if (Number.isInteger(opts.expectedRevision)) callOpts.expectedRevision = opts.expectedRevision
+    const res = stageBus.runCommand(cmd, args || {}, callOpts)
     if (!res || !res.ok) {
       return { ok: false, result: (res && res.error && res.error.message) || `Command ${cmd} failed` }
     }
@@ -598,7 +656,7 @@ export function createOllamaTransport({
 
   function newTurn() {
     const controller = typeof AbortController === 'function' ? new AbortController() : null
-    return { cancelled: false, controller }
+    return { cancelled: false, controller, allowAll: false }
   }
 
   function cancelTurn(turn) {
@@ -752,42 +810,54 @@ export function createOllamaTransport({
         } else if (READ_ONLY_OLLAMA_TOOLS[call.name]) {
           outcome = executeOllamaTool(call.name, call.args, stageBus)
         } else if (GATED_OLLAMA_TOOLS[call.name]) {
-          const qId = `ollama-q-${++msgSeq}`
-          const qPart = {
-            type: 'questionnaire',
-            id: qId,
-            status: 'pending',
-            items: [
-              {
-                name: 'decision',
-                prompt: `Run ${call.name.replace(/_/g, ' ')}?`,
-                description: JSON.stringify(call.args),
-                choices: [
-                  { label: 'Approve', value: 'approve' },
-                  { label: 'Deny', value: 'deny' }
-                ]
-              }
-            ]
-          }
-          parts = [...parts, qPart]
-          emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
-          emit({ type: 'status', status: 'awaiting-input', error: null })
-          const decision = await waitForDecision(turn, qId)
-          if (stopped) {
-            activeTurn = null
-            return
-          }
-          const approved = decision === 'approve' && !turnCancelled(turn)
-          parts = parts.map((p) => (p.id === qId ? { ...p, status: approved ? 'approved' : 'denied' } : p))
-          if (approved) {
-            outcome = executeOllamaTool(call.name, call.args, stageBus)
-          } else if (turnCancelled(turn) || decision === 'cancel') {
-            outcome = { ok: false, result: 'Turn cancelled before running.' }
-            cancelledDuringBatch = true
+          // Validate and preview with dryRun before asking. Invalid calls fail
+          // straight back to the model without spending the user's attention.
+          const preview = previewGatedTool(call.name, call.args, stageBus)
+          if (!preview.ok) {
+            outcome = { ok: false, result: preview.error }
+          } else if (turn.allowAll) {
+            outcome = executeOllamaTool(call.name, call.args, stageBus, { expectedRevision: preview.revision })
           } else {
-            outcome = {
-              ok: false,
-              result: `The user declined to run ${call.name}. Do not retry it unless they ask.`
+            const qId = `ollama-q-${++msgSeq}`
+            const qPart = {
+              type: 'questionnaire',
+              id: qId,
+              status: 'pending',
+              items: [
+                {
+                  name: 'decision',
+                  prompt: `Run ${call.name.replace(/_/g, ' ')}?`,
+                  description: describeToolPreview(call.name, call.args, preview),
+                  choices: [
+                    { label: 'Approve', value: 'approve' },
+                    { label: 'Deny', value: 'deny' },
+                    { label: 'Allow all this turn', value: 'allow-all' }
+                  ]
+                }
+              ]
+            }
+            parts = [...parts, qPart]
+            emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
+            emit({ type: 'status', status: 'awaiting-input', error: null })
+            const decision = await waitForDecision(turn, qId)
+            if (stopped) {
+              activeTurn = null
+              return
+            }
+            const allowTurn = decision === 'allow-all' && !turnCancelled(turn)
+            if (allowTurn) turn.allowAll = true
+            const approved = (decision === 'approve' || allowTurn) && !turnCancelled(turn)
+            parts = parts.map((p) => (p.id === qId ? { ...p, status: approved ? 'approved' : 'denied' } : p))
+            if (approved) {
+              outcome = executeOllamaTool(call.name, call.args, stageBus, { expectedRevision: preview.revision })
+            } else if (turnCancelled(turn) || decision === 'cancel') {
+              outcome = { ok: false, result: 'Turn cancelled before running.' }
+              cancelledDuringBatch = true
+            } else {
+              outcome = {
+                ok: false,
+                result: `The user declined to run ${call.name}. Do not retry it unless they ask.`
+              }
             }
           }
         } else {
@@ -867,8 +937,9 @@ export function createOllamaTransport({
     },
     answer(id, answers) {
       if (stopped || !pendingApproval || pendingApproval.qId !== id) return
-      const approved = Boolean(answers && answers.decision === 'approve')
-      settlePending(approved ? 'approve' : 'deny')
+      const decision = answers && answers.decision
+      if (decision === 'approve' || decision === 'allow-all') settlePending(decision)
+      else settlePending('deny')
     },
     cancel() {
       const turn = activeTurn

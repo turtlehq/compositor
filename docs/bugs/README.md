@@ -4,6 +4,8 @@ One file per fixed bug, so agents can learn from each other's mistakes. **Skim t
 
 | Date       | Bug                                                                     | Lesson                                                           |
 | ---------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 2027-01-01 | [Ollama tool batches lost tool replies and cancel did not stop the loop](2027-01-01-ollama-tool-batch-history-and-cancel.md) | Every exit path needs one tool message per tool call; cancel must abort the request and gate mutation |
+| 2027-01-01 | [Ollama approvals ran on stale stage state and showed raw arguments](2027-01-01-ollama-approval-stale-revision-and-raw-preview.md) | Preview gated tools with `dryRun`, pass the preview revision as `expectedRevision`, and scope allow-all to the turn |
 | 2027-01-01 | [Navigator forced nested group panes into top-level shape](2027-01-01-navigator-nested-pane-indent-labels.md) | Number panes across the whole tree and apply `node.depth` to pane headers as well as view rows |
 | 2027-01-01 | [Hot reload drops `Window.activeFocusItem`, disabling shortcuts](2027-01-01-hot-reload-drops-keyboard-focus.md) | Teardown clears `activeFocusItem` to `null`; call `giveFocus(listener)` on mount in `followFocus` when `!listener.focused` |
 | 2027-01-01 | [`tw.js` numeric `var(--x)` swallowed `border-[var(--*)]` colors](2027-01-01-tw-numeric-var-swallowed-border-color.md) | Don't include ambiguous `border-*` prefixes in numeric-only `var(--x)` rewrites; `border-[var(--*)]` is a color utility |

@@ -13,10 +13,19 @@
   const item = $derived(items[Object.keys(given).length] ?? null)
   const rawChoices = $derived(Array.isArray(item?.choices) ? item.choices : [])
   const approval = $derived(
-    rawChoices.length === 2 && rawChoices.some((c) => c.value === 'deny')
+    rawChoices.some((c) => c.value === 'approve') && rawChoices.some((c) => c.value === 'deny')
   )
-  // Place Deny on the left, Approve on the right.
-  const choices = $derived(approval ? [...rawChoices].sort((a, b) => (a.value === 'deny' ? -1 : b.value === 'deny' ? 1 : 0)) : rawChoices)
+  // Place Deny on the left, Approve on the right; extra choices sit below.
+  const choices = $derived(
+    approval
+      ? [...rawChoices]
+          .filter((c) => c.value === 'deny' || c.value === 'approve')
+          .sort((a, b) => (a.value === 'deny' ? -1 : b.value === 'deny' ? 1 : 0))
+      : rawChoices
+  )
+  const extras = $derived(
+    approval ? rawChoices.filter((c) => c.value !== 'deny' && c.value !== 'approve') : []
+  )
 
   function choose(value) {
     if (!item) return
@@ -53,6 +62,19 @@
               class={`text-[11px] font-medium ${choice.value === 'approve' ? 'text-primary-foreground' : 'text-[var(--hl-fg)]'}`}>
               {choice.label}
             </text>
+          </Button>
+        {/each}
+      </box>
+    {/if}
+    {#if extras.length > 0}
+      <box class="flex flex-col gap-1">
+        {#each extras as choice (choice.value)}
+          <Button
+            objectName={`agent-choice-${choice.value}`}
+            variant="ghost"
+            class="h-6 px-2 w-full justify-center rounded"
+            onclick={() => choose(choice.value)}>
+            <text class="text-[10px] font-medium text-[var(--hl-muted)]">{choice.label}</text>
           </Button>
         {/each}
       </box>

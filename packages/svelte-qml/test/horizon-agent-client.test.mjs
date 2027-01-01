@@ -309,7 +309,17 @@ test('createOllamaTransport auto-runs read tools and gates mutating stage tools 
       deskNames: ['Workspace 1'],
       stageRevision: 2
     }),
-    runCommand: (cmd, args) => {
+    getRevision: () => 2,
+    runCommand: (cmd, args, opts = {}) => {
+      if (opts.dryRun) {
+        if (cmd === 'desk.applyRecipe') {
+          return {
+            ok: true,
+            data: { dryRun: true, preset: args.preset, paneCount: 3, tabCount: 4, createWorkspace: false }
+          }
+        }
+        return { ok: true, data: { dryRun: true, uri: args.uri || '', action: args.action || 'open' } }
+      }
       if (cmd === 'desk.applyRecipe') {
         appliedPreset = args.preset
         return { ok: true, data: { applied: true, preset: args.preset, paneCount: 3 } }
@@ -374,7 +384,17 @@ test('createOllamaTransport settles every tool call in a batch with matching too
   const executed = []
   const stageBus = {
     getSnapshot: () => ({ activeDesk: 0, desks: [{ root: { tabs: [] } }], deskNames: ['Workspace 1'], stageRevision: 1 }),
-    runCommand: (cmd, args) => {
+    getRevision: () => 1,
+    runCommand: (cmd, args, opts = {}) => {
+      if (opts.dryRun) {
+        if (cmd === 'desk.applyRecipe') {
+          return { ok: true, data: { dryRun: true, preset: args.preset, paneCount: 3, tabCount: 4 } }
+        }
+        return {
+          ok: true,
+          data: { dryRun: true, uri: args.uri || '', action: args.action || 'open', title: args.title || args.uri || '' }
+        }
+      }
       executed.push({ cmd, args })
       return { ok: true, data: { ok: true } }
     }
@@ -487,7 +507,9 @@ test('createOllamaTransport cancel aborts in-flight requests and never mutates a
     let mutated = false
     const stageBus = {
       getSnapshot: () => ({ activeDesk: 0, desks: [{ root: { tabs: [] } }], deskNames: ['Workspace 1'], stageRevision: 0 }),
-      runCommand: () => {
+      getRevision: () => 0,
+      runCommand: (cmd, args, opts = {}) => {
+        if (opts.dryRun) return { ok: true, data: { dryRun: true, preset: args.preset, paneCount: 3, tabCount: 4 } }
         mutated = true
         return { ok: true, data: {} }
       }
@@ -546,6 +568,230 @@ test('createOllamaTransport cancel aborts in-flight requests and never mutates a
       assert.ok(toolMsgs.some((m) => /cancelled/.test(m.content)), `${mode}: history keeps a tool reply for the cancelled call`)
     }
   }
+})
+
+test('createOllamaTransport previews gated tools with dryRun and enforces expectedRevision', async () => {
+  let revision = 5
+  let mutated = false
+  let lastExpected = null
+  const stageBus = {
+    getRevision: () => revision,
+    getSnapshot: () => ({ activeDesk: 0, desks: [], deskNames: ['Workspace 1'], stageRevision: revision }),
+    runCommand: (cmd, args, opts = {}) => {
+      if (opts.dryRun) {
+        return { ok: true, data: { dryRun: true, preset: args.preset, paneCount: 3, tabCount: 4 } }
+      }
+      lastExpected = opts.expectedRevision
+      if (opts.expectedRevision !== revision) {
+        return {
+          ok: false,
+          error: {
+            code: 'conflict',
+            message: `Revision conflict: expected ${opts.expectedRevision}, current ${revision}`
+          }
+        }
+      }
+      mutated = true
+      revision += 1
+      return { ok: true, data: { applied: true, preset: args.preset } }
+    }
+  }
+  const bodies = []
+  let calls = 0
+  const requestFn = async ({ url, body }) => {
+    if (url.endsWith('/api/tags')) return { ok: true, status: 200, json: { models: [{ name: 'gemma4:e2b' }] } }
+    calls += 1
+    bodies.push(JSON.parse(body))
+    if (calls === 1) {
+      return {
+        ok: true,
+        status: 200,
+        json: {
+          message: {
+            role: 'assistant',
+            content: '',
+            tool_calls: [{ function: { name: 'desk_apply_recipe', arguments: { preset: 'coding' } } }]
+          }
+        }
+      }
+    }
+    return { ok: true, status: 200, json: { message: { role: 'assistant', content: 'Done.' } } }
+  }
+  const events = []
+  const transport = createOllamaTransport({ stageBus, requestFn })
+  await transport.start((ev) => events.push(ev))
+  await transport.send('Apply coding')
+
+  const qMsg = events.find((e) => e.type === 'message' && e.message.parts.some((p) => p.type === 'questionnaire'))
+  assert.ok(qMsg)
+  const qPart = qMsg.message.parts.find((p) => p.type === 'questionnaire')
+  const desc = qPart.items[0].description
+  assert.ok(desc.includes('Preset coding') && desc.includes('3 panes') && desc.includes('4 tabs'), `human preview: ${desc}`)
+  assert.ok(!desc.includes('{'), 'preview is not raw JSON')
+  assert.deepEqual(qPart.items[0].choices.map((c) => c.value), ['approve', 'deny', 'allow-all'])
+
+  revision = 6 // the stage changed while the card was open
+  transport.answer(qPart.id, { decision: 'approve' })
+  await waitFor(() => events.some((e) => e.message && e.message.parts.some((p) => p.text === 'Done.')))
+  assert.equal(mutated, false, 'stale approval must not mutate')
+  assert.equal(lastExpected, 5)
+  const toolMsg = bodies[1].messages.find((m) => m.role === 'tool')
+  assert.ok(/Revision conflict/.test(toolMsg.content))
+})
+
+test('createOllamaTransport allow-all-this-turn covers the rest of the turn and resets next turn', async () => {
+  let revision = 1
+  const realCalls = []
+  const stageBus = {
+    getRevision: () => revision,
+    getSnapshot: () => ({ activeDesk: 0, desks: [], deskNames: ['Workspace 1'], stageRevision: revision }),
+    runCommand: (cmd, args, opts = {}) => {
+      if (opts.dryRun) {
+        if (cmd === 'desk.applyRecipe') {
+          return { ok: true, data: { dryRun: true, preset: args.preset, paneCount: 3, tabCount: 4 } }
+        }
+        if (cmd === 'entity.open') {
+          return {
+            ok: true,
+            data: { dryRun: true, uri: args.uri, title: args.title || args.uri, action: args.action || 'open' }
+          }
+        }
+        if (cmd === 'formula.set') {
+          return { ok: true, data: { dryRun: true, path: args.path, expression: args.expression } }
+        }
+        return { ok: true, data: { dryRun: true } }
+      }
+      if (opts.expectedRevision !== revision) {
+        return {
+          ok: false,
+          error: {
+            code: 'conflict',
+            message: `Revision conflict: expected ${opts.expectedRevision}, current ${revision}`
+          }
+        }
+      }
+      realCalls.push({ cmd, expectedRevision: opts.expectedRevision })
+      revision += 1
+      return { ok: true, data: { ok: true } }
+    }
+  }
+  const chatReplies = [
+    { tool_calls: [{ function: { name: 'desk_apply_recipe', arguments: { preset: 'coding' } } }] },
+    {
+      tool_calls: [
+        { function: { name: 'entity_open', arguments: { uri: 'trellis://entity/roadmap', title: 'Roadmap' } } },
+        { function: { name: 'formula_set', arguments: { path: 'geometry.radiusLayer2', expression: '14' } } }
+      ]
+    },
+    { content: 'All done.' },
+    { tool_calls: [{ function: { name: 'desk_apply_recipe', arguments: { preset: 'split' } } }] },
+    { content: 'Stopped again.' }
+  ]
+  let replyIndex = 0
+  const requestFn = async ({ url }) => {
+    if (url.endsWith('/api/tags')) return { ok: true, status: 200, json: { models: [{ name: 'gemma4:e2b' }] } }
+    const reply = chatReplies[replyIndex++]
+    return {
+      ok: true,
+      status: 200,
+      json: {
+        message: {
+          role: 'assistant',
+          content: reply.content || '',
+          ...(reply.tool_calls ? { tool_calls: reply.tool_calls } : {})
+        }
+      }
+    }
+  }
+  const events = []
+  const transport = createOllamaTransport({ stageBus, requestFn })
+  await transport.start((ev) => events.push(ev))
+
+  const pendingQuestion = () => {
+    const byId = new Map()
+    for (const e of events) {
+      if (e.type === 'message' && e.message) byId.set(e.message.id, e.message)
+    }
+    for (const msg of byId.values()) {
+      for (const p of msg.parts || []) {
+        if (p.type === 'questionnaire' && p.status === 'pending') return p
+      }
+    }
+    return null
+  }
+
+  await transport.send('Do all')
+  const first = pendingQuestion()
+  assert.ok(first)
+  transport.answer(first.id, { decision: 'allow-all' })
+  await waitFor(() => events.some((e) => e.message && e.message.parts.some((p) => p.text === 'All done.')))
+  assert.deepEqual(realCalls.map((c) => c.cmd), ['desk.applyRecipe', 'entity.open', 'formula.set'])
+  assert.deepEqual(realCalls.map((c) => c.expectedRevision), [1, 2, 3])
+
+  const qIds = new Set()
+  for (const e of events) {
+    if (e.type !== 'message' || !e.message) continue
+    for (const p of e.message.parts || []) {
+      if (p.type === 'questionnaire') qIds.add(p.id)
+    }
+  }
+  assert.equal(qIds.size, 1, 'later gated calls in the turn did not prompt again')
+
+  await transport.send('Again')
+  const second = pendingQuestion()
+  assert.ok(second, 'a fresh turn asks again')
+  assert.notEqual(second.id, first.id)
+  transport.answer(second.id, { decision: 'deny' })
+  await waitFor(() => events.some((e) => e.message && e.message.parts.some((p) => p.text === 'Stopped again.')))
+  assert.equal(realCalls.length, 3, 'denied fresh-turn call did not run')
+})
+
+test('createOllamaTransport returns dryRun validation failures to the model without prompting', async () => {
+  let realCalls = 0
+  const stageBus = {
+    getRevision: () => 0,
+    getSnapshot: () => ({ activeDesk: 0, desks: [], deskNames: ['Workspace 1'], stageRevision: 0 }),
+    runCommand: (cmd, args, opts = {}) => {
+      if (opts.dryRun) return { ok: false, error: { code: 'validationFailed', message: 'Unknown preset "bogus"' } }
+      realCalls += 1
+      return { ok: true, data: {} }
+    }
+  }
+  const bodies = []
+  let calls = 0
+  const requestFn = async ({ url, body }) => {
+    if (url.endsWith('/api/tags')) return { ok: true, status: 200, json: { models: [{ name: 'gemma4:e2b' }] } }
+    calls += 1
+    bodies.push(JSON.parse(body))
+    if (calls === 1) {
+      return {
+        ok: true,
+        status: 200,
+        json: {
+          message: {
+            role: 'assistant',
+            content: '',
+            tool_calls: [{ function: { name: 'desk_apply_recipe', arguments: { preset: 'bogus' } } }]
+          }
+        }
+      }
+    }
+    return { ok: true, status: 200, json: { message: { role: 'assistant', content: 'I will fix that.' } } }
+  }
+  const events = []
+  const transport = createOllamaTransport({ stageBus, requestFn })
+  await transport.start((ev) => events.push(ev))
+  await transport.send('Use bogus preset')
+
+  assert.equal(
+    events.some((e) => e.message && e.message.parts.some((p) => p.type === 'questionnaire')),
+    false,
+    'invalid calls never prompt'
+  )
+  assert.ok(events.some((e) => e.message && e.message.parts.some((p) => p.text === 'I will fix that.')))
+  assert.equal(realCalls, 0)
+  const toolMsg = bodies[1].messages.find((m) => m.role === 'tool')
+  assert.ok(/Unknown preset/.test(toolMsg.content))
 })
 
 async function waitFor(predicate, timeoutMs = 2000) {
