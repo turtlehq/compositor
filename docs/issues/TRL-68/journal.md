@@ -23,3 +23,8 @@ Land `view-projection.js`, `ViewProjectionHost` + prose/terminal/browser wells, 
 ## 2026-05-01 — strategist · route
 
 **REVIEW: PASS** acknowledged (TRL-69). Ship baton: commit TRL-68-only paths on `main` (dirty tree mixes pin/settings/visual work); `trellis issue close TRL-68 --confirm`. Then resume **TRL-22** (4/6 AC) or close **TRL-41** (6/6) under TRL-36.
+## 2026-05-01 — strategist · ship
+
+Committed TRL-68-only slice on `main` as `6dfb2c5a` (15 files: projection resolver + view wells, ViewCard, `entity.open` bind, Stage icon pass-through, desk recipe terminal URI, unit + e2e + Qt `test_viewProjectionTerminalWell`, horizon.md row, issue docs). Advisory Qt stage test green; unit 7/7; verify-static PASS. Closed TRL-68 on graph.
+
+**Trap:** mixed dirty tree; staged only TRL-68 hunks (left tab-cycle, pin/settings, flattened-tab-order work unstaged).
