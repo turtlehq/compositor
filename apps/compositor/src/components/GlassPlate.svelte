@@ -1,8 +1,10 @@
 <script>
-  // Frosted plate for passing overlays (menus, pin chassis, settings).
-  // QML has no CSS backdrop-filter over arbitrary siblings, so the app's glass
-  // recipe is used everywhere: a blurred copy of the L0 wallpaper aligned to
-  // root coordinates, then an alpha tint and a hairline border.
+  // Frosted glass plate for passing overlays (menus, pin chassis, settings, confirm).
+  // - Qt: captures the live sibling backdrop item via ShaderEffectSource (falling back
+  //   to the L0 wallpaper image when no backdropNode is supplied) and applies a rounded
+  //   MultiEffect Gaussian blur with a scene-parented maskRect so corners clip cleanly.
+  // - Web: uses CSS backdrop-blur-2xl + backdrop-saturate-150 over the live DOM while
+  //   keeping the root-aligned probe element at opacity-0.
   import { HL_GLASS, WALLPAPER_SRC } from '../theme/palette.js'
   import { blurForCssSigma } from '@turtle/svelte-qml/fx-tokens.js'
 
@@ -17,8 +19,13 @@
     tint = 'bg-[var(--hl-popover)]/72',
     border = HL_GLASS.borderHover,
     src = WALLPAPER_SRC,
+    backdropNode = null,
+    backdropX = null,
+    backdropY = null,
     name = 'glass-plate-blur'
   } = $props()
+
+  const isQt = typeof Qt !== 'undefined' && typeof Qt.createQmlObject === 'function'
 
   const RADIUS_PX = {
     'rounded-none': 0,
@@ -39,112 +46,187 @@
   }
 
   // Raw (unproxied) item handle: QML can't convert a Svelte state proxy back to QObject*.
+  let hostNode = $state.raw(null)
   let blurNode = $state.raw(null)
-  let blurComp = null
+  let captureObj = null
+  let maskHelperObj = null
   let blurKey = ''
 
-  function clearBlurEffect(item) {
-    if (!item?.layer || !blurComp) return
-    item.layer.effect = null
-    item.layer.enabled = false
-    try {
-      blurComp.destroy?.()
-    } catch {}
-    blurComp = null
+  function clearQtEffects(item) {
+    if (item?.layer) {
+      item.layer.effect = null
+      item.layer.enabled = false
+    }
+    for (const obj of [maskHelperObj, captureObj]) {
+      try {
+        obj?.destroy?.()
+      } catch {}
+    }
+    maskHelperObj = null
+    captureObj = null
     blurKey = ''
   }
 
-  // Qt Quick's `clip` is rectangular and ignores item radius, so the blurred
-  // wallpaper would bleed square corners past the plate. The wallpaper layer
-  // carries both the blur and a rounded mask in one MultiEffect; doing the mask
-  // on a parent layer does not clip a separately layered child.
   $effect(() => {
-    const node = blurNode
-    const px = Math.round(x)
-    const py = Math.round(y)
+    if (!isQt) return
+    const host = hostNode?.item
+    const target = blurNode?.item
+    const bgItem = backdropNode?.item ?? null
+    const px = Math.round(backdropX ?? x)
+    const py = Math.round(backdropY ?? y)
     const w = Math.round(width)
     const h = Math.round(height)
-    const rw = Math.round(rootWidth)
-    const rh = Math.round(rootHeight)
     const r = radiusPxFrom(radius)
-    const item = node?.item
-    if (!item?.layer) return
-    if (px < 0 || py < 0 || w <= 0 || h <= 0 || rw <= 0 || rh <= 0 || r <= 0) {
-      clearBlurEffect(item)
+
+    if (!host || !target?.layer) return
+    if (w <= 0 || h <= 0) {
+      clearQtEffects(target)
       return
     }
-    const blur = blurForCssSigma(40)
-    const blurProps = blur
-      ? `blurEnabled: true; blur: ${blur.blur}; blurMax: ${blur.blurMax}; ${blur.blurMultiplier != null ? `blurMultiplier: ${blur.blurMultiplier};` : ''}`
-      : ''
-    const key = `${px},${py},${w},${h},${rw},${rh},${r}:${blurProps}`
-    if (key === blurKey) return
-    const qml = `import QtQuick
-import QtQuick.Effects
-Component {
-  MultiEffect {
-    autoPaddingEnabled: false
-    ${blurProps}
-    saturation: 0.5
-    contrast: 0.06
-    maskEnabled: true
-    maskThresholdMin: 0.5
-    maskSpreadAtMin: 1.0
-    maskSource: ShaderEffectSource {
-      hideSource: true
-      live: true
-      width: ${rw}
-      height: ${rh}
-      sourceItem: Item {
-        width: ${rw}
-        height: ${rh}
-        Rectangle {
-          x: ${px}
-          y: ${py}
-          width: ${w}
-          height: ${h}
-          radius: ${r}
-          color: "white"
+
+    // 1. Live sibling capture: captures the exact (px, py, w, h) region of the sibling
+    //    backdrop item (workspace-deck or horizon-root) into `target`.
+    if (bgItem) {
+      if (!captureObj) {
+        try {
+          captureObj = Qt.createQmlObject(
+            `import QtQuick
+ShaderEffectSource {
+  anchors.fill: parent
+  live: true
+  recursive: false
+  smooth: true
+}`,
+            target,
+            'horizon-glass-live-capture'
+          )
+        } catch (err) {
+          console.warn('horizon glass live capture unavailable:', err?.message ?? err)
         }
       }
+      if (captureObj) {
+        if (captureObj.sourceItem !== bgItem) captureObj.sourceItem = bgItem
+        captureObj.sourceRect = Qt.rect(px, py, w, h)
+      }
+    } else if (captureObj) {
+      try { captureObj.destroy?.() } catch {}
+      captureObj = null
+    }
+
+    // 2. Scene-parented rounded mask + MultiEffect Component bound directly to `maskSrc`.
+    const blur = blurForCssSigma(32)
+    const blurProps = blur
+      ? `blurEnabled: true; blur: ${blur.blur}; blurMax: ${blur.blurMax}; ${blur.blurMultiplier != null ? `blurMultiplier: ${blur.blurMultiplier};` : ''}`
+      : 'blurEnabled: true; blur: 1.0; blurMax: 64;'
+    const key = `${r > 0 ? 1 : 0}:${blurProps}`
+    if (key !== blurKey) {
+      const maskQml = r > 0
+        ? `maskEnabled: true; maskSource: maskSrc; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0;`
+        : ''
+      const qml = `import QtQuick
+import QtQuick.Effects
+Item {
+  id: helper
+  property real mw: ${w}
+  property real mh: ${h}
+  property real mr: ${r}
+  width: mw
+  height: mh
+  visible: true
+  Rectangle {
+    id: maskRect
+    width: helper.mw
+    height: helper.mh
+    radius: helper.mr
+    color: "white"
+    visible: false
+  }
+  ShaderEffectSource {
+    id: maskSrc
+    width: helper.mw
+    height: helper.mh
+    sourceItem: maskRect
+    hideSource: true
+    live: true
+    visible: false
+  }
+  property Component effectComp: Component {
+    MultiEffect {
+      autoPaddingEnabled: false
+      ${blurProps}
+      saturation: 0.35
+      contrast: 0.04
+      ${maskQml}
     }
   }
 }`
-    try {
-      const comp = Qt.createQmlObject(qml, item.parent ?? item, 'horizon-glass-plate-blur')
-      item.layer.effect = null
-      if (blurComp) blurComp.destroy?.()
-      blurComp = comp
-      blurKey = key
-      item.layer.enabled = true
-      item.layer.effect = comp
-    } catch (err) {
-      console.warn('horizon glass plate blur unavailable:', err?.message ?? err)
-      clearBlurEffect(item)
+      try {
+        const helper = Qt.createQmlObject(qml, host, 'horizon-glass-plate-blur')
+        target.layer.effect = null
+        if (maskHelperObj) maskHelperObj.destroy?.()
+        maskHelperObj = helper
+        blurKey = key
+        target.layer.enabled = true
+        target.layer.effect = helper.effectComp
+      } catch (err) {
+        console.warn('horizon glass plate blur unavailable:', err?.message ?? err)
+        clearQtEffects(target)
+      }
+    } else if (maskHelperObj) {
+      maskHelperObj.mw = w
+      maskHelperObj.mh = h
+      maskHelperObj.mr = r
     }
   })
 
-  function attachBlurMask(node) {
+  function attachHost(node) {
+    hostNode = node
+    return () => {
+      if (hostNode === node) hostNode = null
+    }
+  }
+
+  function attachBlurTarget(node) {
     blurNode = node
     return () => {
       if (blurNode === node) {
         blurNode = null
-        clearBlurEffect(node?.item)
+        clearQtEffects(node?.item)
       }
     }
   }
 </script>
 
-<box class={`absolute overflow-hidden pointer-events-none ${radius}`} x={0} y={0} {width} {height}>
-  <image
-    {@attach attachBlurMask}
-    objectName={name}
-    src={src}
-    x={-x}
-    y={-y}
-    width={rootWidth}
-    height={rootHeight}
-    class="absolute max-w-none object-cover pointer-events-none" />
+<box {@attach attachHost} class={`absolute overflow-hidden pointer-events-none ${radius}`} x={0} y={0} {width} {height}>
+  {#if isQt}
+    <box
+      {@attach attachBlurTarget}
+      objectName={name}
+      x={0}
+      y={0}
+      {width}
+      {height}
+      class="absolute overflow-hidden pointer-events-none">
+      {#if !backdropNode}
+        <image
+          src={src}
+          x={-x}
+          y={-y}
+          width={rootWidth}
+          height={rootHeight}
+          class="absolute max-w-none object-cover pointer-events-none" />
+      {/if}
+    </box>
+  {:else}
+    <image
+      objectName={name}
+      src={src}
+      x={-x}
+      y={-y}
+      width={rootWidth}
+      height={rootHeight}
+      class="absolute max-w-none object-cover pointer-events-none opacity-0" />
+  {/if}
 </box>
-<box class={`absolute pointer-events-none ${radius} ${tint} backdrop-blur-2xl`} x={0} y={0} {width} {height} />
+<box class={`absolute pointer-events-none ${radius} ${tint} backdrop-blur-2xl backdrop-saturate-150`} x={0} y={0} {width} {height} />
 <box class={`absolute pointer-events-none ${radius} border border-[${border}]`} x={0} y={0} {width} {height} />

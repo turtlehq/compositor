@@ -18,6 +18,7 @@
     cancelLabel = 'Cancel',
     bounds = { width: 1440, height: 900 },
     wallpaperSrc = '',
+    backdropNode = null,
     onConfirm = () => {},
     onCancel = () => {}
   } = $props()
@@ -54,6 +55,9 @@
         <GlassPlate
           x={dialogX}
           y={dialogY}
+          {backdropNode}
+          backdropX={dialogX}
+          backdropY={dialogY}
           width={DIALOG_WIDTH}
           height={DIALOG_HEIGHT}
           rootWidth={bounds?.width || 1440}
