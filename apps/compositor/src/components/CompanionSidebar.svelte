@@ -32,7 +32,7 @@
 
   const statusLabel = $derived(
     session.status === 'ready'
-      ? 'Live'
+      ? (session.provider === 'ollama' ? session.model : 'Live')
       : session.status === 'streaming'
         ? 'Typing'
         : session.status === 'awaiting-input'
@@ -109,11 +109,16 @@
   }
 
   function handleConnectAction() {
-    if (session.connected) {
+    if (session.connected && !pairInput.trim() && urlInput.trim() === session.url) {
       session.disconnect()
       return
     }
-    if (session.connect({ url: urlInput, code: pairInput })) {
+    const isOllama = urlInput.includes(':11434') && !pairInput.trim()
+    if (session.connect({
+      provider: isOllama ? 'ollama' : 'server',
+      url: urlInput,
+      code: pairInput
+    })) {
       pairInput = ''
       showConnect = false
     }

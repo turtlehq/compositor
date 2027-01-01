@@ -6,6 +6,7 @@ import {
   AGENT_STORAGE_KEY,
   clearAgentUrl,
   createAgentTransport,
+  createOllamaTransport,
   resolveAgentConfig,
   runLocalSlashCommand,
   saveAgentUrl
@@ -295,6 +296,76 @@ test('runLocalSlashCommand executes /desk, /undo, /redo, /status, /problems, and
   const bad = runLocalSlashCommand('/nope', bus)
   assert.equal(bad.handled, true)
   assert.equal(bad.ok, false)
+})
+
+test('createOllamaTransport auto-runs read tools and gates mutating stage tools behind Approve/Deny', async () => {
+  let appliedPreset = null
+  const stageBus = {
+    getSnapshot: () => ({
+      activeDesk: 0,
+      desks: [{ root: { id: 'p-1', tabs: ['v-1'], activeTabIndex: 0 } }],
+      deskNames: ['Workspace 1'],
+      stageRevision: 2
+    }),
+    runCommand: (cmd, args) => {
+      if (cmd === 'desk.applyRecipe') {
+        appliedPreset = args.preset
+        return { ok: true, data: { applied: true, preset: args.preset, paneCount: 3 } }
+      }
+      return { ok: true, data: {} }
+    }
+  }
+
+  let chatCalls = 0
+  const requestFn = async ({ url }) => {
+    if (url.endsWith('/api/tags')) {
+      return { ok: true, status: 200, json: { models: [{ name: 'gemma4:e2b' }] } }
+    }
+    if (url.endsWith('/api/chat')) {
+      chatCalls += 1
+      if (chatCalls === 1) {
+        return {
+          ok: true,
+          status: 200,
+          json: {
+            message: {
+              role: 'assistant',
+              content: '',
+              tool_calls: [{ function: { name: 'desk_apply_recipe', arguments: { preset: 'coding' } } }]
+            }
+          }
+        }
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: { message: { role: 'assistant', content: 'Applied coding desk!' } }
+      }
+    }
+    return { ok: false, status: 404, error: 'Not found' }
+  }
+
+  const events = []
+  const transport = createOllamaTransport({
+    url: 'http://127.0.0.1:11434',
+    model: 'gemma4:e2b',
+    stageBus,
+    requestFn
+  })
+
+  await transport.start((ev) => events.push(ev))
+  assert.equal(transport.model, 'gemma4:e2b')
+  assert.ok(events.some((e) => e.type === 'snapshot' && e.status === 'ready'))
+
+  await transport.send('Switch to coding layout')
+  const qMsg = events.find((e) => e.type === 'message' && e.message.parts.some((p) => p.type === 'questionnaire'))
+  assert.ok(qMsg, 'mutating tool should emit pending approval questionnaire')
+  assert.equal(appliedPreset, null, 'must not mutate before approval')
+
+  const qPart = qMsg.message.parts.find((p) => p.type === 'questionnaire')
+  transport.answer(qPart.id, { decision: 'approve' })
+  await waitFor(() => events.some((e) => e.type === 'message' && e.message.parts.some((p) => p.text === 'Applied coding desk!')))
+  assert.equal(appliedPreset, 'coding')
 })
 
 async function waitFor(predicate, timeoutMs = 2000) {

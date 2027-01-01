@@ -5,6 +5,7 @@
 import {
   getLaunchArgs,
   getStorageItem,
+  httpRequest,
   removeStorageItem,
   setStorageItem
 } from '#platform'
@@ -12,6 +13,8 @@ import { readEvents } from '@turtle/svelte-qml/net/events.js'
 
 export const AGENT_STORAGE_KEY = 'horizon-agent-config:v1'
 export const DEFAULT_AGENT_URL = 'http://127.0.0.1:4318'
+export const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
+export const DEFAULT_OLLAMA_MODEL = 'gemma4:e2b'
 
 const MAX_STREAM_CHARS = 400000
 const RETRY_MS = 1500
@@ -417,17 +420,330 @@ export function runLocalSlashCommand(rawText, stageBus) {
   }
 }
 
+const OLLAMA_SYSTEM_PROMPT =
+  'You are Turtle agent running inside Horizon Compositor. Be concise. ' +
+  'Use the provided tools to inspect or modify the workspace (apply desk recipes, open entity URIs, tune geometry/motion formulas, or undo).'
+
+const OLLAMA_TOOLS = [
+  {
+    type: 'function',
+    function: {
+      name: 'stage_snapshot',
+      description: 'Read current workspaces, active desk, panes, tabs, and stage revision.',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'entity_resolve',
+      description: 'Search open tabs, commands, Trellis entities, and workspace files.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Search query (optional @, >, # prefix).' }
+        },
+        required: ['query']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'desk_apply_recipe',
+      description: 'Apply a declarative desk layout preset (single, split, coding, tri-column, grid-2x2).',
+      parameters: {
+        type: 'object',
+        properties: {
+          preset: { type: 'string', enum: ['single', 'split', 'coding', 'tri-column', 'grid-2x2'] },
+          name: { type: 'string' },
+          createWorkspace: { type: 'boolean' }
+        },
+        required: ['preset']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'entity_open',
+      description: 'Open, split, or pin a URI-addressed entity (trellis://..., file://..., agent://...).',
+      parameters: {
+        type: 'object',
+        properties: {
+          uri: { type: 'string' },
+          title: { type: 'string' },
+          action: { type: 'string', enum: ['open', 'split', 'pin'] }
+        },
+        required: ['uri']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'formula_set',
+      description: 'Update a live curve, tree, or geometry formula (e.g. geometry.radiusLayer2, geometry.gap).',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string' },
+          expression: { type: 'string' }
+        },
+        required: ['path', 'expression']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'stage_undo',
+      description: 'Undo the last reversible stage mutation.',
+      parameters: { type: 'object', properties: {} }
+    }
+  }
+]
+
+const READ_ONLY_OLLAMA_TOOLS = { stage_snapshot: true, entity_resolve: true }
+
+function executeOllamaTool(name, args, stageBus) {
+  if (!stageBus) return { ok: false, result: 'Stage command bus unavailable' }
+  if (name === 'stage_snapshot') {
+    const snap = typeof stageBus.getSnapshot === 'function' ? stageBus.getSnapshot() : null
+    if (!snap) return { ok: false, result: 'Snapshot unavailable' }
+    const desks = Array.isArray(snap.desks) ? snap.desks : []
+    const active = snap.activeDesk ?? snap.activeDeskIndex ?? 0
+    const deskName = (snap.deskNames && snap.deskNames[active]) || `Workspace ${active + 1}`
+    return {
+      ok: true,
+      result: JSON.stringify({
+        workspaceCount: desks.length,
+        activeDesk: active,
+        activeName: deskName,
+        stageRevision: snap.stageRevision ?? 0,
+        viewTitles: snap.viewTitles || {},
+        viewUris: snap.viewUris || {}
+      })
+    }
+  }
+  const map = {
+    entity_resolve: 'entity.resolve',
+    desk_apply_recipe: 'desk.applyRecipe',
+    entity_open: 'entity.open',
+    formula_set: 'formula.set',
+    stage_undo: 'stage.undo'
+  }
+  const cmd = map[name]
+  if (!cmd) return { ok: false, result: `Unknown tool "${name}"` }
+  const res = stageBus.runCommand(cmd, args || {}, { actor: 'ollama', origin: 'agent-pane' })
+  if (!res.ok) return { ok: false, result: res.error?.message || `Command ${cmd} failed` }
+  return { ok: true, result: JSON.stringify(res.data ?? { ok: true }) }
+}
+
+/**
+ * Local zero-auth Ollama transport (default: gemma4:e2b on http://127.0.0.1:11434)
+ * wired directly to Horizon's StageCommands bus with inline Approve/Deny gating.
+ */
+export function createOllamaTransport({
+  url = DEFAULT_OLLAMA_URL,
+  model = DEFAULT_OLLAMA_MODEL,
+  stageBus = null,
+  requestFn = httpRequest,
+  silentProbe = false
+} = {}) {
+  const baseUrl = normalizeAgentUrl(url) || DEFAULT_OLLAMA_URL
+  let activeModel = typeof model === 'string' && model.trim() ? model.trim() : DEFAULT_OLLAMA_MODEL
+  let emit = () => {}
+  let stopped = false
+  let msgSeq = 0
+  let uiMessages = []
+  let history = [{ role: 'system', content: OLLAMA_SYSTEM_PROMPT }]
+  let pendingApproval = null
+
+  function emitUiMessage(msg) {
+    let idx = -1
+    for (let i = 0; i < uiMessages.length; i++) {
+      if (uiMessages[i].id === msg.id) { idx = i; break }
+    }
+    if (idx < 0) uiMessages = [...uiMessages, msg]
+    else uiMessages[idx] = msg
+    emit({ type: 'message', message: msg })
+  }
+
+  async function runTurn() {
+    if (stopped) return
+    emit({ type: 'status', status: 'streaming', error: null })
+    const res = await requestFn({
+      url: `${baseUrl}/api/chat`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: activeModel,
+        messages: history,
+        tools: OLLAMA_TOOLS,
+        stream: false
+      }),
+      timeoutMs: 60000
+    })
+    if (stopped) return
+    if (!res || !res.ok || !res.json || !res.json.message) {
+      emit({
+        type: 'status',
+        status: 'error',
+        error: (res && res.error) || `Ollama request failed (HTTP ${res ? res.status : 0})`
+      })
+      return
+    }
+
+    const reply = res.json.message
+    const content = typeof reply.content === 'string' ? reply.content : ''
+    const toolCalls = Array.isArray(reply.tool_calls) ? reply.tool_calls : []
+    history.push({
+      role: 'assistant',
+      content,
+      ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {})
+    })
+
+    const msgId = `ollama-a-${++msgSeq}`
+    const parts = []
+    if (content.trim()) parts.push({ type: 'text', text: content })
+
+    if (toolCalls.length === 0) {
+      if (parts.length === 0) parts.push({ type: 'text', text: '(No response)' })
+      emitUiMessage({ id: msgId, role: 'assistant', parts })
+      emit({ type: 'status', status: 'ready', error: null })
+      return
+    }
+
+    let needsFollowUp = false
+    for (let i = 0; i < toolCalls.length; i++) {
+      const tc = toolCalls[i]
+      const fn = tc && tc.function ? tc.function : {}
+      const name = String(fn.name || 'tool')
+      const args = fn.arguments && typeof fn.arguments === 'object' ? fn.arguments : {}
+      const callId = `ollama-tc-${++msgSeq}`
+      parts.push({ type: 'tool-call', id: callId, toolName: name, args })
+
+      if (READ_ONLY_OLLAMA_TOOLS[name]) {
+        const exec = executeOllamaTool(name, args, stageBus)
+        parts.push({ type: 'tool-result', id: callId, result: exec.result, ...(exec.ok ? {} : { error: exec.result }) })
+        history.push({ role: 'tool', name, content: exec.result })
+        needsFollowUp = true
+      } else {
+        const qId = `ollama-q-${++msgSeq}`
+        parts.push({
+          type: 'questionnaire',
+          id: qId,
+          status: 'pending',
+          items: [
+            {
+              name: 'decision',
+              prompt: `Run ${name.replace(/_/g, ' ')}?`,
+              description: JSON.stringify(args),
+              choices: [
+                { label: 'Approve', value: 'approve' },
+                { label: 'Deny', value: 'deny' }
+              ]
+            }
+          ]
+        })
+        pendingApproval = { qId, msgId, callId, name, args, parts }
+        emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
+        emit({ type: 'status', status: 'awaiting-input', error: null })
+        return
+      }
+    }
+
+    emitUiMessage({ id: msgId, role: 'assistant', parts })
+    if (needsFollowUp) {
+      await runTurn()
+    } else {
+      emit({ type: 'status', status: 'ready', error: null })
+    }
+  }
+
+  return {
+    get model() { return activeModel },
+    async start(fn) {
+      emit = fn
+      if (!silentProbe) emit({ type: 'status', status: 'connecting', error: null })
+      const probe = await requestFn({ url: `${baseUrl}/api/tags`, method: 'GET', timeoutMs: 2000 })
+      if (stopped) return
+      if (!probe || !probe.ok || !probe.json || !Array.isArray(probe.json.models)) {
+        if (silentProbe) {
+          emit({ type: 'status', status: 'disconnected', error: null })
+        } else {
+          emit({ type: 'status', status: 'error', error: `Can\u2019t reach Ollama at ${baseUrl}.` })
+        }
+        return
+      }
+      const names = probe.json.models.map((m) => m && m.name).filter(Boolean)
+      if (names.length > 0 && names.indexOf(activeModel) === -1) {
+        activeModel = names[0]
+      }
+      emit({ type: 'snapshot', messages: [], status: 'ready', error: null })
+    },
+    async send(text) {
+      if (stopped) return false
+      const uId = `ollama-u-${++msgSeq}`
+      const uMsg = { id: uId, role: 'user', parts: [{ type: 'text', text }] }
+      emitUiMessage(uMsg)
+      history.push({ role: 'user', content: text })
+      await runTurn()
+      return true
+    },
+    answer(id, answers) {
+      if (!pendingApproval || pendingApproval.qId !== id || stopped) return
+      const cur = pendingApproval
+      pendingApproval = null
+      const approved = Boolean(answers && answers.decision === 'approve')
+      const nextParts = cur.parts.map((p) =>
+        p.id === id ? { ...p, status: approved ? 'approved' : 'denied' } : p
+      )
+      const exec = approved
+        ? executeOllamaTool(cur.name, cur.args, stageBus)
+        : { ok: false, result: 'Denied by user' }
+      nextParts.push({
+        type: 'tool-result',
+        id: cur.callId,
+        result: exec.result,
+        ...(exec.ok ? {} : { error: exec.result })
+      })
+      emitUiMessage({ id: cur.msgId, role: 'assistant', parts: nextParts })
+      history.push({ role: 'tool', name: cur.name, content: exec.result })
+      void runTurn()
+    },
+    cancel() {
+      pendingApproval = null
+      emit({ type: 'status', status: 'ready', error: null })
+    },
+    create() {
+      pendingApproval = null
+      uiMessages = []
+      history = [{ role: 'system', content: OLLAMA_SYSTEM_PROMPT }]
+      emit({ type: 'snapshot', messages: [], status: 'ready', error: null })
+    },
+    stop() {
+      stopped = true
+      pendingApproval = null
+    }
+  }
+}
+
 let localMsgSeq = 0
 
 export function createAgentSession(opts = {}) {
   const stageBus = opts.stageBus || null
   const fetchFn = opts.fetchFn || null
+  const requestFn = opts.requestFn || httpRequest
   const storage = opts.storage
   const autoConnect = opts.autoConnect !== false
   const readEventsImpl = opts.readEventsImpl || readEvents
 
   let status = $state('disconnected')
-  let url = $state(DEFAULT_AGENT_URL)
+  let provider = $state('ollama')
+  let model = $state(DEFAULT_OLLAMA_MODEL)
+  let url = $state(DEFAULT_OLLAMA_URL)
   let messages = $state([])
   let chats = $state([])
   let activeId = $state('')
@@ -521,25 +837,42 @@ export function createAgentSession(opts = {}) {
   }
 
   function connect(cfg = {}) {
-    const nextUrl = normalizeAgentUrl(cfg.url || url)
+    const mode = cfg.provider === 'server' || cfg.code || cfg.token ? 'server' : (cfg.provider || 'ollama')
+    const defaultUrl = mode === 'ollama' ? DEFAULT_OLLAMA_URL : DEFAULT_AGENT_URL
+    const nextUrl = normalizeAgentUrl(cfg.url || defaultUrl)
     if (!nextUrl) {
       status = 'error'
       error = 'Enter a valid http:// or https:// URL.'
       return false
     }
     disconnect()
+    provider = mode
     url = nextUrl
-    saveAgentUrl(nextUrl, storage)
+    if (typeof cfg.model === 'string' && cfg.model.trim()) model = cfg.model.trim()
+    if (mode === 'server') saveAgentUrl(nextUrl, storage)
     error = null
-    status = 'connecting'
-    transport = createAgentTransport({
-      url: nextUrl,
-      code: typeof cfg.code === 'string' ? cfg.code.trim() : '',
-      token: typeof cfg.token === 'string' ? cfg.token.trim() : '',
-      fetchFn,
-      readEventsImpl
+    status = cfg.silentProbe ? 'disconnected' : 'connecting'
+    if (mode === 'ollama') {
+      transport = createOllamaTransport({
+        url: nextUrl,
+        model,
+        stageBus,
+        requestFn,
+        silentProbe: Boolean(cfg.silentProbe)
+      })
+    } else {
+      transport = createAgentTransport({
+        url: nextUrl,
+        code: typeof cfg.code === 'string' ? cfg.code.trim() : '',
+        token: typeof cfg.token === 'string' ? cfg.token.trim() : '',
+        fetchFn,
+        readEventsImpl
+      })
+    }
+    void transport.start((ev) => {
+      if (mode === 'ollama' && transport && transport.model) model = transport.model
+      receive(ev)
     })
-    void transport.start((ev) => receive(ev))
     return true
   }
 
@@ -608,12 +941,18 @@ export function createAgentSession(opts = {}) {
   if (initialCfg) {
     url = initialCfg.url
     if (autoConnect && initialCfg.autoStart) {
-      connect(initialCfg)
+      connect({ ...initialCfg, provider: 'server' })
+    } else if (autoConnect) {
+      connect({ provider: 'ollama', url: DEFAULT_OLLAMA_URL, model: DEFAULT_OLLAMA_MODEL, silentProbe: true })
     }
+  } else if (autoConnect) {
+    connect({ provider: 'ollama', url: DEFAULT_OLLAMA_URL, model: DEFAULT_OLLAMA_MODEL, silentProbe: true })
   }
 
   return {
     get status() { return status },
+    get provider() { return provider },
+    get model() { return model },
     get url() { return url },
     get messages() { return messages },
     get chats() { return chats },
