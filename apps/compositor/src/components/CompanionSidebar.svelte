@@ -7,6 +7,7 @@
   import SidebarContent from '@turtle/svelte-qml/ui/sidebar/Content.svelte'
   import Button from '@turtle/svelte-qml/ui/Button.svelte'
   import Input from '@turtle/svelte-qml/ui/Input.svelte'
+  import MentionInput from '@turtle/svelte-qml/ui/entity/MentionInput.svelte'
   import TraceRoot from '@turtle/svelte-qml/ui/trace/Root.svelte'
   import TraceLine from '@turtle/svelte-qml/ui/trace/Line.svelte'
   import TraceIcon from '@turtle/svelte-qml/ui/trace/Icon.svelte'
@@ -267,18 +268,23 @@
       <box
         objectName="agent-composer"
         class="flex flex-row items-center gap-1.5 pt-1 border-t border-[var(--hl-border-subtle)] shrink-0">
-        <Input
+        <MentionInput
           bind:value={draft}
           objectName="agent-prompt-input"
-          aria-label="Message turtle-agent"
-          placeholder={session.connected ? 'Ask turtle-agent or /desk…' : 'Try /desk coding, /status, /help'}
+          ariaLabel="Message turtle-agent"
+          popupObjectName="mention-popup"
+          popupSide="top"
+          resolve={(q, ctx) => {
+            const res = stageBus?.runCommand?.('entity.resolve', {
+              query: q,
+              surface: ctx?.surface ?? 'mention',
+              limit: ctx?.limit ?? 8
+            })
+            return res && res.ok && res.data && Array.isArray(res.data.items) ? res.data.items : []
+          }}
+          placeholder={session.connected ? 'Ask turtle-agent, @mention, or /desk…' : 'Try @Horizon, /desk coding, /help'}
           class="flex-1 min-w-0 h-7 rounded border border-[var(--hl-border-subtle)] bg-[var(--hl-layer3muted)] px-2 text-[11px] text-[var(--hl-fg)]"
-          onkeydown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault?.()
-              submit()
-            }
-          }} />
+          onSubmit={submit} />
         {#if session.busy}
           <Button
             variant="secondary"

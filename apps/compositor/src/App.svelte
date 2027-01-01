@@ -3196,6 +3196,8 @@
           {viewIcons}
           {viewFavicons}
           {viewUris}
+          resolveEntities={(q, ctx) => entityResolver.resolve(q, ctx).items}
+          onOpenEntity={(ref, opts) => stageBus.runCommand('entity.open', { uri: ref.uri, title: ref.title, icon: ref.icon, action: opts?.action ?? 'open' })}
           viewToolbars={VIEW_TOOLBARS}
           viewSidebars={VIEW_SIDEBARS}
           toolbarHeight={hideToolbar ? 0 : toolbarH}
@@ -3285,6 +3287,8 @@
           {viewIcons}
           {viewFavicons}
           {viewUris}
+          resolveEntities={(q, ctx) => entityResolver.resolve(q, ctx).items}
+          onOpenEntity={(ref, opts) => stageBus.runCommand('entity.open', { uri: ref.uri, title: ref.title, icon: ref.icon, action: opts?.action ?? 'open' })}
           viewToolbars={VIEW_TOOLBARS}
           viewSidebars={VIEW_SIDEBARS}
           toolbarHeight={hideToolbar ? 0 : toolbarH}

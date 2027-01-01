@@ -2146,6 +2146,39 @@ test('entity.open binds a URI-backed tab in ViewCard, entity.resolve finds it, a
 	expect(errors).toEqual([]);
 });
 
+test('mention input and pane location bar render portal popups and open entities via keyboard', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	// Mention input inside CompanionSidebar renders <portal> popup and inserts mention on Enter.
+	await at(page, 'btn-sidebar-right').click();
+	const prompt = at(page, 'agent-prompt-input');
+	await prompt.click();
+	await prompt.fill('check @Horizon');
+	await expect(at(page, 'mention-popup')).toBeVisible();
+	await expect(at(page, 'mention-popup-item-0')).toContainText('Horizon Roadmap');
+	await prompt.press('Enter');
+	await expect(prompt).toHaveValue('check @[Horizon Roadmap](trellis://entity/horizon-roadmap) ');
+	await expect(at(page, 'mention-popup')).toHaveCount(0);
+
+	// Pane toolbar location bar renders <portal> popup above pane chrome and opens entity on Enter.
+	const locInput = at(page, 'pane-toolbar-p-main-text');
+	await locInput.click();
+	await locInput.fill('Horizon');
+	await expect(at(page, 'pane-toolbar-p-main-popup')).toBeVisible();
+	await expect(at(page, 'pane-toolbar-p-main-popup-item-0')).toContainText('Horizon Roadmap');
+	await locInput.press('Enter');
+	await expect(at(page, 'pane-toolbar-p-main-popup')).toHaveCount(0);
+	await expect(page.locator('[data-name^="view-uri-"]').filter({ hasText: 'trellis://entity/horizon-roadmap' })).toBeVisible();
+
+	expect(errors).toEqual([]);
+});
+
 test('light scheme paints glass over the light solid bed', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));

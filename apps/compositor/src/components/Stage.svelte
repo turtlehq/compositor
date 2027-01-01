@@ -118,6 +118,8 @@
     config = $bindable(),
     viewTitles = {},
     viewUris = {},
+    resolveEntities = null,
+    onOpenEntity = null,
     viewIcons = {},
     viewFavicons = {},
     motion = 'full',
@@ -3358,6 +3360,8 @@
             y={panePadding + tabH + headerGap * tabP}
             width={Math.max(0, pane.w - (borderWidth + panePadding) * 2)}
             {material}
+            {resolveEntities}
+            {onOpenEntity}
             onAction={(actionId) => onToolbarAction?.(activeTabId, actionId)}
             onNavigate={(url) => { if (activeTabId) onToolbarNavigate?.(activeTabId, url) }}
             onToggleSidebar={(side) => chrome.toggleSidebar(pane, side)} />

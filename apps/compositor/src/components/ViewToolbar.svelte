@@ -5,6 +5,8 @@
   import { blur, focus } from '#platform'
   import { HL, HL_GLASS } from '../theme/palette.js'
   import { bindRefAttach } from '@turtle/svelte-qml/bits/bind-ref.js'
+  import EntityPopup from '@turtle/svelte-qml/ui/entity/EntityPopup.svelte'
+  import { stepSelectionIndex } from '@turtle/svelte-qml/ui/entity/mention-helpers.js'
 
   let {
     objectName = '',
@@ -19,6 +21,8 @@
     leftOpen = false,
     rightOpen = false,
     material = 'glass',
+    resolveEntities = null,
+    onOpenEntity = null,
     onAction,
     onNavigate,
     onToggleSidebar,
@@ -31,16 +35,42 @@
 
   let draft = $state('')
   let fieldFocused = $state(false)
+  let dismissed = $state(false)
+  let selectedIndex = $state(0)
   let fieldRef = $state(null)
   const attachFieldRef = bindRefAttach(
     () => fieldRef,
     (v) => (fieldRef = v),
   )
 
+  const suggestItems = $derived.by(() => {
+    if (!fieldFocused || dismissed || typeof resolveEntities !== 'function') return []
+    const q = String(draft ?? '').trim()
+    if (!q) return []
+    const res = resolveEntities(q, { surface: 'location-bar', limit: 8 })
+    if (Array.isArray(res)) return res
+    if (res && Array.isArray(res.items)) return res.items
+    return []
+  })
+
   $effect(() => {
     const text = toolbar?.field?.text ?? ''
     if (!fieldFocused) draft = text
   })
+
+  $effect(() => {
+    void draft
+    void suggestItems.length
+    if (selectedIndex >= suggestItems.length) selectedIndex = 0
+  })
+
+  function pickSuggestion(ref, action = 'open') {
+    if (!ref) return
+    dismissed = true
+    selectedIndex = 0
+    onOpenEntity?.(ref, { action })
+    blur(fieldRef)
+  }
 
   function commitField() {
     const next = draft
@@ -49,6 +79,7 @@
 
   function cancelField() {
     draft = toolbar?.field?.text ?? ''
+    dismissed = true
     blur(fieldRef)
   }
 </script>
@@ -101,10 +132,33 @@
           aria-label={toolbar.field.ariaLabel ?? 'Address'}
           class="flex-1 min-w-0 h-full bg-transparent text-[11px] leading-[16px] text-[var(--hl-fg)] outline-none"
           value={draft}
-          oninput={(ev) => { draft = ev?.target?.value ?? draft }}
-          onfocus={() => { fieldFocused = true }}
+          oninput={(ev) => {
+            draft = ev?.target?.value ?? draft
+            dismissed = false
+          }}
+          onfocus={() => {
+            fieldFocused = true
+            dismissed = false
+          }}
           onblur={() => { fieldFocused = false }}
           onkeydown={(ev) => {
+            if (suggestItems.length > 0) {
+              if (ev.key === 'ArrowDown') {
+                ev.preventDefault?.()
+                selectedIndex = stepSelectionIndex(selectedIndex, 1, suggestItems.length)
+                return
+              }
+              if (ev.key === 'ArrowUp') {
+                ev.preventDefault?.()
+                selectedIndex = stepSelectionIndex(selectedIndex, -1, suggestItems.length)
+                return
+              }
+              if (ev.key === 'Enter') {
+                ev.preventDefault?.()
+                pickSuggestion(suggestItems[selectedIndex] ?? suggestItems[0], ev.shiftKey ? 'split' : 'open')
+                return
+              }
+            }
             if (ev.key === 'Enter') {
               ev.preventDefault?.()
               commitField()
@@ -114,6 +168,17 @@
             }
           }} />
       </box>
+      <EntityPopup
+        open={fieldFocused && !dismissed && suggestItems.length > 0}
+        anchorEl={fieldRef}
+        items={suggestItems}
+        {selectedIndex}
+        side="bottom"
+        align="start"
+        objectName={`${objectName}-popup`}
+        ariaLabel="Location suggestions"
+        onHoverIndex={(i) => { selectedIndex = i }}
+        onSelect={(ref) => pickSuggestion(ref, 'open')} />
     {:else}
       <box class="flex-1 min-w-0 h-6" />
     {/if}
