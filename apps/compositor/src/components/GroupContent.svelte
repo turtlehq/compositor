@@ -51,6 +51,7 @@
   import { resolveViewTitle, resolveViewIcon, resolveViewFavicon } from '../model/view-meta.js'
   import { createResizeController } from '../controllers/resize-controller.svelte.js'
   import { createTabPillController } from '../controllers/tab-pill-controller.svelte.js'
+  import { createPaneActions } from '../controllers/stage-actions.js'
 
   // Nested Group tab content: a full Horizon layout instance inside the outer
   // pane's content well. Panes step one surface notch lighter than the parent L2.
@@ -675,9 +676,41 @@
     }
   }
 
-  function captureBefore(cause = 'pointer') {
-    pendingBefore = snapshotNestedState(cause)
-  }
+  const { captureBefore, activateTab, togglePaneFullscreenForView, handleSplitFromView } = createPaneActions({
+    snapshot: (cause) => snapshotNestedState(cause),
+    setPendingBefore: (snap) => { pendingBefore = snap },
+    getConfig: () => config,
+    toggleMaximized: (cfg, viewId, mode) => toggleMaximizedView(cfg, viewId, mode),
+    beforeFullscreen: () => { menuPaneId = null },
+    commitConfig: (next) => { onGroupConfigChange?.(groupId, next) },
+    onFocus: (pane) => { focusPane(pane.id); menuPaneId = null },
+    getActiveIndex: (pane) => pane.config.activeTabIndex,
+    haptic: (kind) => hapticTick(kind),
+    beforeActivate: (pane, idx, cause, capture) => {
+      capture(cause === 'keyboard' ? 'pointer' : cause)
+      startNestedTabSlide(pane, pane.config.activeTabIndex, idx)
+      pendingReveal.add(pane.id)
+    },
+    commitActiveTab: (pane, idx) => {
+      const next = cloneConfig(config)
+      const p = findPaneNode(next.root, pane.id)
+      if (!p) return
+      p.activeTabIndex = idx
+      onGroupConfigChange?.(groupId, next)
+    },
+    performSplit: (viewId, direction) => {
+      // Match the old per-view H/V triggers: let splitNewPaneInLayout apply the
+      // layout's own min-ratio/max-depth rules (the ⋯ menu owns these actions now).
+      const newId = onGroupAllocateView?.(groupId, 'split')
+      if (!newId) return
+      const next = cloneConfig(config)
+      const res = splitNewPaneInLayout(next, viewId, direction, newId, { maxDepth: 6 })
+      if (!res.newViewId) return
+      ensureTabGroupIds(res.config.root, config.root)
+      menuPaneId = null
+      onGroupConfigChange?.(groupId, res.config)
+    }
+  })
 
   function isNestedTabDragging(tabId) {
     if (!tabId || !activeDragTabIds) return false
@@ -1131,20 +1164,7 @@
     }
   }
 
-  function activateTab(pane, idx, cause = 'pointer') {
-    focusPane(pane.id)
-    menuPaneId = null
-    if (pane.config.activeTabIndex === idx) return
-    hapticTick('detent')
-    captureBefore(cause === 'keyboard' ? 'pointer' : cause)
-    startNestedTabSlide(pane, pane.config.activeTabIndex, idx)
-    pendingReveal.add(pane.id)
-    const next = cloneConfig(config)
-    const p = findPaneNode(next.root, pane.id)
-    if (!p) return
-    p.activeTabIndex = idx
-    onGroupConfigChange?.(groupId, next)
-  }
+
 
   function handleAddTab(pane) {
     const newId = onGroupAllocateView?.(groupId, 'tab')
@@ -1182,11 +1202,7 @@
     onGroupConfigChange?.(groupId, next)
   }
 
-  function togglePaneFullscreenForView(viewId) {
-    if (!config?.root || !viewId) return
-    menuPaneId = null
-    onGroupConfigChange?.(groupId, toggleMaximizedView(config, viewId, 'pane'))
-  }
+
 
   function handleClosePane(pane) {
     const ids = [...pane.config.tabs]
@@ -1217,18 +1233,7 @@
     })
   }
 
-  function handleSplitFromView(viewId, direction) {
-    // Match the old per-view H/V triggers: let splitNewPaneInLayout apply the
-    // layout's own min-ratio/max-depth rules (the ⋯ menu owns these actions now).
-    const newId = onGroupAllocateView?.(groupId, 'split')
-    if (!newId) return
-    const next = cloneConfig(config)
-    const res = splitNewPaneInLayout(next, viewId, direction, newId, { maxDepth: 6 })
-    if (!res.newViewId) return
-    ensureTabGroupIds(res.config.root, config.root)
-    menuPaneId = null
-    onGroupConfigChange?.(groupId, res.config)
-  }
+
 
 </script>
 

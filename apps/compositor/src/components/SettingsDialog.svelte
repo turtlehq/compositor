@@ -50,6 +50,7 @@
     { value: 'quick', label: 'Quick' }
   ]
   const SLIDE_CURVE_OPTIONS = TAB_CURVE_OPTIONS
+  const WALLPAPER_SELECT_OPTIONS = WALLPAPER_OPTIONS.map((option) => ({ value: option.id, label: option.label }))
 
   let registryVersion = $state(0)
   $effect(() => settingsRegistry.subscribe(() => { registryVersion += 1 }))
@@ -424,38 +425,88 @@
                 </box>
 
                 <box class="flex flex-col w-full shrink-0 px-4 rounded-[8px] border border-border/60 bg-card/80">
-                  {#if activeSection === 'workspace'}
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
+                  {#snippet settingRow(title, description, last, control)}
+                    <box class={`flex flex-row items-center gap-x-6 gap-y-2 py-3 ${last ? '' : 'border-b border-border/60'}`}>
                       <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Workspace name</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Rename the active workspace inline in the status bar.</text>
+                        <text class="text-[13px] font-medium leading-[18px] text-foreground">{title}</text>
+                        {#if description}
+                          <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">{description}</text>
+                        {/if}
                       </box>
-                      <box class="ml-auto shrink-0">
-                        <button
-                          objectName="btn-ws-rename"
-                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
-                          onclick={() => onRenameWorkspace()}>
-                          <text>Rename</text>
-                        </button>
-                      </box>
+                      <box class="ml-auto shrink-0">{@render control()}</box>
                     </box>
+                  {/snippet}
 
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Workspace icon</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Pick the icon shown in the status bar and navigator.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <button
-                          objectName="btn-ws-icon"
-                          aria-expanded={wsIconPickerOpen}
-                          class={`flex items-center justify-center gap-1.5 h-8 px-3 rounded-md border bg-secondary text-foreground hover:bg-accent transition-colors duration-150 text-[12px] font-medium shrink-0 ${wsIconPickerOpen ? `border-[${HL.accent}]/60` : 'border-border'}`}
-                          onclick={() => (wsIconPickerOpen = !wsIconPickerOpen)}>
-                          <icon name={wsIcon} class={`w-3 h-3 text-[${HL.accent}]`} />
-                          <text>Icon</text>
-                        </button>
-                      </box>
-                    </box>
+                  {#snippet settingAction(title, description, buttonLabel, objectName, onClick, last = false)}
+                    {#snippet ctrl()}
+                      <button
+                        {objectName}
+                        class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
+                        onclick={onClick}>
+                        <text>{buttonLabel}</text>
+                      </button>
+                    {/snippet}
+                    {@render settingRow(title, description, last, ctrl)}
+                  {/snippet}
+
+                  {#snippet settingSwitch(title, description, objectName, checked, onChange, last = false)}
+                    {#snippet ctrl()}
+                      <Switch {objectName} {checked} aria-label={title} onCheckedChange={onChange} />
+                    {/snippet}
+                    {@render settingRow(title, description, last, ctrl)}
+                  {/snippet}
+
+                  {#snippet settingSelect(cfg)}
+                    {#snippet ctrl()}
+                      <Select.Root type="single" value={cfg.value} onValueChange={(value) => { if (value) cfg.onChange(value) }}>
+                        <Select.Trigger
+                          objectName={cfg.objectName}
+                          aria-label={cfg.title}
+                          class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
+                          <text objectName={cfg.labelObjectName} class="text-[13px] text-foreground">{cfg.displayLabel}</text>
+                          <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
+                            <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
+                          </box>
+                        </Select.Trigger>
+                        <Select.Portal>
+                          <Select.Content
+                            align="end"
+                            class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
+                            <Select.Viewport class="flex flex-col gap-0.5">
+                              {#each cfg.options as option (option.value)}
+                                <Select.Item
+                                  objectName={`${cfg.objectName}-opt-${option.value}`}
+                                  value={option.value}
+                                  label={option.label}
+                                  class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
+                                  {#snippet children({ selected })}
+                                    <text objectName={`${cfg.objectName}-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
+                                    {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
+                                  {/snippet}
+                                </Select.Item>
+                              {/each}
+                            </Select.Viewport>
+                          </Select.Content>
+                        </Select.Portal>
+                      </Select.Root>
+                    {/snippet}
+                    {@render settingRow(cfg.title, cfg.description, Boolean(cfg.last), ctrl)}
+                  {/snippet}
+
+                  {#if activeSection === 'workspace'}
+                    {@render settingAction('Workspace name', 'Rename the active workspace inline in the status bar.', 'Rename', 'btn-ws-rename', () => onRenameWorkspace())}
+
+                    {#snippet wsIconCtrl()}
+                      <button
+                        objectName="btn-ws-icon"
+                        aria-expanded={wsIconPickerOpen}
+                        class={`flex items-center justify-center gap-1.5 h-8 px-3 rounded-md border bg-secondary text-foreground hover:bg-accent transition-colors duration-150 text-[12px] font-medium shrink-0 ${wsIconPickerOpen ? `border-[${HL.accent}]/60` : 'border-border'}`}
+                        onclick={() => (wsIconPickerOpen = !wsIconPickerOpen)}>
+                        <icon name={wsIcon} class={`w-3 h-3 text-[${HL.accent}]`} />
+                        <text>Icon</text>
+                      </button>
+                    {/snippet}
+                    {@render settingRow('Workspace icon', 'Pick the icon shown in the status bar and navigator.', true, wsIconCtrl)}
 
                     {#if wsIconPickerOpen}
                       <box
@@ -474,505 +525,120 @@
                       </box>
                     {/if}
                   {:else if activeSection === 'layout'}
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Pinned overlay</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Keep a tab pinned above the workspace while switching layouts.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <button
-                          objectName="btn-pin-toggle"
-                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
-                          onclick={() => onTogglePin()}>
-                          <text>{pinLabel}</text>
-                        </button>
-                      </box>
-                    </box>
-
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Split root</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Split the focused workspace root along its main axis.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <button
-                          objectName="btn-split-root"
-                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
-                          onclick={() => onSplitRoot()}>
-                          <text>Split root</text>
-                        </button>
-                      </box>
-                    </box>
-
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Move main pane</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Rotate the main split so the primary pane moves to another side.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <button
-                          objectName="btn-move-pane"
-                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
-                          onclick={() => onMoveMain()}>
-                          <text>Move main</text>
-                        </button>
-                      </box>
-                    </box>
-
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Close bottom pane</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Close the secondary pane to verify single-pane reflow.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <button
-                          objectName="btn-close-neighbor"
-                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
-                          onclick={() => onCloseNeighbor()}>
-                          <text>Close bottom</text>
-                        </button>
-                      </box>
-                    </box>
-
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Seven panes</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Load the seven-pane stress layout in this workspace.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <button
-                          objectName="btn-7-panes"
-                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
-                          onclick={() => onLoadSeven()}>
-                          <text>7 panes</text>
-                        </button>
-                      </box>
-                    </box>
-
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Reset workspace</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Restore the active workspace to its default layout and tabs.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <button
-                          objectName="btn-reset"
-                          class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0"
-                          onclick={() => onReset()}>
-                          <text>Reset</text>
-                        </button>
-                      </box>
-                    </box>
+                    {@render settingAction('Pinned overlay', 'Keep a tab pinned above the workspace while switching layouts.', pinLabel, 'btn-pin-toggle', () => onTogglePin())}
+                    {@render settingAction('Split root', 'Split the focused workspace root along its main axis.', 'Split root', 'btn-split-root', () => onSplitRoot())}
+                    {@render settingAction('Move main pane', 'Rotate the main split so the primary pane moves to another side.', 'Move main', 'btn-move-pane', () => onMoveMain())}
+                    {@render settingAction('Close bottom pane', 'Close the secondary pane to verify single-pane reflow.', 'Close bottom', 'btn-close-neighbor', () => onCloseNeighbor())}
+                    {@render settingAction('Seven panes', 'Load the seven-pane stress layout in this workspace.', '7 panes', 'btn-7-panes', () => onLoadSeven())}
+                    {@render settingAction('Reset workspace', 'Restore the active workspace to its default layout and tabs.', 'Reset', 'btn-reset', () => onReset(), true)}
                   {:else if activeSection === 'tabs'}
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Collapse inactive tabs</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Inactive tabs and workspaces shrink to their icon, like a tab strip.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <Switch objectName="btn-collapse-tabs" bind:checked={collapseInactiveTabs} aria-label="Collapse inactive tabs" />
-                      </box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">All tabs as icons</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Every tab, active ones included, collapses to just its icon in every pane.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <Switch objectName="btn-collapse-all-tabs" bind:checked={collapseAllTabs} aria-label="All tabs as icons" />
-                      </box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Hide tab bar</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Hide every pane's tab strip and header controls to give its content the full card.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <Switch objectName="btn-hide-tabbar" bind:checked={extra.hideTabBar} aria-label="Hide tab bar" />
-                      </box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Hide toolbar</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Hide view toolbars beneath the tab bar and reclaim their height.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <Switch objectName="btn-hide-toolbar" bind:checked={extra.hideToolbar} aria-label="Hide toolbar" />
-                      </box>
-                    </box>
+                    {@render settingSwitch('Collapse inactive tabs', 'Inactive tabs and workspaces shrink to their icon, like a tab strip.', 'btn-collapse-tabs', collapseInactiveTabs, (v) => { collapseInactiveTabs = v })}
+                    {@render settingSwitch('All tabs as icons', 'Every tab, active ones included, collapses to just its icon in every pane.', 'btn-collapse-all-tabs', collapseAllTabs, (v) => { collapseAllTabs = v })}
+                    {@render settingSwitch('Hide tab bar', "Hide every pane's tab strip and header controls to give its content the full card.", 'btn-hide-tabbar', extra.hideTabBar, (v) => { extra.hideTabBar = v })}
+                    {@render settingSwitch('Hide toolbar', 'Hide view toolbars beneath the tab bar and reclaim their height.', 'btn-hide-toolbar', extra.hideToolbar, (v) => { extra.hideToolbar = v }, true)}
                   {:else if activeSection === 'look'}
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Theme</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Turtle uses the brand ladder; Follow desktop derives surfaces and accent from the OS theme.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <Select.Root type="single" value={extra.themePresetId} onValueChange={(value) => { if (value) extra.themePresetId = value }}>
-                          <Select.Trigger
-                            objectName="btn-theme-preset"
-                            aria-label="Theme"
-                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
-                            <text objectName="theme-label" class="text-[13px] text-foreground">{themeLabel}</text>
-                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
-                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
-                            </box>
-                          </Select.Trigger>
-                          <Select.Portal>
-                            <Select.Content
-                              align="end"
-                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
-                              <Select.Viewport class="flex flex-col gap-0.5">
-                                {#each THEME_OPTIONS as option (option.value)}
-                                  <Select.Item
-                                    objectName={`btn-theme-preset-opt-${option.value}`}
-                                    value={option.value}
-                                    label={option.label}
-                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
-                                    {#snippet children({ selected })}
-                                      <text objectName={`btn-theme-preset-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
-                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
-                                    {/snippet}
-                                  </Select.Item>
-                                {/each}
-                              </Select.Viewport>
-                            </Select.Content>
-                          </Select.Portal>
-                        </Select.Root>
-                      </box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Wallpaper</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">The L0 bed behind the glass stage and frosted overlays.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <Select.Root type="single" value={extra.wallpaperId} onValueChange={(value) => { if (value) extra.wallpaperId = value }}>
-                          <Select.Trigger
-                            objectName="btn-wallpaper"
-                            aria-label="Wallpaper"
-                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
-                            <text objectName="wallpaper-label" class="text-[13px] text-foreground">{wallpaperLabel}</text>
-                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
-                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
-                            </box>
-                          </Select.Trigger>
-                          <Select.Portal>
-                            <Select.Content
-                              align="end"
-                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
-                              <Select.Viewport class="flex flex-col gap-0.5">
-                                {#each WALLPAPER_OPTIONS as option (option.id)}
-                                  <Select.Item
-                                    objectName={`btn-wallpaper-opt-${option.id}`}
-                                    value={option.id}
-                                    label={option.label}
-                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
-                                    {#snippet children({ selected })}
-                                      <text objectName={`btn-wallpaper-opt-${option.id}-label`} class="text-[12px] text-foreground">{option.label}</text>
-                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
-                                    {/snippet}
-                                  </Select.Item>
-                                {/each}
-                              </Select.Viewport>
-                            </Select.Content>
-                          </Select.Portal>
-                        </Select.Root>
-                      </box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Material</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Glass blurs the wallpaper behind panes; solid uses opaque fixture surfaces.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <Select.Root type="single" value={material} onValueChange={(value) => { if (value) material = value }}>
-                          <Select.Trigger
-                            objectName="btn-material"
-                            aria-label="Material"
-                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
-                            <text objectName="material-label" class="text-[13px] text-foreground">{materialLabel}</text>
-                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
-                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
-                            </box>
-                          </Select.Trigger>
-                          <Select.Portal>
-                            <Select.Content
-                              align="end"
-                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
-                              <Select.Viewport class="flex flex-col gap-0.5">
-                                {#each MATERIAL_OPTIONS as option (option.value)}
-                                  <Select.Item
-                                    objectName={`btn-material-opt-${option.value}`}
-                                    value={option.value}
-                                    label={option.label}
-                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
-                                    {#snippet children({ selected })}
-                                      <text objectName={`btn-material-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
-                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
-                                    {/snippet}
-                                  </Select.Item>
-                                {/each}
-                              </Select.Viewport>
-                            </Select.Content>
-                          </Select.Portal>
-                        </Select.Root>
-                      </box>
-                    </box>
-
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Rim</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Lit adds the top highlight ring around cards; hairline keeps the thin frame border.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <Select.Root type="single" value={rim} onValueChange={(value) => { if (value) rim = value }}>
-                          <Select.Trigger
-                            objectName="btn-rim"
-                            aria-label="Rim"
-                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
-                            <text objectName="rim-label" class="text-[13px] text-foreground">{rimLabel}</text>
-                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
-                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
-                            </box>
-                          </Select.Trigger>
-                          <Select.Portal>
-                            <Select.Content
-                              align="end"
-                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
-                              <Select.Viewport class="flex flex-col gap-0.5">
-                                {#each RIM_OPTIONS as option (option.value)}
-                                  <Select.Item
-                                    objectName={`btn-rim-opt-${option.value}`}
-                                    value={option.value}
-                                    label={option.label}
-                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
-                                    {#snippet children({ selected })}
-                                      <text objectName={`btn-rim-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
-                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
-                                    {/snippet}
-                                  </Select.Item>
-                                {/each}
-                              </Select.Viewport>
-                            </Select.Content>
-                          </Select.Portal>
-                        </Select.Root>
-                      </box>
-                    </box>
+                    {@render settingSelect({
+                      title: 'Theme',
+                      description: 'Turtle uses the brand ladder; Follow desktop derives surfaces and accent from the OS theme.',
+                      objectName: 'btn-theme-preset',
+                      labelObjectName: 'theme-label',
+                      value: extra.themePresetId,
+                      displayLabel: themeLabel,
+                      options: THEME_OPTIONS,
+                      onChange: (value) => { extra.themePresetId = value }
+                    })}
+                    {@render settingSelect({
+                      title: 'Wallpaper',
+                      description: 'The L0 bed behind the glass stage and frosted overlays.',
+                      objectName: 'btn-wallpaper',
+                      labelObjectName: 'wallpaper-label',
+                      value: extra.wallpaperId,
+                      displayLabel: wallpaperLabel,
+                      options: WALLPAPER_SELECT_OPTIONS,
+                      onChange: (value) => { extra.wallpaperId = value }
+                    })}
+                    {@render settingSelect({
+                      title: 'Material',
+                      description: 'Glass blurs the wallpaper behind panes; solid uses opaque fixture surfaces.',
+                      objectName: 'btn-material',
+                      labelObjectName: 'material-label',
+                      value: material,
+                      displayLabel: materialLabel,
+                      options: MATERIAL_OPTIONS,
+                      onChange: (value) => { material = value }
+                    })}
+                    {@render settingSelect({
+                      title: 'Rim',
+                      description: 'Lit adds the top highlight ring around cards; hairline keeps the thin frame border.',
+                      objectName: 'btn-rim',
+                      labelObjectName: 'rim-label',
+                      value: rim,
+                      displayLabel: rimLabel,
+                      options: RIM_OPTIONS,
+                      onChange: (value) => { rim = value },
+                      last: true
+                    })}
                   {:else if activeSection === 'motion'}
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Motion tier</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Full animates panes, tabs, and workspace switches; reduced keeps only subtle fades; none disables motion.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <Select.Root type="single" value={motionTier} onValueChange={(value) => { if (value) motionTier = value }}>
-                          <Select.Trigger
-                            objectName="btn-motion-tier"
-                            aria-label="Motion tier"
-                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
-                            <text objectName="motion-label" class="text-[13px] text-foreground">{motionLabel}</text>
-                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
-                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
-                            </box>
-                          </Select.Trigger>
-                          <Select.Portal>
-                            <Select.Content
-                              align="end"
-                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
-                              <Select.Viewport class="flex flex-col gap-0.5">
-                                {#each MOTION_OPTIONS as option (option.value)}
-                                  <Select.Item
-                                    objectName={`btn-motion-tier-opt-${option.value}`}
-                                    value={option.value}
-                                    label={option.label}
-                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
-                                    {#snippet children({ selected })}
-                                      <text objectName={`btn-motion-tier-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
-                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
-                                    {/snippet}
-                                  </Select.Item>
-                                {/each}
-                              </Select.Viewport>
-                            </Select.Content>
-                          </Select.Portal>
-                        </Select.Root>
-                      </box>
-                    </box>
-
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-t border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Transition duration</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Shared duration for tab geometry, window/workspace slides, and group slides (ms). Reduced motion clamps tab motion to 80ms; none disables it.</text>
-                      </box>
-                      <box class="ml-auto shrink-0 w-[96px]">
+                    {@render settingSelect({
+                      title: 'Motion tier',
+                      description: 'Full animates panes, tabs, and workspace switches; reduced keeps only subtle fades; none disables motion.',
+                      objectName: 'btn-motion-tier',
+                      labelObjectName: 'motion-label',
+                      value: motionTier,
+                      displayLabel: motionLabel,
+                      options: MOTION_OPTIONS,
+                      onChange: (value) => { motionTier = value }
+                    })}
+                    {#snippet tabGeomCtrl()}
+                      <box class="w-[96px]">
                         <Input objectName="input-tab-geometry-ms" value={String(extra.tabGeometryMs)} aria-label="Transition duration" class="h-8 text-xs text-right" oninput={(ev) => { const n = Number(ev?.target?.value); if (Number.isFinite(n)) extra.tabGeometryMs = Math.max(0, Math.min(900, n)) }} />
                       </box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Tab motion curve</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Easing curve for tab FLIP, active pills, workspace tabs, and tab content slides.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <Select.Root type="single" value={extra.tabCurve} onValueChange={(value) => { if (value) extra.tabCurve = value }}>
-                          <Select.Trigger
-                            objectName="btn-tab-curve"
-                            aria-label="Tab motion curve"
-                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
-                            <text objectName="tab-curve-label" class="text-[13px] text-foreground">{tabCurveLabel}</text>
-                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
-                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
-                            </box>
-                          </Select.Trigger>
-                          <Select.Portal>
-                            <Select.Content
-                              align="end"
-                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
-                              <Select.Viewport class="flex flex-col gap-0.5">
-                                {#each TAB_CURVE_OPTIONS as option (option.value)}
-                                  <Select.Item
-                                    objectName={`btn-tab-curve-opt-${option.value}`}
-                                    value={option.value}
-                                    label={option.label}
-                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
-                                    {#snippet children({ selected })}
-                                      <text objectName={`btn-tab-curve-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
-                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
-                                    {/snippet}
-                                  </Select.Item>
-                                {/each}
-                              </Select.Viewport>
-                            </Select.Content>
-                          </Select.Portal>
-                        </Select.Root>
-                      </box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Slide motion curve</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Easing curve for workspace switches.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <Select.Root type="single" value={extra.slideCurve} onValueChange={(value) => { if (value) extra.slideCurve = value }}>
-                          <Select.Trigger
-                            objectName="btn-slide-curve"
-                            aria-label="Slide motion curve"
-                            class="flex items-center justify-end gap-3 h-8 min-w-[160px] rounded-md border border-transparent bg-transparent pl-3 pr-1.5 py-0 text-[13px] text-foreground hover:border-border hover:bg-accent/60 data-[state=open]:border-border data-[state=open]:bg-accent/60 transition-colors duration-150">
-                            <text objectName="slide-curve-label" class="text-[13px] text-foreground">{slideCurveLabel}</text>
-                            <box class="flex items-center justify-center w-4 h-5 shrink-0 rounded-sm bg-muted">
-                              <icon name="chevrons-up-down" class="w-3 h-3 text-muted-foreground" />
-                            </box>
-                          </Select.Trigger>
-                          <Select.Portal>
-                            <Select.Content
-                              align="end"
-                              class="z-50 flex flex-col w-[var(--bits-anchor-width)] max-h-[300px] overflow-hidden p-1 gap-0.5 rounded-lg bg-popover/85 border border-border shadow-2xl outline-none">
-                              <Select.Viewport class="flex flex-col gap-0.5">
-                                {#each SLIDE_CURVE_OPTIONS as option (option.value)}
-                                  <Select.Item
-                                    objectName={`btn-slide-curve-opt-${option.value}`}
-                                    value={option.value}
-                                    label={option.label}
-                                    class="flex flex-row items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-left text-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent">
-                                    {#snippet children({ selected })}
-                                      <text objectName={`btn-slide-curve-opt-${option.value}-label`} class="text-[12px] text-foreground">{option.label}</text>
-                                      {#if selected}<icon name="check" class="ml-auto w-3 h-3 text-[${HL.accent}]" />{/if}
-                                    {/snippet}
-                                  </Select.Item>
-                                {/each}
-                              </Select.Viewport>
-                            </Select.Content>
-                          </Select.Portal>
-                        </Select.Root>
-                      </box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 gap-y-2 py-3">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Hover emphasis duration</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Inactive tab fade (ms).</text>
-                      </box>
-                      <box class="ml-auto shrink-0 w-[96px]">
+                    {/snippet}
+                    {@render settingRow('Transition duration', 'Shared duration for tab geometry, window/workspace slides, and group slides (ms). Reduced motion clamps tab motion to 80ms; none disables it.', false, tabGeomCtrl)}
+                    {@render settingSelect({
+                      title: 'Tab motion curve',
+                      description: 'Easing curve for tab FLIP, active pills, workspace tabs, and tab content slides.',
+                      objectName: 'btn-tab-curve',
+                      labelObjectName: 'tab-curve-label',
+                      value: extra.tabCurve,
+                      displayLabel: tabCurveLabel,
+                      options: TAB_CURVE_OPTIONS,
+                      onChange: (value) => { extra.tabCurve = value }
+                    })}
+                    {@render settingSelect({
+                      title: 'Slide motion curve',
+                      description: 'Easing curve for workspace switches.',
+                      objectName: 'btn-slide-curve',
+                      labelObjectName: 'slide-curve-label',
+                      value: extra.slideCurve,
+                      displayLabel: slideCurveLabel,
+                      options: SLIDE_CURVE_OPTIONS,
+                      onChange: (value) => { extra.slideCurve = value }
+                    })}
+                    {#snippet hoverMsCtrl()}
+                      <box class="w-[96px]">
                         <Input objectName="input-hover-ms" value={String(extra.hoverMs)} aria-label="Hover emphasis duration" class="h-8 text-xs text-right" oninput={(ev) => { const n = Number(ev?.target?.value); if (Number.isFinite(n)) extra.hoverMs = Math.max(0, Math.min(300, n)) }} />
                       </box>
-                    </box>
-
+                    {/snippet}
+                    {@render settingRow('Hover emphasis duration', 'Inactive tab fade (ms).', true, hoverMsCtrl)}
                   {:else if activeSection === 'focus'}
-                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Dim other panes</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">De-emphasize panes you are not pointing at.</text>
-                      </box>
-                      <box class="ml-auto shrink-0"><Switch objectName="btn-dim-panes" bind:checked={extra.dimOtherPanes} aria-label="Dim other panes" /></box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 py-3">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Highlight focused pane</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Use the primary accent on the focused pane border.</text>
-                      </box>
-                      <box class="ml-auto shrink-0"><Switch objectName="btn-highlight-pane" bind:checked={extra.highlightFocusedPane} aria-label="Highlight focused pane" /></box>
-                    </box>
+                    {@render settingSwitch('Dim other panes', 'De-emphasize panes you are not pointing at.', 'btn-dim-panes', extra.dimOtherPanes, (v) => { extra.dimOtherPanes = v })}
+                    {@render settingSwitch('Highlight focused pane', 'Use the primary accent on the focused pane border.', 'btn-highlight-pane', extra.highlightFocusedPane, (v) => { extra.highlightFocusedPane = v }, true)}
                   {:else if activeSection === 'shell'}
-                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Show logo in status row</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Display the Turtle mark in the top bar.</text>
-                      </box>
-                      <box class="ml-auto shrink-0"><Switch objectName="btn-topbar-logo" bind:checked={extra.showTopBarLogo} aria-label="Show logo in status row" /></box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Hide stats</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Hide the telemetry chips (fps, frame time, panes, tabs) in the top bar.</text>
-                      </box>
-                      <box class="ml-auto shrink-0"><Switch objectName="btn-hide-stats" bind:checked={extra.hideStats} aria-label="Hide stats" /></box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Show left sidebar</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Keep the navigator visible.</text>
-                      </box>
-                      <box class="ml-auto shrink-0"><Switch objectName="btn-left-sidebar" bind:checked={extra.showLeftSidebar} aria-label="Show left sidebar" /></box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 py-3">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Show right sidebar</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Keep the inspector visible.</text>
-                      </box>
-                      <box class="ml-auto shrink-0"><Switch objectName="btn-right-sidebar" bind:checked={extra.showRightSidebar} aria-label="Show right sidebar" /></box>
-                    </box>
+                    {@render settingSwitch('Show logo in status row', 'Display the Turtle mark in the top bar.', 'btn-topbar-logo', extra.showTopBarLogo, (v) => { extra.showTopBarLogo = v })}
+                    {@render settingSwitch('Hide stats', 'Hide the telemetry chips (fps, frame time, panes, tabs) in the top bar.', 'btn-hide-stats', extra.hideStats, (v) => { extra.hideStats = v })}
+                    {@render settingSwitch('Show left sidebar', 'Keep the navigator visible.', 'btn-left-sidebar', extra.showLeftSidebar, (v) => { extra.showLeftSidebar = v })}
+                    {@render settingSwitch('Show right sidebar', 'Keep the inspector visible.', 'btn-right-sidebar', extra.showRightSidebar, (v) => { extra.showRightSidebar = v }, true)}
                   {:else if activeSection === 'dots'}
-                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Workspace bar style</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Tabs or compact dots strip.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <button objectName="btn-workspace-bar-style" class="h-8 px-3 rounded-md border border-border bg-secondary text-[12px] font-medium text-foreground hover:bg-accent" onclick={() => (extra.workspaceBarStyle = extra.workspaceBarStyle === 'tabs' ? 'dots' : 'tabs')}>
-                          <text>{extra.workspaceBarStyle === 'tabs' ? 'Tabs' : 'Dots'}</text>
-                        </button>
-                      </box>
-                    </box>
-                    <box class="flex flex-row items-center gap-x-6 py-3">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Workspace dot shape</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Square or round indicators.</text>
-                      </box>
-                      <box class="ml-auto shrink-0">
-                        <button objectName="btn-workspace-dot-shape" class="h-8 px-3 rounded-md border border-border bg-secondary text-[12px] font-medium text-foreground hover:bg-accent" onclick={() => (extra.workspaceDotShape = extra.workspaceDotShape === 'square' ? 'round' : 'square')}>
-                          <text>{extra.workspaceDotShape === 'square' ? 'Square' : 'Round'}</text>
-                        </button>
-                      </box>
-                    </box>
+                    {@render settingAction('Workspace bar style', 'Tabs or compact dots strip.', extra.workspaceBarStyle === 'tabs' ? 'Tabs' : 'Dots', 'btn-workspace-bar-style', () => (extra.workspaceBarStyle = extra.workspaceBarStyle === 'tabs' ? 'dots' : 'tabs'))}
+                    {@render settingAction('Workspace dot shape', 'Square or round indicators.', extra.workspaceDotShape === 'square' ? 'Square' : 'Round', 'btn-workspace-dot-shape', () => (extra.workspaceDotShape = extra.workspaceDotShape === 'square' ? 'round' : 'square'), true)}
                   {:else if activeSection === 'shortcuts'}
-                    <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60">
-                      <box class="flex flex-col min-w-0 flex-1">
-                        <text class="text-[13px] font-medium leading-[18px] text-foreground">Search shortcuts</text>
-                        <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">Filter the action list by name or chord.</text>
-                      </box>
-                      <box class="ml-auto shrink-0 w-[180px]">
+                    {#snippet shortcutSearchCtrl()}
+                      <box class="w-[180px]">
                         <Input bind:value={extra.shortcutFilter} placeholder="Search shortcuts" aria-label="Search shortcuts" class="h-8 text-xs" />
                       </box>
-                    </box>
+                    {/snippet}
+                    {@render settingRow('Search shortcuts', 'Filter the action list by name or chord.', false, shortcutSearchCtrl)}
                     {#each SHORTCUT_DEFAULTS.filter(([label]) => label.toLowerCase().includes(extra.shortcutFilter.toLowerCase())) as [label, chord] (label)}
                       <box class="flex flex-row items-center gap-x-6 py-2.5 border-b border-border/60 last:border-b-0">
                         <text class="text-[13px] text-foreground flex-1">{label}</text>
@@ -981,71 +647,52 @@
                       </box>
                     {/each}
                   {:else}
-                    {#each activeContributedFields as field (field.key)}
-                      <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60 last:border-b-0">
-                        <box class="flex flex-col min-w-0 flex-1">
-                          <text class="text-[13px] font-medium leading-[18px] text-foreground">{field.label ?? field.key}</text>
-                          {#if field.description}
-                            <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">{field.description}</text>
-                          {/if}
-                        </box>
-                        <box class="ml-auto shrink-0">
-                          {#if field.type === 'boolean'}
-                            <Switch
-                              objectName={`settings-field-${field.key}`}
-                              checked={Boolean(contributedValues[field.key])}
-                              onchange={(v) => setContributedValue(field.key, v)} />
-                          {:else if field.type === 'select'}
-                            <Select.Root
-                              type="single"
-                              value={contributedValues[field.key]}
-                              onValueChange={(v) => setContributedValue(field.key, v)}>
-                              <Select.Trigger
-                                objectName={`settings-field-${field.key}`}
-                                class="flex flex-row items-center justify-between gap-2 h-8 min-w-[140px] px-2.5 rounded-md border border-border bg-secondary text-[12px] text-foreground">
-                                <text class="truncate">{labelOf(fieldSelectOptions(field), contributedValues[field.key]) || String(contributedValues[field.key] ?? '')}</text>
-                                <icon name="chevron-down" class="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                              </Select.Trigger>
-                              <Select.Content class="z-[9500] rounded-md border border-border bg-popover p-1 shadow-xl">
-                                {#each fieldSelectOptions(field) as opt (opt.value)}
-                                  <Select.Item value={opt.value} label={opt.label} class="flex flex-row items-center h-7 px-2 rounded text-[12px] text-foreground hover:bg-accent">
-                                    <text>{opt.label}</text>
-                                  </Select.Item>
-                                {/each}
-                              </Select.Content>
-                            </Select.Root>
-                          {:else if field.type === 'number'}
-                            <box objectName={`settings-field-${field.key}`} class="flex flex-row items-center gap-1.5">
-                              <button
-                                class="w-7 h-7 flex items-center justify-center rounded-md border border-border bg-secondary text-[12px] text-foreground hover:bg-accent"
-                                onclick={() => stepContributedNumber(field, -1)}>
-                                <text>-</text>
-                              </button>
-                              <text class="min-w-[44px] text-center text-[12px] font-mono text-foreground">{String(Number(contributedValues[field.key] ?? field.default ?? 0))}</text>
-                              <button
-                                class="w-7 h-7 flex items-center justify-center rounded-md border border-border bg-secondary text-[12px] text-foreground hover:bg-accent"
-                                onclick={() => stepContributedNumber(field, 1)}>
-                                <text>+</text>
-                              </button>
-                            </box>
-                          {:else if field.type === 'string'}
-                            <box class="w-[180px]">
-                              <Input
-                                objectName={`settings-field-${field.key}`}
-                                value={String(contributedValues[field.key] ?? '')}
-                                oninput={(ev) => setContributedValue(field.key, ev?.target?.value ?? '')}
-                                class="h-8 text-xs" />
-                            </box>
-                          {:else if field.type === 'action'}
+                    {#each activeContributedFields as field, fi (field.key)}
+                      {#if field.type === 'boolean'}
+                        {@render settingSwitch(field.label ?? field.key, field.description, `settings-field-${field.key}`, Boolean(contributedValues[field.key]), (v) => setContributedValue(field.key, v), fi === activeContributedFields.length - 1)}
+                      {:else if field.type === 'select'}
+                        {@render settingSelect({
+                          title: field.label ?? field.key,
+                          description: field.description,
+                          objectName: `settings-field-${field.key}`,
+                          labelObjectName: `settings-field-${field.key}-label`,
+                          value: contributedValues[field.key],
+                          displayLabel: labelOf(fieldSelectOptions(field), contributedValues[field.key]) || String(contributedValues[field.key] ?? ''),
+                          options: fieldSelectOptions(field),
+                          onChange: (v) => setContributedValue(field.key, v),
+                          last: fi === activeContributedFields.length - 1
+                        })}
+                      {:else if field.type === 'action'}
+                        {@render settingAction(field.label ?? field.key, field.description, field.actionLabel ?? field.label ?? 'Run', `settings-field-${field.key}`, () => field.onAction?.(), fi === activeContributedFields.length - 1)}
+                      {:else if field.type === 'number'}
+                        {#snippet numCtrl()}
+                          <box objectName={`settings-field-${field.key}`} class="flex flex-row items-center gap-1.5">
                             <button
-                              objectName={`settings-field-${field.key}`}
-                              class="h-8 px-3 rounded-md border border-border bg-secondary text-[12px] font-medium text-foreground hover:bg-accent"
-                              onclick={() => field.onAction?.()}>
-                              <text>{field.actionLabel ?? field.label ?? 'Run'}</text>
+                              class="w-7 h-7 flex items-center justify-center rounded-md border border-border bg-secondary text-[12px] text-foreground hover:bg-accent"
+                              onclick={() => stepContributedNumber(field, -1)}>
+                              <text>-</text>
                             </button>
-                          {/if}
-                        </box>
-                      </box>
+                            <text class="min-w-[44px] text-center text-[12px] font-mono text-foreground">{String(Number(contributedValues[field.key] ?? field.default ?? 0))}</text>
+                            <button
+                              class="w-7 h-7 flex items-center justify-center rounded-md border border-border bg-secondary text-[12px] text-foreground hover:bg-accent"
+                              onclick={() => stepContributedNumber(field, 1)}>
+                              <text>+</text>
+                            </button>
+                          </box>
+                        {/snippet}
+                        {@render settingRow(field.label ?? field.key, field.description, fi === activeContributedFields.length - 1, numCtrl)}
+                      {:else if field.type === 'string'}
+                        {#snippet strCtrl()}
+                          <box class="w-[180px]">
+                            <Input
+                              objectName={`settings-field-${field.key}`}
+                              value={String(contributedValues[field.key] ?? '')}
+                              oninput={(ev) => setContributedValue(field.key, ev?.target?.value ?? '')}
+                              class="h-8 text-xs" />
+                          </box>
+                        {/snippet}
+                        {@render settingRow(field.label ?? field.key, field.description, fi === activeContributedFields.length - 1, strCtrl)}
+                      {/if}
                     {/each}
                   {/if}
                 </box>

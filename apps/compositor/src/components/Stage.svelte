@@ -16,6 +16,7 @@
   import Grip from '@turtle/svelte-qml/ui/resizable/Grip.svelte'
   import PopupMenu from '@turtle/svelte-qml/ui/menu/PopupMenu.svelte'
   import { menuRegistry } from '../contributions/index.js'
+  import { createPaneActions } from '../controllers/stage-actions.js'
   import { onMotionChange, prefersReducedMotion } from '@turtle/svelte-qml/theme/motion.js'
   import { tick as hapticTick } from '@turtle/svelte-qml/haptics.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from '../motion/scroll-motion.js'
@@ -1305,9 +1306,51 @@
     }
   }
 
-  function captureBefore(cause = 'pointer') {
-    pendingBefore = snapshotState(cause)
-  }
+  const { captureBefore, activateTab, togglePaneFullscreenForView, handleSplitFromView } = createPaneActions({
+    snapshot: (cause) => snapshotState(cause),
+    setPendingBefore: (snap) => { pendingBefore = snap },
+    getConfig: () => config,
+    toggleMaximized: (cfg, viewId, mode) => toggleMaximizedView(cfg, viewId, mode),
+    beforeFullscreen: (capture) => capture('pointer'),
+    commitConfig: (next) => { config = next; bumpConfig() },
+    onFocus: (paneConfig) => { focusedPaneId = paneConfig.id },
+    getActiveIndex: (paneConfig) => paneConfig.activeTabIndex,
+    haptic: (kind) => hapticTick(kind),
+    beforeActivate: (paneConfig, idx, cause, capture) => {
+      pendingRevealPanes.add(paneConfig.id)
+      let pane = null
+      for (let i = 0; i < solved.paneList.length; i++) {
+        if (solved.paneList[i].id === paneConfig.id) {
+          pane = solved.paneList[i]
+          break
+        }
+      }
+      startTabSlide(pane, paneConfig.activeTabIndex, idx)
+      // Keyboard tab switching is tab-local: use the same animated tab path as pointer.
+      capture(cause === 'keyboard' ? 'pointer' : cause)
+    },
+    commitActiveTab: (paneConfig, idx) => {
+      paneConfig.activeTabIndex = idx
+      bumpConfig()
+    },
+    performSplit: (viewId, direction, capture) => {
+      const owner = viewOwnership.ownerMap.get(viewId)
+      if (owner) {
+        const side =
+          direction === 'right' ? 'right' : direction === 'left' ? 'left' : direction === 'up' ? 'top' : 'bottom'
+        if (!canSplitRect(owner.pane, side, { gap, outerPadding, minPaneW, minPaneH })) {
+          triggerPaneShake(owner.pane.id)
+          return
+        }
+      }
+      capture('pointer')
+      const ok = onSplitPane?.(viewId, direction)
+      if (ok === false && owner) {
+        pendingBefore = null
+        triggerPaneShake(owner.pane.id)
+      }
+    }
+  })
 
   function focusedPaneConfig() {
     for (let i = 0; i < solved.paneList.length; i++) {
@@ -1359,12 +1402,7 @@
     return null
   }
 
-  function togglePaneFullscreenForView(viewId) {
-    if (!config?.root || !viewId) return
-    captureBefore('pointer')
-    config = toggleMaximizedView(config, viewId, 'pane')
-    bumpConfig()
-  }
+
 
   function toggleFocusedPaneFullscreen() {
     const target = focusedFullscreenTarget()
@@ -2275,24 +2313,6 @@
   }
 
   // ── Tabs: activation, add, close, split & keyboard ──
-  function activateTab(paneConfig, idx, cause = 'pointer') {
-    focusedPaneId = paneConfig.id
-    if (paneConfig.activeTabIndex === idx) return
-    hapticTick('detent')
-    pendingRevealPanes.add(paneConfig.id)
-    let pane = null
-    for (let i = 0; i < solved.paneList.length; i++) {
-      if (solved.paneList[i].id === paneConfig.id) {
-        pane = solved.paneList[i]
-        break
-      }
-    }
-    startTabSlide(pane, paneConfig.activeTabIndex, idx)
-    // Keyboard tab switching is tab-local: use the same animated tab path as pointer.
-    captureBefore(cause === 'keyboard' ? 'pointer' : cause)
-    paneConfig.activeTabIndex = idx
-    bumpConfig()
-  }
 
   function handleAddTabClick(paneConfig) {
     disarmDwell()
@@ -2343,23 +2363,7 @@
     onCloseTab?.(tabId)
   }
 
-  function handleSplitFromView(viewId, direction) {
-    const owner = viewOwnership.ownerMap.get(viewId)
-    if (owner) {
-      const side =
-        direction === 'right' ? 'right' : direction === 'left' ? 'left' : direction === 'up' ? 'top' : 'bottom'
-      if (!canSplitRect(owner.pane, side, { gap, outerPadding, minPaneW, minPaneH })) {
-        triggerPaneShake(owner.pane.id)
-        return
-      }
-    }
-    captureBefore('pointer')
-    const ok = onSplitPane?.(viewId, direction)
-    if (ok === false && owner) {
-      pendingBefore = null
-      triggerPaneShake(owner.pane.id)
-    }
-  }
+
 
   function onTabKeyDown(ev, pane, idx, tabId) {
     const len = pane.config.tabs.length
