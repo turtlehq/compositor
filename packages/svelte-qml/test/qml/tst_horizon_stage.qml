@@ -1630,7 +1630,7 @@ Item {
             tryVerify(() => find("sidebar-left") !== null, 1000, "navigator opens")
             verify(find("sidebar-left-blur") !== null, "navigator uses frosted glass backdrop")
             verify(find("nav-search") !== null, "navigator has search")
-            verify(find("nav-pinned-section") !== null, "navigator has a Pinned section")
+            compare(find("nav-pinned-section"), null, "empty Pinned section is hidden")
             compare(find("nav-pin-view-v-pin-note"), null)
 
             // Pin the note -> it appears in the Pinned section.
@@ -1639,7 +1639,7 @@ Item {
             tryVerify(() => find("pin-chassis") !== null, 1000)
             mouseClick(find("pin-scrim"), 6, 6)
             tryVerify(() => find("pin-chassis") === null, 1000)
-            tryVerify(() => find("nav-pin-view-v-pin-note") !== null, 1000, "pinned note listed in navigator")
+            tryVerify(() => find("nav-pinned-section") !== null && find("nav-pin-view-v-pin-note") !== null, 1000, "pinned note listed in navigator")
 
             // Search filters rows.
             mouseClick(find("nav-search"), find("nav-search").width / 2, find("nav-search").height / 2)
@@ -2938,7 +2938,7 @@ Item {
                    "left sidebar stays mounted for the active lens")
             verify(find("sidebar-right") !== null && find("sidebar-right").visible,
                    "right sidebar persists across lenses")
-            compare(find("sidebar-right-title").text, "Inspector", "right sidebar keeps inspector title")
+            compare(find("sidebar-right-title").text, "Turtle", "right sidebar keeps Turtle title")
             compare(find("workspace-deck").visible, false, "workbench deck hides outside workbench")
             compare(find("nav-search"), null, "workbench navigator search hides outside workbench")
             verify(find("telemetry-bar") !== null && find("telemetry-bar").visible,
@@ -3023,7 +3023,7 @@ Item {
                       1000, "agent lens returns to the previous lens")
             tryVerify(() => find("sidebar-right") !== null && find("sidebar-right").width < root.width * 0.5,
                       1200, "right sidebar contracts back to sidebar width")
-            compare(find("sidebar-right-title").text, "Inspector", "right sidebar returns to inspector")
+            compare(find("sidebar-right-title").text, "Turtle", "right sidebar keeps Turtle title")
 
             click("rail-workbench")
             tryVerify(() => find("workspace-deck").visible && find("nav-search") !== null, 1200,

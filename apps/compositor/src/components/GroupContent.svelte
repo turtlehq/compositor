@@ -1476,8 +1476,8 @@ Component {
                 x={activePill.x}
                 y={activePill.y}
                 width={activePill.w}
-                height={activePill.h}
-                class={`absolute z-0 pointer-events-none rounded border ${wellBorder} transition-opacity duration-${TAB_PILL_OPACITY_MS} ease-out ${isGlass ? `bg-[${nestedTabActive}]` : 'bg-[var(--hl-tab-active-bg)]'} ${activeIsDragging ? `opacity-${Math.round(TAB_PILL_DRAG_OPACITY * 100)}` : 'opacity-100'}`} />
+                height={Math.max(0, tabH)}
+                class={`absolute z-0 pointer-events-none rounded border ${isGlass ? `border-[${HL_GLASS.borderHover}]` : 'border-[var(--hl-frame)]/65'} transition-opacity duration-${TAB_PILL_OPACITY_MS} ease-out ${isGlass ? `bg-[${nestedTabActive}]` : 'bg-[var(--hl-tab-active-bg)]'} ${activeIsDragging ? `opacity-${Math.round(TAB_PILL_DRAG_OPACITY * 100)}` : 'opacity-100'}`} />
             {/if}
             <box
               {@attach attachStrip(pane.id)}
@@ -1506,13 +1506,16 @@ Component {
                     : flipDx !== 0
                       ? `translate-x-[${flipDx}px]`
                       : `transition duration-${effectiveHoverMs} ease-out`)}
+                  {const activeFallback = $derived(isGlass
+                    ? `bg-[${nestedTabActive}] border-[${HL_GLASS.borderHover}]`
+                    : 'bg-[var(--hl-tab-active-bg)] border-[var(--hl-frame)]/65')}
                   <box
                     {@attach attachTab(pane.id, tabId)}
                     objectName={`group-tab-${tabId}`}
                     role="tab"
                     aria-selected={isActive}
                     tabindex={isActive ? 0 : -1}
-                    class={`group relative z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? `justify-center gap-0 px-0 ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? 'bg-transparent border-transparent' : tabRest} ${isDraggingThis ? 'border-dashed border-[var(--hl-accent)]' : ''} ${tabTransform} ${isEntering ? '' : 'scale-100'} opacity-${fadePct}`}
+                    class={`group relative z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden ${isCollapsed ? `justify-center gap-0 px-0 ${tabWClass}` : 'gap-[6px] px-2 max-w-[168px]'} ${isActive ? (activePill ? 'bg-transparent border-transparent' : activeFallback) : tabRest} ${isDraggingThis ? 'border-dashed border-[var(--hl-accent)]' : ''} ${tabTransform} ${isEntering ? '' : 'scale-100'} opacity-${fadePct}`}
                     onpointerdown={(ev) => handleTabPointerDown(ev, pane, idx, tabId)}
                     onkeydown={(ev) => onNestedTabKeyDown(ev, pane, idx, tabId)}
                     onpointermove={onTabDragMove}
@@ -1709,7 +1712,10 @@ Component {
       onpointercancel={resizer.onResizerUp}
       ondblclick={() => resizer.onResizerDoubleClick(rz)}
       onkeydown={(ev) => resizer.onResizerKeyDown(ev, rz)}>
-      <box class={`rounded-full bg-[var(--hl-accent)] ${isHoriz ? `w-0.5 ${gripHClass}` : `h-0.5 ${gripWClass}`} ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+      <box
+        width={isHoriz ? 2 : Math.max(24, rz.w - 16)}
+        height={isHoriz ? Math.max(24, rz.h - 16) : 2}
+        class={`rounded-full pointer-events-none ${isHoriz ? 'bg-gradient-to-b' : 'bg-gradient-to-r'} from-transparent via-[var(--hl-accent)] to-transparent ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
     </box>
   {/each}
 

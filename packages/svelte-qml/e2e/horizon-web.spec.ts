@@ -1299,7 +1299,7 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');
 	await expect(at(page, 'sidebar-left')).toBeVisible();
 	await expect(at(page, 'sidebar-right')).toBeVisible();
-	await expect(at(page, 'sidebar-right-title')).toHaveText('Inspector');
+	await expect(at(page, 'sidebar-right-title')).toHaveText('Turtle');
 	await expect(at(page, 'workspace-deck')).toBeHidden();
 	await expect(at(page, 'pane-p-main')).toBeHidden();
 	await expect(at(page, 'nav-search')).toHaveCount(0);
@@ -1406,7 +1406,7 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	await at(page, 'rail-inbox').click();
 	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');
 	await expect(at(page, 'sidebar-right')).toBeVisible();
-	await expect(at(page, 'sidebar-right-title')).toHaveText('Inspector');
+	await expect(at(page, 'sidebar-right-title')).toHaveText('Turtle');
 	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeLessThan(400);
 
 	expect(errors).toEqual([]);

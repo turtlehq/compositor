@@ -370,9 +370,8 @@ export const WALLPAPER_OPTIONS = [
 ];
 
 function bundleAsset(asset) {
-	const path = `apps/compositor/assets/${asset}`;
 	return typeof Qt !== 'undefined' && typeof Qt.resolvedUrl === 'function'
-		? Qt.resolvedUrl(path)
+		? Qt.resolvedUrl(`../../apps/compositor/assets/${asset}`)
 		: `/apps/compositor/assets/${asset}`;
 }
 

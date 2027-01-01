@@ -42,13 +42,13 @@ export const HL = {
 // QML resolves it against the app bundle; the browser uses the served example path.
 export const WALLPAPER_SRC =
 	typeof Qt !== 'undefined' && typeof Qt.resolvedUrl === 'function'
-		? Qt.resolvedUrl('apps/compositor/assets/solid-black.png')
+		? Qt.resolvedUrl('../../apps/compositor/assets/solid-black.png')
 		: '/apps/compositor/assets/solid-black.png';
 
 // Turtle mark shown in the bottom-left corner of the status bar.
 export const TURTLE_MARK_SRC =
 	typeof Qt !== 'undefined' && typeof Qt.resolvedUrl === 'function'
-		? Qt.resolvedUrl('apps/compositor/assets/turtle-mark.svg')
+		? Qt.resolvedUrl('../../apps/compositor/assets/turtle-mark.svg')
 		: '/apps/compositor/assets/turtle-mark.svg';
 
 // Qt hex colour is #AARRGGBB (unlike CSS #RRGGBBAA).

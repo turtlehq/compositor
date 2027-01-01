@@ -146,5 +146,5 @@ Component {
     height={rootHeight}
     class="absolute max-w-none object-cover pointer-events-none" />
 </box>
-<box class={`absolute pointer-events-none ${radius} ${tint}`} x={0} y={0} {width} {height} />
+<box class={`absolute pointer-events-none ${radius} ${tint} backdrop-blur-2xl`} x={0} y={0} {width} {height} />
 <box class={`absolute pointer-events-none ${radius} border border-[${border}]`} x={0} y={0} {width} {height} />
