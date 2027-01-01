@@ -50,6 +50,8 @@
   import { createStageCommandBus } from './commands/stage-commands.js'
   import { createTrellisSyncController } from './controllers/trellis-sync-controller.js'
   import ProblemsPanel from './components/ProblemsPanel.svelte'
+  import CommandPalette from './components/CommandPalette.svelte'
+  import { resolveKeymap } from './model/keymap.js'
   import Stage from './components/Stage.svelte'
   import SettingsDialog from './components/SettingsDialog.svelte'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
@@ -295,6 +297,7 @@
   let commandPaletteOpen = $state(false)
   let problemsOpen = $state(false)
   let problemList = $state([])
+  let stageBusRev = $state(0)
   let trellisStatus = $state({ connected: false, url: null, profile: 'default', lane: null, lastSyncAt: null, lastError: null, pendingWrites: 0 })
   let shellUiZoom = $state(1)
   const closedTabs = createClosedTabStack()
@@ -745,6 +748,10 @@
     toggleShellUiZoom: () => { shellUiZoom = shellUiZoom >= 1.25 ? 1 : 1.25 }
   })
   installHorizonStageDevtools(stageBus)
+  $effect(() => stageBus.subscribe(() => { stageBusRev += 1 }))
+  const paletteCommands = stageBus.listCommands()
+  const paletteKeymap = $derived(resolveKeymap(extraSettings.shortcutOverrides).entries)
+  const undoTop = $derived.by(() => { stageBusRev; return stageBus.getHistory(1).undo[0] ?? null })
 
   function applyFormulaSnappyLinear() {
     setFormula('curves.snappy', '$t')
@@ -782,7 +789,13 @@
   function attachPinChassis(node) {
     const measure = () => {
       const r = getRect(node)
-      if (r.width > 0 && r.height > 0) pinGlassRoot = { x: r.x, y: r.y }
+      if (
+        r.width > 0 &&
+        r.height > 0 &&
+        (Math.abs(pinGlassRoot.x - r.x) > 0.5 || Math.abs(pinGlassRoot.y - r.y) > 0.5)
+      ) {
+        pinGlassRoot = { x: r.x, y: r.y }
+      }
     }
     queueMicrotask(measure)
     const off = onMoved(node, measure)
@@ -3633,42 +3646,26 @@
   {/if}
 
   {#if commandPaletteOpen}
-    <box
-      objectName="command-palette"
-      class="absolute inset-0 z-[60] flex items-start justify-center pt-[12vh] bg-black/35"
-      onclick={() => (commandPaletteOpen = false)}>
-      <box
-        class={`flex flex-col w-[min(420px,90vw)] rounded-lg border p-2 gap-2 ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[var(--hl-popover)]` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}
-        onclick={(ev) => ev.stopPropagation?.()}>
-        <Input
-          objectName="command-palette-input"
-          placeholder="Commands (settings, pin, sidebars…)"
-          class="h-8 text-xs"
-          onkeydown={(ev) => {
-            if (ev.key === 'Escape') {
-              ev.preventDefault?.()
-              commandPaletteOpen = false
-            }
-          }} />
-        <button
-          objectName="command-palette-settings"
-          class="flex flex-row items-center h-8 px-2 rounded text-left text-xs text-[var(--hl-muted)] hover:bg-[var(--hl-layer3hover)]"
-          onclick={() => {
-            commandPaletteOpen = false
-            settingsOpen = true
-          }}>
-          Open settings
-        </button>
-      </box>
-    </box>
+    <CommandPalette
+      commands={paletteCommands}
+      keymapEntries={paletteKeymap}
+      undoEntry={undoTop}
+      {isGlass}
+      onRun={(cmd, args) => {
+        commandPaletteOpen = false
+        stageBus.runCommand(cmd, args, { actor: 'user', origin: 'ui' })
+      }}
+      onClose={() => (commandPaletteOpen = false)} />
   {/if}
 
   {#if problemsOpen}
     <ProblemsPanel
       problems={problemList}
       {trellisStatus}
+      undoEntry={undoTop}
       {isGlass}
       fixPrompt={trellis.problems.formatFixPrompt()}
+      onUndo={() => stageBus.runCommand('stage.undo', {}, { actor: 'user', origin: 'ui' })}
       onSync={() => { void trellis.syncNow('both') }}
       onDismiss={(id) => trellis.problems.clear(id)}
       onClear={() => trellis.problems.clearAll()}

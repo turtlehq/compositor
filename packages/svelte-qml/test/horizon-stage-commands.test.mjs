@@ -54,6 +54,7 @@ function makeMockHost() {
     tabCurve: 'snappy',
     slideCurve: 'outExpo',
     hoverMs: 140,
+    tabH: 24,
     toolbarH: 28,
     railPosition: 'left',
     mirrorSidebarsWithRail: true,
@@ -444,4 +445,99 @@ test('web stage devtools bridge, stub, and MCP tools wire cleanly', async () => 
   )
   assert.equal(failed.isError, true)
   assert.match(failed.content[0].text, /Unknown command runStageCommand/)
+})
+
+test('monotonic revision, expectedRevision conflict check, undo/redo, and coalesceKey', () => {
+  const { host, getSettings, getDesks, getFormulaOverrides } = makeMockHost()
+  const bus = createStageCommandBus(host)
+  const notifications = []
+  const unsub = bus.subscribe((ev) => notifications.push(ev))
+
+  assert.equal(bus.getRevision(), 0)
+  assert.equal(bus.runCommand('stage.undo').error.code, 'emptyStack')
+  assert.equal(bus.runCommand('stage.redo').error.code, 'emptyStack')
+
+  // Read-only and dry-run do not advance revision
+  assert.equal(bus.runCommand('settings.get').meta.revision, 0)
+  assert.equal(bus.runCommand('settings.patch', { patch: { material: 'solid' } }, { dryRun: true }).meta.revision, 0)
+  assert.equal(bus.getRevision(), 0)
+
+  // Stale expectedRevision fails cleanly with conflict
+  const conflict = bus.runCommand('settings.patch', { patch: { material: 'solid' } }, { expectedRevision: 5 })
+  assert.equal(conflict.ok, false)
+  assert.equal(conflict.error.code, 'conflict')
+  assert.equal(getSettings().material, 'glass')
+  assert.equal(bus.getRevision(), 0)
+
+  // Non-integer expectedRevision fails with invalidArgs
+  const badRev = bus.runCommand('settings.patch', { patch: { material: 'solid' } }, { expectedRevision: '0' })
+  assert.equal(badRev.ok, false)
+  assert.equal(badRev.error.code, 'invalidArgs')
+
+  // 1. Settings patch with matching expectedRevision
+  const r1 = bus.runCommand('settings.patch', { patch: { material: 'solid' } }, { expectedRevision: 0 })
+  assert.equal(r1.ok, true)
+  assert.equal(r1.meta.revision, 1)
+  assert.equal(getSettings().material, 'solid')
+
+  // 2. Shortcut remap
+  const r2 = bus.runCommand('shortcuts.set', { overrides: { 'commandPalette.toggle': 'Mod+K' } })
+  assert.equal(r2.ok, true)
+  assert.equal(r2.meta.revision, 2)
+
+  // 3. Formula set
+  const r3 = bus.runCommand('formula.set', { path: 'curves.snappy', expression: '$t' })
+  assert.equal(r3.ok, true)
+  assert.equal(r3.meta.revision, 3)
+
+  // 4. Workspace create
+  const r4 = bus.runCommand('workspace.create', { name: 'Agent Desk', icon: 'code' })
+  assert.equal(r4.ok, true)
+  assert.equal(r4.meta.revision, 4)
+  assert.equal(getDesks().length, 2)
+
+  // History lists newest first
+  const hist = bus.runCommand('stage.history', { limit: 10 })
+  assert.equal(hist.ok, true)
+  assert.equal(hist.data.undoCount, 4)
+  assert.equal(hist.data.undo[0].command, 'workspace.create')
+
+  // Dry-run undo previews without mutating
+  const uDry = bus.runCommand('stage.undo', {}, { dryRun: true })
+  assert.equal(uDry.ok, true)
+  assert.equal(uDry.data.command, 'workspace.create')
+  assert.equal(getDesks().length, 2)
+
+  // Undo all 4 in reverse order
+  assert.equal(bus.runCommand('stage.undo').ok, true)
+  assert.equal(getDesks().length, 1)
+
+  assert.equal(bus.runCommand('stage.undo').ok, true)
+  assert.equal(getFormulaOverrides()['curves.snappy'], undefined)
+
+  assert.equal(bus.runCommand('stage.undo').ok, true)
+  assert.equal(getSettings().shortcutOverrides['commandPalette.toggle'], undefined)
+
+  assert.equal(bus.runCommand('stage.undo').ok, true)
+  assert.equal(getSettings().material, 'glass')
+  assert.equal(bus.getHistory().redoCount, 4)
+
+  // Redo settings patch
+  assert.equal(bus.runCommand('stage.redo').ok, true)
+  assert.equal(getSettings().material, 'solid')
+
+  // Coalesce consecutive edits with same coalesceKey
+  const c1 = bus.runCommand('settings.patch', { patch: { tabH: 26 } }, { coalesceKey: 'tabH-drag' })
+  const c2 = bus.runCommand('settings.patch', { patch: { tabH: 30 } }, { coalesceKey: 'tabH-drag' })
+  assert.equal(c1.ok, true)
+  assert.equal(c2.ok, true)
+  assert.equal(getSettings().tabH, 30)
+  assert.equal(bus.getHistory().undoCount, 2, 'coalesced into a single undo entry')
+  assert.equal(bus.getHistory().redoCount, 0, 'new mutation clears redo stack')
+
+  assert.equal(bus.runCommand('stage.undo').ok, true)
+  assert.equal(getSettings().tabH, 24, 'single undo reverts whole coalesced burst')
+
+  assert.ok(notifications.length >= 6)
+  unsub()
 })

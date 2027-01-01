@@ -8,8 +8,10 @@
   let {
     problems = [],
     trellisStatus = { connected: false, url: null, profile: 'default', lane: null, lastError: null },
+    undoEntry = null,
     isGlass = true,
     fixPrompt = '',
+    onUndo = () => {},
     onSync = () => {},
     onDismiss = () => {},
     onClear = () => {},
@@ -64,7 +66,12 @@
           : 'Trellis: local'}
       </text>
     </box>
-    <box class="flex-1" />
+    <box class="flex-1"></box>
+    {#if undoEntry}
+      <button objectName="problems-undo" class={actionBtnClass} onclick={() => onUndo()}>
+        <text>Undo last</text>
+      </button>
+    {/if}
     {#if trellisStatus.connected}
       <button objectName="problems-sync" class={actionBtnClass} onclick={() => onSync()}>
         <text>Sync</text>
@@ -83,7 +90,7 @@
       aria-label="Close problems"
       class="flex items-center justify-center w-6 h-6 rounded hover:bg-[var(--hl-layer3hover)]"
       onclick={() => onClose()}>
-      <icon name="x" class="w-3 h-3 text-[var(--hl-muted)]" />
+      <icon name="x" class="w-3 h-3 text-[var(--hl-muted)]"></icon>
     </button>
   </box>
 
@@ -121,7 +128,7 @@
               aria-label="Dismiss problem"
               class="flex items-center justify-center w-5 h-5 rounded hover:bg-[var(--hl-layer3hover)]"
               onclick={() => onDismiss(p.id)}>
-              <icon name="x" class="w-2.5 h-2.5 text-[var(--hl-muted)]" />
+              <icon name="x" class="w-2.5 h-2.5 text-[var(--hl-muted)]"></icon>
             </button>
           </box>
           <text class="text-[11px] text-[var(--hl-fg)]">{p.message}</text>

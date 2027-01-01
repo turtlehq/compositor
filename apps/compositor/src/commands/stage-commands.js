@@ -417,6 +417,38 @@ export const STAGE_COMMAND_DESCRIPTORS = [
     capabilities: ['stage:write'],
     confirm: 'free'
   },
+  {
+    id: 'stage.undo',
+    title: 'Undo last command',
+    summary: 'Undo the most recent reversible stage command.',
+    args: {},
+    mutating: true,
+    dryRun: true,
+    capabilities: ['stage:write'],
+    confirm: 'free'
+  },
+  {
+    id: 'stage.redo',
+    title: 'Redo command',
+    summary: 'Re-apply the most recently undone stage command.',
+    args: {},
+    mutating: true,
+    dryRun: true,
+    capabilities: ['stage:write'],
+    confirm: 'free'
+  },
+  {
+    id: 'stage.history',
+    title: 'Stage undo history',
+    summary: 'Inspect current revision and undo/redo history.',
+    args: {
+      limit: { type: 'number', required: false }
+    },
+    mutating: false,
+    dryRun: true,
+    capabilities: ['stage:read'],
+    confirm: 'free'
+  },
 
   // Problems & Trellis sync
   {
@@ -571,9 +603,43 @@ function validateArgs(desc, rawArgs) {
   return { ok: true, args }
 }
 
+const MAX_UNDO = 30
+const COALESCE_WINDOW_MS = 1000
+
+const REVERSIBLE_COMMANDS = {
+  'workspace.create': true,
+  'workspace.switch': true,
+  'workspace.rename': true,
+  'workspace.setIcon': true,
+  'workspace.reset': true,
+  'pane.split': true,
+  'pane.close': true,
+  'pane.toggleFullscreen': true,
+  'pane.toggleGroup': true,
+  'pane.leaveGroup': true,
+  'tab.new': true,
+  'tab.close': true,
+  'tab.reopenClosed': true,
+  'tab.switch': true,
+  'tab.move': true,
+  'tab.toggleFullscreen': true,
+  'tab.togglePin': true,
+  'settings.patch': true,
+  'shortcuts.set': true,
+  'shortcuts.reset': true,
+  'formula.set': true,
+  'formula.reset': true,
+  'stage.applySnapshot': true
+}
+
 export function createStageCommandBus(host) {
   let reqSeq = 0
+  let revision = 0
+  let txnSeq = 0
   const auditLog = []
+  const undoStack = []
+  const redoStack = []
+  const changeListeners = new Set()
 
   const readSheetFn = host.readSheet ?? defaultReadSheet
   const setFormulaFn = host.setFormula ?? defaultSetFormula
@@ -581,6 +647,108 @@ export function createStageCommandBus(host) {
   const validateFormulaFn = host.validateFormula ?? defaultValidateFormula
   const problems = host.problems ?? null
   const trellis = host.trellis ?? null
+
+  function notifyChange() {
+    changeListeners.forEach((fn) => {
+      try {
+        fn({ revision, undoCount: undoStack.length, redoCount: redoStack.length })
+      } catch {
+        /* isolate listener errors */
+      }
+    })
+  }
+
+  function summarizeEntry(entry) {
+    return {
+      transactionId: entry.transactionId,
+      command: entry.command,
+      title: entry.title,
+      actor: entry.actor,
+      origin: entry.origin,
+      revision: entry.revision,
+      at: entry.at
+    }
+  }
+
+  function getHistory(limit = 20) {
+    const cap = Number.isInteger(limit) && limit > 0 ? limit : 20
+    const undo = []
+    for (let i = undoStack.length - 1; i >= 0 && undo.length < cap; i--) {
+      undo.push(summarizeEntry(undoStack[i]))
+    }
+    const redo = []
+    for (let i = redoStack.length - 1; i >= 0 && redo.length < cap; i--) {
+      redo.push(summarizeEntry(redoStack[i]))
+    }
+    return {
+      revision,
+      undoCount: undoStack.length,
+      redoCount: redoStack.length,
+      undo,
+      redo
+    }
+  }
+
+  function captureReversibleState() {
+    const stage = typeof host.getSnapshot === 'function' ? cloneJson(host.getSnapshot()) : null
+    const settings = typeof host.getSettings === 'function' ? cloneJson(host.getSettings()) : null
+    const shortcuts =
+      settings && isPlainObject(settings.shortcutOverrides) ? cloneJson(settings.shortcutOverrides) : {}
+    const sheet = readSheetFn()
+    const formulas =
+      sheet && sheet.ok && sheet.sheet && isPlainObject(sheet.sheet.overrides)
+        ? cloneJson(sheet.sheet.overrides)
+        : {}
+    return { stage, settings, shortcuts, formulas }
+  }
+
+  function restoreReversibleState(currentBundle, targetBundle) {
+    if (!targetBundle) return
+    const curStage = currentBundle ? JSON.stringify(currentBundle.stage) : ''
+    const tgtStage = JSON.stringify(targetBundle.stage)
+    if (
+      curStage !== tgtStage &&
+      typeof host.applySnapshot === 'function' &&
+      isPlainObject(targetBundle.stage) &&
+      Array.isArray(targetBundle.stage.desks) &&
+      targetBundle.stage.desks.length > 0
+    ) {
+      host.applySnapshot(cloneJson(targetBundle.stage))
+    }
+
+    const curSettings = currentBundle ? JSON.stringify(currentBundle.settings) : ''
+    const tgtSettings = JSON.stringify(targetBundle.settings)
+    if (
+      curSettings !== tgtSettings &&
+      typeof host.applySettings === 'function' &&
+      isPlainObject(targetBundle.settings)
+    ) {
+      const nextSettings = cloneJson(targetBundle.settings)
+      host.applySettings(nextSettings, Object.keys(nextSettings))
+    }
+
+    const curShortcuts = currentBundle ? JSON.stringify(currentBundle.shortcuts) : ''
+    const tgtShortcuts = JSON.stringify(targetBundle.shortcuts)
+    if (
+      curShortcuts !== tgtShortcuts &&
+      typeof host.setShortcutOverrides === 'function' &&
+      isPlainObject(targetBundle.shortcuts)
+    ) {
+      host.setShortcutOverrides(cloneJson(targetBundle.shortcuts))
+    }
+
+    const curFormulas = currentBundle ? JSON.stringify(currentBundle.formulas) : ''
+    const tgtFormulas = JSON.stringify(targetBundle.formulas)
+    if (curFormulas !== tgtFormulas) {
+      resetFormulasFn()
+      if (isPlainObject(targetBundle.formulas)) {
+        const fKeys = Object.keys(targetBundle.formulas)
+        for (let i = 0; i < fKeys.length; i++) {
+          setFormulaFn(fKeys[i], targetBundle.formulas[fKeys[i]])
+        }
+      }
+    }
+  }
 
   function reportProblem(entry) {
     if (problems && typeof problems.report === 'function') problems.report(entry)
@@ -597,7 +765,8 @@ export function createStageCommandBus(host) {
       actor: opts.actor ?? 'agent',
       origin: opts.origin ?? 'devtools',
       dryRun: Boolean(opts.dryRun),
-      requestId
+      requestId,
+      revision
     }
   }
 
@@ -608,6 +777,7 @@ export function createStageCommandBus(host) {
       actor: meta.actor,
       origin: meta.origin,
       dryRun: meta.dryRun,
+      revision: meta.revision,
       ok,
       errorCode: errorCode ?? null,
       at: Date.now()
@@ -641,7 +811,8 @@ export function createStageCommandBus(host) {
       ...base,
       settings,
       shortcuts,
-      formulaRevision
+      formulaRevision,
+      stageRevision: revision
     })
   }
 
@@ -666,6 +837,74 @@ export function createStageCommandBus(host) {
     }
     const args = validated.args
 
+    if (desc.mutating) {
+      const expected = opts.expectedRevision !== undefined ? opts.expectedRevision : args.expectedRevision
+      if (expected !== undefined) {
+        if (!Number.isInteger(expected)) {
+          return errResult(
+            'invalidArgs',
+            'Argument "expectedRevision" must be an integer',
+            { field: 'expectedRevision', expected: 'integer', actual: typeof expected },
+            meta
+          )
+        }
+        if (expected !== revision) {
+          return errResult(
+            'conflict',
+            `Revision conflict: expected ${expected}, current ${revision}`,
+            { expectedRevision: expected, revision },
+            meta
+          )
+        }
+      }
+    }
+
+    const isReversible = Boolean(desc.mutating && !dryRun && REVERSIBLE_COMMANDS[command])
+    const beforeBundle = isReversible ? captureReversibleState() : null
+
+    function commitOk(data) {
+      if (desc.mutating && !dryRun) {
+        revision += 1
+        meta.revision = revision
+        if (isReversible && beforeBundle) {
+          const afterBundle = captureReversibleState()
+          if (JSON.stringify(beforeBundle) !== JSON.stringify(afterBundle)) {
+            const now = Date.now()
+            const top = undoStack[undoStack.length - 1]
+            if (
+              opts.coalesceKey &&
+              top &&
+              top.coalesceKey === opts.coalesceKey &&
+              now - top.at <= COALESCE_WINDOW_MS
+            ) {
+              top.after = afterBundle
+              top.at = now
+              top.revision = revision
+            } else {
+              undoStack.push({
+                transactionId: `txn_${++txnSeq}`,
+                command,
+                title: desc.title,
+                actor: meta.actor,
+                origin: meta.origin,
+                coalesceKey: opts.coalesceKey ?? null,
+                revision,
+                at: now,
+                before: beforeBundle,
+                after: afterBundle
+              })
+              if (undoStack.length > MAX_UNDO) {
+                undoStack.splice(0, undoStack.length - MAX_UNDO)
+              }
+            }
+            redoStack.length = 0
+          }
+        }
+        notifyChange()
+      }
+      return okResult(data, meta)
+    }
+
     const activeTabApi = () => {
       const pOpen = typeof host.isPinOpen === 'function' ? host.isPinOpen() : false
       const pinApi = typeof host.getPinStageApi === 'function' ? host.getPinStageApi() : null
@@ -684,7 +923,7 @@ export function createStageCommandBus(host) {
             return okResult({ dryRun: true, name: args.name ?? null, icon: args.icon ?? null }, meta)
           }
           const created = host.createWorkspace?.(args.name, args.icon)
-          return okResult(created ?? { created: true }, meta)
+          return commitOk(created ?? { created: true })
         }
         case 'workspace.switch': {
           const count = typeof host.getDeskCount === 'function' ? host.getDeskCount() : 0
@@ -698,12 +937,12 @@ export function createStageCommandBus(host) {
           }
           if (dryRun) return okResult({ dryRun: true, targetIndex: target }, meta)
           host.switchDesk?.(target, meta.origin === 'keyboard' ? 'keyboard' : 'pointer')
-          return okResult({ activeDesk: target }, meta)
+          return commitOk({ activeDesk: target })
         }
         case 'workspace.rename': {
           if (dryRun) return okResult({ dryRun: true, name: args.name, index: args.index ?? null }, meta)
           host.renameWorkspace?.(args.name, args.index)
-          return okResult({ name: args.name, index: args.index ?? (host.getActiveDesk?.() ?? 0) }, meta)
+          return commitOk({ name: args.name, index: args.index ?? (host.getActiveDesk?.() ?? 0) })
         }
         case 'workspace.setIcon': {
           const iconChoices = typeof host.getIconChoices === 'function' ? host.getIconChoices() : []
@@ -712,94 +951,94 @@ export function createStageCommandBus(host) {
           }
           if (dryRun) return okResult({ dryRun: true, icon: args.icon, index: args.index ?? null }, meta)
           host.setWorkspaceIcon?.(args.icon, args.index)
-          return okResult({ icon: args.icon, index: args.index ?? (host.getActiveDesk?.() ?? 0) }, meta)
+          return commitOk({ icon: args.icon, index: args.index ?? (host.getActiveDesk?.() ?? 0) })
         }
         case 'workspace.reset': {
           if (dryRun) return okResult({ dryRun: true, action: 'workspace.reset' }, meta)
           host.resetWorkspace?.()
-          return okResult({ reset: true }, meta)
+          return commitOk({ reset: true })
         }
         case 'pane.split': {
           if (dryRun) return okResult({ dryRun: true, direction: args.direction ?? 'horizontal' }, meta)
           host.splitPane?.(args.direction ?? 'horizontal')
-          return okResult({ split: true, direction: args.direction ?? 'horizontal' }, meta)
+          return commitOk({ split: true, direction: args.direction ?? 'horizontal' })
         }
         case 'pane.focusDirection': {
           if (dryRun) return okResult({ dryRun: true, direction: args.direction }, meta)
           activeTabApi()?.activatePaneDirection?.(args.direction)
-          return okResult({ direction: args.direction }, meta)
+          return commitOk({ direction: args.direction })
         }
         case 'pane.close': {
           if (dryRun) return okResult({ dryRun: true, action: 'pane.close' }, meta)
           activeTabApi()?.closeFocusedPane?.()
-          return okResult({ closed: true }, meta)
+          return commitOk({ closed: true })
         }
         case 'pane.toggleFullscreen': {
           if (dryRun) return okResult({ dryRun: true, action: 'pane.toggleFullscreen' }, meta)
           activeTabApi()?.togglePaneFullscreen?.()
-          return okResult({ toggled: true }, meta)
+          return commitOk({ toggled: true })
         }
         case 'pane.toggleGroup': {
           if (dryRun) return okResult({ dryRun: true, action: 'pane.toggleGroup' }, meta)
           host.togglePaneGroup?.()
-          return okResult({ toggled: true }, meta)
+          return commitOk({ toggled: true })
         }
         case 'pane.leaveGroup': {
           if (dryRun) return okResult({ dryRun: true, action: 'pane.leaveGroup' }, meta)
           host.leavePaneGroup?.()
-          return okResult({ left: true }, meta)
+          return commitOk({ left: true })
         }
         case 'tab.new': {
           if (dryRun) return okResult({ dryRun: true, action: 'tab.new' }, meta)
           activeTabApi()?.addFocusedTab?.()
-          return okResult({ created: true }, meta)
+          return commitOk({ created: true })
         }
         case 'tab.close': {
           if (dryRun) return okResult({ dryRun: true, action: 'tab.close' }, meta)
           activeTabApi()?.closeFocusedTab?.()
-          return okResult({ closed: true }, meta)
+          return commitOk({ closed: true })
         }
         case 'tab.reopenClosed': {
           if (dryRun) return okResult({ dryRun: true, action: 'tab.reopenClosed' }, meta)
           host.reopenClosedTab?.()
-          return okResult({ reopened: true }, meta)
+          return commitOk({ reopened: true })
         }
         case 'tab.switch': {
           if (dryRun) return okResult({ dryRun: true, delta: args.delta }, meta)
           activeTabApi()?.switchFocusedTab?.(args.delta)
-          return okResult({ delta: args.delta }, meta)
+          return commitOk({ delta: args.delta })
         }
         case 'tab.move': {
           if (dryRun) return okResult({ dryRun: true, delta: args.delta }, meta)
           activeTabApi()?.moveFocusedTab?.(args.delta)
-          return okResult({ delta: args.delta }, meta)
+          return commitOk({ delta: args.delta })
         }
         case 'tab.toggleFullscreen': {
           if (dryRun) return okResult({ dryRun: true, action: 'tab.toggleFullscreen' }, meta)
           activeTabApi()?.toggleViewFullscreen?.()
-          return okResult({ toggled: true }, meta)
+          return commitOk({ toggled: true })
         }
         case 'tab.togglePin': {
           if (dryRun) return okResult({ dryRun: true, action: 'tab.togglePin' }, meta)
           if (host.isPinOpen?.()) host.unpinFocusedPinTab?.()
           else host.pinFocusedWorkspaceTab?.()
-          return okResult({ toggled: true }, meta)
+          return commitOk({ toggled: true })
         }
         case 'pin.toggle': {
           if (dryRun) return okResult({ dryRun: true, action: 'pin.toggle' }, meta)
           host.togglePinOpen?.()
-          return okResult({ pinOpen: Boolean(host.isPinOpen?.()) }, meta)
+          return commitOk({ pinOpen: Boolean(host.isPinOpen?.()) })
         }
         case 'sidebar.toggle': {
           if (dryRun) return okResult({ dryRun: true, side: args.side }, meta)
           if (args.side === 'both') host.toggleBothSidebars?.()
           else host.toggleSidebar?.(args.side)
-          return okResult({ side: args.side }, meta)
+          return commitOk({ side: args.side })
         }
         case 'lens.step': {
           if (dryRun) return okResult({ dryRun: true, delta: args.delta }, meta)
           host.stepLens?.(args.delta)
-          return okResult({ delta: args.delta }, meta)
+          return commitOk({ delta: args.delta })
         }
         case 'lens.select': {
           const lenses = typeof host.getLenses === 'function' ? host.getLenses() : []
@@ -808,23 +1047,23 @@ export function createStageCommandBus(host) {
           }
           if (dryRun) return okResult({ dryRun: true, id: args.id }, meta)
           host.selectLens?.(args.id)
-          return okResult({ id: args.id }, meta)
+          return commitOk({ id: args.id })
         }
         case 'settings.open': {
           if (dryRun) return okResult({ dryRun: true, section: args.section ?? 'workspace' }, meta)
           host.openSettings?.(args.section)
-          return okResult({ open: true, section: args.section ?? 'workspace' }, meta)
+          return commitOk({ open: true, section: args.section ?? 'workspace' })
         }
         case 'commandPalette.toggle': {
           const nextOpen = args.open !== undefined ? args.open : !Boolean(host.isCommandPaletteOpen?.())
           if (dryRun) return okResult({ dryRun: true, open: nextOpen }, meta)
           host.setCommandPaletteOpen?.(nextOpen)
-          return okResult({ open: nextOpen }, meta)
+          return commitOk({ open: nextOpen })
         }
         case 'shell.toggleZoom': {
           if (dryRun) return okResult({ dryRun: true, action: 'shell.toggleZoom' }, meta)
           host.toggleShellUiZoom?.()
-          return okResult({ toggled: true }, meta)
+          return commitOk({ toggled: true })
         }
         case 'settings.get': {
           const current = typeof host.getSettings === 'function' ? host.getSettings() : {}
@@ -856,7 +1095,7 @@ export function createStageCommandBus(host) {
           }
           clearProblemSource('settings', 'settings.patch')
           host.applySettings?.(result.next, result.changedKeys)
-          return okResult({ changedKeys: result.changedKeys, settings: snapshotFullSettings(result.next) }, meta)
+          return commitOk({ changedKeys: result.changedKeys, settings: snapshotFullSettings(result.next) })
         }
         case 'shortcuts.list': {
           const current = typeof host.getSettings === 'function' ? host.getSettings() : {}
@@ -885,7 +1124,7 @@ export function createStageCommandBus(host) {
           }
           clearProblemSource('shortcuts', 'shortcutOverrides')
           host.setShortcutOverrides?.({ ...check.normalized })
-          return okResult({ shortcutOverrides: { ...check.normalized }, keymap: resolveKeymap(check.normalized) }, meta)
+          return commitOk({ shortcutOverrides: { ...check.normalized }, keymap: resolveKeymap(check.normalized) })
         }
         case 'shortcuts.reset': {
           const current = typeof host.getSettings === 'function' ? host.getSettings() : {}
@@ -901,7 +1140,7 @@ export function createStageCommandBus(host) {
           }
           clearProblemSource('shortcuts', 'shortcutOverrides')
           host.setShortcutOverrides?.(next)
-          return okResult({ shortcutOverrides: next, keymap: resolveKeymap(next) }, meta)
+          return commitOk({ shortcutOverrides: next, keymap: resolveKeymap(next) })
         }
         case 'formula.read': {
           const res = readSheetFn(args.path)
@@ -932,7 +1171,7 @@ export function createStageCommandBus(host) {
             return errResult('validationFailed', res?.errors?.[0]?.error ?? 'Formula set failed', { errors: res?.errors ?? [] }, meta)
           }
           clearProblemSource('formula', 'formula-sheet')
-          return okResult(res, meta)
+          return commitOk(res)
         }
         case 'formula.reset': {
           if (dryRun) {
@@ -943,7 +1182,7 @@ export function createStageCommandBus(host) {
             return errResult('validationFailed', res?.errors?.[0]?.error ?? 'Formula reset failed', { errors: res?.errors ?? [] }, meta)
           }
           clearProblemSource('formula', 'formula-sheet')
-          return okResult(res, meta)
+          return commitOk(res)
         }
         case 'stage.snapshot': {
           return okResult(getSnapshot(), meta)
@@ -972,7 +1211,62 @@ export function createStageCommandBus(host) {
           }
           clearProblemSource('stage', 'stage.applySnapshot')
           host.applySnapshot?.(check.snapshot)
-          return okResult({ applied: true, deskCount: check.snapshot.desks.length, activeDesk: check.snapshot.activeDesk }, meta)
+          return commitOk({ applied: true, deskCount: check.snapshot.desks.length, activeDesk: check.snapshot.activeDesk })
+        }
+        case 'stage.undo': {
+          if (undoStack.length === 0) {
+            return errResult('emptyStack', 'Nothing to undo', {}, meta)
+          }
+          const top = undoStack[undoStack.length - 1]
+          if (dryRun) {
+            return okResult({ dryRun: true, transactionId: top.transactionId, command: top.command }, meta)
+          }
+          undoStack.pop()
+          const current = captureReversibleState()
+          restoreReversibleState(current, top.before)
+          redoStack.push(top)
+          revision += 1
+          meta.revision = revision
+          notifyChange()
+          return okResult(
+            {
+              undone: true,
+              transactionId: top.transactionId,
+              command: top.command,
+              undoCount: undoStack.length,
+              redoCount: redoStack.length
+            },
+            meta
+          )
+        }
+        case 'stage.redo': {
+          if (redoStack.length === 0) {
+            return errResult('emptyStack', 'Nothing to redo', {}, meta)
+          }
+          const top = redoStack[redoStack.length - 1]
+          if (dryRun) {
+            return okResult({ dryRun: true, transactionId: top.transactionId, command: top.command }, meta)
+          }
+          redoStack.pop()
+          const current = captureReversibleState()
+          restoreReversibleState(current, top.after)
+          undoStack.push(top)
+          revision += 1
+          meta.revision = revision
+          notifyChange()
+          return okResult(
+            {
+              redone: true,
+              transactionId: top.transactionId,
+              command: top.command,
+              undoCount: undoStack.length,
+              redoCount: redoStack.length
+            },
+            meta
+          )
+        }
+        case 'stage.history': {
+          return okResult(getHistory(args.limit ?? 20), meta)
         }
         case 'problems.list': {
           return okResult(problems ? problems.list() : [], meta)
@@ -981,21 +1275,21 @@ export function createStageCommandBus(host) {
           if (dryRun) {
             return okResult({ dryRun: true, id: args.id ?? null, source: args.source ?? null }, meta)
           }
-          if (!problems) return okResult({ cleared: 0 }, meta)
+          if (!problems) return commitOk({ cleared: 0 })
           if (args.id) {
             const ok = problems.clear(args.id)
-            return okResult({ cleared: ok ? 1 : 0 }, meta)
+            return commitOk({ cleared: ok ? 1 : 0 })
           }
           if (args.source) {
-            return okResult({ cleared: problems.clearSource(args.source) }, meta)
+            return commitOk({ cleared: problems.clearSource(args.source) })
           }
-          return okResult({ cleared: problems.clearAll() }, meta)
+          return commitOk({ cleared: problems.clearAll() })
         }
         case 'problems.toggle': {
           const nextOpen = args.open !== undefined ? args.open : !Boolean(host.isProblemsOpen?.())
           if (dryRun) return okResult({ dryRun: true, open: nextOpen }, meta)
           host.setProblemsOpen?.(nextOpen)
-          return okResult({ open: nextOpen }, meta)
+          return commitOk({ open: nextOpen })
         }
         case 'trellis.status': {
           return okResult(
@@ -1021,7 +1315,7 @@ export function createStageCommandBus(host) {
             return errResult('invalidArgs', conn.error || 'Failed to connect Trellis Hub', { url: args.url }, meta)
           }
           void trellis.pull()
-          return okResult({ connected: true, syncing: true, status: conn.status }, meta)
+          return commitOk({ connected: true, syncing: true, status: conn.status })
         }
         case 'trellis.disconnect': {
           if (!trellis) {
@@ -1029,7 +1323,7 @@ export function createStageCommandBus(host) {
           }
           if (dryRun) return okResult({ dryRun: true, action: 'trellis.disconnect' }, meta)
           const res = trellis.disconnect()
-          return okResult({ connected: false, status: res.status }, meta)
+          return commitOk({ connected: false, status: res.status })
         }
         case 'trellis.sync': {
           if (!trellis) {
@@ -1042,7 +1336,7 @@ export function createStageCommandBus(host) {
             return errResult('notConnected', 'Not connected to a Trellis Hub', {}, meta)
           }
           void trellis.syncNow(dir)
-          return okResult({ syncStarted: true, direction: dir, status: st }, meta)
+          return commitOk({ syncStarted: true, direction: dir, status: st })
         }
         default:
           return errResult('unknownCommand', `Unhandled command "${command}"`, { command }, meta)
@@ -1064,6 +1358,13 @@ export function createStageCommandBus(host) {
     getSnapshot,
     runCommand,
     getAuditLog,
+    getRevision: () => revision,
+    getHistory,
+    subscribe: (fn) => {
+      if (typeof fn !== 'function') return () => {}
+      changeListeners.add(fn)
+      return () => changeListeners.delete(fn)
+    },
     trellisSync
   }
 }

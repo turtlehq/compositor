@@ -1809,6 +1809,52 @@ test('adding a new tab after reload keeps unique ids without duplicate-key error
 	expect(errors).toEqual([]);
 });
 
+test('command palette executes StageCommands and undoes last mutation', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const patched = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string; args?: Record<string, unknown> }) => {
+						ok: boolean;
+						meta: { revision: number };
+					};
+				};
+			}
+		).horizonStageCommands.runStageCommand({ command: 'settings.patch', args: { patch: { material: 'solid' } } })
+	);
+	expect(patched.ok).toBe(true);
+	expect(patched.meta.revision).toBeGreaterThanOrEqual(1);
+
+	await page.keyboard.press('Meta+Space');
+	await expect(at(page, 'command-palette')).toBeVisible();
+	await expect(at(page, 'command-palette-undo')).toBeVisible();
+	await at(page, 'command-palette-input').fill('undo');
+	await at(page, 'command-palette-input').press('Enter');
+	await expect(at(page, 'command-palette')).toHaveCount(0);
+
+	const afterUndo = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: { stageSnapshot: () => { settings: { material: string } } };
+			}
+		).horizonStageCommands.stageSnapshot()
+	);
+	expect(afterUndo.settings.material).toBe('glass');
+
+	await page.keyboard.press('Meta+Space');
+	await expect(at(page, 'command-palette')).toBeVisible();
+	await at(page, 'command-palette-input').fill('Open settings');
+	await at(page, 'command-palette-input').press('Enter');
+	await expect(at(page, 'settings-dialog')).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
 test('light scheme paints glass over the light solid bed', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
