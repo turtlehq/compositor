@@ -2084,6 +2084,68 @@ test('in-shell agent pane runs local /desk slash commands and handles live SSE t
 	expect(errors).toEqual([]);
 });
 
+test('entity.open binds a URI-backed tab in ViewCard, entity.resolve finds it, and stage.undo reverts it', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const opened = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string; args?: Record<string, unknown> }) => {
+						ok: boolean;
+						data?: { viewId: string; uri: string; reused: boolean };
+					};
+				};
+			}
+		).horizonStageCommands.runStageCommand({
+			command: 'entity.open',
+			args: { uri: 'trellis://entity/roadmap', title: 'Roadmap' }
+		})
+	);
+	expect(opened.ok).toBe(true);
+	expect(opened.data?.uri).toBe('trellis://entity/roadmap');
+	const viewId = opened.data?.viewId ?? '';
+	await expect(at(page, `view-uri-${viewId}`)).toHaveText('trellis://entity/roadmap');
+
+	const resolved = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string; args?: Record<string, unknown> }) => {
+						ok: boolean;
+						data?: { items: Array<{ uri: string; title: string }> };
+					};
+				};
+			}
+		).horizonStageCommands.runStageCommand({
+			command: 'entity.resolve',
+			args: { query: '#Roadmap' }
+		})
+	);
+	expect(resolved.ok).toBe(true);
+	expect(resolved.data?.items[0]?.uri).toBe('trellis://entity/roadmap');
+
+	const undone = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string }) => { ok: boolean; data?: { command: string } };
+				};
+			}
+		).horizonStageCommands.runStageCommand({ command: 'stage.undo' })
+	);
+	expect(undone.ok).toBe(true);
+	expect(undone.data?.command).toBe('entity.open');
+	await expect(at(page, `view-uri-${viewId}`)).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
 test('light scheme paints glass over the light solid bed', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));

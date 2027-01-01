@@ -59,7 +59,7 @@ function validateRatios(ratios, expectedLen, errors) {
   return out
 }
 
-function buildPaneSpec(spec, index, allocId, viewTitles, viewIcons) {
+function buildPaneSpec(spec, index, allocId, viewTitles, viewIcons, viewUris) {
   const paneId = allocId('p')
   const rawTabs = Array.isArray(spec && spec.tabs) && spec.tabs.length > 0 ? spec.tabs : [spec]
   const tabs = []
@@ -73,6 +73,7 @@ function buildPaneSpec(spec, index, allocId, viewTitles, viewIcons) {
     } else if (isPlainObject(t)) {
       if (typeof t.title === 'string' && t.title.trim()) title = t.title.trim()
       if (typeof t.icon === 'string' && t.icon.trim()) icon = t.icon.trim()
+      if (typeof t.uri === 'string' && t.uri.trim()) viewUris[vid] = t.uri.trim()
     }
     viewTitles[vid] = title
     viewIcons[vid] = icon
@@ -120,10 +121,11 @@ export function compileDeskRecipe(recipe, opts = {}) {
   const inputPanes = Array.isArray(recipe.panes) && recipe.panes.length > 0 ? recipe.panes : defaults
   const viewTitles = {}
   const viewIcons = {}
+  const viewUris = {}
 
   function paneAt(i) {
     const spec = inputPanes[i] ?? defaults[i] ?? { title: `Pane ${i + 1}`, icon: 'file' }
-    return buildPaneSpec(spec, i, allocId, viewTitles, viewIcons)
+    return buildPaneSpec(spec, i, allocId, viewTitles, viewIcons, viewUris)
   }
 
   let root = null
@@ -190,6 +192,7 @@ export function compileDeskRecipe(recipe, opts = {}) {
     config: { root },
     viewTitles,
     viewIcons,
+    viewUris,
     paneCount,
     tabCount
   }

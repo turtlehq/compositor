@@ -338,7 +338,7 @@ export function runLocalSlashCommand(rawText, stageBus) {
     return {
       handled: true,
       ok: true,
-      summary: 'Local commands: /desk <single|split|coding|tri-column|grid-2x2> [name], /undo, /redo, /status, /problems, /help'
+      summary: 'Local commands: /desk <single|split|coding|tri-column|grid-2x2> [name], /open <uri> [title], /undo, /redo, /status, /problems, /help'
     }
   }
 
@@ -356,6 +356,20 @@ export function runLocalSlashCommand(rawText, stageBus) {
       handled: true,
       ok: true,
       summary: `Applied desk recipe "${preset}" (${res.data?.paneCount ?? '?'} panes, ${res.data?.tabCount ?? '?'} tabs).`
+    }
+  }
+
+  if (cmd === 'open') {
+    const uri = rest[0] || ''
+    if (!uri) return { handled: true, ok: false, summary: 'Usage: /open <uri> [title]' }
+    const title = rest.slice(1).join(' ').trim()
+    const args = title ? { uri, title } : { uri }
+    const res = stageBus.runCommand('entity.open', args, { actor: 'user', origin: 'agent-pane' })
+    if (!res.ok) return { handled: true, ok: false, summary: res.error?.message || `Failed to open "${uri}".` }
+    return {
+      handled: true,
+      ok: true,
+      summary: res.data?.reused ? `Focused ${res.data.title} (${res.data.uri}).` : `Opened ${res.data?.title || uri} (${res.data?.uri || uri}).`
     }
   }
 

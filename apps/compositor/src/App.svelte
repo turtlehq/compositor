@@ -45,6 +45,7 @@
   import { installHorizonFormulaDevtools } from '#horizon-formula-devtools'
   import { installHorizonStageDevtools } from '#horizon-stage-devtools'
   import { createStageCommandBus } from './commands/stage-commands.js'
+  import { createHorizonEntityResolver } from './model/entity-resolver.js'
   import { createTrellisSyncController } from './controllers/trellis-sync-controller.js'
   import ProblemsPanel from './components/ProblemsPanel.svelte'
   import CommandPalette from './components/CommandPalette.svelte'
@@ -193,6 +194,8 @@
     savedStage?.viewIcons ?? (startOverflow ? { ...INITIAL_ICONS, ...OVERFLOW_ICONS } : { ...INITIAL_ICONS })
   )
   let viewFavicons = $state(savedStage?.viewFavicons ?? { ...INITIAL_FAVICONS })
+  let viewUris = $state(savedStage?.viewUris ?? {})
+  let recentEntities = []
   let motionTier = $state(savedStage ? savedStage.motionTier : 'full')
   const bootExtra = loadExtraSettings()
   let extraSettings = $state(bootExtra)
@@ -437,6 +440,7 @@
       viewTitles,
       viewIcons,
       viewFavicons,
+      viewUris,
       railLenses,
       activeLens,
       sidebarLens,
@@ -705,13 +709,13 @@
     desks = snap.desks; activeDesk = snap.activeDesk; config = snap.desks[snap.activeDesk]
     if (snap.deskNames) deskNames = snap.deskNames; if (snap.deskIcons) deskIcons = snap.deskIcons
     if (snap.groupLayouts) groupLayouts = snap.groupLayouts; if (snap.pinConfig) pinConfig = snap.pinConfig
-    if (snap.viewTitles) viewTitles = snap.viewTitles; if (snap.viewIcons) viewIcons = snap.viewIcons; if (snap.viewFavicons) viewFavicons = snap.viewFavicons
+    if (snap.viewTitles) viewTitles = snap.viewTitles; if (snap.viewIcons) viewIcons = snap.viewIcons; if (snap.viewFavicons) viewFavicons = snap.viewFavicons; if (snap.viewUris) viewUris = snap.viewUris
     if (snap.railLenses) railLenses = snap.railLenses; activeLens = snap.activeLens; sidebarLens = snap.sidebarLens
     material = snap.material; rim = snap.rim; motionTier = snap.motionTier; collapseInactiveTabs = snap.collapseInactiveTabs; collapseAllTabs = snap.collapseAllTabs
   }
   const getStageSnapshotFromHost = () => {
     const nextDesks = desks.slice(); nextDesks[activeDesk] = config
-    return { activeDesk, desks: nextDesks, deskNames, deskIcons, groupLayouts, pinConfig, viewTitles, viewIcons, viewFavicons, railLenses, activeLens, sidebarLens, material, rim, motionTier, collapseInactiveTabs, collapseAllTabs }
+    return { activeDesk, desks: nextDesks, deskNames, deskIcons, groupLayouts, pinConfig, viewTitles, viewIcons, viewFavicons, viewUris, railLenses, activeLens, sidebarLens, material, rim, motionTier, collapseInactiveTabs, collapseAllTabs }
   }
   const getSettingsFromHost = () => ({ ...extraSettings, workspaceName: deskNames[activeDesk] ?? '', workspaceIcon: deskIcons[activeDesk] ?? 'layers', material, rim, motionTier, collapseInactiveTabs, collapseAllTabs })
 
@@ -728,8 +732,57 @@
     return () => { offP(); offS() }
   })
 
+  const entityResolver = createHorizonEntityResolver({
+    getSnapshot: getStageSnapshotFromHost,
+    listCommands: () => stageBus.listCommands(),
+    getRecents: () => recentEntities
+  })
+
+  const openEntityInHost = ({ uri, title, icon = 'file', action = 'open' }) => {
+    const existingIds = Object.keys(viewUris)
+    let matchedId = null
+    for (let i = 0; i < existingIds.length; i++) {
+      if (viewUris[existingIds[i]] === uri) {
+        matchedId = existingIds[i]
+        break
+      }
+    }
+    if (matchedId && action === 'open') {
+      const loc = locateView(matchedId)
+      if (loc && loc.pane) {
+        activateViewFromNav(matchedId)
+        return { ok: true, viewId: matchedId, reused: true }
+      }
+    }
+    const targetPane = config?.root ? (findFirstTabGroup(config.root) ?? null) : null
+    if (!targetPane) return { ok: false, error: 'No pane available in active workspace' }
+    const newId = nextId('v')
+    const resolvedTitle = title || uri
+    viewTitles = { ...viewTitles, [newId]: resolvedTitle }
+    viewIcons = { ...viewIcons, [newId]: icon || 'file' }
+    viewUris = { ...viewUris, [newId]: uri }
+    if (action === 'split') {
+      const activeId = targetPane.tabs[targetPane.activeTabIndex] ?? targetPane.tabs[0]
+      if (activeId) {
+        config = splitNewPaneInLayout(config, activeId, newId, 'right')
+      } else {
+        targetPane.tabs.push(newId); targetPane.activeTabIndex = targetPane.tabs.length - 1; config = { ...config }
+      }
+    } else {
+      targetPane.tabs.push(newId)
+      targetPane.activeTabIndex = targetPane.tabs.length - 1
+      if (targetPane.tabs.length > 1 && targetPane.grouped === false) delete targetPane.grouped
+      config = { ...config }
+    }
+    if (action === 'pin') handlePinActiveTab(targetPane.id, newId)
+    recentEntities = [{ uri, title: resolvedTitle, subtitle: 'Recent', icon: icon || 'file', projection: 'row' }, ...recentEntities.filter((r) => r.uri !== uri)].slice(0, 12)
+    return { ok: true, viewId: newId, reused: false }
+  }
+
   const stageBus = createStageCommandBus({
     computeLayoutRects, metrics: HORIZON_METRICS, problems: trellis.problems, trellis,
+    resolveEntities: (q, ctx) => entityResolver.resolve(q, ctx),
+    openEntity: openEntityInHost,
     getIconChoices: () => WS_ICON_CHOICES, getDeskCount: () => desks.length, getActiveDesk: () => activeDesk, getLenses: () => railLenses,
     getStageApi: () => stageApi, getPinStageApi: () => pinStageApi, isPinOpen: () => pin.pinOpen, isCommandPaletteOpen: () => commandPaletteOpen,
     isProblemsOpen: () => problemsOpen, setProblemsOpen: (v) => { problemsOpen = v },
@@ -741,6 +794,7 @@
       if (recipeOpts.createWorkspace) addWorkspace()
       viewTitles = { ...viewTitles, ...compiled.viewTitles }
       viewIcons = { ...viewIcons, ...compiled.viewIcons }
+      if (compiled.viewUris) viewUris = { ...viewUris, ...compiled.viewUris }
       config = compiled.config
       desks[activeDesk] = config
       if (compiled.name) setWorkspaceName(compiled.name)
@@ -3141,6 +3195,7 @@
           {viewTitles}
           {viewIcons}
           {viewFavicons}
+          {viewUris}
           viewToolbars={VIEW_TOOLBARS}
           viewSidebars={VIEW_SIDEBARS}
           toolbarHeight={hideToolbar ? 0 : toolbarH}
@@ -3229,6 +3284,7 @@
           {viewTitles}
           {viewIcons}
           {viewFavicons}
+          {viewUris}
           viewToolbars={VIEW_TOOLBARS}
           viewSidebars={VIEW_SIDEBARS}
           toolbarHeight={hideToolbar ? 0 : toolbarH}

@@ -5,6 +5,7 @@
   let {
     viewId,
     title,
+    uri = '',
     value = '',
     labelW = 0,
     labelH = 0,
@@ -56,5 +57,8 @@
   <box class="absolute left-3 right-3 top-3 z-10 flex flex-row items-center gap-2 min-w-0">
     <text class="text-xs font-semibold text-[var(--hl-fg)]" objectName={`view-title-${viewId}`}>{title}</text>
     <text class="text-[11px] text-[var(--hl-muted)]" objectName={`mount-${viewId}`}>{`m:${mounts}`}</text>
+    {#if uri}
+      <text class="text-[10px] font-mono text-[var(--hl-muted)] truncate min-w-0" objectName={`view-uri-${viewId}`}>{uri}</text>
+    {/if}
   </box>
 </box>

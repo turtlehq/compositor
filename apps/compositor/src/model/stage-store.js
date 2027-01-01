@@ -26,6 +26,7 @@ export function serializeStageSnapshot(s) {
       viewTitles: s.viewTitles,
       viewIcons: s.viewIcons,
       viewFavicons: s.viewFavicons,
+      viewUris: s.viewUris ?? {},
       railLenses: s.railLenses,
       activeLens: s.activeLens,
       sidebarLens: s.sidebarLens ?? s.activeLens,
@@ -119,7 +120,7 @@ export function nextSeqFromSnapshot(snap, minSeq = 100) {
     }
   }
   if (snap.pinConfig) collectMaxSeq(snap.pinConfig, state)
-  for (const bag of [snap.viewTitles, snap.viewIcons, snap.viewFavicons]) {
+  for (const bag of [snap.viewTitles, snap.viewIcons, snap.viewFavicons, snap.viewUris]) {
     if (!isObj(bag)) continue
     const keys = Object.keys(bag)
     for (let i = 0; i < keys.length; i++) collectMaxSeq(keys[i], state)
@@ -153,6 +154,7 @@ export function deserializeStageSnapshot(raw) {
     viewTitles: optObj(raw.viewTitles),
     viewIcons: optObj(raw.viewIcons),
     viewFavicons: optObj(raw.viewFavicons),
+    viewUris: optObj(raw.viewUris) ?? {},
     railLenses,
     activeLens,
     sidebarLens,

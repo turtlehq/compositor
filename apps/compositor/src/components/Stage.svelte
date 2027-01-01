@@ -117,6 +117,7 @@
   let {
     config = $bindable(),
     viewTitles = {},
+    viewUris = {},
     viewIcons = {},
     viewFavicons = {},
     motion = 'full',
@@ -3452,6 +3453,7 @@
           <ViewCard
             {viewId}
             title={resolveViewTitle(viewTitles, viewId)}
+            uri={viewUris[viewId] ?? ''}
             labelW={isNestedLeaf ? nested.labelW : owner ? owner.pane.w : rect.w}
             labelH={isNestedLeaf ? nested.labelH : owner ? owner.pane.h : rect.h}
             frameW={rect.w}

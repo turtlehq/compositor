@@ -3,6 +3,7 @@
 // QV4-safe: no .at(), .findLast(), .flatMap(), .toSorted(), .toReversed(), .toSpliced(), structuredClone().
 import { resolveKeymap, validateShortcutOverrides } from '../model/keymap.js'
 import { validateStageSnapshot } from '../model/stage-store.js'
+import { parseEntityUri } from '../model/entity-resolver.js'
 import { compileDeskRecipe, DESK_RECIPE_PRESETS } from '../layout/desk-recipes.js'
 import { applySettingsObject, snapshotFullSettings } from '../settings/settings-json.js'
 import {
@@ -89,6 +90,36 @@ export const STAGE_COMMAND_DESCRIPTORS = [
       createWorkspace: { type: 'boolean', required: false },
       panes: { type: 'array', required: false },
       ratios: { type: 'array', required: false }
+    },
+    mutating: true,
+    dryRun: true,
+    capabilities: ['stage:write'],
+    confirm: 'free'
+  },
+  {
+    id: 'entity.resolve',
+    title: 'Resolve entities',
+    summary: 'Query the shared multi-provider entity resolver (tabs, recents, commands, graph, files).',
+    args: {
+      query: { type: 'string', required: false },
+      surface: { type: 'string', required: false },
+      kinds: { type: 'array', required: false },
+      limit: { type: 'number', required: false }
+    },
+    mutating: false,
+    dryRun: true,
+    capabilities: ['stage:read'],
+    confirm: 'free'
+  },
+  {
+    id: 'entity.open',
+    title: 'Open entity URI',
+    summary: 'Open, split, or pin a URI-addressed EntityRef in the active workspace.',
+    args: {
+      uri: { type: 'string', required: true },
+      title: { type: 'string', required: false },
+      icon: { type: 'string', required: false },
+      action: { type: 'enum', values: ['open', 'split', 'pin'], required: false }
     },
     mutating: true,
     dryRun: true,
@@ -637,6 +668,7 @@ const REVERSIBLE_COMMANDS = {
   'workspace.setIcon': true,
   'workspace.reset': true,
   'desk.applyRecipe': true,
+  'entity.open': true,
   'pane.split': true,
   'pane.close': true,
   'pane.toggleFullscreen': true,
@@ -1025,6 +1057,44 @@ export function createStageCommandBus(host) {
             paneCount: compiled.paneCount,
             tabCount: compiled.tabCount,
             createWorkspace: Boolean(args.createWorkspace)
+          })
+        }
+        case 'entity.resolve': {
+          if (typeof host.resolveEntities !== 'function') {
+            return errResult('notAvailable', 'Entity resolver is not available', {}, meta)
+          }
+          const result = host.resolveEntities(args.query ?? '', {
+            surface: args.surface,
+            kinds: args.kinds,
+            limit: args.limit
+          })
+          return okResult(result, meta)
+        }
+        case 'entity.open': {
+          const parsed = parseEntityUri(args.uri)
+          if (!parsed.ok) {
+            return errResult('invalidUri', parsed.error, { uri: args.uri }, meta)
+          }
+          const action = args.action ?? 'open'
+          const title = typeof args.title === 'string' && args.title.trim() ? args.title.trim() : parsed.id
+          const icon = typeof args.icon === 'string' && args.icon.trim() ? args.icon.trim() : undefined
+          if (dryRun) {
+            return okResult({ dryRun: true, uri: parsed.uri, title, icon: icon ?? null, action }, meta)
+          }
+          if (typeof host.openEntity !== 'function') {
+            return errResult('notAvailable', 'Entity host handler is not available', { uri: parsed.uri }, meta)
+          }
+          const opened = host.openEntity({ uri: parsed.uri, title, icon, action })
+          if (opened && opened.ok === false) {
+            return errResult('applyFailed', opened.error || 'Failed to open entity', { uri: parsed.uri }, meta)
+          }
+          return commitOk({
+            opened: true,
+            uri: parsed.uri,
+            title,
+            action,
+            viewId: opened && opened.viewId ? opened.viewId : null,
+            reused: Boolean(opened && opened.reused)
           })
         }
         case 'pane.split': {
