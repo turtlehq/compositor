@@ -17,6 +17,7 @@ export function defaultExtraSettings() {
     showRightSidebar: d.showRightSidebar,
     leftSidebarWidth: d.leftSidebarWidth,
     rightSidebarWidth: d.rightSidebarWidth,
+    railPosition: 'left',
     hideTabBar: d.hideTabBar,
     hideToolbar: d.hideToolbar,
     hideStats: d.hideStats,
@@ -56,6 +57,7 @@ export function normalizeExtraSettings(raw) {
   if (!curves.includes(out.tabCurve)) out.tabCurve = base.tabCurve
   if (!curves.includes(out.slideCurve)) out.slideCurve = base.slideCurve
   if (!['turtle', 'system', 'darkmatter'].includes(out.themePresetId)) out.themePresetId = base.themePresetId
+  if (!['left', 'bottom', 'right'].includes(out.railPosition)) out.railPosition = 'left'
   out.hideTabBar = Boolean(out.hideTabBar)
   out.hideToolbar = Boolean(out.hideToolbar)
   out.hideStats = Boolean(out.hideStats)

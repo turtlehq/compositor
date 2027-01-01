@@ -74,7 +74,16 @@
   import { shortcutKey } from './model/key-chords.js'
   import { insertPaneAtGutter } from './layout/insert-affordance.js'
   import { loadExtraSettings, saveExtraSettings } from './settings/settings-extra.js'
-  import { AGENT_CONVERSATIONS, AGENT_LENS, LENSES, lensById } from './model/lenses.js'
+  import {
+    AGENT_CONVERSATIONS,
+    AGENT_LENS,
+    DEFAULT_RAIL_LENSES,
+    canRemoveLens,
+    lensById,
+    moveRailLens,
+    removeRailLens,
+    reorderRailLenses
+  } from './model/lenses.js'
   import {
     applyHorizonPalette,
     applyHorizonCssVars,
@@ -249,6 +258,9 @@
         if (rightOpen) rightW = w + SIDEBAR_GUTTER
       }
     }
+    if (['left', 'bottom', 'right'].includes(next.railPosition) && next.railPosition !== railPosition) {
+      railPosition = next.railPosition
+    }
   }
   let material = $state('glass')
   let rim = $state('hairline')
@@ -278,11 +290,13 @@
   const sidebarMeasures = { left: null, right: null }
   let navSearch = $state('')
   let activeLens = $state('workbench')
-  let customLenses = $state([])
+  let railLenses = $state(DEFAULT_RAIL_LENSES.map((l) => ({ ...l })))
   let customLensSeq = 0
-  const lenses = $derived([...LENSES, ...customLenses])
-  const railLenses = $derived([AGENT_LENS, ...lenses])
-  const activeLensDef = $derived(lensById(activeLens, lenses))
+  let railPosition = $state(['left', 'bottom', 'right'].includes(bootExtra.railPosition) ? bootExtra.railPosition : 'left')
+  const railHorizontal = $derived(railPosition === 'bottom')
+  const activeLensDef = $derived(lensById(activeLens, railLenses))
+  let railDrag = $state(null)
+  let skipNextRailClick = false
   let navCollapsed = $state(new Set())
   let navSelectedId = $state('v-main')
   // Keyboard focus reveals the row actions that hover reveals with the pointer.
@@ -794,6 +808,7 @@
   function createCustomLens() {
     const existing = railLenses
     customLensSeq += 1
+    while (existing.some((l) => l.id === `custom-${customLensSeq}`)) customLensSeq += 1
     const id = `custom-${customLensSeq}`
     const lens = {
       id,
@@ -801,8 +816,89 @@
       icon: 'search',
       custom: true
     }
-    customLenses = [...customLenses, lens]
-    selectLens(id, [...existing, lens])
+    railLenses = [...existing, lens]
+    selectLens(id, railLenses)
+  }
+
+  function setRailPosition(pos) {
+    if (!['left', 'bottom', 'right'].includes(pos)) return
+    railPosition = pos
+    const persisted = loadExtraSettings()
+    persisted.railPosition = pos
+    saveExtraSettings(persisted)
+    bootExtra.railPosition = pos
+  }
+
+  function onRailPointerDown(ev, lens, idx) {
+    if (ev?.button !== undefined && ev.button !== 0) return
+    const pt = pointOf(ev)
+    railDrag = {
+      id: lens.id,
+      node: ev.currentTarget,
+      pointerId: ev.pointerId,
+      startPos: railHorizontal ? pt.x : pt.y,
+      startIdx: idx,
+      active: false
+    }
+    skipNextRailClick = false
+    setPointerCapture(ev.currentTarget, ev.pointerId)
+  }
+
+  function onRailPointerMove(ev) {
+    if (!railDrag) return
+    const pt = pointOf(ev)
+    const curPos = railHorizontal ? pt.x : pt.y
+    const delta = curPos - railDrag.startPos
+    if (!railDrag.active && Math.abs(delta) < 6) return
+    if (!railDrag.active) {
+      railDrag = { ...railDrag, active: true }
+      skipNextRailClick = true
+    }
+    const targetIdx = Math.max(0, Math.min(railLenses.length - 1, railDrag.startIdx + Math.round(delta / 36)))
+    const currentIdx = railLenses.findIndex((l) => l.id === railDrag.id)
+    if (currentIdx !== -1 && targetIdx !== currentIdx) {
+      railLenses = reorderRailLenses(railLenses, railDrag.id, targetIdx)
+    }
+  }
+
+  function onRailPointerUp() {
+    if (!railDrag) return
+    const { node, pointerId } = railDrag
+    railDrag = null
+    if (node) releasePointerCapture(node, pointerId)
+  }
+
+  function onRailPointerCancel() {
+    onRailPointerUp()
+    skipNextRailClick = false
+  }
+
+  function contextRailLensMenu(ev, lens) {
+    const idx = railLenses.findIndex((l) => l.id === lens.id)
+    const isDefaultOrder =
+      railLenses.length === DEFAULT_RAIL_LENSES.length &&
+      railLenses.every((l, i) => l.id === DEFAULT_RAIL_LENSES[i].id)
+    openContributedMenu('rail.lens', contextPoint(ev), {
+      lens,
+      isHorizontal: railHorizontal,
+      railPosition,
+      canMovePrev: idx > 0,
+      canMoveNext: idx >= 0 && idx < railLenses.length - 1,
+      canRemove: canRemoveLens(railLenses, lens.id),
+      canRestore: !isDefaultOrder,
+      movePrev: () => { railLenses = moveRailLens(railLenses, lens.id, -1) },
+      moveNext: () => { railLenses = moveRailLens(railLenses, lens.id, 1) },
+      setRailPosition,
+      removeLens: () => {
+        const res = removeRailLens(railLenses, lens.id, activeLens)
+        if (!res.removed) return
+        railLenses = res.lenses
+        if (res.nextActiveId !== activeLens) selectLens(res.nextActiveId, railLenses)
+      },
+      restoreLenses: () => {
+        railLenses = DEFAULT_RAIL_LENSES.map((l) => ({ ...l }))
+      }
+    })
   }
 
   let lensWheelSwitchAt = 0
@@ -2754,38 +2850,39 @@
     </button>
   </box>
 
-  <!-- Unified L1 workbench card: icon rail + left sidebar + workspace area + right agent sidebar -->
-  <box
-    objectName="workbench-shell"
-    class={`relative flex flex-row flex-1 min-h-0 min-w-0 rounded-[16px] p-[6px] border overflow-hidden ${shellCardLook}`}>
+  <!-- Unified L1 workbench card: icon rail (left/bottom/right) + left sidebar + workspace area + right agent sidebar -->
+  {#snippet shellRail()}
     <box
       objectName="shell-rail"
       aria-label="Lenses"
-      class="relative flex flex-col items-center gap-1 shrink-0 h-full w-8 mr-[6px] py-0.5">
-      <button
-        objectName="rail-agent"
-        aria-label="Agent lens"
-        aria-current={activeLens === 'agent' ? 'page' : undefined}
-        class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === 'agent'
-          ? activeChromePillLook
-          : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
-        onclick={() => selectLens('agent')}>
-        <icon
-          name={AGENT_LENS.icon}
-          class={`w-3.5 h-3.5 shrink-0 ${activeLens === 'agent' ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
-      </button>
-      {#each lenses as lens (lens.id)}
+      class={railHorizontal
+        ? 'relative flex flex-row items-center justify-center gap-1 shrink-0 w-full h-8 mt-[6px] px-0.5'
+        : `relative flex flex-col items-center gap-1 shrink-0 h-full w-8 ${railPosition === 'right' ? 'ml-[6px]' : 'mr-[6px]'} py-0.5`}>
+      {#each railLenses as lens, li (lens.id)}
+        {const isActive = $derived(activeLens === lens.id)}
+        {const isDragging = $derived(Boolean(railDrag?.active && railDrag.id === lens.id))}
         <button
           objectName={`rail-${lens.id}`}
           aria-label={`${lens.label} lens`}
-          aria-current={activeLens === lens.id ? 'page' : undefined}
-          class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === lens.id
+          aria-current={isActive ? 'page' : undefined}
+          class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 cursor-pointer ${isDragging ? 'opacity-70' : ''} ${isActive
             ? activeChromePillLook
             : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
-          onclick={() => selectLens(lens.id)}>
+          onpointerdown={(ev) => onRailPointerDown(ev, lens, li)}
+          onpointermove={onRailPointerMove}
+          onpointerup={onRailPointerUp}
+          onpointercancel={onRailPointerCancel}
+          oncontextmenu={(ev) => contextRailLensMenu(ev, lens)}
+          onclick={() => {
+            if (skipNextRailClick) {
+              skipNextRailClick = false
+              return
+            }
+            selectLens(lens.id)
+          }}>
           <icon
             name={lens.icon}
-            class={`w-3.5 h-3.5 shrink-0 ${activeLens === lens.id ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
+            class={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
         </button>
       {/each}
       <button
@@ -2795,8 +2892,18 @@
         onclick={createCustomLens}>
         <icon name="plus" class="w-3.5 h-3.5 shrink-0 text-[var(--hl-muted)]" />
       </button>
-      <box class="flex-1 min-h-0" />
+      {#if !railHorizontal}
+        <box class="flex-1 min-h-0" />
+      {/if}
     </box>
+  {/snippet}
+
+  <box
+    objectName="workbench-shell"
+    class={`relative flex ${railHorizontal ? 'flex-col' : 'flex-row'} flex-1 min-h-0 min-w-0 rounded-[16px] p-[6px] border overflow-hidden ${shellCardLook}`}>
+    {#if railPosition === 'left'}
+      {@render shellRail()}
+    {/if}
     <box
       {@attach attachWorkbenchMain}
       objectName="workbench-main"
@@ -3265,6 +3372,9 @@
     </box>
   {/if}
     </box>
+    {#if railPosition !== 'left'}
+      {@render shellRail()}
+    {/if}
   </box>
 
 

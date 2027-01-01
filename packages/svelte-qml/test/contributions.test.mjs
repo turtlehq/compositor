@@ -158,7 +158,7 @@ test('compositor contributions register all canonical settings and menu regions'
 
   const expectedRegions = [
     'workspace', 'workspace.tab', 'shell.top', 'shell.bottom',
-    'shell.navigator', 'shell.inspector', 'nav.view', 'nav.group',
+    'shell.navigator', 'shell.inspector', 'rail.lens', 'nav.view', 'nav.group',
     'nav.pinned', 'pane.tab', 'pane.bar', 'pin.tab', 'pin.bar',
     'pane.menu', 'pane.menu.group'
   ]

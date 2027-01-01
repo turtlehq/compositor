@@ -112,4 +112,80 @@ export function registerShellMenuContributions(registry) {
       { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => ctx.openSettings?.() }
     ]
   })
+
+  registry.register({
+    id: 'compositor.rail-lens.order',
+    region: 'rail.lens',
+    group: 'order',
+    priority: 10,
+    title: (ctx) => ctx.lens?.label || 'Lens',
+    items: (ctx) => [
+      {
+        id: 'ctx-rail-move-prev',
+        label: ctx.isHorizontal ? 'Move Left' : 'Move Up',
+        icon: ctx.isHorizontal ? 'chevron-left' : 'chevron-up',
+        disabled: !ctx.canMovePrev,
+        onSelect: () => ctx.movePrev?.()
+      },
+      {
+        id: 'ctx-rail-move-next',
+        label: ctx.isHorizontal ? 'Move Right' : 'Move Down',
+        icon: ctx.isHorizontal ? 'chevron-right' : 'chevron-down',
+        disabled: !ctx.canMoveNext,
+        onSelect: () => ctx.moveNext?.()
+      }
+    ]
+  })
+
+  registry.register({
+    id: 'compositor.rail-lens.position',
+    region: 'rail.lens',
+    group: 'position',
+    priority: 50,
+    items: (ctx) => [
+      {
+        id: 'ctx-rail-pos-left',
+        label: 'Rail: Left',
+        icon: ctx.railPosition === 'left' ? 'check' : undefined,
+        onSelect: () => ctx.setRailPosition?.('left')
+      },
+      {
+        id: 'ctx-rail-pos-bottom',
+        label: 'Rail: Bottom',
+        icon: ctx.railPosition === 'bottom' ? 'check' : undefined,
+        onSelect: () => ctx.setRailPosition?.('bottom')
+      },
+      {
+        id: 'ctx-rail-pos-right',
+        label: 'Rail: Right',
+        icon: ctx.railPosition === 'right' ? 'check' : undefined,
+        onSelect: () => ctx.setRailPosition?.('right')
+      }
+    ]
+  })
+
+  registry.register({
+    id: 'compositor.rail-lens.manage',
+    region: 'rail.lens',
+    group: 'manage',
+    priority: 100,
+    items: (ctx) => [
+      {
+        id: 'ctx-rail-remove',
+        label: 'Remove Lens',
+        icon: 'trash',
+        danger: true,
+        disabled: !ctx.canRemove,
+        onSelect: () => ctx.removeLens?.()
+      },
+      ctx.canRestore
+        ? {
+            id: 'ctx-rail-restore',
+            label: 'Restore Default Lenses',
+            icon: 'refresh-cw',
+            onSelect: () => ctx.restoreLenses?.()
+          }
+        : null
+    ]
+  })
 }

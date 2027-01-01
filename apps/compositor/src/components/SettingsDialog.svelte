@@ -50,6 +50,11 @@
     { value: 'quick', label: 'Quick' }
   ]
   const SLIDE_CURVE_OPTIONS = TAB_CURVE_OPTIONS
+  const RAIL_POSITION_OPTIONS = [
+    { value: 'left', label: 'Left' },
+    { value: 'bottom', label: 'Bottom' },
+    { value: 'right', label: 'Right' }
+  ]
   const WALLPAPER_SELECT_OPTIONS = WALLPAPER_OPTIONS.map((option) => ({ value: option.id, label: option.label }))
 
   let registryVersion = $state(0)
@@ -208,6 +213,7 @@
   const motionLabel = $derived(labelOf(MOTION_OPTIONS, motionTier))
   const tabCurveLabel = $derived(labelOf(TAB_CURVE_OPTIONS, extra.tabCurve))
   const slideCurveLabel = $derived(labelOf(SLIDE_CURVE_OPTIONS, extra.slideCurve))
+  const railPositionLabel = $derived(labelOf(RAIL_POSITION_OPTIONS, extra.railPosition))
   const activeMeta = $derived(SECTIONS.find((section) => section.id === activeSection) ?? SECTIONS[0])
   // The dialog is centered by the overlay; the frosted plate needs its root-relative origin.
   const dialogX = $derived(Math.max(0, ((bounds?.width || 1440) - dialogWidth) / 2))
@@ -628,7 +634,18 @@
                     {@render settingSwitch('Show logo in status row', 'Display the Turtle mark in the top bar.', 'btn-topbar-logo', extra.showTopBarLogo, (v) => { extra.showTopBarLogo = v })}
                     {@render settingSwitch('Hide stats', 'Hide the telemetry chips (fps, frame time, panes, tabs) in the top bar.', 'btn-hide-stats', extra.hideStats, (v) => { extra.hideStats = v })}
                     {@render settingSwitch('Show left sidebar', 'Keep the navigator visible.', 'btn-left-sidebar', extra.showLeftSidebar, (v) => { extra.showLeftSidebar = v })}
-                    {@render settingSwitch('Show right sidebar', 'Keep the inspector visible.', 'btn-right-sidebar', extra.showRightSidebar, (v) => { extra.showRightSidebar = v }, true)}
+                    {@render settingSwitch('Show right sidebar', 'Keep the inspector visible.', 'btn-right-sidebar', extra.showRightSidebar, (v) => { extra.showRightSidebar = v })}
+                    {@render settingSelect({
+                      title: 'Icon rail position',
+                      description: 'Place the lens icon rail on the left, bottom, or right of the workbench card.',
+                      objectName: 'btn-rail-position',
+                      labelObjectName: 'rail-position-label',
+                      value: extra.railPosition,
+                      displayLabel: railPositionLabel,
+                      options: RAIL_POSITION_OPTIONS,
+                      onChange: (value) => { extra.railPosition = value },
+                      last: true
+                    })}
                   {:else if activeSection === 'dots'}
                     {@render settingAction('Workspace bar style', 'Tabs or compact dots strip.', extra.workspaceBarStyle === 'tabs' ? 'Tabs' : 'Dots', 'btn-workspace-bar-style', () => (extra.workspaceBarStyle = extra.workspaceBarStyle === 'tabs' ? 'dots' : 'tabs'))}
                     {@render settingAction('Workspace dot shape', 'Square or round indicators.', extra.workspaceDotShape === 'square' ? 'Square' : 'Round', 'btn-workspace-dot-shape', () => (extra.workspaceDotShape = extra.workspaceDotShape === 'square' ? 'round' : 'square'), true)}
