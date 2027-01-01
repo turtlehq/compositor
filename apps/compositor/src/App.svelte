@@ -144,7 +144,7 @@
   const SIDEBAR_GUTTER = 6
   const SIDEBAR_MIN_W = 180
   const SIDEBAR_MAX_W = 560
-  const RAIL_FRAME_W = 46
+  const RAIL_FRAME_W = 38
   const ROOT_PAD = 6
   const SHELL_CARD_PAD = 6
   const SHELL_CARD_BORDER = 1
@@ -430,8 +430,18 @@
   )
   const shellCardLook = $derived(
     isGlass
-      ? `border-[${HL_GLASS.borderLayer1}] bg-[${HL_GLASS.layer1}] backdrop-blur-2xl backdrop-saturate-150`
+      ? `border-[${HL_GLASS.borderLayer1}] bg-[${HL_GLASS.layer2}] backdrop-blur-2xl backdrop-saturate-150`
       : `border-[var(--hl-frame)]/45 bg-[${HL.layer1}]`
+  )
+  const lensCardLook = $derived(
+    isGlass
+      ? `border-[${HL_GLASS.borderLayer2}] bg-[${HL_GLASS.layer2}]`
+      : `border-[var(--hl-frame)]/45 bg-[${HL.layer2}]`
+  )
+  const activeChromePillLook = $derived(
+    isGlass
+      ? `border-[${HL_GLASS.borderHover}] bg-[${HL_GLASS.tabActiveBg}]`
+      : 'border-[var(--hl-frame)]/65 bg-[var(--hl-tab-active-bg)]'
   )
   const sidebarLook = $derived(
     isGlass
@@ -2635,7 +2645,7 @@
           y={ws.wsPillRect.y}
           width={ws.wsPillRect.w}
           height={ws.wsPillRect.h}
-          class={`absolute z-0 pointer-events-none rounded border ${isGlass ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]` : 'border-[var(--hl-frame)] bg-[var(--hl-tab-active-bg)]'}`} />
+          class={`absolute z-0 pointer-events-none rounded border ${activeChromePillLook}`} />
       {/if}
       {#each desks as _desk, di (di)}
         {const activeWs = $derived(activeDesk === di)}
@@ -2751,39 +2761,28 @@
     <box
       objectName="shell-rail"
       aria-label="Lenses"
-      class="relative flex flex-col items-center gap-1 shrink-0 h-full w-10 pr-[6px] mr-[6px] py-0.5 border-r border-[var(--hl-frame)]/30">
+      class="relative flex flex-col items-center gap-1 shrink-0 h-full w-8 mr-[6px] py-0.5">
       <button
         objectName="rail-agent"
         aria-label="Agent lens"
         aria-current={activeLens === 'agent' ? 'page' : undefined}
         class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === 'agent'
-          ? isGlass
-            ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]`
-            : 'border-[var(--hl-frame)]/55 bg-[var(--hl-tab-active-bg)]'
+          ? activeChromePillLook
           : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
         onclick={() => selectLens('agent')}>
-        {#if activeLens === 'agent'}
-          <box class="absolute left-[-4px] top-[7px] w-[2px] h-[18px] rounded-full bg-[var(--hl-accent)]" />
-        {/if}
         <icon
           name={AGENT_LENS.icon}
           class={`w-3.5 h-3.5 shrink-0 ${activeLens === 'agent' ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
       </button>
-      <box class="w-5 h-px shrink-0 my-[2px] bg-[var(--hl-frame)]/45" />
       {#each lenses as lens (lens.id)}
         <button
           objectName={`rail-${lens.id}`}
           aria-label={`${lens.label} lens`}
           aria-current={activeLens === lens.id ? 'page' : undefined}
           class={`relative flex items-center justify-center w-8 h-8 rounded-[7px] border shrink-0 ${activeLens === lens.id
-            ? isGlass
-              ? `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.tabActiveBg}]`
-              : 'border-[var(--hl-frame)]/55 bg-[var(--hl-tab-active-bg)]'
+            ? activeChromePillLook
             : `border-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}`}
           onclick={() => selectLens(lens.id)}>
-          {#if activeLens === lens.id}
-            <box class="absolute left-[-4px] top-[7px] w-[2px] h-[18px] rounded-full bg-[var(--hl-accent)]" />
-          {/if}
           <icon
             name={lens.icon}
             class={`w-3.5 h-3.5 shrink-0 ${activeLens === lens.id ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
@@ -3036,8 +3035,10 @@
             {rim}
             {hideTabBar} />
         {:else}
-          <box class="relative flex flex-col flex-1 items-center justify-center">
+          <box class={`relative flex flex-col flex-1 rounded-[10px] border overflow-hidden items-center justify-center gap-2 text-center ${lensCardLook}`}>
+            <icon name={lensOutgoing.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
             <text class="text-sm font-medium text-[var(--hl-fg)]">{lensOutgoing.label}</text>
+            <text class="text-xs text-[var(--hl-muted)]">No views open in this lens yet.</text>
           </box>
         {/if}
       </box>
@@ -3110,10 +3111,12 @@
     {#if activeLens !== 'workbench'}
       <box
         objectName="lens-main-placeholder"
-        class="relative flex flex-col flex-1 min-h-0 min-w-0 w-full items-center justify-center">
+        class={`relative flex flex-col flex-1 min-h-0 min-w-0 w-full rounded-[10px] border overflow-hidden items-center justify-center gap-2 text-center ${lensCardLook}`}>
+        <icon name={activeLensDef.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
         <text
           objectName="lens-main-label"
           class="text-sm font-medium text-[var(--hl-fg)]">{activeLensDef.label}</text>
+        <text class="text-xs text-[var(--hl-muted)]">No views open in this lens yet.</text>
       </box>
     {/if}
     </box>
