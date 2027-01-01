@@ -28,7 +28,8 @@ All paths are under `apps/compositor/` (`apps/compositor/src/App.svelte`, plus `
 | `toolbars.js`, `ViewToolbar.svelte`, `ViewSidebar.svelte` | App-owned pane chrome contract: `viewToolbars`/`viewSidebars` lookup, `sidebarLayout`, open-state keys, animated toolbar height and sidebar width/gap/opacity presence; toolbar row with left/right sidebar toggles and sidebar cards beside content. Shape and naming are documented in [`artifacts/horizon-pane-chrome-contract.md`](artifacts/horizon-pane-chrome-contract.md). |
 | `GlassPlate.svelte` | Thin declarative glass plate for overlays, built on `@turtle/svelte-qml`'s core `backdrop-blur-2xl` live scene blur utility plus tint and border. |
 | `contributions/` (`index.js`, `workspace-menu.js`, `shell-menu.js`, `navigator-menu.js`, `pane-menu.js`, `settings-contributions.js`) | Shared `menuRegistry` (16 regions: `workspace`, `workspace.tab`, `shell.top`, `shell.bottom`, `shell.navigator`, `shell.inspector`, `rail.lens`, `nav.view`, `nav.group`, `nav.pinned`, `pane.tab`, `pane.bar`, `pane.menu`, `pane.menu.group`, `pin.tab`, `pin.bar`) and `settingsRegistry` (composes all 9 canonical sections / 45 schema keys without modifying `settings-schema.js`, preserving byte-parity with `horizon-layout`). |
-| `SettingsDialog.svelte` + `settings-schema.js`, `settings-extra.js`, `settings-json.js` | Settings UI, canonical schema/sections, localStorage extras (`horizon-settings-extra:v1`), JSON snapshot/apply. Subscribes to `settingsRegistry` and renders dynamically contributed sections via a schema-driven `{:else}` panel (`boolean`, `select`, `number`, `string`, `action`). Only extras and theme/wallpaper persist; workspaces stay in memory. |
+| `stage-store.js` | Swappable `StageSnapshot` persistence adapter (`createLocalStageStore`, `serializeStageSnapshot`, `deserializeStageSnapshot`) storing workspaces, layouts, pins, lenses, and shell appearance through `#platform` storage (shaped to swap onto a future Hub/TrellisDB graph client). |
+| `SettingsDialog.svelte` + `settings-schema.js`, `settings-extra.js`, `settings-json.js` | Settings UI, canonical schema/sections, persistent extras (`horizon-settings-extra:v1` via `#platform` storage), JSON snapshot/apply. Subscribes to `settingsRegistry` and renders dynamically contributed sections via a schema-driven `{:else}` panel (`boolean`, `select`, `number`, `string`, `action`). |
 | `palette.js`, `tokens.js` | `HL` / `HL_GLASS` / `HL_NESTED` tokens, metrics (`HORIZON_METRICS`), semantic motion tokens (`MOTION`), theme/wallpaper selection and CSS vars. On the web, `src/css-vars.js` publishes tokens on the DOM root and `src/web-classes.js` lowers `var(--hl-*)` slash opacity to `color-mix()`. |
 | `workspace-motion.js` | Workspace switch two-card slide plan/frame; `WORKSPACE_SLIDE_MS` aliases the shared `TRANSITION_MS` (170 ms), default `outExpo`, retarget from current x. The runtime drives workspace switches on the resolved `tabMotion` clock (`tabGeometryMs` + `tabCurve`). |
 | `pin-morph.js` | Pin target rect and sampled morph (`pinTargetRect`, `samplePinMorph`); enter 200 ms, morph 280 ms, exit 160 ms. |
@@ -78,8 +79,10 @@ node build.mjs --web` builds `dist/horizon/web.mjs` for
 `apps/compositor/web.html`. The `#platform` import maps to `src/platform.js`
 on QML and `src/platform-web.js` in the browser; keep their exports in sync —
 `test/theme.test.mjs` asserts the same runtime contract. Shared runtime helpers
-`isNativePlatform()`, `resolveAsset()`, and `getLaunchArgs()` live on `#platform`
-so app code never branches on raw `Qt.*` globals.
+`isNativePlatform()`, `resolveAsset()`, `getLaunchArgs()`, `getStorage()`,
+`getStorageItem()`, `setStorageItem()`, and `removeStorageItem()` live on `#platform`
+(`QtCore.Settings` on Qt with `qmltestrunner` isolation; `localStorage` on Web)
+so app code never branches on raw `Qt.*` or browser globals.
 
 `just run` (or `just horizon-dev`) starts Qt and serves/auto-opens the web
 preview; `just horizon-web` is browser only. Intentional differences:

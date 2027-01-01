@@ -281,3 +281,53 @@ export function resolveAsset(relPath) {
 export function getLaunchArgs() {
 	return [];
 }
+
+const memStorage = new Map();
+
+function webStore() {
+	try {
+		return typeof globalThis !== 'undefined' && globalThis.localStorage ? globalThis.localStorage : null;
+	} catch {
+		return null;
+	}
+}
+
+export function getStorageItem(key) {
+	const k = String(key);
+	try {
+		const s = webStore();
+		if (s) return s.getItem(k);
+	} catch {}
+	return memStorage.has(k) ? memStorage.get(k) : null;
+}
+
+export function setStorageItem(key, value) {
+	const k = String(key);
+	const v = String(value);
+	try {
+		const s = webStore();
+		if (s) {
+			s.setItem(k, v);
+			return true;
+		}
+	} catch {}
+	memStorage.set(k, v);
+	return true;
+}
+
+export function removeStorageItem(key) {
+	const k = String(key);
+	try {
+		const s = webStore();
+		if (s) {
+			s.removeItem(k);
+			return true;
+		}
+	} catch {}
+	memStorage.delete(k);
+	return true;
+}
+
+export function getStorage() {
+	return { getItem: getStorageItem, setItem: setStorageItem, removeItem: removeStorageItem };
+}

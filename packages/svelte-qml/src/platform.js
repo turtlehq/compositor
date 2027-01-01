@@ -417,3 +417,93 @@ export function getLaunchArgs() {
 	}
 	return [];
 }
+
+const memStorage = new Map();
+const REMOVED = '__TURTLE_REMOVED__';
+let qtSettingsObj;
+
+function qtSettings() {
+	if (qtSettingsObj !== undefined) return qtSettingsObj;
+	if (!isNativePlatform()) return (qtSettingsObj = null);
+	const args = getLaunchArgs();
+	if (args.some((a) => String(a).includes('qmltestrunner') || a === '--no-persist')) {
+		return (qtSettingsObj = null);
+	}
+	try {
+		const pathObj = Qt.createQmlObject(
+			'import QtQuick\nimport QtCore\nQtObject { readonly property url dir: StandardPaths.writableLocation(StandardPaths.GenericStateLocation) }',
+			holder(),
+			'svelte-qml:storage-dir'
+		);
+		const dir = String(pathObj.dir || '').replace(/^file:\/\//, '').replace(/\/+$/, '');
+		pathObj.destroy();
+		if (!dir) return (qtSettingsObj = null);
+		const loc = `${dir}/turtle-ui/state.ini`;
+		qtSettingsObj = Qt.createQmlObject(
+			`import QtCore\nSettings { location: ${JSON.stringify(loc)}; category: "kv" }`,
+			holder(),
+			'svelte-qml:storage'
+		);
+		return qtSettingsObj;
+	} catch {
+		return (qtSettingsObj = null);
+	}
+}
+
+export function getStorageItem(key) {
+	const k = String(key);
+	const s = qtSettings();
+	if (s) {
+		try {
+			const v = s.value(k, null);
+			if (v === null || v === undefined || v === REMOVED) return null;
+			return String(v);
+		} catch {
+			return memStorage.has(k) ? memStorage.get(k) : null;
+		}
+	}
+	return memStorage.has(k) ? memStorage.get(k) : null;
+}
+
+export function setStorageItem(key, value) {
+	const k = String(key);
+	const v = String(value);
+	const s = qtSettings();
+	if (s) {
+		try {
+			s.setValue(k, v);
+			s.sync();
+			return true;
+		} catch {
+			memStorage.set(k, v);
+			return true;
+		}
+	}
+	memStorage.set(k, v);
+	return true;
+}
+
+export function removeStorageItem(key) {
+	const k = String(key);
+	const s = qtSettings();
+	if (s) {
+		try {
+			s.setValue(k, REMOVED);
+			s.sync();
+			return true;
+		} catch {
+			memStorage.delete(k);
+			return true;
+		}
+	}
+	memStorage.delete(k);
+	return true;
+}
+
+export function getStorage() {
+	return {
+		getItem: getStorageItem,
+		setItem: setStorageItem,
+		removeItem: removeStorageItem
+	};
+}

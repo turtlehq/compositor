@@ -1,5 +1,6 @@
 // Horizon runtime formula sheet v1: source defaults, live overrides, compile-on-apply.
 // Qt keeps overrides in session memory. Web persists under STORAGE_KEY, separate from settings.
+import { getStorage } from '#platform'
 import {
   MOTION_REGISTRY_V2,
   createExpressionCompiler
@@ -235,8 +236,8 @@ function persistOverrides() {
 
 function runtimeStorage() {
   try {
-    if (typeof localStorage === 'undefined' || !localStorage) return null
-    return localStorage
+    if (typeof globalThis !== 'undefined' && globalThis.localStorage) return globalThis.localStorage
+    return getStorage()
   } catch {
     return null
   }

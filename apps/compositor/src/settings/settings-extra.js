@@ -1,4 +1,5 @@
 // Persistence + migration helpers for Horizon settings extras shared by QML/web.
+import { getStorage } from '#platform'
 import { defaultSettings } from './settings-schema.js'
 import { sanitizeCssVars } from '../theme/palette.js'
 
@@ -70,7 +71,7 @@ export function normalizeExtraSettings(raw) {
   return out
 }
 
-export function loadExtraSettings(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function loadExtraSettings(storage = getStorage()) {
   if (!storage) return defaultExtraSettings()
   for (const key of [KEY, ...LEGACY_KEYS]) {
     try {
@@ -87,7 +88,7 @@ export function loadExtraSettings(storage = typeof localStorage !== 'undefined' 
   return defaultExtraSettings()
 }
 
-export function saveExtraSettings(extra, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function saveExtraSettings(extra, storage = getStorage()) {
   if (!storage) return
   try {
     storage.setItem(KEY, JSON.stringify(normalizeExtraSettings(extra)))

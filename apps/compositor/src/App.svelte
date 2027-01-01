@@ -84,6 +84,7 @@
     removeRailLens,
     reorderRailLenses
   } from './model/lenses.js'
+  import { createLocalStageStore } from './model/stage-store.js'
   import {
     applyHorizonPalette,
     applyHorizonCssVars,
@@ -167,15 +168,30 @@
   const { startSeven, startOverflow, startPinMode, startSidebars, startGroup, startSettings } =
     parseStartupFlags(startupArgs)
   const makeDeskConfig = (index) => makeDeskConfigBase(index, { startSeven, startOverflow })
+  const skipStagePersistence =
+    startSeven ||
+    startOverflow ||
+    Boolean(startPinMode) ||
+    startSidebars ||
+    startGroup ||
+    startSettings ||
+    startupArgs.includes('--bench') ||
+    startupArgs.includes('--no-persist')
+  const stageStore = createLocalStageStore()
+  const savedStage = skipStagePersistence ? null : stageStore.load()
 
   let seq = 100
-  let desks = $state(Array.from({ length: DESK_COUNT }, (_, i) => makeDeskConfig(i)))
-  let activeDesk = $state(0)
-  let config = $state(makeDeskConfig(0))
-  let viewTitles = $state(startOverflow ? { ...INITIAL_TITLES, ...OVERFLOW_TITLES } : { ...INITIAL_TITLES })
-  let viewIcons = $state(startOverflow ? { ...INITIAL_ICONS, ...OVERFLOW_ICONS } : { ...INITIAL_ICONS })
-  let viewFavicons = $state({ ...INITIAL_FAVICONS })
-  let motionTier = $state('full')
+  let desks = $state(savedStage ? savedStage.desks : Array.from({ length: DESK_COUNT }, (_, i) => makeDeskConfig(i)))
+  let activeDesk = $state(savedStage ? savedStage.activeDesk : 0)
+  let config = $state(savedStage ? savedStage.desks[savedStage.activeDesk] : makeDeskConfig(0))
+  let viewTitles = $state(
+    savedStage?.viewTitles ?? (startOverflow ? { ...INITIAL_TITLES, ...OVERFLOW_TITLES } : { ...INITIAL_TITLES })
+  )
+  let viewIcons = $state(
+    savedStage?.viewIcons ?? (startOverflow ? { ...INITIAL_ICONS, ...OVERFLOW_ICONS } : { ...INITIAL_ICONS })
+  )
+  let viewFavicons = $state(savedStage?.viewFavicons ?? { ...INITIAL_FAVICONS })
+  let motionTier = $state(savedStage ? savedStage.motionTier : 'full')
   const bootExtra = loadExtraSettings()
   let themePresetId = $state(['turtle', 'darkmatter', 'system'].includes(bootExtra.themePresetId) ? bootExtra.themePresetId : 'turtle')
   let cssVarOverrides = $state.raw(sanitizeCssVars(bootExtra.cssVars))
@@ -262,10 +278,10 @@
       railPosition = next.railPosition
     }
   }
-  let material = $state('glass')
-  let rim = $state('hairline')
-  let collapseInactiveTabs = $state(!startOverflow)
-  let collapseAllTabs = $state(false)
+  let material = $state(savedStage ? savedStage.material : 'glass')
+  let rim = $state(savedStage ? savedStage.rim : 'hairline')
+  let collapseInactiveTabs = $state(savedStage ? savedStage.collapseInactiveTabs : !startOverflow)
+  let collapseAllTabs = $state(savedStage ? savedStage.collapseAllTabs : false)
   let settingsOpen = $state(startSettings)
   let settingsSize = $state({ width: 960, height: 680 })
   // Pending multi-tab pane close awaiting confirmation: { count, apply }.
@@ -280,8 +296,8 @@
     pendingPaneClose = { count: tabIds.length, apply }
   }
   let contextMenu = $state(null)
-  let deskIcons = $state([...DESK_ICONS])
-  let deskNames = $state(['Workspace 1', 'Workspace 2', 'Workspace 3', 'Workspace 4', 'Workspace 5'])
+  let deskIcons = $state(savedStage?.deskIcons ?? [...DESK_ICONS])
+  let deskNames = $state(savedStage?.deskNames ?? ['Workspace 1', 'Workspace 2', 'Workspace 3', 'Workspace 4', 'Workspace 5'])
   let wsRenaming = $state(null)
   let wsRenameDraft = $state('')
   let wsRenameInputEl = $state(null)
@@ -289,8 +305,8 @@
   const sidebarNodes = { left: null, right: null }
   const sidebarMeasures = { left: null, right: null }
   let navSearch = $state('')
-  let activeLens = $state('workbench')
-  let railLenses = $state(DEFAULT_RAIL_LENSES.map((l) => ({ ...l })))
+  let activeLens = $state(savedStage ? savedStage.activeLens : 'workbench')
+  let railLenses = $state(savedStage ? savedStage.railLenses : DEFAULT_RAIL_LENSES.map((l) => ({ ...l })))
   let customLensSeq = 0
   let railPosition = $state(['left', 'bottom', 'right'].includes(bootExtra.railPosition) ? bootExtra.railPosition : 'left')
   const railHorizontal = $derived(railPosition === 'bottom')
@@ -346,7 +362,7 @@
   let lensWheelTimer = 0
 
   // Persistent pinned overlay (modal ↔ dock) with its own full layout stage.
-  let pinConfig = $state({ root: null })
+  let pinConfig = $state(savedStage?.pinConfig ?? { root: null })
   const pin = createPinController({
     getWsRect: () => wsRect,
     isMobileShell: () => mobileShell,
@@ -359,7 +375,43 @@
   })
 
   // Group tabs: group view id -> nested LayoutConfig.
-  let groupLayouts = $state({})
+  let groupLayouts = $state(savedStage?.groupLayouts ?? {})
+
+  let stageSaveTimer = 0
+  $effect(() => {
+    if (skipStagePersistence) return
+    const nextDesks = desks.slice()
+    nextDesks[activeDesk] = config
+    const snap = {
+      activeDesk,
+      desks: nextDesks,
+      deskNames,
+      deskIcons,
+      groupLayouts,
+      pinConfig,
+      viewTitles,
+      viewIcons,
+      viewFavicons,
+      railLenses,
+      activeLens,
+      material,
+      rim,
+      motionTier,
+      collapseInactiveTabs,
+      collapseAllTabs
+    }
+    if (stageSaveTimer) clockClearTimeout(stageSaveTimer)
+    stageSaveTimer = clockSetTimeout(() => {
+      stageSaveTimer = 0
+      stageStore.save(snap)
+    }, 250)
+    return () => {
+      if (stageSaveTimer) {
+        clockClearTimeout(stageSaveTimer)
+        stageSaveTimer = 0
+      }
+    }
+  })
   let groupSeq = 0
   let groupBootstrapped = false
 
