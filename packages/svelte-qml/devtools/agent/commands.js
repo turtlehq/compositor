@@ -121,8 +121,11 @@ function findAgain(was) {
 }
 
 function resolve(id, was) {
-	const node = allElements().find((n) => n.devtools?.session === session && n.devtools.id === id);
+	const els = allElements();
+	const node = els.find((n) => n.devtools?.session === session && n.devtools.id === id);
 	if (node) return node;
+	const byName = els.find((n) => n.attributes?.objectName === id || n.item?.objectName === id);
+	if (byName) return byName;
 	if (String(id).split('.')[0] === String(session)) throw new Error(`No element ${id}. It may have been removed; call tree again.`);
 	if (!was) throw new Error(`No element ${id}. The app has reloaded since; call tree again.`);
 	const again = findAgain(was);
@@ -263,7 +266,7 @@ function tree({ id, was, depth = Infinity, match, limit = 300 } = {}) {
 	const visit = (node, level) => {
 		if (node.type === 'element') {
 			const text = line(node, wanted ? 0 : level);
-			if (!wanted || `${text} ${node.attributes.class ?? ''}`.toLowerCase().includes(wanted)) {
+			if (!wanted || `${text} ${node.attributes.class ?? ''} ${node.attributes.objectName ?? ''}`.toLowerCase().includes(wanted)) {
 				if (lines.length < limit) lines.push(text);
 				else left++;
 			}

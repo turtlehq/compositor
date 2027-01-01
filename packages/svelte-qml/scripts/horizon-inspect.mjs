@@ -6,7 +6,7 @@
  * Run `node scripts/horizon-inspect.mjs --help` for subcommands.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +43,14 @@ Commands:
   set-formula <path> <expr>            Apply one live formula override
   reset-formulas [path]                Reset one or all live formula overrides
   web-probe [--names a,b,c] [--scheme dark|light] [--shot PATH] [--url URL]
-                                       Probe computed styles/rects in headless Chromium (and optional PNG)`);
+                                       Probe computed styles/rects in headless Chromium (and optional PNG)
+  record [--target qt|web|both] [--qt-mode offscreen|live] [--preset default|marketing]
+         [--script PATH.json] [--size WxH] [--dpr 1|1.5|2] [--max-width PX]
+         [--fps 30|60] [--slowmo 1] [--pace 1] [--zoom-ms 420] [--cursor-ms MS]
+         [--duration 2200] [--format mp4|gif|both] [--scheme dark|light]
+         [--slug latest] [--out-dir docs/artifacts/captures]
+         [--steps "click:id,dblclick:id,rclick:id,hover:id,drag:a->b,zoom:id@1.5:500,key:K,wait:400"]
+                                       Record Qt (default: headless 30/60fps) and/or Web clips + events.json`);
 }
 
 function parseFlags(argv) {
@@ -156,7 +163,7 @@ async function cmdWebProbe(flags) {
 	if (!url) {
 		const liveUrl = `http://127.0.0.1:${wPort}/apps/compositor/web.html`;
 		const live = await reachable(liveUrl);
-		if (live.ok) {
+		if (live.ok && live.status !== 404) {
 			url = liveUrl;
 		} else {
 			const webBundle = join(SVELTE_QML_ROOT, 'dist', 'horizon', 'web.mjs');
@@ -235,6 +242,396 @@ async function cmdWebProbe(flags) {
 	}
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function parseSteps(raw) {
+	if (!raw || typeof raw !== 'string') return [];
+	return raw
+		.split(',')
+		.map((s) => s.trim())
+		.filter(Boolean)
+		.map((tok) => {
+			const idx = tok.indexOf(':');
+			if (idx === -1) return { op: 'click', arg: tok };
+			return { op: tok.slice(0, idx).trim().toLowerCase(), arg: tok.slice(idx + 1).trim() };
+		});
+}
+
+function fileMeta(p) {
+	if (!existsSync(p)) return null;
+	return { path: p, bytes: statSync(p).size };
+}
+
+function encodeFromFrames(pattern, framerate, outBase, format, maxWidth = 1280) {
+	const out = {};
+	const mp4Path = `${outBase}.mp4`;
+	const gifPath = `${outBase}.gif`;
+	const capW = Math.max(320, Math.round(maxWidth));
+	if (format === 'mp4' || format === 'both') {
+		execFileSync(
+			'ffmpeg',
+			[
+				'-y', '-loglevel', 'error',
+				'-framerate', framerate.toFixed(2),
+				'-i', pattern,
+				'-vf', `scale='min(${capW},iw)':-2`,
+				'-c:v', 'libx264', '-preset', 'fast', '-crf', '22',
+				'-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+				mp4Path
+			],
+			{ stdio: 'pipe' }
+		);
+		out.mp4 = fileMeta(mp4Path);
+	}
+	if (format === 'gif' || format === 'both') {
+		const palette = `${outBase}.palette.png`;
+		const srcForGif = existsSync(mp4Path) ? mp4Path : pattern;
+		const inputArgs = existsSync(mp4Path) ? ['-i', srcForGif] : ['-framerate', framerate.toFixed(2), '-i', srcForGif];
+		const gifFps = framerate >= 20 ? 15 : 10;
+		execFileSync(
+			'ffmpeg',
+			['-y', '-loglevel', 'error', ...inputArgs, '-vf', `fps=${gifFps},scale='min(960,iw)':-1:flags=lanczos,palettegen`, palette],
+			{ stdio: 'pipe' }
+		);
+		execFileSync(
+			'ffmpeg',
+			['-y', '-loglevel', 'error', ...inputArgs, '-i', palette, '-lavfi', `fps=${gifFps},scale='min(960,iw)':-1:flags=lanczos[x];[x][1:v]paletteuse`, gifPath],
+			{ stdio: 'pipe' }
+		);
+		rmSync(palette, { force: true });
+		out.gif = fileMeta(gifPath);
+	}
+	return out;
+}
+
+function encodeFromVideo(videoPath, outBase, format, slowmo = 1) {
+	const out = {};
+	const mp4Path = `${outBase}.mp4`;
+	const gifPath = `${outBase}.gif`;
+	const ptsPrefix = slowmo > 1.001 ? `setpts=${slowmo.toFixed(3)}*PTS,` : '';
+	if (format === 'mp4' || format === 'both') {
+		execFileSync(
+			'ffmpeg',
+			[
+				'-y', '-loglevel', 'error',
+				'-i', videoPath,
+				'-vf', `${ptsPrefix}scale='min(1280,iw)':-2`,
+				'-c:v', 'libx264', '-preset', 'fast', '-crf', '24',
+				'-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+				mp4Path
+			],
+			{ stdio: 'pipe' }
+		);
+		out.mp4 = fileMeta(mp4Path);
+	}
+	if (format === 'gif' || format === 'both') {
+		const palette = `${outBase}.palette.png`;
+		const srcForGif = existsSync(mp4Path) ? mp4Path : videoPath;
+		const gifPrefix = existsSync(mp4Path) ? '' : ptsPrefix;
+		execFileSync(
+			'ffmpeg',
+			['-y', '-loglevel', 'error', '-i', srcForGif, '-vf', `${gifPrefix}fps=12,scale='min(960,iw)':-1:flags=lanczos,palettegen`, palette],
+			{ stdio: 'pipe' }
+		);
+		execFileSync(
+			'ffmpeg',
+			['-y', '-loglevel', 'error', '-i', srcForGif, '-i', palette, '-lavfi', `${gifPrefix}fps=12,scale='min(960,iw)':-1:flags=lanczos[x];[x][1:v]paletteuse`, gifPath],
+			{ stdio: 'pipe' }
+		);
+		rmSync(palette, { force: true });
+		out.gif = fileMeta(gifPath);
+	}
+	return out;
+}
+
+async function runQtSteps(steps) {
+	for (const step of steps) {
+		if (step.op === 'wait') {
+			await sleep(Math.max(0, Number(step.arg) || 0));
+		} else if (step.op === 'click') {
+			await call('click', { id: step.arg });
+		} else if (step.op === 'dblclick') {
+			await call('click', { id: step.arg });
+			await sleep(40);
+			await call('click', { id: step.arg });
+		} else if (step.op === 'key') {
+			await call('type', { key: step.arg });
+		}
+	}
+}
+
+async function recordQt({ slug, outDir, fps, slowmo, duration, format, steps }) {
+	const dPort = hubPort();
+	const hub = await reachable(`http://127.0.0.1:${dPort}/`);
+	if (!hub.ok) return { skipped: true, reason: `devtools hub :${dPort} not reachable` };
+	const tmpDir = join(REPO_ROOT, 'rug', `.clip-qt-${Date.now()}`);
+	mkdirSync(tmpDir, { recursive: true });
+	try {
+		const startedAt = Date.now();
+		let done = false;
+		let frameIdx = 0;
+		const frameInterval = Math.max(16, Math.round(1000 / Math.max(2, Math.min(30, fps))));
+		const driver = (async () => {
+			await sleep(200);
+			await runQtSteps(steps);
+			await sleep(350);
+			const elapsed = Date.now() - startedAt;
+			if (elapsed < duration) await sleep(duration - elapsed);
+			done = true;
+		})();
+		while (!done) {
+			const t0 = Date.now();
+			const framePath = join(tmpDir, `frame_${String(frameIdx).padStart(4, '0')}.png`);
+			await call('screenshot', { path: framePath });
+			if (existsSync(framePath)) frameIdx += 1;
+			const wait = frameInterval - (Date.now() - t0);
+			if (wait > 0) await sleep(wait);
+		}
+		await driver;
+		const elapsedSec = Math.max(0.5, (Date.now() - startedAt) / 1000);
+		if (frameIdx === 0) return { skipped: true, reason: 'no frames captured' };
+		const actualFps = Math.max(2, Math.min(30, frameIdx / elapsedSec));
+		const encodeFps = Math.max(1, actualFps / slowmo);
+		const outBase = join(outDir, `${slug}-qt`);
+		const files = encodeFromFrames(join(tmpDir, 'frame_%04d.png'), encodeFps, outBase, format);
+		return {
+			mode: 'live',
+			frames: frameIdx,
+			duration_ms: Math.round((frameIdx / encodeFps) * 1000),
+			fps: Number(encodeFps.toFixed(1)),
+			slowmo,
+			...files
+		};
+	} finally {
+		rmSync(tmpDir, { recursive: true, force: true });
+	}
+}
+
+async function runWebSteps(page, steps) {
+	for (const step of steps) {
+		if (step.op === 'wait') {
+			await page.waitForTimeout(Math.max(0, Number(step.arg) || 0));
+		} else if (step.op === 'click') {
+			await page.locator(`[data-name="${step.arg}"]`).click();
+		} else if (step.op === 'dblclick') {
+			await page.locator(`[data-name="${step.arg}"]`).dblclick();
+		} else if (step.op === 'rclick') {
+			await page.locator(`[data-name="${step.arg}"]`).click({ button: 'right' });
+		} else if (step.op === 'key') {
+			await page.keyboard.press(step.arg);
+		} else if (step.op === 'viewport') {
+			const m = step.arg.match(/^(\d+)x(\d+)$/);
+			if (m) await page.setViewportSize({ width: Number(m[1]), height: Number(m[2]) });
+		}
+	}
+}
+
+async function recordWeb({ slug, outDir, slowmo, duration, format, scheme, steps }) {
+	const wPort = Number(process.env.PORT) || 4175;
+	let url = null;
+	let ephemeral = null;
+	const liveUrl = `http://127.0.0.1:${wPort}/apps/compositor/web.html`;
+	const live = await reachable(liveUrl);
+	if (live.ok && live.status !== 404) {
+		url = liveUrl;
+	} else {
+		const webBundle = join(SVELTE_QML_ROOT, 'dist', 'horizon', 'web.mjs');
+		if (!existsSync(webBundle)) {
+			execFileSync(process.execPath, ['build.mjs', '--web', '--quiet'], {
+				cwd: SVELTE_QML_ROOT,
+				env: { ...process.env, APP: '../../apps/compositor/src/App.svelte', OUT_DIR: 'dist/horizon' },
+				stdio: 'pipe'
+			});
+		}
+		ephemeral = await startStaticServer();
+		url = ephemeral.url;
+	}
+	const tmpDir = join(REPO_ROOT, 'rug', `.clip-web-${Date.now()}`);
+	mkdirSync(tmpDir, { recursive: true });
+	const { chromium } = await import('@playwright/test');
+	const browser = await chromium.launch({ headless: true });
+	let videoPath = null;
+	const startedAt = Date.now();
+	try {
+		const context = await browser.newContext({
+			viewport: { width: 1280, height: 800 },
+			recordVideo: { dir: tmpDir, size: { width: 1280, height: 800 } },
+			...(scheme ? { colorScheme: scheme } : {})
+		});
+		const page = await context.newPage();
+		const video = page.video();
+		await page.goto(url, { waitUntil: 'domcontentloaded' });
+		await page.locator('[data-name="pane-p-main"]').waitFor({ state: 'visible', timeout: 15_000 });
+		await page.waitForTimeout(250);
+		await runWebSteps(page, steps);
+		await page.waitForTimeout(350);
+		const elapsed = Date.now() - startedAt;
+		if (elapsed < duration) await page.waitForTimeout(duration - elapsed);
+		await context.close();
+		videoPath = await video.path();
+		const outBase = join(outDir, `${slug}-web`);
+		const files = encodeFromVideo(videoPath, outBase, format, slowmo);
+		return { url, duration_ms: Math.round((Date.now() - startedAt) * slowmo), slowmo, ...files };
+	} finally {
+		await browser.close();
+		if (ephemeral) ephemeral.server.close();
+		rmSync(tmpDir, { recursive: true, force: true });
+	}
+}
+
+async function recordQtOffscreen({
+	slug, outDir, fps, slowmo, duration, format, steps, preset, width, height, dpr, maxWidth, pace, zoomMs, cursorMs
+}) {
+	const targetFps = Math.max(2, Math.min(60, fps));
+	const captureFps = Math.max(2, Math.min(120, Math.round(targetFps * slowmo)));
+	const encodeFps = Math.max(2, captureFps / slowmo);
+	const clipMetaDir = join(SVELTE_QML_ROOT, 'dist', 'horizon-clip');
+	const jobPath = join(clipMetaDir, 'job.json');
+	const tmpDir = join(REPO_ROOT, 'rug', `.clip-qt-offscreen-${Date.now()}`);
+	mkdirSync(clipMetaDir, { recursive: true });
+	mkdirSync(tmpDir, { recursive: true });
+	try {
+		execFileSync(process.execPath, ['build.mjs', '--quiet'], {
+			cwd: SVELTE_QML_ROOT,
+			env: { ...process.env, APP: '../../apps/compositor/src/App.svelte', OUT_DIR: 'dist/horizon-check' },
+			stdio: 'pipe'
+		});
+		writeFileSync(
+			jobPath,
+			JSON.stringify(
+				{ frameDir: tmpDir, fps: captureFps, duration, width, height, dpr, pace, zoomMs, cursorMs, preset, steps },
+				null,
+				2
+			)
+		);
+		const runnerOut = execFileSync('qmltestrunner', ['-input', 'scripts/qt-record-clip.qml'], {
+			cwd: SVELTE_QML_ROOT,
+			env: {
+				...process.env,
+				QT_QPA_PLATFORM: 'offscreen',
+				QML_XHR_ALLOW_FILE_READ: '1',
+				QT_LOGGING_RULES: 'qt.qml.usedbeforedeclared=false'
+			},
+			encoding: 'utf8',
+			stdio: ['ignore', 'pipe', 'pipe']
+		});
+		let eventsFile = null;
+		const evMatch = String(runnerOut).match(/CLIP_EVENTS_JSON:(\[.*\])/);
+		if (evMatch) {
+			const eventsPath = join(outDir, `${slug}-events.json`);
+			const parsedEvents = JSON.parse(evMatch[1]);
+			writeFileSync(
+				eventsPath,
+				JSON.stringify(
+					{
+						slug,
+						target: 'qt',
+						preset,
+						width,
+						height,
+						dpr,
+						pixel_width: Math.round((width * dpr) / 2) * 2,
+						pixel_height: Math.round((height * dpr) / 2) * 2,
+						fps: Number(encodeFps.toFixed(1)),
+						slowmo,
+						pace,
+						events: parsedEvents
+					},
+					null,
+					2
+				) + '\n'
+			);
+			eventsFile = fileMeta(eventsPath);
+		}
+		const frames = readdirSync(tmpDir).filter((f) => f.endsWith('.bmp')).length;
+		if (frames === 0) return { skipped: true, reason: 'no offscreen frames captured' };
+		const outBase = join(outDir, `${slug}-qt`);
+		const files = encodeFromFrames(join(tmpDir, 'frame_%04d.bmp'), encodeFps, outBase, format, maxWidth);
+		return {
+			mode: 'offscreen',
+			preset,
+			width,
+			height,
+			dpr,
+			pixel_width: Math.round((width * dpr) / 2) * 2,
+			pixel_height: Math.round((height * dpr) / 2) * 2,
+			frames,
+			capture_fps: captureFps,
+			fps: Number(encodeFps.toFixed(1)),
+			slowmo,
+			pace,
+			duration_ms: Math.round((frames / encodeFps) * 1000),
+			...(eventsFile ? { events: eventsFile } : {}),
+			...files
+		};
+	} finally {
+		rmSync(tmpDir, { recursive: true, force: true });
+		rmSync(jobPath, { force: true });
+	}
+}
+
+function loadShotScript(scriptFlag) {
+	if (!scriptFlag || typeof scriptFlag !== 'string') return null;
+	const full = existsSync(resolve(scriptFlag))
+		? resolve(scriptFlag)
+		: resolve(REPO_ROOT, scriptFlag);
+	return JSON.parse(readFileSync(full, 'utf8'));
+}
+
+async function cmdRecord(flags) {
+	const scriptCfg = loadShotScript(flags.script);
+	const target = String(flags.target || scriptCfg?.target || 'both').toLowerCase();
+	const qtMode = String(flags['qt-mode'] || scriptCfg?.qtMode || 'offscreen').toLowerCase();
+	const preset = String(flags.preset || scriptCfg?.preset || 'default').toLowerCase();
+	const slug = String(flags.slug || scriptCfg?.slug || 'latest').replace(/[^a-zA-Z0-9._-]+/g, '-');
+	const outDir = resolve(
+		typeof flags['out-dir'] === 'string'
+			? flags['out-dir']
+			: scriptCfg?.outDir
+				? resolve(REPO_ROOT, scriptCfg.outDir)
+				: join(REPO_ROOT, 'docs', 'artifacts', 'captures')
+	);
+	const sizeStr = String(flags.size || scriptCfg?.size || '1280x800');
+	const sm = sizeStr.match(/^(\d+)x(\d+)$/);
+	const width = sm ? Number(sm[1]) : 1280;
+	const height = sm ? Number(sm[2]) : 800;
+	const defaultDpr = preset === 'marketing' ? 2 : 1;
+	const dpr = Math.max(1, Math.min(3, Number(flags.dpr || scriptCfg?.dpr) || defaultDpr));
+	const maxWidth = Math.max(
+		320,
+		Number(flags['max-width'] || scriptCfg?.maxWidth) || Math.round(width * dpr)
+	);
+	const defaultFps = qtMode === 'live' ? 12 : preset === 'marketing' ? 60 : 30;
+	const fps = Math.max(2, Math.min(60, Number(flags.fps || scriptCfg?.fps) || defaultFps));
+	const slowmo = Math.max(1, Math.min(8, Number(flags.slowmo || scriptCfg?.slowmo) || 1));
+	const pace = Math.max(0.25, Math.min(4.0, Number(flags.pace || scriptCfg?.pace) || 1));
+	const zoomMs = Math.max(80, Number(flags['zoom-ms'] || scriptCfg?.zoomMs) || 420);
+	const cursorMs = Number(flags['cursor-ms'] || scriptCfg?.cursorMs) || 0;
+	const duration = Math.max(300, Number(flags.duration || scriptCfg?.duration) || 2200);
+	const format = String(flags.format || scriptCfg?.format || 'both').toLowerCase();
+	const scheme = flags.scheme === 'light' || flags.scheme === 'dark' ? flags.scheme : scriptCfg?.scheme || null;
+	const steps =
+		typeof flags.steps === 'string'
+			? parseSteps(flags.steps)
+			: Array.isArray(scriptCfg?.steps)
+				? scriptCfg.steps.map((s) => (typeof s === 'string' ? parseSteps(s)[0] : s)).filter(Boolean)
+				: [];
+	mkdirSync(outDir, { recursive: true });
+	const result = { slug, out_dir: outDir, preset, format, slowmo, pace, steps: steps.length };
+	if (target === 'qt' || target === 'both') {
+		result.qt =
+			qtMode === 'live'
+				? await recordQt({ slug, outDir, fps, slowmo, duration, format, steps })
+				: await recordQtOffscreen({
+						slug, outDir, fps, slowmo, duration, format, steps, preset, width, height, dpr, maxWidth, pace, zoomMs, cursorMs
+					});
+	}
+	if (target === 'web' || target === 'both') {
+		result.web = await recordWeb({ slug, outDir, slowmo, duration, format, scheme, steps });
+	}
+	console.log(JSON.stringify(result, null, 2));
+}
+
 async function main() {
 	const [cmd, ...rest] = process.argv.slice(2);
 	if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') {
@@ -304,6 +701,9 @@ async function main() {
 		}
 		case 'web-probe':
 			await cmdWebProbe(flags);
+			break;
+		case 'record':
+			await cmdRecord(flags);
 			break;
 		default:
 			throw new Error(`Unknown subcommand "${cmd}". Run with --help for usage.`);

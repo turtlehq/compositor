@@ -63,6 +63,28 @@ doc-check *args:
 horizon-inspect *args:
     cd "{{justfile_directory()}}/packages/svelte-qml" && node scripts/horizon-inspect.mjs {{args}}
 
+# Capture Qt + Web screenshots (default: docs/artifacts/captures/<slug>-{qt,web}.png)
+visual-shot slug="latest" out_dir="docs/artifacts/captures":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="{{justfile_directory()}}/{{out_dir}}"
+    mkdir -p "$out"
+    cd "{{justfile_directory()}}/packages/svelte-qml"
+    hub_ok=$(node -e "fetch('http://127.0.0.1:' + (process.env.DEVTOOLS_PORT || 4320) + '/').then(()=>console.log('1')).catch(()=>console.log('0'))")
+    if [ "$hub_ok" = "1" ]; then
+      node scripts/horizon-inspect.mjs shot --out "$out/{{slug}}-qt.png"
+      echo "Qt shot: $out/{{slug}}-qt.png"
+    else
+      echo "visual-shot: devtools hub :4320 not reachable — running headless horizon-check --visual"
+      node scripts/horizon-check.mjs --visual
+    fi
+    node scripts/horizon-inspect.mjs web-probe --shot "$out/{{slug}}-web.png"
+    echo "Web shot: $out/{{slug}}-web.png"
+
+# Record Qt + Web MP4/GIF clips (default: docs/artifacts/captures/<slug>-{qt,web}.{mp4,gif})
+visual-clip slug="latest" *args:
+    cd "{{justfile_directory()}}/packages/svelte-qml" && node scripts/horizon-inspect.mjs record --slug "{{slug}}" {{args}}
+
 # Derived provenance & impact lookup (twins, ADRs, bug lessons, targeted tests)
 impact *args:
     node scripts/horizon-impact.mjs {{args}}

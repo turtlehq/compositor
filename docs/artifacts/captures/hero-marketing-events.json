@@ -1,0 +1,126 @@
+{
+  "slug": "hero-marketing",
+  "target": "qt",
+  "preset": "marketing",
+  "width": 1280,
+  "height": 800,
+  "dpr": 1.5,
+  "pixel_width": 1920,
+  "pixel_height": 1200,
+  "fps": 60,
+  "slowmo": 1,
+  "pace": 1.15,
+  "events": [
+    {
+      "t_ms": 935,
+      "op": "click",
+      "target": "btn-sidebar-left",
+      "rect": {
+        "x": 38,
+        "y": 6,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 1377,
+      "op": "zoom",
+      "target": "rail-inbox",
+      "scale": 1.38,
+      "dur_ms": 598,
+      "rect": {
+        "x": 13,
+        "y": 117,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "t_ms": 1598,
+      "op": "click",
+      "target": "rail-inbox",
+      "rect": {
+        "x": 13,
+        "y": 117,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "t_ms": 2397,
+      "op": "click",
+      "target": "btn-sidebar-expand-lens",
+      "rect": {
+        "x": 275,
+        "y": 49,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 2465,
+      "op": "zoom",
+      "target": "reset",
+      "scale": 1,
+      "dur_ms": 552
+    },
+    {
+      "t_ms": 3264,
+      "op": "click",
+      "target": "rail-workbench",
+      "rect": {
+        "x": 13,
+        "y": 81,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "t_ms": 3995,
+      "op": "click",
+      "target": "btn-sidebar-left",
+      "rect": {
+        "x": 38,
+        "y": 6,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 4335,
+      "op": "zoom",
+      "target": "tabbar-p-main",
+      "scale": 1.42,
+      "dur_ms": 644,
+      "rect": {
+        "x": 58,
+        "y": 50,
+        "w": 540,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 4556,
+      "op": "rclick",
+      "target": "tab-v-main",
+      "rect": {
+        "x": 58,
+        "y": 50,
+        "w": 91,
+        "h": 24
+      }
+    },
+    {
+      "t_ms": 5491,
+      "op": "key",
+      "target": "Escape"
+    },
+    {
+      "t_ms": 5508,
+      "op": "zoom",
+      "target": "reset",
+      "scale": 1,
+      "dur_ms": 552
+    }
+  ]
+}

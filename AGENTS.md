@@ -26,8 +26,8 @@ Every bug fix includes a write-up: document the fix and draft a bug report in `d
 
 ## Qt + web parity
 
-Compositor (`apps/compositor/`) ships as both a Qt desktop app and a web app from the same source. Every change must land in both targets: keep behavior in the shared Svelte/JS modules, mirror platform and renderer work across `packages/svelte-qml/src/platform.js` ↔ `packages/svelte-qml/src/platform-web.js`, `packages/svelte-qml/src/css-vars.js` ↔ `packages/svelte-qml/src/web-classes.js`, and verify the browser as well as Qt. A QML-only check is not enough for a UI change. See `packages/svelte-qml/docs/horizon.md` and `packages/svelte-qml/docs/testing.md`.
+Compositor (`apps/compositor/`) ships as both a Qt desktop app and a web app from the same source. Every change must land in both targets: keep behavior in the shared Svelte/JS modules, mirror platform and renderer work across `packages/svelte-qml/src/platform.js` ↔ `packages/svelte-qml/src/platform-web.js`, `packages/svelte-qml/src/css-vars.js` ↔ `packages/svelte-qml/src/web-classes.js`, and verify the browser as well as Qt. A QML-only check is not enough for a UI change. For visual/layout/chrome/motion changes, run `just visual-shot [slug]` and `just visual-clip [slug] --steps "..."` (stored in `docs/artifacts/captures/`, or `--out-dir rug` for scratch) and inspect both targets before declaring done. See `packages/svelte-qml/docs/horizon.md` and `packages/svelte-qml/docs/testing.md`.
 
 ## Commands
 
-`just install` · `just run` — Compositor: Qt window + web preview + devtools (`justfile`). `just test`, `just verify-static`, `just horizon-check`, `just horizon-fast`, `just horizon-inspect`, `just impact`.
+`just install` · `just run` — Compositor: Qt window + web preview + devtools (`justfile`). `just test`, `just verify-static`, `just horizon-check`, `just horizon-fast`, `just horizon-inspect`, `just visual-shot`, `just visual-clip`, `just impact`.

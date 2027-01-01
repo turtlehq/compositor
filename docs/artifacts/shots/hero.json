@@ -1,0 +1,33 @@
+{
+  "slug": "hero-marketing",
+  "target": "qt",
+  "preset": "marketing",
+  "size": "1280x800",
+  "dpr": 1.5,
+  "fps": 60,
+  "pace": 1.15,
+  "zoomMs": 520,
+  "slowmo": 1,
+  "format": "both",
+  "steps": [
+    "wait:260",
+    "click:btn-sidebar-left",
+    "wait:320",
+    "zoom:rail-inbox@1.38:520",
+    "click:rail-inbox",
+    "wait:460",
+    "click:btn-sidebar-expand-lens",
+    "zoom:reset:480",
+    "wait:500",
+    "click:rail-workbench",
+    "wait:400",
+    "click:btn-sidebar-left",
+    "wait:240",
+    "zoom:tabbar-p-main@1.42:560",
+    "rclick:tab-v-main",
+    "wait:750",
+    "key:Escape",
+    "zoom:reset:480",
+    "wait:420"
+  ]
+}
