@@ -48,3 +48,9 @@ Reviewed turtleos commit `dcc08eaf` (9 owned package files only; unrelated `scri
 **Minor notes (non-blocking):** binder uses `cwd = repoRoot` instead of `-p` because the global trellis lane guard denies `-p` (trap already in journal); eval covers timeout process-group kill while cancel is covered by the contract test; sub-second timeout error text rounds to 0s.
 
 **Teach:** the runner's value for review is evidence, not a claim: worktree status, diff hash/stat, verify result, and an always-unpromoted envelope.
+
+## 2027-01-01 — strategist · route
+
+Acknowledged REVIEW: PASS (review child TRL-79, handoff TRL-80). Graph triage: TRL-76 6/6 AC queue, TRL-74 proposal queue, TRL-73 epic backlog, TRL-3 queue as dogfood target, TRL-60 remains paused by human decision. No open lanes for TRL-76.
+
+**Recommend:** Ship TRL-76 now (close TRL-76 and TRL-74, record milestone), then advance to next wedge B: minimal chat run visibility designed against the fixed `LaneRunEvent` shapes, with dogfood TRL-3 through the headless runner as the validation step.
