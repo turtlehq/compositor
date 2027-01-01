@@ -63,7 +63,6 @@
     collapseInactiveTabs = $bindable(true),
     collapseAllTabs = $bindable(false),
     wallpaperSrc = '',
-    backdropNode = null,
     wsName = '',
     wsIcon = 'layers',
     wsIconChoices = [],
@@ -317,9 +316,6 @@
         <GlassPlate
           x={dialogX}
           y={dialogY}
-          {backdropNode}
-          backdropX={dialogX}
-          backdropY={dialogY}
           width={dialogWidth}
           height={dialogHeight}
           rootWidth={bounds?.width || 1440}

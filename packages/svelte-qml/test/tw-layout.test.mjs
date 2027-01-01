@@ -718,6 +718,46 @@ test('tw: SVG path fill/stroke, dashed/dotted borders, 3D rotate-x/y, zoom, back
 	assert.equal(overlay.twBackdrop, null);
 });
 
+test('tw: backdrop-blur skips scrims, crosses portals, and masks rounded corners', () => {
+	// 1. Nested overlay skips empty inset-0 scrim sibling and finds the content layer behind it.
+	const area = makeEl('box', 'relative');
+	const deck = makeEl('box', 'flex-1');
+	const deckChild = makeEl('box', 'bg-zinc-900');
+	append(deck, deckChild);
+	const scrim = makeEl('box', 'absolute inset-0 bg-black/50');
+	const chassis = makeEl('box', 'absolute rounded-[10px]');
+	const glass = makeEl('box', 'absolute rounded-[10px] bg-zinc-900/70 backdrop-blur-2xl');
+	append(chassis, glass);
+	append(area, deck, scrim, chassis);
+
+	assert.ok(glass.twBackdrop, 'backdrop attaches after ancestor mounts');
+	assert.equal(glass.twBackdrop.srcItem, deck.item, 'skips empty scrim and resolves content sibling');
+	assert.match(glass.twBackdrop._qml, /maskEnabled: root\.rad > 0/);
+	assert.match(glass.twBackdrop._qml, /mapToItem/);
+
+	// 2. Portal-hosted dialog resolves the live app root item on stage.
+	const stage = createMockItem('Item', { width: 1440, height: 900 });
+	const appRoot = createMockItem('Rectangle', { width: 1440, height: 900, z: 0, parent: stage });
+	const overlayItem = createMockItem('Item', { width: 1440, height: 900, z: 10000, parent: stage });
+	stage.children = [appRoot, overlayItem];
+	setOverlay(overlayItem);
+	try {
+		const portalHost = { type: 'element', tag: 'box', item: overlayItem, parent: null, children: [] };
+		const dialogOverlay = makeEl('box', 'absolute inset-0 bg-background/60');
+		dialogOverlay.item.parent = overlayItem;
+		const dialogContent = makeEl('box', 'relative rounded-[16px]');
+		const dialogGlass = makeEl('box', 'absolute rounded-[16px] bg-popover/76 backdrop-blur-2xl');
+		append(dialogContent, dialogGlass);
+		append(dialogOverlay, dialogContent);
+		append(portalHost, dialogOverlay);
+
+		assert.ok(dialogGlass.twBackdrop, 'portal dialog receives core backdrop-blur');
+		assert.equal(dialogGlass.twBackdrop.srcItem, appRoot, 'portal backdrop captures live app root on stage');
+	} finally {
+		clearOverlay();
+	}
+});
+
 test('tw: xl and 2xl responsive breakpoints react to viewport resize', () => {
 	const stage = createMockItem('Rectangle', { width: 500, height: 400 });
 	const root = { type: 'fragment', item: stage, children: [] };

@@ -55,12 +55,16 @@ Item {
         }
 
         function test_visualSurfaces() {
-            // Settings glass plate: the wallpaper blur layer must carry a mask.
+            // Settings glass plate: core `backdrop-blur-*` attaches a rounded MultiEffect backdrop child.
             click(find("btn-settings"))
             const settingsBlur = find("settings-blur")
             verify(settingsBlur !== null, "settings glass plate blur exists")
-            verify(settingsBlur.layer.enabled === true, "settings glass plate layer is enabled")
-            verify(settingsBlur.layer.effect !== null, "settings glass plate has a masked MultiEffect")
+            verify(settingsBlur.radius > 0, "settings glass plate carries rounded radius for core backdrop mask")
+            let hasBackdrop = false
+            for (let i = 0; i < settingsBlur.children.length; i++) {
+                if (settingsBlur.children[i].z === -1 && settingsBlur.children[i].srcItem) hasBackdrop = true
+            }
+            verify(hasBackdrop, "settings glass plate has live core backdrop-blur child")
             shot("settings")
 
             click(find("settings-close"))

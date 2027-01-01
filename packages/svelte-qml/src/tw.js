@@ -21,6 +21,7 @@ import { getTheme, onThemeChange, setTheme } from './theme/theme.js';
 import { enableSelection } from './selection.js';
 import { onSafeAreaChange, parseSafeClass, safeSpace } from './safe-area.js';
 import { parseArbitraryNumber, parseSpacing } from './spacing.js';
+import { getOverlay } from './overlay.js';
 import { BLUR_SIGMA, MULTI_EFFECT_SHADOW, blurForCssSigma } from './fx-tokens.js';
 
 export { blurForCssSigma } from './fx-tokens.js';
@@ -1981,12 +1982,45 @@ function applyDashedBorder(element, style, width, color) {
 	db.visible = true;
 }
 
-function findPreviousSibling(element) {
-	const siblings = element.parent?.children;
-	if (!siblings) return null;
-	const idx = siblings.indexOf(element);
-	for (let i = idx - 1; i >= 0; i--) {
-		if (siblings[i]?.type === 'element' && siblings[i].item) return siblings[i];
+function isBackdropContentNode(node) {
+	if (!node || node.type !== 'element' || !node.item) return false;
+	const hasKids = Array.isArray(node.children) && node.children.some((c) => c?.type === 'element');
+	if (hasKids) return true;
+	const cls = node.attributes?.class || node.className || '';
+	// Skip empty full-bleed click-catchers / modal scrims when resolving the backdrop behind a floating surface.
+	if (cls.includes('inset-0') && !node.item.source && (!cls.includes('bg-') || /bg-(?:black|background)\/\d+/.test(cls))) {
+		return false;
+	}
+	return true;
+}
+
+function findBackdropSourceItem(element) {
+	const overlay = getOverlay();
+	let cur = element;
+	while (cur) {
+		const siblings = cur.parent?.children;
+		if (Array.isArray(siblings)) {
+			const idx = siblings.indexOf(cur);
+			for (let i = idx - 1; i >= 0; i--) {
+				const sib = siblings[i];
+				if (isBackdropContentNode(sib)) return sib.item;
+			}
+		}
+		// Crossing a <portal> boundary: capture the live app root on `stage` (sibling of `overlay`, zero cycles).
+		if (overlay && cur.item?.parent === overlay) {
+			const stage = overlay.parent;
+			const kids = stage?.children;
+			if (kids) {
+				for (let i = kids.length - 1; i >= 0; i--) {
+					const k = kids[i];
+					if (k && k !== overlay && k.visible !== false && (k.z ?? 0) >= 0 && k.width > 0 && k.height > 0) {
+						return k;
+					}
+				}
+			}
+			return null;
+		}
+		cur = cur.parent;
 	}
 	return null;
 }
@@ -2001,11 +2035,11 @@ function applyBackdropBlur(element, cfg) {
 		}
 		return;
 	}
-	const prevSib = findPreviousSibling(element);
-	if (!prevSib) return;
+	const srcItem = findBackdropSourceItem(element);
+	if (!srcItem) return;
 
 	const spec = `${cfg.blur}:${cfg.blurMax}:${cfg.blurMultiplier ?? 0}`;
-	if (element.twBackdrop && element.twBackdropSpec === spec && element.twBackdrop.srcItem === prevSib.item) {
+	if (element.twBackdrop && element.twBackdropSpec === spec && element.twBackdrop.srcItem === srcItem) {
 		return;
 	}
 	if (element.twBackdrop) {
@@ -2021,33 +2055,73 @@ function applyBackdropBlur(element, cfg) {
 				id: root
 				property Item hostItem
 				property Item srcItem
+				property real rad: root.hostItem && root.hostItem.radius !== undefined ? root.hostItem.radius : 0
 				anchors.fill: parent
 				clip: true
 				z: -1
+				function computeSourceRect() {
+					if (!root.hostItem || !root.srcItem) return Qt.rect(0, 0, 0, 0);
+					var w = root.hostItem.width;
+					var h = root.hostItem.height;
+					if (w <= 0 || h <= 0) return Qt.rect(0, 0, 0, 0);
+					if (typeof root.hostItem.mapToItem === "function") {
+						var p = root.hostItem.mapToItem(root.srcItem, 0, 0);
+						return Qt.rect(p.x, p.y, w, h);
+					}
+					return Qt.rect(root.hostItem.x - root.srcItem.x, root.hostItem.y - root.srcItem.y, w, h);
+				}
 				ShaderEffectSource {
 					id: ses
 					anchors.fill: parent
 					sourceItem: root.srcItem
-					sourceRect: root.hostItem && root.srcItem
-						? Qt.rect(root.hostItem.x - root.srcItem.x, root.hostItem.y - root.srcItem.y, root.hostItem.width, root.hostItem.height)
-						: Qt.rect(0, 0, 0, 0)
+					sourceRect: {
+						// Read position/size dependencies so QML re-evaluates on move/resize/morph.
+						void (root.hostItem ? root.hostItem.x + root.hostItem.y + root.hostItem.width + root.hostItem.height : 0);
+						void (root.hostItem && root.hostItem.parent ? root.hostItem.parent.x + root.hostItem.parent.y : 0);
+						void (root.srcItem ? root.srcItem.x + root.srcItem.y : 0);
+						return root.computeSourceRect();
+					}
+					live: true
+					recursive: false
+					smooth: true
+					visible: false
+				}
+				Rectangle {
+					id: maskRect
+					width: root.width
+					height: root.height
+					radius: root.rad
+					color: "white"
+					visible: false
+				}
+				ShaderEffectSource {
+					id: maskSrc
+					width: root.width
+					height: root.height
+					sourceItem: maskRect
+					hideSource: true
 					live: true
 					visible: false
 				}
 				MultiEffect {
 					anchors.fill: parent
 					source: ses
+					autoPaddingEnabled: false
 					blurEnabled: true
 					blur: ${cfg.blur}
 					blurMax: ${cfg.blurMax}
 					${mult}
+					maskEnabled: root.rad > 0
+					maskSource: root.rad > 0 ? maskSrc : null
+					maskThresholdMin: 0.5
+					maskSpreadAtMin: 1.0
 				}
 			}`,
 			element.item,
 			'svelte-qml:backdrop'
 		);
 		bd.hostItem = element.item;
-		bd.srcItem = prevSib.item;
+		bd.srcItem = srcItem;
 		element.twBackdrop = bd;
 		element.twBackdropSpec = spec;
 	} catch (err) {
@@ -2567,6 +2641,18 @@ export function applyDataAttribute(element, assign) {
 	if (element.isGroup) notifyGroupDescendants(element, assign);
 }
 
+function refreshDescendantBackdrops(node) {
+	if (!node) return;
+	if (node.twBackdropCfg && !node.twBackdrop) {
+		applyBackdropBlur(node, node.twBackdropCfg);
+	}
+	const kids = node.children;
+	if (!Array.isArray(kids)) return;
+	for (let i = 0; i < kids.length; i++) {
+		if (kids[i]?.type === 'element') refreshDescendantBackdrops(kids[i]);
+	}
+}
+
 export function applyDeferredClasses(element, assign) {
 	if (element.twDeferred) {
 		for (const [key, value] of element.twDeferred) {
@@ -2577,8 +2663,6 @@ export function applyDeferredClasses(element, assign) {
 	if (element.twHasGroup) {
 		applyClasses(element, assign);
 	}
-	if (element.twBackdropCfg) {
-		applyBackdropBlur(element, element.twBackdropCfg);
-	}
+	refreshDescendantBackdrops(element);
 }
 

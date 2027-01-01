@@ -340,7 +340,6 @@
   // The workspace area is aligned 1:1 with the sharp L0 wallpaper behind it.
   let rootNode = null
   let wsNode = null
-  const backdropRefs = { root: null, deck: null }
   let rootSize = $state({ width: 1440, height: 900 })
   let wsRect = $state({ x: 6, y: 40, w: 1428, h: 830 })
   let leftRect = $state({ x: 6, y: 40, w: 220, h: 830 })
@@ -542,7 +541,6 @@
 
   function attachRoot(node) {
     rootNode = node
-    backdropRefs.root = node
     measureShell()
     const off = onMoved(node, measureShell)
     const offWheel = onWheelOver(node, onLensWheel)
@@ -550,7 +548,6 @@
       off?.()
       offWheel?.()
       if (rootNode === node) rootNode = null
-      if (backdropRefs.root === node) backdropRefs.root = null
     }
   }
 
@@ -3194,7 +3191,6 @@
     <!-- Workspace deck: the outgoing workspace slides out and the incoming one
          slides in from the opposite edge, x-translated with ease-out-circ. -->
     <box
-      {@attach (n) => { backdropRefs.deck = n; return () => { if (backdropRefs.deck === n) backdropRefs.deck = null } }}
       objectName="workspace-deck"
       class={`relative flex flex-col flex-1 min-h-0 min-w-0 w-full overflow-hidden ${activeLens === 'workbench' ? '' : 'hidden'}`}>
       {#if ws.wsOutgoing}
@@ -3283,9 +3279,6 @@
           <GlassPlate
             x={wsRect.x + pin.pinRect.x}
             y={wsRect.y + pin.pinRect.y}
-            backdropNode={backdropRefs.deck}
-            backdropX={pin.pinRect.x}
-            backdropY={pin.pinRect.y}
             width={pin.pinRect.w}
             height={pin.pinRect.h}
             rootWidth={rootSize.width}
@@ -3444,9 +3437,6 @@
           <GlassPlate
             x={contextMenu.x}
             y={contextMenu.y}
-            backdropNode={backdropRefs.root}
-            backdropX={contextMenu.x}
-            backdropY={contextMenu.y}
             width={contextMenu.width}
             height={contextMenu.height}
             rootWidth={rootSize.width}
@@ -3492,7 +3482,6 @@
       count={pendingPaneClose.count}
       bounds={rootSize}
       {wallpaperSrc}
-      backdropNode={backdropRefs.root}
       confirmLabel={`Close ${pendingPaneClose.count} tabs`}
       onCancel={() => (pendingPaneClose = null)}
       onConfirm={handleConfirmClosePane} />
@@ -3502,7 +3491,6 @@
     <SettingsDialog
       bind:open={settingsOpen}
       bounds={rootSize}
-      backdropNode={backdropRefs.root}
       bind:size={settingsSize}
       bind:material
       bind:rim
