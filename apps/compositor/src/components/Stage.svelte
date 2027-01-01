@@ -1125,7 +1125,7 @@
   // The L3 body card surface. Used by the resting pane well and by the
   // outgoing/incoming cards while a window-tab slide is in flight.
   function wellSurfaceClass(focused) {
-    return `rounded border ${wellBorder} ${isGlass
+    return `rounded-[var(--hl-radius-well)] border ${wellBorder} ${isGlass
       ? focused ? `bg-[${HL_GLASS.layer3}]` : `bg-[${HL_GLASS.layer3Dim}]`
       : focused ? 'bg-[var(--hl-layer3)]' : 'bg-[var(--hl-well-dim)]'}`
   }
@@ -3008,7 +3008,7 @@
       y={g.y}
       width={g.w}
       height={g.h}
-      class={`absolute pointer-events-none rounded-[10px] border overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderLayer2}] bg-[${HL_GLASS.layer2}]` : 'border-[var(--hl-frame)]/40 bg-[var(--hl-layer2)]'} opacity-${Math.round((1 - (g.eased ?? 0)) * 100)} zoom-[${(1 - (1 - RETIRE_SCALE) * (g.eased ?? 0)).toFixed(3)}]`}>
+      class={`absolute pointer-events-none rounded-[var(--hl-radius-2)] border overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderLayer2}] bg-[${HL_GLASS.layer2}]` : 'border-[var(--hl-frame)]/40 bg-[var(--hl-layer2)]'} opacity-${Math.round((1 - (g.eased ?? 0)) * 100)} zoom-[${(1 - (1 - RETIRE_SCALE) * (g.eased ?? 0)).toFixed(3)}]`}>
       <box class="px-2 py-2">
         <text class="text-xs text-[var(--hl-muted)]">{g.title}</text>
       </box>
@@ -3086,7 +3086,7 @@
       objectName={`pane-${pane.id}`}
       role="group"
       aria-label="Pane"
-      class={`absolute rounded-[10px] overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config ? 'opacity-55' : 'opacity-100'}`}
+      class={`absolute rounded-[var(--hl-radius-2)] overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config ? 'opacity-55' : 'opacity-100'}`}
       x={px}
       y={py}
       width={pw}
@@ -3095,7 +3095,7 @@
       onpointerdown={() => { disarmDwell(); focusedPaneId = pane.id; menuPaneId = null; setFocusBand(null, pane.id, 'body') }}
       oncontextmenu={(ev) => emitContextMenu(ev, { region: 'pane', paneId: pane.id, tabId: activeTabId })}>
       <box
-        class={`absolute rounded-[10px] border bg-[${faceBg}] overflow-hidden ${faceBorder}`}
+        class={`absolute rounded-[var(--hl-radius-2)] border bg-[${faceBg}] overflow-hidden ${faceBorder}`}
         x={0}
         y={0}
         width={Math.max(0, pane.w - 1)}
@@ -3392,7 +3392,7 @@
       : Boolean(owner && (owner.isActive || isSlideOutgoing || isSlideIncoming)))}
     {const wrapperClass = $derived(isNestedLeaf
       ? `absolute overflow-hidden rounded ${viewVisible ? '' : 'hidden'}`
-      : `absolute overflow-hidden transition-opacity duration-150 ease-out ${isGroupView ? 'rounded-[10px]' : 'rounded'} ${isViewPaneEntering ? 'opacity-0' : 'opacity-100'}${viewVisible ? '' : ' hidden'}`)}
+      : `absolute overflow-hidden transition-opacity duration-150 ease-out ${isGroupView ? 'rounded-[var(--hl-radius-2)]' : 'rounded-[var(--hl-radius-well)]'} ${isViewPaneEntering ? 'opacity-0' : 'opacity-100'}${viewVisible ? '' : ' hidden'}`)}
     <box
       objectName={isNestedLeaf ? `group-view-${viewId}` : `view-${viewId}`}
       x={(vClip ? vClip.x : rect.x) + shakeDx}
@@ -3483,7 +3483,7 @@
       y={groupGhost.y}
       width={groupGhost.w}
       height={groupGhost.h}
-      class={`absolute z-[8000] pointer-events-none rounded-[10px] border px-2 py-1 ${isGlass ? 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]/88' : 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]'}`}>
+      class={`absolute z-[8000] pointer-events-none rounded-[var(--hl-radius-2)] border px-2 py-1 ${isGlass ? 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]/88' : 'border-[var(--hl-accent)] bg-[var(--hl-tab-active-bg)]'}`}>
       <text class="text-[11px] font-medium text-[var(--hl-fg)]">{groupGhost.label}</text>
     </box>
   {/if}

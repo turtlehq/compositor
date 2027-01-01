@@ -2590,14 +2590,27 @@ function glassLook(kind, { color = 'transparent', radius = 0, ...next }) {
 	return { tint: color === parseColor('popover') ? 'transparent' : color };
 }
 
-/** `min-w-[var(--bits-select-anchor-width)]` with the number in it. Null until there is one. */
+const NUMERIC_VAR_RE = /^((?:rounded(?:-[trblse]{1,2})?|gap(?:-[xy])?|p[xytrbl]?|m[xytrbl]?|w|h|min-w|min-h|max-w|max-h|top|right|bottom|left|inset(?:-[xy])?|border(?:-[trblxy])?)-)\[var\((--[a-zA-Z0-9_-]+)(?:,\s*([^)]+))?\)\]$/;
+
+/** Resolve numeric arbitrary `var(--token[, fallback])` tokens (e.g. `rounded-[var(--hl-radius-2)]` or `min-w-[var(--bits-select-anchor-width)]`). */
+export function resolveNumericVarToken(base, element, keys = themeKeys) {
+	const m = NUMERIC_VAR_RE.exec(base);
+	if (!m) return base;
+	const prefix = m[1];
+	const name = m[2];
+	const fallback = m[3] !== undefined ? m[3].trim() : undefined;
+	if (keys) keys.add(name);
+	const raw = resolveVar(element, name, fallback);
+	const size = parseFloat(raw);
+	if (name.startsWith('--bits-')) {
+		return size > 0 ? `${prefix}[${size}px]` : null;
+	}
+	return Number.isFinite(size) && size >= 0 ? `${prefix}[${size}px]` : null;
+}
+
+/** Backwards-compatible wrapper used by applyClasses. */
 function withSize(base, element) {
-	const at = base.indexOf('[var(--bits-');
-	if (at < 0) return base;
-	const name = base.slice(at + 5, -2);
-	themeKeys.add(name);
-	const size = parseFloat(resolveVar(element, name));
-	return size > 0 ? `${base.slice(0, at)}[${size}px]` : null;
+	return resolveNumericVarToken(base, element, themeKeys);
 }
 
 export function applyClasses(element, assign) {

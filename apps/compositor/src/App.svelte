@@ -38,10 +38,12 @@
     easeLayout,
     formulaSheetRevision,
     resetFormulas,
+    resolveGeometryTokens,
     sampleNamedCurve,
     setFormula,
     subscribeFormulaSheet
   } from './motion/formula-sheet.js'
+  import { setThemeTokens } from '@turtle/svelte-qml/css-vars.js'
   import { installHorizonFormulaDevtools } from '#horizon-formula-devtools'
   import { installHorizonStageDevtools } from '#horizon-stage-devtools'
   import { createStageCommandBus } from './commands/stage-commands.js'
@@ -685,8 +687,14 @@
     return () => off?.()
   })
 
+  const initialGeometry = resolveGeometryTokens()
+  let geometryMetrics = $state(initialGeometry)
+  setThemeTokens(initialGeometry.cssVars)
+
   $effect(() => subscribeFormulaSheet((rev) => {
     formulaRev = rev
+    geometryMetrics = resolveGeometryTokens()
+    setThemeTokens(geometryMetrics.cssVars)
   }))
 
   installHorizonFormulaDevtools()
@@ -3059,7 +3067,7 @@
 
   <box
     objectName="workbench-shell"
-    class={`relative flex ${railHorizontal ? 'flex-col' : 'flex-row'} flex-1 min-h-0 min-w-0 rounded-[16px] p-[6px] border overflow-hidden ${shellCardLook} ${shellUiZoom !== 1 ? `origin-center scale-[${shellUiZoom.toFixed(3)}]` : ''}`}>
+    class={`relative flex ${railHorizontal ? 'flex-col' : 'flex-row'} flex-1 min-h-0 min-w-0 rounded-[var(--hl-radius-1)] p-[var(--hl-pad)] border overflow-hidden ${shellCardLook} ${shellUiZoom !== 1 ? `origin-center scale-[${shellUiZoom.toFixed(3)}]` : ''}`}>
     {#if effectiveRailPosition === 'left'}
       {@render shellRail()}
     {/if}
@@ -3080,7 +3088,7 @@
         objectName="sidebar-left"
         tabindex={0}
         width={leftSidebarW}
-        class={`absolute left-0 top-0 h-full flex flex-col rounded-[10px] overflow-hidden z-40 ${compactShell && navDrag?.active ? 'opacity-0 pointer-events-none' : ''} ${sidebarLook}`}
+        class={`absolute left-0 top-0 h-full flex flex-col rounded-[var(--hl-radius-2)] overflow-hidden z-40 ${compactShell && navDrag?.active ? 'opacity-0 pointer-events-none' : ''} ${sidebarLook}`}
         oncontextmenu={(ev) => contextRegionMenu(ev, primarySlot === 'left' ? 'navigator' : 'inspector')}>
         {#if isGlass}
           <image
@@ -3091,8 +3099,8 @@
             width={rootSize.width}
             height={rootSize.height}
             class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
-          <box class={`absolute pointer-events-none rounded-[10px] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
-          <box class={`absolute pointer-events-none rounded-[10px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
+          <box class={`absolute pointer-events-none rounded-[var(--hl-radius-2)] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
+          <box class={`absolute pointer-events-none rounded-[var(--hl-radius-2)] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={leftRect.w} height={leftRect.h} />
         {/if}
         {@render sidebarRoleBody('left', leftSidebarW)}
       </box>
@@ -3149,7 +3157,7 @@
             {rim}
             {hideTabBar} />
         {:else}
-          <box class={`relative flex flex-col flex-1 rounded-[10px] border overflow-hidden items-center justify-center gap-2 text-center ${lensCardLook}`}>
+          <box class={`relative flex flex-col flex-1 rounded-[var(--hl-radius-2)] border overflow-hidden items-center justify-center gap-2 text-center ${lensCardLook}`}>
             <icon name={lensOutgoing.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
             <text class="text-sm font-medium text-[var(--hl-fg)]">{lensOutgoing.label}</text>
             <text class="text-xs text-[var(--hl-muted)]">No views open in this lens yet.</text>
@@ -3190,7 +3198,11 @@
           {rim}
           {collapseInactiveTabs}
           {collapseAllTabs}
-          tabBarHeight={hideTabBar ? 0 : HORIZON_METRICS.tabBarHeight}
+          tabBarHeight={hideTabBar ? 0 : geometryMetrics.tabBarHeight}
+          gap={geometryMetrics.gap}
+          panePadding={geometryMetrics.panePadding}
+          borderWidth={geometryMetrics.borderWidth}
+          headerGap={geometryMetrics.headerGap}
           rightInset={pinDockInset}
           {viewTitles}
           {viewIcons}
@@ -3229,7 +3241,7 @@
     {#if activeLens !== 'workbench'}
       <box
         objectName="lens-main-placeholder"
-        class={`relative flex flex-col flex-1 min-h-0 min-w-0 w-full rounded-[10px] border overflow-hidden items-center justify-center gap-2 text-center ${lensCardLook}`}>
+        class={`relative flex flex-col flex-1 min-h-0 min-w-0 w-full rounded-[var(--hl-radius-2)] border overflow-hidden items-center justify-center gap-2 text-center ${lensCardLook}`}>
         <icon name={activeLensDef.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
         <text
           objectName="lens-main-label"
@@ -3255,7 +3267,7 @@
         width={pin.pinRect.w}
         height={pin.pinRect.h}
         style:opacity={pin.pinOpacity}
-        class={`absolute z-30 flex flex-col rounded-[10px] overflow-hidden ${pin.pinMode === 'modal' ? 'shadow-xl' : ''} ${pin.pinTransferActive || pin.pinExiting ? 'pointer-events-none' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
+        class={`absolute z-30 flex flex-col rounded-[var(--hl-radius-2)] overflow-hidden ${pin.pinMode === 'modal' ? 'shadow-xl' : ''} ${pin.pinTransferActive || pin.pinExiting ? 'pointer-events-none' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
         {#if isGlass}
           <GlassPlate
             x={pinGlassRoot.x}
@@ -3264,7 +3276,7 @@
             height={pin.pinRect.h}
             rootWidth={rootSize.width}
             rootHeight={rootSize.height}
-            radius="rounded-[10px]"
+            radius="rounded-[var(--hl-radius-2)]"
             tint={`bg-[${HL_GLASS.layer1}]/${Math.round(58 + pin.pinTintMix * 12)}`}
             src={wallpaperSrc}
             name="pin-chassis-blur" />
@@ -3278,7 +3290,11 @@
           {rim}
           {collapseInactiveTabs}
           {collapseAllTabs}
-          tabBarHeight={hideTabBar ? 0 : HORIZON_METRICS.tabBarHeight}
+          tabBarHeight={hideTabBar ? 0 : geometryMetrics.tabBarHeight}
+          gap={geometryMetrics.gap}
+          panePadding={geometryMetrics.panePadding}
+          borderWidth={geometryMetrics.borderWidth}
+          headerGap={geometryMetrics.headerGap}
           isPinOverlay={true}
           contextScope="pin"
           pinMode={pin.pinMode}
@@ -3345,7 +3361,7 @@
       objectName="sidebar-right"
       tabindex={0}
       width={rightSidebarW}
-      class={`absolute right-0 top-0 h-full flex flex-col rounded-[10px] overflow-hidden z-40 ${compactShell && navDrag?.active ? 'opacity-0 pointer-events-none' : ''} ${sidebarLook}`}
+      class={`absolute right-0 top-0 h-full flex flex-col rounded-[var(--hl-radius-2)] overflow-hidden z-40 ${compactShell && navDrag?.active ? 'opacity-0 pointer-events-none' : ''} ${sidebarLook}`}
       oncontextmenu={(ev) => contextRegionMenu(ev, primarySlot === 'right' ? 'navigator' : 'inspector')}>
       {#if isGlass}
         <image
@@ -3356,8 +3372,8 @@
           width={rootSize.width}
           height={rootSize.height}
           class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
-        <box class={`absolute pointer-events-none rounded-[10px] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
-        <box class={`absolute pointer-events-none rounded-[10px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
+        <box class={`absolute pointer-events-none rounded-[var(--hl-radius-2)] bg-[${HL_GLASS.layer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
+        <box class={`absolute pointer-events-none rounded-[var(--hl-radius-2)] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
       {/if}
       {@render sidebarRoleBody('right', rightSidebarW)}
     </box>

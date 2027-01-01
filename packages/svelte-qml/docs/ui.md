@@ -281,6 +281,8 @@ look of their own.
   keyboard for one. In a range, `Input` needs `type="start"` or `type="end"`.
 - **Calendar:** `MonthSelect` and `YearSelect` give `{ items, selected, disabled, select }` to
   their children, as Qt has no `<select>`. Several months: `pagedNavigation` turns them all.
+- **Entity UI (`src/ui/entity/`):** `mention-helpers.js`, `EntityPill.svelte`, `EntityPopup.svelte`, `MentionInput.svelte`, and `LocationBar.svelte` provide ADR-0013 URI-addressed mention and location-bar widgets using `<portal>` + `bindFloatingPosition` so popups clear pane and pin chrome in Qt and web.
+- **Numeric `var(--token)` arbitrary utilities (`src/tw.js`):** `resolveNumericVarToken` resolves arbitrary numeric CSS variable classes (e.g. `rounded-[var(--hl-radius-2)]`, `gap-[var(--hl-gap)]`, `p-[var(--hl-pad)]`, `min-w-[var(--bits-select-anchor-width)]`) and subscribes via `registerVarSubscriber` so token updates re-apply live without rebuild or reload.
 - **Tests:** `test/qml/ControlsApp.svelte` is one page for `test/controls.test.mjs` (Qt) and
   `e2e/controls.spec.ts` (browser). `MenusApp.svelte` is the same for the menus,
   `ListsApp.svelte` for Select and Combobox, `DialogsApp.svelte` for both dialogs,

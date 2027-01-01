@@ -2179,6 +2179,53 @@ test('mention input and pane location bar render portal popups and open entities
 	expect(errors).toEqual([]);
 });
 
+test('geometry formula radiusLayer2 updates pane borderRadius live and reverts on undo', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	const radiusOf = (name: string) =>
+		at(page, name).evaluate((el) => getComputedStyle(el).borderRadius);
+
+	expect(await radiusOf('pane-p-main')).toBe('10px');
+
+	const setRes = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string; args?: Record<string, unknown> }) => {
+						ok: boolean;
+					};
+				};
+			}
+		).horizonStageCommands.runStageCommand({
+			command: 'formula.set',
+			args: { path: 'geometry.radiusLayer2', expression: '18' }
+		})
+	);
+	expect(setRes.ok).toBe(true);
+	await expect.poll(() => radiusOf('pane-p-main')).toBe('18px');
+
+	const undoRes = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string }) => { ok: boolean; data?: { command: string } };
+				};
+			}
+		).horizonStageCommands.runStageCommand({ command: 'stage.undo' })
+	);
+	expect(undoRes.ok).toBe(true);
+	expect(undoRes.data?.command).toBe('formula.set');
+	await expect.poll(() => radiusOf('pane-p-main')).toBe('10px');
+
+	expect(errors).toEqual([]);
+});
+
 test('light scheme paints glass over the light solid bed', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));

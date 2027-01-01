@@ -60,6 +60,60 @@ const TREE_PATHS = {
   'tree.tabs.hoverMs': { leaf: 'tabs', field: 'hoverMs', min: 0 }
 }
 
+export const GEOMETRY_DEFAULTS = {
+  radiusLayer1: '16',
+  radiusLayer2: '10',
+  radius: '4',
+  gap: '6',
+  pad: '6',
+  tabGap: '4',
+  tabHeight: '24',
+  toolbarHeight: '28',
+  borderWidth: '1',
+  panePadding: '$pad',
+  outerPadding: '$pad',
+  headerGap: '$gap',
+  tabBarHeight: '$tabHeight',
+  wellRadius: '$max(0, $sub($radiusLayer2, $panePadding))'
+}
+
+const GEOMETRY_BASE_KEYS = [
+  'radiusLayer1',
+  'radiusLayer2',
+  'radius',
+  'gap',
+  'pad',
+  'tabGap',
+  'tabHeight',
+  'toolbarHeight',
+  'borderWidth'
+]
+
+const GEOMETRY_DERIVED_KEYS = [
+  'panePadding',
+  'outerPadding',
+  'headerGap',
+  'tabBarHeight',
+  'wellRadius'
+]
+
+const GEOMETRY_PATHS = {
+  'geometry.radiusLayer1': { key: 'radiusLayer1', min: 0, max: 48 },
+  'geometry.radiusLayer2': { key: 'radiusLayer2', min: 0, max: 32 },
+  'geometry.radius': { key: 'radius', min: 0, max: 24 },
+  'geometry.gap': { key: 'gap', min: 0, max: 32 },
+  'geometry.pad': { key: 'pad', min: 0, max: 32 },
+  'geometry.tabGap': { key: 'tabGap', min: 0, max: 16 },
+  'geometry.tabHeight': { key: 'tabHeight', min: 16, max: 48 },
+  'geometry.toolbarHeight': { key: 'toolbarHeight', min: 20, max: 48 },
+  'geometry.borderWidth': { key: 'borderWidth', min: 0, max: 4 },
+  'geometry.panePadding': { key: 'panePadding', min: 0, max: 32, derived: true },
+  'geometry.outerPadding': { key: 'outerPadding', min: 0, max: 32, derived: true },
+  'geometry.headerGap': { key: 'headerGap', min: 0, max: 24, derived: true },
+  'geometry.tabBarHeight': { key: 'tabBarHeight', min: 16, max: 48, derived: true },
+  'geometry.wellRadius': { key: 'wellRadius', min: 0, max: 32, derived: true }
+}
+
 const compiler = createExpressionCompiler(MOTION_REGISTRY_V2)
 const listeners = new Set()
 
@@ -67,6 +121,7 @@ let revision = 0
 let overrides = Object.create(null)
 let compiledCurves = Object.create(null)
 let compiledTree = Object.create(null)
+let resolvedGeometry = Object.create(null)
 let lastGood = snapshotState()
 
 function snapshotState() {
@@ -74,6 +129,7 @@ function snapshotState() {
     overrides: { ...overrides },
     compiledCurves: { ...compiledCurves },
     compiledTree: { ...compiledTree },
+    resolvedGeometry: { ...resolvedGeometry },
     revision
   }
 }
@@ -82,6 +138,7 @@ function restoreState(saved) {
   overrides = { ...saved.overrides }
   compiledCurves = { ...saved.compiledCurves }
   compiledTree = { ...saved.compiledTree }
+  resolvedGeometry = { ...saved.resolvedGeometry }
   revision = saved.revision
 }
 
@@ -206,12 +263,45 @@ function compileTreeTable(nextOverrides) {
   return next
 }
 
+function compileGeometryTable(nextOverrides) {
+  const values = Object.create(null)
+  for (let i = 0; i < GEOMETRY_BASE_KEYS.length; i++) {
+    const key = GEOMETRY_BASE_KEYS[i]
+    const path = `geometry.${key}`
+    const spec = GEOMETRY_PATHS[path]
+    const expression = nextOverrides[path] ?? GEOMETRY_DEFAULTS[key]
+    const compiled = compileExpressionSafe(path, expression)
+    const value = compiled.evaluateNumber({ record: {} })
+    if (!Number.isFinite(value)) throw new Error(`non-finite geometry value at ${path}`)
+    if (value < spec.min || value > spec.max) {
+      throw new Error(`geometry value at ${path} must be between ${spec.min} and ${spec.max}, got ${value}`)
+    }
+    values[key] = value
+  }
+  for (let i = 0; i < GEOMETRY_DERIVED_KEYS.length; i++) {
+    const key = GEOMETRY_DERIVED_KEYS[i]
+    const path = `geometry.${key}`
+    const spec = GEOMETRY_PATHS[path]
+    const expression = nextOverrides[path] ?? GEOMETRY_DEFAULTS[key]
+    const compiled = compileExpressionSafe(path, expression)
+    const value = compiled.evaluateNumber({ record: values })
+    if (!Number.isFinite(value)) throw new Error(`non-finite geometry value at ${path}`)
+    if (value < spec.min || value > spec.max) {
+      throw new Error(`geometry value at ${path} must be between ${spec.min} and ${spec.max}, got ${value}`)
+    }
+    values[key] = value
+  }
+  return values
+}
+
 function applyCompiled(nextOverrides) {
   const nextCurves = compileCurveTable(nextOverrides)
   const nextTree = compileTreeTable(nextOverrides)
+  const nextGeometry = compileGeometryTable(nextOverrides)
   overrides = { ...nextOverrides }
   compiledCurves = nextCurves
   compiledTree = nextTree
+  resolvedGeometry = nextGeometry
 }
 
 function persistOverrides() {
@@ -249,6 +339,7 @@ function knownPath(path) {
     const name = path.slice('curves.'.length)
     return Boolean(CURVE_DEFAULTS[canonicalCurveName(name)] && (CURVE_DEFAULTS[name] || CURVE_ALIASES[name]))
   }
+  if (GEOMETRY_PATHS[path]) return true
   return Boolean(TREE_PATHS[path])
 }
 
@@ -261,6 +352,7 @@ function effectiveExpression(path) {
   const canonical = canonicalPath(path)
   if (overrides[canonical]) return overrides[canonical]
   if (canonical.startsWith('curves.')) return CURVE_DEFAULTS[canonical.slice('curves.'.length)]
+  if (GEOMETRY_PATHS[canonical]) return GEOMETRY_DEFAULTS[GEOMETRY_PATHS[canonical].key]
   const spec = TREE_PATHS[canonical]
   return TREE_DEFAULTS[spec.leaf][spec.field]
 }
@@ -348,6 +440,56 @@ function layerFor(path) {
   return overrides[canonicalPath(path)] ? 'override' : 'source'
 }
 
+export function resolveGeometryTokens() {
+  const g = resolvedGeometry
+  const radiusLayer1 = Number.isFinite(g.radiusLayer1) ? g.radiusLayer1 : 16
+  const radiusLayer2 = Number.isFinite(g.radiusLayer2) ? g.radiusLayer2 : 10
+  const radius = Number.isFinite(g.radius) ? g.radius : 4
+  const gap = Number.isFinite(g.gap) ? g.gap : 6
+  const pad = Number.isFinite(g.pad) ? g.pad : 6
+  const panePadding = Number.isFinite(g.panePadding) ? g.panePadding : pad
+  const outerPadding = Number.isFinite(g.outerPadding) ? g.outerPadding : pad
+  const headerGap = Number.isFinite(g.headerGap) ? g.headerGap : gap
+  const tabGap = Number.isFinite(g.tabGap) ? g.tabGap : 4
+  const tabHeight = Number.isFinite(g.tabHeight) ? g.tabHeight : 24
+  const tabBarHeight = Number.isFinite(g.tabBarHeight) ? g.tabBarHeight : tabHeight
+  const toolbarHeight = Number.isFinite(g.toolbarHeight) ? g.toolbarHeight : 28
+  const borderWidth = Number.isFinite(g.borderWidth) ? g.borderWidth : 1
+  const wellRadius = Number.isFinite(g.wellRadius) ? g.wellRadius : Math.max(0, radiusLayer2 - panePadding)
+  return {
+    pad,
+    gap,
+    outerPadding,
+    panePadding,
+    borderWidth,
+    tabBarHeight,
+    toolbarHeight,
+    headerGap,
+    tabGap,
+    tabHeight,
+    tabMaxWidth: 168,
+    radius,
+    wellRadius,
+    radiusLayer2,
+    radiusLayer1,
+    minPaneW: 180,
+    minPaneH: 120,
+    groupMinW: 140,
+    groupMinH: 96,
+    resizerHitSize: 12,
+    cssVars: {
+      '--hl-radius-1': `${radiusLayer1}px`,
+      '--hl-radius-2': `${radiusLayer2}px`,
+      '--hl-radius': `${radius}px`,
+      '--hl-radius-well': `${wellRadius}px`,
+      '--hl-gap': `${gap}px`,
+      '--hl-pad': `${pad}px`,
+      '--hl-pane-pad': `${panePadding}px`,
+      '--hl-tab-h': `${tabHeight}px`
+    }
+  }
+}
+
 export function readSheet(path) {
   const curves = {}
   for (const name of Object.keys(CURVE_DEFAULTS)) {
@@ -368,6 +510,15 @@ export function readSheet(path) {
       layer: layerFor(p)
     }
   }
+  const geometry = {}
+  for (const [p, spec] of Object.entries(GEOMETRY_PATHS)) {
+    geometry[spec.key] = {
+      expression: effectiveExpression(p),
+      default: GEOMETRY_DEFAULTS[spec.key],
+      value: resolvedGeometry[spec.key],
+      layer: layerFor(p)
+    }
+  }
   const doc = {
     version: SHEET_VERSION,
     dialect: SHEET_DIALECT,
@@ -377,6 +528,7 @@ export function readSheet(path) {
     aliases: { ...CURVE_ALIASES },
     curves,
     tree,
+    geometry,
     overrides: { ...overrides }
   }
   if (!path) return { ok: true, sheet: doc }
@@ -404,6 +556,9 @@ export function validateFormula(path, expression) {
     if (canonical.startsWith('curves.')) {
       const compiled = compileExpressionSafe(canonical, expr)
       validateCurve(compiled)
+    } else if (GEOMETRY_PATHS[canonical]) {
+      const nextOverrides = { ...overrides, [canonical]: expr }
+      compileGeometryTable(nextOverrides)
     } else {
       const spec = TREE_PATHS[canonical]
       const compiled = compileExpressionSafe(canonical, expr)
