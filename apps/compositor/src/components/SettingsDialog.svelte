@@ -10,7 +10,8 @@
   import Textarea from '@turtle/svelte-qml/ui/Textarea.svelte'
   import GlassPlate from './GlassPlate.svelte'
   import { applySettingsJson, snapshotSettings } from '../settings/settings-json.js'
-  import { SETTINGS_BRAND, SETTINGS_SECTIONS, sectionGroups } from '../settings/settings-schema.js'
+  import { SETTINGS_BRAND } from '../settings/settings-schema.js'
+  import { settingsRegistry, BUILTIN_SETTING_SECTION_IDS } from '../contributions/index.js'
   import { loadExtraSettings, saveExtraSettings, normalizeExtraSettings } from '../settings/settings-extra.js'
   import { untrack } from 'svelte'
   import { HL, WALLPAPER_OPTIONS } from '../theme/palette.js'
@@ -50,8 +51,37 @@
   ]
   const SLIDE_CURVE_OPTIONS = TAB_CURVE_OPTIONS
 
-  const SECTIONS = SETTINGS_SECTIONS
-  const SECTION_GROUPS = sectionGroups()
+  let registryVersion = $state(0)
+  $effect(() => settingsRegistry.subscribe(() => { registryVersion += 1 }))
+  const SECTIONS = $derived.by(() => {
+    registryVersion
+    return settingsRegistry.getSections()
+  })
+  const SECTION_GROUPS = $derived.by(() => {
+    registryVersion
+    return settingsRegistry.getSectionGroups()
+  })
+  const activeContributedFields = $derived.by(() => {
+    registryVersion
+    if (BUILTIN_SETTING_SECTION_IDS.has(activeSection)) return []
+    return settingsRegistry.getFieldsForSection(activeSection)
+  })
+  let contributedValues = $state(settingsRegistry.getDefaults())
+  $effect(() => {
+    registryVersion
+    untrack(() => {
+      const defaults = settingsRegistry.getDefaults()
+      let changed = false
+      const next = { ...contributedValues }
+      for (const k of Object.keys(defaults)) {
+        if (!(k in next)) {
+          next[k] = defaults[k]
+          changed = true
+        }
+      }
+      if (changed) contributedValues = next
+    })
+  })
 
   let {
     open = $bindable(false),
@@ -68,6 +98,7 @@
     wsIconChoices = [],
     pinLabel = 'Pinned',
     onExtraChange = () => {},
+    onContributedChange = () => {},
     onRenameWorkspace = () => {},
     onSetWorkspaceName = () => {},
     onChooseIcon = () => {},
@@ -183,6 +214,22 @@
 
   function labelOf(options, value) {
     return options.find((option) => option.value === value)?.label ?? ''
+  }
+
+  function fieldSelectOptions(field) {
+    return (field.options || []).map((o) => (o && typeof o === 'object' ? o : { value: o, label: String(o) }))
+  }
+  function setContributedValue(key, value) {
+    contributedValues[key] = value
+    onContributedChange(key, value)
+  }
+  function stepContributedNumber(field, dir) {
+    const step = field.step ?? 1
+    const cur = Number(contributedValues[field.key] ?? field.default ?? 0)
+    let next = cur + dir * step
+    if (field.min !== undefined) next = Math.max(field.min, next)
+    if (field.max !== undefined) next = Math.min(field.max, next)
+    setContributedValue(field.key, next)
   }
 
   function snapshotJson() {
@@ -931,6 +978,73 @@
                         <text class="text-[13px] text-foreground flex-1">{label}</text>
                         <text class="text-[11px] font-mono text-muted-foreground">{chord}</text>
                         <box class="w-4" />
+                      </box>
+                    {/each}
+                  {:else}
+                    {#each activeContributedFields as field (field.key)}
+                      <box class="flex flex-row items-center gap-x-6 py-3 border-b border-border/60 last:border-b-0">
+                        <box class="flex flex-col min-w-0 flex-1">
+                          <text class="text-[13px] font-medium leading-[18px] text-foreground">{field.label ?? field.key}</text>
+                          {#if field.description}
+                            <text class="mt-0.5 text-[12px] leading-[19px] text-muted-foreground">{field.description}</text>
+                          {/if}
+                        </box>
+                        <box class="ml-auto shrink-0">
+                          {#if field.type === 'boolean'}
+                            <Switch
+                              objectName={`settings-field-${field.key}`}
+                              checked={Boolean(contributedValues[field.key])}
+                              onchange={(v) => setContributedValue(field.key, v)} />
+                          {:else if field.type === 'select'}
+                            <Select.Root
+                              type="single"
+                              value={contributedValues[field.key]}
+                              onValueChange={(v) => setContributedValue(field.key, v)}>
+                              <Select.Trigger
+                                objectName={`settings-field-${field.key}`}
+                                class="flex flex-row items-center justify-between gap-2 h-8 min-w-[140px] px-2.5 rounded-md border border-border bg-secondary text-[12px] text-foreground">
+                                <text class="truncate">{labelOf(fieldSelectOptions(field), contributedValues[field.key]) || String(contributedValues[field.key] ?? '')}</text>
+                                <icon name="chevron-down" class="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                              </Select.Trigger>
+                              <Select.Content class="z-[9500] rounded-md border border-border bg-popover p-1 shadow-xl">
+                                {#each fieldSelectOptions(field) as opt (opt.value)}
+                                  <Select.Item value={opt.value} label={opt.label} class="flex flex-row items-center h-7 px-2 rounded text-[12px] text-foreground hover:bg-accent">
+                                    <text>{opt.label}</text>
+                                  </Select.Item>
+                                {/each}
+                              </Select.Content>
+                            </Select.Root>
+                          {:else if field.type === 'number'}
+                            <box objectName={`settings-field-${field.key}`} class="flex flex-row items-center gap-1.5">
+                              <button
+                                class="w-7 h-7 flex items-center justify-center rounded-md border border-border bg-secondary text-[12px] text-foreground hover:bg-accent"
+                                onclick={() => stepContributedNumber(field, -1)}>
+                                <text>-</text>
+                              </button>
+                              <text class="min-w-[44px] text-center text-[12px] font-mono text-foreground">{String(Number(contributedValues[field.key] ?? field.default ?? 0))}</text>
+                              <button
+                                class="w-7 h-7 flex items-center justify-center rounded-md border border-border bg-secondary text-[12px] text-foreground hover:bg-accent"
+                                onclick={() => stepContributedNumber(field, 1)}>
+                                <text>+</text>
+                              </button>
+                            </box>
+                          {:else if field.type === 'string'}
+                            <box class="w-[180px]">
+                              <Input
+                                objectName={`settings-field-${field.key}`}
+                                value={String(contributedValues[field.key] ?? '')}
+                                oninput={(ev) => setContributedValue(field.key, ev?.target?.value ?? '')}
+                                class="h-8 text-xs" />
+                            </box>
+                          {:else if field.type === 'action'}
+                            <button
+                              objectName={`settings-field-${field.key}`}
+                              class="h-8 px-3 rounded-md border border-border bg-secondary text-[12px] font-medium text-foreground hover:bg-accent"
+                              onclick={() => field.onAction?.()}>
+                              <text>{field.actionLabel ?? field.label ?? 'Run'}</text>
+                            </button>
+                          {/if}
+                        </box>
                       </box>
                     {/each}
                   {/if}

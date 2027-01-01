@@ -15,6 +15,7 @@
   import { PRESS_ICON_MOTION } from '@turtle/svelte-qml/bits/mount-motion.js'
   import Grip from '@turtle/svelte-qml/ui/resizable/Grip.svelte'
   import PopupMenu from '@turtle/svelte-qml/ui/menu/PopupMenu.svelte'
+  import { menuRegistry } from '../contributions/index.js'
   import { onMotionChange, prefersReducedMotion } from '@turtle/svelte-qml/theme/motion.js'
   import { tick as hapticTick } from '@turtle/svelte-qml/haptics.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from '../motion/scroll-motion.js'
@@ -3360,104 +3361,31 @@
     {const canV = $derived(mp ? canSplitRect(mp, 'bottom', { gap, outerPadding, minPaneW, minPaneH }) : false)}
     {const paneFullscreen = $derived(paneFullscreenActive(config))}
     {const canUngroup = $derived(canH || canV)}
-    {const paneMenuItems = $derived.by(() => {
-      const list = [
-        {
-          objectName: 'pane-menu-split-right',
-          label: 'Split H',
-          hint: canH ? 'right' : 'min',
-          hintDanger: !canH,
-          onSelect: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'right') }
-        },
-        {
-          objectName: 'pane-menu-split-down',
-          label: 'Split V',
-          hint: canV ? 'down' : 'min',
-          hintDanger: !canV,
-          onSelect: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'down') }
-        }
-      ]
-      if (onUngroupTabs && mp && mp.config.tabs.length > 1) {
-        list.push({
-          objectName: 'pane-menu-ungroup',
-          label: 'Ungroup Tabs',
-          muted: !canUngroup,
-          hint: canUngroup ? `${mp.config.tabs.length} tabs` : 'min',
-          hintDanger: !canUngroup,
-          onSelect: () => { const pid = mp.id; menuPaneId = null; onUngroupTabs(pid) }
-        })
-      }
-      if (onUngroupTabs && mp && mp.config.tabs.length === 1) {
-        list.push({
-          objectName: 'pane-menu-toggle-group',
-          label: isPaneGrouped(mp.config) ? 'Ungroup Pane' : 'Group Pane',
-          hint: '⌘G',
-          onSelect: () => { const pid = mp.id; menuPaneId = null; onUngroupTabs(pid) }
-        })
-      }
-      list.push({
-        objectName: 'pane-menu-fullscreen',
-        label: paneFullscreen ? 'Exit pane fullscreen' : 'Pane fullscreen',
-        hint: paneFullscreen ? 'Esc' : '⌥⇧F',
-        onSelect: () => { const vid = menuActiveId; menuPaneId = null; togglePaneFullscreenForView(vid) }
-      })
-      list.push({ separator: true })
-      if (mp) {
-        list.push(
-          {
-            objectName: 'pane-menu-move-left',
-            label: 'Move Group Left',
-            hint: 'alt+shift+←',
-            onSelect: () => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, -1) }
-          },
-          {
-            objectName: 'pane-menu-move-right',
-            label: 'Move Group Right',
-            hint: 'alt+shift+→',
-            onSelect: () => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, 1) }
-          },
-          {
-            objectName: 'pane-menu-new-tab',
-            label: 'New Tab',
-            hint: '+',
-            onSelect: () => { const pc = mp.config; menuPaneId = null; handleAddTabClick(pc) }
-          }
-        )
-        if (!isPinOverlay && onPinActiveTab) {
-          list.push({
-            objectName: 'pane-menu-pin',
-            label: 'Pin Active Tab',
-            hint: '⌥⇧P',
-            onSelect: () => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; onPinActiveTab(pid, vid) }
-          })
-        }
-        if (isPinOverlay && onUnpinActive) {
-          list.push({
-            objectName: 'pane-menu-unpin',
-            label: 'Unpin Active Tab',
-            onSelect: () => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; onUnpinActive(pid, vid) }
-          })
-        }
-      }
-      if (onNewGroupTab) {
-        list.push({
-          objectName: 'pane-menu-new-group',
-          label: 'New Group Tab',
-          hint: 'nested',
-          onSelect: () => handleNewGroupTabClick(mp)
-        })
-      }
-      list.push(
-        { separator: true },
-        {
-          objectName: 'pane-menu-close',
-          label: 'Close Pane',
-          danger: true,
-          onSelect: () => handleClosePaneClick(mp)
-        }
-      )
-      return list
-    })}
+    {const paneMenuItems = $derived(menuRegistry.resolve('pane.menu', {
+      hasPane: Boolean(mp),
+      tabCount: mp?.config?.tabs?.length ?? 0,
+      isGrouped: mp ? isPaneGrouped(mp.config) : false,
+      canH,
+      canV,
+      canUngroup,
+      paneFullscreen,
+      isPinOverlay,
+      hasUngroupTabs: Boolean(onUngroupTabs),
+      hasPinActiveTab: Boolean(onPinActiveTab),
+      hasUnpinActive: Boolean(onUnpinActive),
+      hasNewGroupTab: Boolean(onNewGroupTab),
+      splitRight: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'right') },
+      splitDown: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'down') },
+      ungroup: () => { const pid = mp.id; menuPaneId = null; onUngroupTabs(pid) },
+      toggleFullscreen: () => { const vid = menuActiveId; menuPaneId = null; togglePaneFullscreenForView(vid) },
+      moveLeft: () => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, -1) },
+      moveRight: () => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, 1) },
+      newTab: () => { const pc = mp.config; menuPaneId = null; handleAddTabClick(pc) },
+      pin: () => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; onPinActiveTab(pid, vid) },
+      unpin: () => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; onUnpinActive(pid, vid) },
+      newGroup: () => handleNewGroupTabClick(mp),
+      closePane: () => handleClosePaneClick(mp)
+    }).items)}
     <PopupMenu
       portal={false}
       objectName="pane-menu"

@@ -17,6 +17,7 @@
   import { tick as hapticTick } from '@turtle/svelte-qml/haptics.js'
   import Grip from '@turtle/svelte-qml/ui/resizable/Grip.svelte'
   import PopupMenu from '@turtle/svelte-qml/ui/menu/PopupMenu.svelte'
+  import { menuRegistry } from '../contributions/index.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from '../motion/scroll-motion.js'
   import {
     resolveTabMotion,
@@ -1665,63 +1666,20 @@
       ? Math.max(4, Math.min(mp.y + menuTabH + 11, height - menuH - 4))
       : 0)}
     {const rootRect = $derived(rootNode ? getRect(rootNode) : { x: 0, y: 0 })}
-    {const groupMenuItems = $derived.by(() => {
-      const list = [
-        {
-          objectName: 'group-menu-split-right',
-          label: 'Split H',
-          hint: canH ? 'right' : 'min',
-          hintDanger: !canH,
-          onSelect: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'right') }
-        },
-        {
-          objectName: 'group-menu-split-down',
-          label: 'Split V',
-          hint: canV ? 'down' : 'min',
-          hintDanger: !canV,
-          onSelect: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'down') }
-        }
-      ]
-      if (mp) {
-        list.push(
-          {
-            objectName: 'group-menu-new-tab',
-            label: 'New Tab',
-            hint: '+',
-            onSelect: () => { const p = mp; menuPaneId = null; handleAddTab(p) }
-          },
-          {
-            objectName: 'group-menu-pin',
-            label: 'Pin Active Tab',
-            onSelect: () => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; if (vid) onGroupPinView?.(groupId, pid, vid) }
-          }
-        )
-      }
-      list.push(
-        {
-          objectName: 'group-menu-fullscreen',
-          label: paneFullscreen ? 'Exit pane fullscreen' : 'Pane fullscreen',
-          hint: paneFullscreen ? 'Esc' : '⌥⇧F',
-          onSelect: () => { const vid = menuActiveId; togglePaneFullscreenForView(vid) }
-        },
-        { separator: true }
-      )
-      if (onNewGroupTab && mp) {
-        list.push({
-          objectName: 'group-menu-new-group',
-          label: 'New Group Tab',
-          hint: 'nested',
-          onSelect: () => handleNewGroupTab(mp)
-        })
-      }
-      list.push({
-        objectName: 'group-menu-close',
-        label: 'Close Pane',
-        danger: true,
-        onSelect: () => handleClosePane(mp)
-      })
-      return list
-    })}
+    {const groupMenuItems = $derived(menuRegistry.resolve('pane.menu.group', {
+      hasPane: Boolean(mp),
+      canH,
+      canV,
+      paneFullscreen,
+      hasNewGroupTab: Boolean(onNewGroupTab),
+      splitRight: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'right') },
+      splitDown: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'down') },
+      newTab: () => { const p = mp; menuPaneId = null; handleAddTab(p) },
+      pin: () => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; if (vid) onGroupPinView?.(groupId, pid, vid) },
+      toggleFullscreen: () => { const vid = menuActiveId; togglePaneFullscreenForView(vid) },
+      newGroup: () => handleNewGroupTab(mp),
+      closePane: () => handleClosePane(mp)
+    }).items)}
     <PopupMenu
       portal={true}
       catcher={false}

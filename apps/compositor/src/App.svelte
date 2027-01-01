@@ -61,6 +61,7 @@
   import Input from '@turtle/svelte-qml/ui/Input.svelte'
   import Grip from '@turtle/svelte-qml/ui/resizable/Grip.svelte'
   import PopupMenu from '@turtle/svelte-qml/ui/menu/PopupMenu.svelte'
+  import { menuRegistry } from './contributions/index.js'
   import SidebarHeader from '@turtle/svelte-qml/ui/sidebar/Header.svelte'
   import SidebarContent from '@turtle/svelte-qml/ui/sidebar/Content.svelte'
   import SidebarGroup from '@turtle/svelte-qml/ui/sidebar/Group.svelte'
@@ -2315,198 +2316,116 @@
     stageApi?.reloadHost?.()
   }
 
-  function reloadMenuItem() {
-    if (!stageApi?.canReloadHost?.()) return null
-    return { id: 'ctx-reload', label: 'Reload', icon: 'refresh-cw', hint: 'Alt+R', onSelect: reloadHost }
+  function openContributedMenu(region, pt, ctx) {
+    const resolved = menuRegistry.resolve(region, ctx)
+    if (!resolved.items.length) return
+    openContextMenuAt(pt.x, pt.y, resolved.title, resolved.items)
   }
 
   function contextWorkspaceMenu(ev) {
-    const pt = contextPoint(ev)
-    const wsName = wsLabel(activeDesk)
-    openContextMenuAt(pt.x, pt.y, wsName, [
-      {
-        id: 'ctx-ws-reset',
-        label: hasPanes ? 'Reset Workspace' : 'Open Default Layout',
-        icon: 'maximize',
-        onSelect: reset
-      },
-      { id: 'ctx-ws-rename', label: 'Rename Workspace', icon: 'edit', onSelect: () => beginRenameDesk(activeDesk) },
-      {
-        id: 'ctx-ws-icon',
-        label: 'Choose Icon',
-        icon: deskIcons[activeDesk],
-        onSelect: () => {
-          settingsOpen = true
-        }
-      },
-      { separator: true, id: 'sep-ws-1' },
-      reloadMenuItem(),
-      { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
-    ])
+    openContributedMenu('workspace', contextPoint(ev), {
+      activeDesk,
+      hasPanes,
+      deskIcons,
+      canReload: Boolean(stageApi?.canReloadHost?.()),
+      wsLabel,
+      reset,
+      beginRenameDesk,
+      reloadHost,
+      openSettings: () => { settingsOpen = true }
+    })
   }
 
   function contextWorkspaceTabMenu(ev, di) {
-    const pt = contextPoint(ev)
-    const active = activeDesk === di
-    openContextMenuAt(pt.x, pt.y, wsLabel(di), [
-      {
-        id: 'ctx-ws-switch',
-        label: active ? 'Active Workspace' : 'Switch to Workspace',
-        icon: active ? 'check' : undefined,
-        disabled: active,
-        onSelect: () => switchDesk(di)
-      },
-      { id: 'ctx-ws-rename', label: 'Rename Workspace', icon: 'edit', onSelect: () => beginRenameDesk(di) },
-      {
-        id: 'ctx-ws-icon',
-        label: 'Choose Icon',
-        icon: deskIcons[di],
-        onSelect: () => {
-          if (di !== activeDesk) switchDesk(di)
-          settingsOpen = true
-        }
-      },
-      { separator: true, id: 'sep-ws-tab' },
-      {
-        id: 'ctx-ws-reset',
-        label: 'Reset Workspace',
-        icon: 'maximize',
-        onSelect: () => {
-          if (di !== activeDesk) switchDesk(di)
-          reset()
-        }
-      },
-      { separator: true, id: 'sep-ws-tab-reload' },
-      reloadMenuItem()
-    ])
+    openContributedMenu('workspace.tab', contextPoint(ev), {
+      activeDesk,
+      deskIndex: di,
+      deskIcons,
+      canReload: Boolean(stageApi?.canReloadHost?.()),
+      wsLabel,
+      switchDesk,
+      beginRenameDesk,
+      reset,
+      reloadHost,
+      openSettings: () => { settingsOpen = true }
+    })
   }
 
   function contextRegionMenu(ev, region) {
     const pt = contextPoint(ev)
+    const openSettings = () => { settingsOpen = true }
     if (region === 'navigator') {
-      openContextMenuAt(pt.x, pt.y, 'Navigator', [
-        { id: 'ctx-nav-hide', label: 'Hide Navigator', icon: 'panel-left', onSelect: () => toggleSidebar('left') },
-        { id: 'ctx-nav-inspector', label: 'Toggle Inspector', icon: 'panel-right', onSelect: () => toggleSidebar('right') },
-        { separator: true, id: 'sep-nav' },
-        { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
-      ])
+      openContributedMenu('shell.navigator', pt, { toggleSidebar, openSettings })
       return
     }
     if (region === 'inspector') {
-      openContextMenuAt(pt.x, pt.y, 'Inspector', [
-        { id: 'ctx-inspector-hide', label: 'Hide Inspector', icon: 'panel-right', onSelect: () => toggleSidebar('right') },
-        { id: 'ctx-inspector-nav', label: 'Toggle Navigator', icon: 'panel-left', onSelect: () => toggleSidebar('left') },
-        { separator: true, id: 'sep-inspect' },
-        { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
-      ])
+      openContributedMenu('shell.inspector', pt, { toggleSidebar, openSettings })
       return
     }
     if (region === 'top') {
-      openContextMenuAt(pt.x, pt.y, 'Status bar', [
-        { id: 'ctx-top-nav', label: leftOpen ? 'Hide Navigator' : 'Show Navigator', icon: 'panel-left', onSelect: () => toggleSidebar('left') },
-        { id: 'ctx-top-inspector', label: rightOpen ? 'Hide Inspector' : 'Show Inspector', icon: 'panel-right', onSelect: () => toggleSidebar('right') },
-        { separator: true, id: 'sep-top-1' },
-        {
-          id: 'ctx-top-look',
-          label: `Look: ${isGlass ? 'Glass' : 'Solid'}`,
-          icon: 'layers',
-          onSelect: cycleMaterial
-        },
-        { id: 'ctx-top-rim', label: `Rim: ${rim === 'lit' ? 'Lit' : 'Hairline'}`, icon: 'sliders', onSelect: cycleRim },
-        {
-          id: 'ctx-top-collapse',
-          label: 'Collapse inactive tabs',
-          icon: collapseInactiveTabs ? 'check' : undefined,
-          onSelect: () => {
-            collapseInactiveTabs = !collapseInactiveTabs
-          }
-        },
-        {
-          id: 'ctx-top-collapse-all',
-          label: 'All tabs as icons',
-          icon: collapseAllTabs ? 'check' : undefined,
-          onSelect: () => {
-            collapseAllTabs = !collapseAllTabs
-          }
-        },
-        { separator: true, id: 'sep-top-2' },
-        reloadMenuItem(),
-        { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
-      ])
+      openContributedMenu('shell.top', pt, {
+        leftOpen,
+        rightOpen,
+        isGlass,
+        rim,
+        collapseInactiveTabs,
+        collapseAllTabs,
+        canReload: Boolean(stageApi?.canReloadHost?.()),
+        toggleSidebar,
+        cycleMaterial,
+        cycleRim,
+        toggleCollapseInactiveTabs: () => { collapseInactiveTabs = !collapseInactiveTabs },
+        toggleCollapseAllTabs: () => { collapseAllTabs = !collapseAllTabs },
+        reloadHost,
+        openSettings
+      })
       return
     }
-    openContextMenuAt(pt.x, pt.y, 'Workspace bar', [
-      { id: 'ctx-bottom-rename', label: 'Rename Workspace', icon: 'edit', onSelect: () => beginRenameDesk(activeDesk) },
-      { id: 'ctx-bottom-icon', label: 'Choose Icon', icon: deskIcons[activeDesk], onSelect: () => { settingsOpen = true } },
-      { id: 'ctx-bottom-reset', label: hasPanes ? 'Reset Workspace' : 'Open Default Layout', icon: 'maximize', onSelect: reset },
-      { separator: true, id: 'sep-bottom' },
-      reloadMenuItem(),
-      { id: 'ctx-settings', label: 'Settings...', icon: 'settings', onSelect: () => { settingsOpen = true } }
-    ])
+    openContributedMenu('shell.bottom', pt, {
+      activeDesk,
+      hasPanes,
+      deskIcons,
+      canReload: Boolean(stageApi?.canReloadHost?.()),
+      beginRenameDesk,
+      reset,
+      reloadHost,
+      openSettings
+    })
   }
 
   function contextNavViewMenu(ev, viewId) {
-    const pt = contextPoint(ev)
     const loc = locateView(viewId)
-    openContextMenuAt(pt.x, pt.y, viewTitles[viewId] ?? viewId, [
-      { id: 'ctx-nav-open', label: 'Open View', icon: 'panel-right', onSelect: () => activateViewFromNav(viewId) },
-      loc
-        ? {
-            id: 'ctx-nav-pin',
-            label: 'Pin Tab',
-            icon: 'pin',
-            onSelect: () => pinNavView(viewId)
-          }
-        : null,
-      loc
-        ? {
-            id: 'ctx-nav-close',
-            label: 'Close Tab',
-            icon: 'x',
-            danger: true,
-            onSelect: () => {
-              if (loc.groupId) contextCloseTab(loc.groupId, viewId)
-              else handleCloseTab(viewId)
-            }
-          }
-        : null
-    ])
+    openContributedMenu('nav.view', contextPoint(ev), {
+      viewId,
+      viewTitle: viewTitles[viewId] ?? viewId,
+      loc,
+      openView: () => activateViewFromNav(viewId),
+      pinView: () => pinNavView(viewId),
+      closeView: () => {
+        if (loc.groupId) contextCloseTab(loc.groupId, viewId)
+        else handleCloseTab(viewId)
+      }
+    })
   }
 
   function contextGroupNavMenu(ev, node) {
-    const pt = contextPoint(ev)
-    openContextMenuAt(pt.x, pt.y, node.label, [
-      {
-        id: 'ctx-nav-group-toggle',
-        label: node.collapsed ? 'Expand Group' : 'Collapse Group',
-        icon: node.collapsed ? 'chevron-right' : 'chevron-down',
-        onSelect: () => toggleNav(node.id)
-      },
-      { id: 'ctx-nav-group-open', label: 'Show in Stage', icon: 'layers', onSelect: () => activateViewFromNav(node.viewId) }
-    ])
+    openContributedMenu('nav.group', contextPoint(ev), {
+      node,
+      toggleNav: () => toggleNav(node.id),
+      showInStage: () => activateViewFromNav(node.viewId)
+    })
   }
 
   function contextPinnedNavMenu(ev, viewId) {
-    const pt = contextPoint(ev)
     const grp = pinConfig?.root ? findFirstTabGroup(pinConfig.root) : null
-    openContextMenuAt(pt.x, pt.y, viewTitles[viewId] ?? viewId, [
-      { id: 'ctx-pinned-open', label: 'Open Pinned Dialog', icon: 'pin', onSelect: () => selectPinnedView(viewId) },
-      grp
-        ? {
-            id: 'ctx-pinned-unpin',
-            label: 'Unpin to Workspace',
-            icon: 'pin-off',
-            onSelect: () => unpinNavView(viewId)
-          }
-        : null,
-      {
-        id: 'ctx-pinned-close',
-        label: 'Close Tab',
-        icon: 'x',
-        danger: true,
-        onSelect: () => handlePinCloseTab(viewId)
-      }
-    ])
+    openContributedMenu('nav.pinned', contextPoint(ev), {
+      viewId,
+      viewTitle: viewTitles[viewId] ?? viewId,
+      hasPinGroup: Boolean(grp),
+      openPinned: () => selectPinnedView(viewId),
+      unpinView: () => unpinNavView(viewId),
+      closePinned: () => handlePinCloseTab(viewId)
+    })
   }
 
   function togglePaneFullscreenInMenu(info, viewId) {
@@ -2545,68 +2464,36 @@
       contextWorkspaceMenu(info)
       return
     }
+    const pt = { x: info.x, y: info.y }
     if (info.scope === 'pin') {
       const pinMenuCfg = info.groupId ? groupLayouts[info.groupId] : pinConfig
       const pinMenuPane = pinMenuCfg?.root ? findPaneById(pinMenuCfg.root, info.paneId) : null
       const pane = pinConfig?.root ? findPaneById(pinConfig.root, info.paneId) : null
       const activeTabId = pinMenuPane ? pinMenuPane.tabs[pinMenuPane.activeTabIndex] : null
       if (info.region === 'tab' && info.tabId) {
-        openContextMenuAt(info.x, info.y, viewTitles[info.tabId] ?? info.tabId, [
-          {
-            id: 'ctx-pin-unpin',
-            label: 'Unpin to Workspace',
-            icon: 'pin-off',
-            onSelect: () => handleUnpinActiveTab(info.paneId, info.tabId)
-          },
-          paneFullscreenMenuItem(info, pinMenuCfg, info.tabId),
-          {
-            id: 'ctx-pin-close-tab',
-            label: 'Close Tab',
-            icon: 'x',
-            danger: true,
-            onSelect: () => handlePinCloseTab(info.tabId)
-          },
-          { separator: true, id: 'sep-pin-tab' },
-          { id: 'ctx-pin-new-tab', label: 'New Tab', icon: 'plus', disabled: !pane, onSelect: () => handlePinAddTab(pane) }
-        ])
+        openContributedMenu('pin.tab', pt, {
+          tabId: info.tabId,
+          viewTitle: viewTitles[info.tabId] ?? info.tabId,
+          pane,
+          fullscreenItem: paneFullscreenMenuItem(info, pinMenuCfg, info.tabId),
+          unpin: () => handleUnpinActiveTab(info.paneId, info.tabId),
+          closeTab: () => handlePinCloseTab(info.tabId),
+          newTab: () => handlePinAddTab(pane)
+        })
         return
       }
       if (!pane) return
-      openContextMenuAt(info.x, info.y, 'Tab settings', [
-        { id: 'ctx-pin-new-tab', label: 'New Tab', icon: 'plus', onSelect: () => handlePinAddTab(pane) },
-        {
-          id: 'ctx-pin-collapse',
-          label: 'Collapse inactive tabs',
-          icon: collapseInactiveTabs ? 'check' : undefined,
-          onSelect: () => {
-            collapseInactiveTabs = !collapseInactiveTabs
-          }
-        },
-        {
-          id: 'ctx-pin-collapse-all',
-          label: 'All tabs as icons',
-          icon: collapseAllTabs ? 'check' : undefined,
-          onSelect: () => {
-            collapseAllTabs = !collapseAllTabs
-          }
-        },
-        { separator: true, id: 'sep-pin-bar' },
-        {
-          id: 'ctx-pin-pin-active',
-          label: 'Unpin Active Tab',
-          icon: 'pin-off',
-          disabled: !activeTabId,
-          onSelect: () => handleUnpinActiveTab(info.paneId, activeTabId)
-        },
-        paneFullscreenMenuItem(info, pinMenuCfg, activeTabId),
-        {
-          id: 'ctx-pin-close-pane',
-          label: 'Close Pane',
-          icon: 'x',
-          danger: true,
-          onSelect: () => handlePinClosePane([...pane.tabs])
-        }
-      ])
+      openContributedMenu('pin.bar', pt, {
+        activeTabId,
+        collapseInactiveTabs,
+        collapseAllTabs,
+        fullscreenItem: paneFullscreenMenuItem(info, pinMenuCfg, activeTabId),
+        newTab: () => handlePinAddTab(pane),
+        toggleCollapseInactiveTabs: () => { collapseInactiveTabs = !collapseInactiveTabs },
+        toggleCollapseAllTabs: () => { collapseAllTabs = !collapseAllTabs },
+        unpinActive: () => handleUnpinActiveTab(info.paneId, activeTabId),
+        closePane: () => handlePinClosePane([...pane.tabs])
+      })
       return
     }
 
@@ -2617,121 +2504,52 @@
       return
     }
     const activeTabId = pane.tabs[pane.activeTabIndex]
+    const groupActionLabel = isPaneGrouped(pane) ? (pane.tabs.length > 1 ? 'Ungroup Tabs' : 'Ungroup Pane') : 'Group Pane'
     if (info.region === 'tab' && info.tabId) {
-      openContextMenuAt(info.x, info.y, viewTitles[info.tabId] ?? info.tabId, [
-        {
-          id: 'ctx-pin-tab',
-          label: 'Pin Tab',
-          icon: 'pin',
-          onSelect: () => {
-            if (info.groupId) handleGroupPinView(info.groupId, info.paneId, info.tabId)
-            else handlePinActiveTab(info.paneId, info.tabId)
-          }
+      openContributedMenu('pane.tab', pt, {
+        tabId: info.tabId,
+        viewTitle: viewTitles[info.tabId] ?? info.tabId,
+        pane,
+        groupActionLabel,
+        fullscreenItem: paneFullscreenMenuItem(info, cfg, info.tabId),
+        pinTab: () => {
+          if (info.groupId) handleGroupPinView(info.groupId, info.paneId, info.tabId)
+          else handlePinActiveTab(info.paneId, info.tabId)
         },
-        paneFullscreenMenuItem(info, cfg, info.tabId),
-        {
-          id: 'ctx-close-tab',
-          label: 'Close Tab',
-          icon: 'x',
-          danger: true,
-          onSelect: () => contextCloseTab(info.groupId, info.tabId)
-        },
-        {
-          id: 'ctx-close-other-tabs',
-          label: 'Close Other Tabs',
-          icon: 'trash',
-          disabled: pane.tabs.length < 2,
-          onSelect: () => contextCloseOtherTabs(info.groupId, info.tabId, pane)
-        },
-        { separator: true, id: 'sep-tab' },
-        { id: 'ctx-new-tab', label: 'New Tab', icon: 'plus', onSelect: () => contextAddTab(info.groupId, pane) },
-        {
-          id: 'ctx-new-group',
-          label: 'New Group Tab',
-          icon: 'layers',
-          onSelect: () => handleNewGroupTab(info.paneId, info.groupId, null)
-        },
-        {
-          id: 'ctx-toggle-group',
-          label: isPaneGrouped(pane) ? (pane.tabs.length > 1 ? 'Ungroup Tabs' : 'Ungroup Pane') : 'Group Pane',
-          icon: 'layers',
-          onSelect: () => handleUngroupTabs(info.paneId, info.groupId ?? null)
-        }
-      ])
+        closeTab: () => contextCloseTab(info.groupId, info.tabId),
+        closeOtherTabs: () => contextCloseOtherTabs(info.groupId, info.tabId, pane),
+        newTab: () => contextAddTab(info.groupId, pane),
+        newGroup: () => handleNewGroupTab(info.paneId, info.groupId, null),
+        toggleGroup: () => handleUngroupTabs(info.paneId, info.groupId ?? null)
+      })
       return
     }
 
-    openContextMenuAt(info.x, info.y, 'Tab settings', [
-      { id: 'ctx-new-tab', label: 'New Tab', icon: 'plus', onSelect: () => contextAddTab(info.groupId, pane) },
-      {
-        id: 'ctx-toggle-group-bar',
-        label: isPaneGrouped(pane) ? (pane.tabs.length > 1 ? 'Ungroup Tabs' : 'Ungroup Pane') : 'Group Pane',
-        icon: 'layers',
-        onSelect: () => handleUngroupTabs(info.paneId, info.groupId ?? null)
+    openContributedMenu('pane.bar', pt, {
+      activeTabId,
+      groupActionLabel,
+      collapseInactiveTabs,
+      collapseAllTabs,
+      fullscreenItem: paneFullscreenMenuItem(info, cfg, activeTabId),
+      newTab: () => contextAddTab(info.groupId, pane),
+      toggleGroup: () => handleUngroupTabs(info.paneId, info.groupId ?? null),
+      newGroup: () => handleNewGroupTab(info.paneId, info.groupId, null),
+      pinActive: () => {
+        if (info.groupId) handleGroupPinView(info.groupId, info.paneId, activeTabId)
+        else handlePinActiveTab(info.paneId, activeTabId)
       },
-      {
-        id: 'ctx-new-group',
-        label: 'New Group Tab',
-        icon: 'layers',
-        onSelect: () => handleNewGroupTab(info.paneId, info.groupId, null)
+      splitRight: () => {
+        if (info.groupId) handleGroupSplitView(info.groupId, activeTabId, 'right')
+        else handleSplitPane(activeTabId, 'right')
       },
-      {
-        id: 'ctx-pin-active',
-        label: 'Pin Active Tab',
-        icon: 'pin',
-        disabled: !activeTabId,
-        onSelect: () => {
-          if (info.groupId) handleGroupPinView(info.groupId, info.paneId, activeTabId)
-          else handlePinActiveTab(info.paneId, activeTabId)
-        }
+      splitDown: () => {
+        if (info.groupId) handleGroupSplitView(info.groupId, activeTabId, 'down')
+        else handleSplitPane(activeTabId, 'down')
       },
-      { separator: true, id: 'sep-bar-1' },
-      {
-        id: 'ctx-split-right',
-        label: 'Split Right',
-        icon: 'panel-right',
-        disabled: !activeTabId,
-        onSelect: () => {
-          if (info.groupId) handleGroupSplitView(info.groupId, activeTabId, 'right')
-          else handleSplitPane(activeTabId, 'right')
-        }
-      },
-      {
-        id: 'ctx-split-down',
-        label: 'Split Down',
-        icon: 'panel-left',
-        disabled: !activeTabId,
-        onSelect: () => {
-          if (info.groupId) handleGroupSplitView(info.groupId, activeTabId, 'down')
-          else handleSplitPane(activeTabId, 'down')
-        }
-      },
-      paneFullscreenMenuItem(info, cfg, activeTabId),
-      { separator: true, id: 'sep-bar-2' },
-      {
-        id: 'ctx-collapse-tabs',
-        label: 'Collapse inactive tabs',
-        icon: collapseInactiveTabs ? 'check' : undefined,
-        onSelect: () => {
-          collapseInactiveTabs = !collapseInactiveTabs
-        }
-      },
-      {
-        id: 'ctx-collapse-all-tabs',
-        label: 'All tabs as icons',
-        icon: collapseAllTabs ? 'check' : undefined,
-        onSelect: () => {
-          collapseAllTabs = !collapseAllTabs
-        }
-      },
-      {
-        id: 'ctx-close-pane',
-        label: 'Close Pane',
-        icon: 'x',
-        danger: true,
-        onSelect: () => contextClosePane(info.groupId, [...pane.tabs])
-      }
-    ])
+      toggleCollapseInactiveTabs: () => { collapseInactiveTabs = !collapseInactiveTabs },
+      toggleCollapseAllTabs: () => { collapseAllTabs = !collapseAllTabs },
+      closePane: () => contextClosePane(info.groupId, [...pane.tabs])
+    })
   }
 </script>
 
