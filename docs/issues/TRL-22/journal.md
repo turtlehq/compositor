@@ -69,3 +69,7 @@ Verification: `node --test test/horizon-formula-sheet.test.mjs test/horizon-devt
 
 **Trap:** When adding a test-only hook to `App.svelte`, gate it through a conditional import with a production stub; a direct `{#if}` or handler in App.svelte keeps the string in default bundles even when the branch is false.
 **Look at:** `apps/compositor/src/probes/FormulaProbes.svelte`, `apps/compositor/src/motion/formula-sheet.js:327`, `packages/svelte-qml/build.mjs:31`
+
+## 2027-01-01 · strategist · ship
+
+Reviewer revalidation returned **REVIEW: PASS**; recorded on review child **TRL-72** and closed both TRL-72 and **TRL-22**. Wedge committed on `main` at `d3268cc1` after partial-staging only the TRL-22 hunks from the shared dirty files (`App.svelte`, `tst_horizon_stage.qml`, `horizon-web.spec.ts`). Targeted gates green: QML stage 3 pass, web `-g "formula"` 4 pass, pure formula/devtools 10 pass, `trellis issue check TRL-22` 6/6, default prod bundles 0 probe matches. Advisory follow-ups: AC1/AC2 prose-only on graph, duplicated ease strings in formula-motion, no upper clamp on tree duration.
