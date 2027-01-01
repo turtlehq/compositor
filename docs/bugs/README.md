@@ -4,6 +4,7 @@ One file per fixed bug, so agents can learn from each other's mistakes. **Skim t
 
 | Date       | Bug                                                                     | Lesson                                                           |
 | ---------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 2027-01-01 | [Hot reload drops `Window.activeFocusItem`, disabling shortcuts](2027-01-01-hot-reload-drops-keyboard-focus.md) | Teardown clears `activeFocusItem` to `null`; call `giveFocus(listener)` on mount in `followFocus` when `!listener.focused` |
 | 2027-01-01 | [`tw.js` numeric `var(--x)` swallowed `border-[var(--*)]` colors](2027-01-01-tw-numeric-var-swallowed-border-color.md) | Don't include ambiguous `border-*` prefixes in numeric-only `var(--x)` rewrites; `border-[var(--*)]` is a color utility |
 | 2027-01-01 | [Reload resets `seq` and mints duplicate tab keys](2027-01-01-reload-seq-duplicate-tab-key.md) | Seed ID counters from persisted snapshots; reject duplicate IDs on validate and dedupe on load |
 | 2027-01-01 | [Tab pill desync + pin glass](2027-01-01-tab-pill-scroll-and-pin-glass.md) | Pill from layout minus scroll; frosted overlays need blurred wallpaper + tint, not backdrop-blur alone on Qt |

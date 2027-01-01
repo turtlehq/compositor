@@ -264,6 +264,10 @@ export function followFocus(root, stage) {
 		showRing();
 	}, { capture: true });
 	setKeysFollowFocus(true);
+	// After a hot reload, teardown clears Window.activeFocusItem to null so no stale
+	// QML pointer survives. Re-claim active focus on the new listener when nothing else
+	// holds focus so window keyboard shortcuts keep working immediately after reload.
+	if (!listener.focused) giveFocus(listener);
 	follow();
 
 	return () => {
