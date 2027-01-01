@@ -2176,6 +2176,58 @@ test('entity.open binds a URI-backed tab in ViewCard, entity.resolve finds it, a
 	expect(errors).toEqual([]);
 });
 
+test.describe('view projection', () => {
+	test('prose, terminal, and browser wells render in ViewCard', async ({ page }) => {
+		const errors: string[] = [];
+		page.on('pageerror', (error) => errors.push(error.message));
+		page.on('console', (message) => {
+			if (message.type() === 'error') errors.push(message.text());
+		});
+
+		const run = (args: Record<string, unknown>) =>
+			page.evaluate((a) => {
+				return (
+					window as unknown as {
+						horizonStageCommands: {
+							runStageCommand: (p: {
+								command: string;
+								args?: Record<string, unknown>;
+							}) => { ok: boolean; data?: { viewId: string } };
+						};
+					}
+				).horizonStageCommands.runStageCommand({ command: 'entity.open', args: a });
+			}, args);
+
+		const prose = await run({ uri: 'file://DESIGN.md', title: 'Design' });
+		expect(prose.ok).toBe(true);
+		const proseId = prose.data?.viewId ?? '';
+		const proseCard = at(page, `view-card-${proseId}`);
+		await expect(proseCard.locator('[data-name="view-prose"]')).toBeVisible();
+		await expect(proseCard.locator('[data-name="view-prose"]')).toContainText('design contract', {
+			ignoreCase: true
+		});
+
+		const term = await run({ uri: 'terminal://demo', title: 'Shell' });
+		expect(term.ok).toBe(true);
+		const termId = term.data?.viewId ?? '';
+		const termCard = at(page, `view-card-${termId}`);
+		await expect(termCard.locator('[data-name="view-terminal"]')).toBeVisible();
+		await expect(termCard.locator('[data-name="view-terminal"]')).toContainText('desk.applyRecipe');
+
+		const browser = await run({ uri: 'https://example.com', title: 'Example' });
+		expect(browser.ok).toBe(true);
+		const browserId = browser.data?.viewId ?? '';
+		const browserCard = at(page, `view-card-${browserId}`);
+		await expect(browserCard.locator('[data-name="view-browser"]')).toBeVisible();
+		await expect(browserCard.locator('[data-name="view-browser"] iframe')).toHaveAttribute(
+			'src',
+			'https://example.com'
+		);
+
+		expect(errors).toEqual([]);
+	});
+});
+
 test('mention input and pane location bar render portal popups and open entities via keyboard', async ({
 	page
 }) => {

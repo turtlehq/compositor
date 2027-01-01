@@ -4,6 +4,7 @@
 import { resolveKeymap, validateShortcutOverrides } from '../model/keymap.js'
 import { validateStageSnapshot } from '../model/stage-store.js'
 import { parseEntityUri } from '../model/entity-resolver.js'
+import { isBindableViewUri, resolveViewProjection } from '../model/view-projection.js'
 import { compileDeskRecipe, DESK_RECIPE_PRESETS } from '../layout/desk-recipes.js'
 import { applySettingsObject, snapshotFullSettings } from '../settings/settings-json.js'
 import {
@@ -1096,26 +1097,35 @@ export function createStageCommandBus(host) {
           return okResult(result, meta)
         }
         case 'entity.open': {
-          const parsed = parseEntityUri(args.uri)
-          if (!parsed.ok) {
-            return errResult('invalidUri', parsed.error, { uri: args.uri }, meta)
+          const rawUri = typeof args.uri === 'string' ? args.uri.trim() : ''
+          const parsed = parseEntityUri(rawUri)
+          let boundUri = rawUri
+          let titleFallback = rawUri
+          if (parsed.ok) {
+            boundUri = parsed.uri
+            titleFallback = parsed.id
+          } else if (!isBindableViewUri(rawUri)) {
+            return errResult('invalidUri', parsed.error, { uri: rawUri }, meta)
+          } else {
+            const proj = resolveViewProjection(rawUri, {})
+            titleFallback = proj.uri || rawUri
           }
           const action = args.action ?? 'open'
-          const title = typeof args.title === 'string' && args.title.trim() ? args.title.trim() : parsed.id
+          const title = typeof args.title === 'string' && args.title.trim() ? args.title.trim() : titleFallback
           const icon = typeof args.icon === 'string' && args.icon.trim() ? args.icon.trim() : undefined
           if (dryRun) {
-            return okResult({ dryRun: true, uri: parsed.uri, title, icon: icon ?? null, action }, meta)
+            return okResult({ dryRun: true, uri: boundUri, title, icon: icon ?? null, action }, meta)
           }
           if (typeof host.openEntity !== 'function') {
-            return errResult('notAvailable', 'Entity host handler is not available', { uri: parsed.uri }, meta)
+            return errResult('notAvailable', 'Entity host handler is not available', { uri: boundUri }, meta)
           }
-          const opened = host.openEntity({ uri: parsed.uri, title, icon, action })
+          const opened = host.openEntity({ uri: boundUri, title, icon, action })
           if (opened && opened.ok === false) {
-            return errResult('applyFailed', opened.error || 'Failed to open entity', { uri: parsed.uri }, meta)
+            return errResult('applyFailed', opened.error || 'Failed to open entity', { uri: boundUri }, meta)
           }
           return commitOk({
             opened: true,
-            uri: parsed.uri,
+            uri: boundUri,
             title,
             action,
             viewId: opened && opened.viewId ? opened.viewId : null,

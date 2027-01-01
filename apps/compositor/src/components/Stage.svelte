@@ -3492,6 +3492,7 @@
             {viewId}
             title={resolveViewTitle(viewTitles, viewId)}
             uri={viewUris[viewId] ?? ''}
+            icon={resolveViewIcon(viewIcons, viewId)}
             labelW={isNestedLeaf ? nested.labelW : owner ? owner.pane.w : rect.w}
             labelH={isNestedLeaf ? nested.labelH : owner ? owner.pane.h : rect.h}
             frameW={rect.w}

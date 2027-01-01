@@ -1,11 +1,15 @@
 <script>
   // Module-level mount counter per viewId so every remount is observable in Qt tests.
+  import { resolveViewProjection } from '../model/view-projection.js'
+  import ViewProjectionHost from './view/ViewProjectionHost.svelte'
+
   const mountCounts = new Map()
 
   let {
     viewId,
     title,
     uri = '',
+    icon = 'file',
     value = '',
     labelW = 0,
     labelH = 0,
@@ -30,31 +34,34 @@
     }
   })
 
-  // A view host is transparent: the pane's L3 well shows through (mockup .view-host).
+  const proj = $derived(resolveViewProjection(uri, { icon }))
+  const showHarness = $derived(proj.kind === 'harness')
 </script>
 
 <box
   class="relative flex flex-col w-full h-full overflow-hidden"
   objectName={`view-card-${viewId}`}>
-  <!-- Nested views sit in the outer stage view layer; this catcher forwards hover/click
-       to their owning group pane without blocking inner controls. -->
   {#if onActivate}
-    <box class="absolute inset-0" onpointerdown={onActivate} onpointerenter={onActivate} />
+    <box class="absolute inset-0 z-[1]" onpointerdown={onActivate} onpointerenter={onActivate} />
   {/if}
-  <!-- Centered pane-size label (mockup .view-size). Positioned explicitly: anchors.fill
-       children are skipped by the flex layout engine, so they would never center. -->
-  <box
-    class="absolute flex flex-col items-center justify-center gap-[2px] pointer-events-none"
-    x={0}
-    y={0}
-    width={frameW}
-    height={frameH}>
-    <text class="text-[13px] font-medium text-[var(--hl-muted)]">{`${Math.round(labelW)} × ${Math.round(labelH)}`}</text>
-    <text class="text-[11px] font-medium text-[var(--hl-muted)] opacity-80">{`depth ${depth}`}</text>
-  </box>
 
-  <!-- Harness chrome: view title + mount counter (split actions live in the ⋯ menu). -->
-  <box class="absolute left-3 right-3 top-3 z-10 flex flex-row items-center gap-2 min-w-0">
+  {#if !showHarness}
+    <ViewProjectionHost {uri} {icon} />
+  {/if}
+
+  {#if showHarness}
+    <box
+      class="absolute flex flex-col items-center justify-center gap-[2px] pointer-events-none"
+      x={0}
+      y={0}
+      width={frameW}
+      height={frameH}>
+      <text class="text-[13px] font-medium text-[var(--hl-muted)]">{`${Math.round(labelW)} × ${Math.round(labelH)}`}</text>
+      <text class="text-[11px] font-medium text-[var(--hl-muted)] opacity-80">{`depth ${depth}`}</text>
+    </box>
+  {/if}
+
+  <box class="absolute left-3 right-3 top-3 z-10 flex flex-row items-center gap-2 min-w-0 pointer-events-none">
     <text class="text-xs font-semibold text-[var(--hl-fg)]" objectName={`view-title-${viewId}`}>{title}</text>
     <text class="text-[11px] text-[var(--hl-muted)]" objectName={`mount-${viewId}`}>{`m:${mounts}`}</text>
     {#if uri}

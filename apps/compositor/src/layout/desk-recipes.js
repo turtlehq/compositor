@@ -14,7 +14,7 @@ const DEFAULT_PANES = {
   coding: [
     { title: 'Files', icon: 'folder' },
     { title: 'Editor', icon: 'code', tabs: [{ title: 'Editor', icon: 'code' }, { title: 'Diff', icon: 'file' }] },
-    { title: 'Terminal', icon: 'terminal' }
+    { title: 'Terminal', icon: 'terminal', uri: 'terminal://workspace' }
   ],
   'tri-column': [
     { title: 'Left', icon: 'folder' },

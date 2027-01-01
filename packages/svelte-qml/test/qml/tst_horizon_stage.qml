@@ -265,6 +265,12 @@ Item {
             compare(errs, 0, "unexpected svelte-qml runtime errors:\n" + msgs)
         }
 
+        function test_viewProjectionTerminalWell() {
+            click("tab-v-bot")
+            tryVerify(() => find("view-terminal") !== null, 800, "view-terminal visible for Logs tab")
+            verify(textIn(find("view-terminal")).indexOf("workspace") !== -1, "terminal fixture renders")
+        }
+
         function test_mountsSurviveTabsSplitMoveAndClose() {
             compare(find("mount-v-main").text, "m:1")
             compare(find("mount-v-notes").text, "m:1")
