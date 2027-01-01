@@ -62,7 +62,7 @@
       class="flex flex-row items-center h-5 px-1.5 rounded border border-[var(--hl-border-subtle)] bg-[var(--hl-layer3muted)]">
       <text class="text-[10px] font-mono text-[var(--hl-muted)]">
         {trellisStatus.connected
-          ? `Trellis: ${trellisStatus.profile}${trellisStatus.lane ? ` (${trellisStatus.lane})` : ''}`
+          ? `Trellis: ${trellisStatus.profile}${trellisStatus.lane ? ` (${trellisStatus.lane})` : ''}${trellisStatus.transport && trellisStatus.transport !== 'manual' && trellisStatus.transport !== 'offline' ? ` · ${trellisStatus.transport}` : ''}`
           : 'Trellis: local'}
       </text>
     </box>

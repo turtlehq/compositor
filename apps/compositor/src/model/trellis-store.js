@@ -5,6 +5,7 @@
 // QV4-safe: no .at(), .findLast(), .flatMap(), .toSorted(), .toReversed(), .toSpliced(), structuredClone().
 import { getStorage, httpRequest } from '#platform'
 import { createLocalStageStore } from './stage-store.js'
+import { createTrellisStreamManager } from './trellis-stream.js'
 
 export const TRELLIS_CONFIG_KEY = 'horizon-trellis-config:v1'
 
@@ -57,6 +58,12 @@ function isPlainObject(v) {
   return Boolean(v && typeof v === 'object' && !Array.isArray(v))
 }
 
+function normalizeStreamMode(raw) {
+  if (raw === true || raw === '1' || raw === 'sse') return 'sse'
+  if (raw === 'ws') return 'ws'
+  return 'off'
+}
+
 function normalizeConfig(raw) {
   if (!isPlainObject(raw)) return null
   const url = parseTrellisUrl(raw.url)
@@ -68,6 +75,9 @@ function normalizeConfig(raw) {
   if (typeof raw.apiKey === 'string' && raw.apiKey.trim()) cfg.apiKey = raw.apiKey.trim()
   if (typeof raw.lane === 'string' && raw.lane.trim()) cfg.lane = raw.lane.trim()
   if (Number.isFinite(raw.pollMs) && raw.pollMs > 0) cfg.pollMs = Math.round(raw.pollMs)
+  const stream = normalizeStreamMode(raw.stream)
+  if (stream !== 'off') cfg.stream = stream
+  if (typeof raw.streamUrl === 'string' && raw.streamUrl.trim()) cfg.streamUrl = raw.streamUrl.trim()
   return cfg
 }
 
@@ -102,7 +112,9 @@ export function resolveTrellisConfig(opts = {}) {
       apiKey: readArgValue(args, '--trellis-key') ?? undefined,
       lane: readArgValue(args, '--trellis-lane') ?? undefined,
       profile: readArgValue(args, '--trellis-profile') ?? 'default',
-      pollMs: Number.isFinite(pollRaw) && pollRaw > 0 ? pollRaw : undefined
+      pollMs: Number.isFinite(pollRaw) && pollRaw > 0 ? pollRaw : undefined,
+      stream: readArgValue(args, '--trellis-stream') ?? undefined,
+      streamUrl: readArgValue(args, '--trellis-stream-url') ?? undefined
     })
     if (norm) return norm
   }
@@ -115,7 +127,9 @@ export function resolveTrellisConfig(opts = {}) {
       apiKey: params.trellisKey || undefined,
       lane: params.trellisLane || undefined,
       profile: params.trellisProfile || 'default',
-      pollMs: Number.isFinite(pollRaw) && pollRaw > 0 ? pollRaw : undefined
+      pollMs: Number.isFinite(pollRaw) && pollRaw > 0 ? pollRaw : undefined,
+      stream: params.trellisStream || undefined,
+      streamUrl: params.trellisStreamUrl || undefined
     })
     if (norm) return norm
   }
@@ -317,11 +331,26 @@ export function createTrellisStageStore(opts = {}) {
   const statusListeners = new Set()
   const setIntervalFn = opts.setInterval ?? globalThis.setInterval
   const clearIntervalFn = opts.clearInterval ?? globalThis.clearInterval
+  const setTimeoutFn = opts.setTimeout ?? globalThis.setTimeout
+  const clearTimeoutFn = opts.clearTimeout ?? globalThis.clearTimeout
+  const clientId =
+    typeof opts.clientId === 'string' && opts.clientId.trim()
+      ? opts.clientId.trim()
+      : `horizon-${Math.random().toString(36).slice(2, 10)}`
+  const streamDebounceMs =
+    Number.isFinite(opts.streamDebounceMs) && opts.streamDebounceMs >= 0 ? opts.streamDebounceMs : 40
+  const fallbackPollMs =
+    Number.isFinite(opts.fallbackPollMs) && opts.fallbackPollMs > 0 ? opts.fallbackPollMs : 5000
 
   let client = null
   let config = null
   let ids = horizonEntityIds('default')
   let pollTimer = null
+  let streamManager = null
+  let streamPullTimer = null
+  let transport = 'offline'
+  let streamMode = null
+  let reconnectAttempt = 0
   let lastSyncAt = null
   let lastError = null
   let pendingWrites = 0
@@ -362,6 +391,10 @@ export function createTrellisStageStore(opts = {}) {
       url: config ? config.url : null,
       profile: ids.profile,
       lane: config && config.lane ? config.lane : null,
+      transport,
+      streamMode,
+      reconnectAttempt,
+      clientId,
       lastSyncAt,
       lastError,
       pendingWrites,
@@ -372,6 +405,61 @@ export function createTrellisStageStore(opts = {}) {
         deskPrefix: `horizon:desk:${ids.profile}:`
       }
     }
+  }
+
+  function isHorizonEntityId(entityId) {
+    if (typeof entityId !== 'string' || !entityId) return false
+    return (
+      entityId === ids.settings ||
+      entityId === ids.formulaSheet ||
+      entityId === ids.stage ||
+      entityId.indexOf(`horizon:desk:${ids.profile}:`) === 0
+    )
+  }
+
+  function isRelevantEntityEvent(evt) {
+    if (!evt) return false
+    const data = isPlainObject(evt.data) ? evt.data : isPlainObject(evt) ? evt : null
+    const evtClientId = (data && data.clientId) || evt.clientId || null
+    if (evtClientId && evtClientId === clientId) return false
+    const entityId = (data && (data.entityId || data.id)) || evt.entityId || evt.id || null
+    if (typeof entityId === 'string' && entityId) {
+      return isHorizonEntityId(entityId)
+    }
+    if (data && isPlainObject(data.entities)) {
+      const keys = Object.keys(data.entities)
+      for (let i = 0; i < keys.length; i++) {
+        if (isHorizonEntityId(keys[i])) return true
+      }
+      return false
+    }
+    return true
+  }
+
+  function stopStream() {
+    if (streamPullTimer !== null) {
+      clearTimeoutFn(streamPullTimer)
+      streamPullTimer = null
+    }
+    if (streamManager) {
+      streamManager.stop()
+      streamManager = null
+    }
+    streamMode = null
+    reconnectAttempt = 0
+  }
+
+  function scheduleStreamPull() {
+    if (!client) return
+    if (streamDebounceMs === 0) {
+      void pull()
+      return
+    }
+    if (streamPullTimer !== null) clearTimeoutFn(streamPullTimer)
+    streamPullTimer = setTimeoutFn(() => {
+      streamPullTimer = null
+      if (client) void pull()
+    }, streamDebounceMs)
   }
 
   function stopPolling() {
@@ -388,13 +476,17 @@ export function createTrellisStageStore(opts = {}) {
     pollTimer = setIntervalFn(() => {
       if (client) void pull()
     }, interval)
+    if (!streamManager) transport = 'polling'
+    emitStatus()
     return true
   }
 
   function disconnect() {
+    stopStream()
     stopPolling()
     client = null
     config = null
+    transport = 'offline'
     lastError = null
     pendingWrites = 0
     lastPulledHashes = { settings: '', formulas: '', stage: '' }
@@ -410,6 +502,7 @@ export function createTrellisStageStore(opts = {}) {
       const msg = `Invalid Trellis Hub URL: ${String(rawCfg && rawCfg.url)}`
       return { ok: false, error: msg, status: getStatus() }
     }
+    stopStream()
     stopPolling()
     config = norm
     ids = horizonEntityIds(norm.profile)
@@ -419,10 +512,48 @@ export function createTrellisStageStore(opts = {}) {
       lane: norm.lane,
       request
     })
+    transport = 'manual'
     lastError = null
     lastPulledHashes = { settings: '', formulas: '', stage: '' }
     if (connectOpts.persist !== false) saveTrellisConfig(norm, storage)
-    if (norm.pollMs) startPolling(norm.pollMs)
+    if (norm.stream === 'sse' || norm.stream === 'ws') {
+      streamMode = norm.stream
+      const streamHeaders = {}
+      if (norm.apiKey) streamHeaders.authorization = `Bearer ${norm.apiKey}`
+      if (norm.lane) streamHeaders['x-trellis-lane'] = norm.lane
+      const targetUrl = norm.streamUrl || (norm.stream === 'ws' ? norm.url : `${norm.url}/events`)
+      streamManager = createTrellisStreamManager({
+        mode: norm.stream,
+        url: targetUrl,
+        headers: streamHeaders,
+        peerId: clientId,
+        initialBackoffMs: opts.initialBackoffMs,
+        maxBackoffMs: opts.maxBackoffMs,
+        setTimeoutFn,
+        clearTimeoutFn,
+        transportFactory: opts.streamTransportFactory,
+        fetchImpl: opts.fetchImpl,
+        readEventsImpl: opts.readEventsImpl,
+        WebSocketImpl: opts.WebSocketImpl,
+        onEvent: (evt) => {
+          if (isRelevantEntityEvent(evt)) scheduleStreamPull()
+        },
+        onStateChange: (st) => {
+          transport = st.transport
+          reconnectAttempt = st.attempt
+          emitStatus()
+        },
+        onUnsupported: () => {
+          streamManager = null
+          streamMode = null
+          transport = 'polling'
+          startPolling(norm.pollMs || fallbackPollMs)
+        }
+      })
+      streamManager.start()
+    } else if (norm.pollMs) {
+      startPolling(norm.pollMs)
+    }
     emitStatus()
     return { ok: true, status: getStatus() }
   }
@@ -473,6 +604,7 @@ export function createTrellisStageStore(opts = {}) {
         motionTier: state.motionTier ?? 'full',
         collapseInactiveTabs: state.collapseInactiveTabs !== undefined ? Boolean(state.collapseInactiveTabs) : true,
         collapseAllTabs: Boolean(state.collapseAllTabs),
+        clientId,
         updatedAt: Date.now()
       }
       const stageRes = await client.upsertEntity({
@@ -518,6 +650,7 @@ export function createTrellisStageStore(opts = {}) {
         attrs: {
           version: 1,
           settings: settingsObj,
+          clientId,
           updatedAt: Date.now()
         }
       })
@@ -559,6 +692,7 @@ export function createTrellisStageStore(opts = {}) {
           dialect: 'kernel-fn',
           revision,
           overrides: isPlainObject(overridesMap) ? overridesMap : {},
+          clientId,
           updatedAt: Date.now()
         }
       })
@@ -625,7 +759,7 @@ export function createTrellisStageStore(opts = {}) {
       const keys = Object.keys(payload)
       for (let i = 0; i < keys.length; i++) {
         const k = keys[i]
-        if (k === 'version' || k === 'updatedAt') continue
+        if (k === 'version' || k === 'updatedAt' || k === 'clientId') continue
         cleaned[k] = payload[k]
       }
       if (typeof opts.validateSettings === 'function') {

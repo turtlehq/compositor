@@ -1771,6 +1771,79 @@ test('Trellis Hub sync applies valid remote settings and surfaces Problems for i
 	expect(errors).toEqual([]);
 });
 
+test('Trellis SSE stream pushes remote settings live into the browser target', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') {
+			const text = message.text();
+			if (text.includes('404 (Not Found)')) return;
+			errors.push(text);
+		}
+	});
+
+	let settingsMaterial = 'glass';
+	await page.route('http://127.0.0.1:49998/**', (route) => {
+		const url = route.request().url();
+		if (url.endsWith('/events')) {
+			settingsMaterial = 'solid';
+			return route.fulfill({
+				status: 200,
+				contentType: 'text/event-stream',
+				body: 'event: entity\ndata: {"entityId":"horizon:settings:default","clientId":"agent:remote"}\n\n'
+			});
+		}
+		if (url.includes('horizon%3Asettings%3Adefault')) {
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					id: 'horizon:settings:default',
+					type: 'HorizonSettings',
+					settings: { material: settingsMaterial }
+				})
+			});
+		}
+		return route.fulfill({
+			status: 404,
+			contentType: 'application/json',
+			body: JSON.stringify({ error: 'Not found' })
+		});
+	});
+
+	const conn = await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: {
+					runStageCommand: (p: { command: string; args?: Record<string, unknown> }) => { ok: boolean };
+				};
+			}
+		).horizonStageCommands.runStageCommand({
+			command: 'trellis.connect',
+			args: { url: 'http://127.0.0.1:49998', stream: 'sse' }
+		})
+	);
+	expect(conn.ok).toBe(true);
+
+	await page.waitForFunction(() => {
+		const snap = (
+			window as unknown as {
+				horizonStageCommands: { stageSnapshot: () => { settings: { material: string } } };
+			}
+		).horizonStageCommands.stageSnapshot();
+		return snap.settings.material === 'solid';
+	});
+
+	await page.evaluate(() =>
+		(
+			window as unknown as {
+				horizonStageCommands: { runStageCommand: (p: { command: string }) => { ok: boolean } };
+			}
+		).horizonStageCommands.runStageCommand({ command: 'trellis.disconnect' })
+	);
+	expect(errors).toEqual([]);
+});
+
 test('adding a new tab after reload keeps unique ids without duplicate-key errors', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));

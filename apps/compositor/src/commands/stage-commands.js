@@ -505,7 +505,9 @@ export const STAGE_COMMAND_DESCRIPTORS = [
       apiKey: { type: 'string', required: false },
       lane: { type: 'string', required: false },
       profile: { type: 'string', required: false },
-      pollMs: { type: 'number', required: false }
+      pollMs: { type: 'number', required: false },
+      stream: { type: 'enum', values: ['off', 'sse', 'ws'], required: false },
+      streamUrl: { type: 'string', required: false }
     },
     mutating: true,
     dryRun: true,
@@ -1309,7 +1311,9 @@ export function createStageCommandBus(host) {
             apiKey: args.apiKey,
             lane: args.lane,
             profile: args.profile,
-            pollMs: args.pollMs
+            pollMs: args.pollMs,
+            stream: args.stream,
+            streamUrl: args.streamUrl
           })
           if (!conn.ok) {
             return errResult('invalidArgs', conn.error || 'Failed to connect Trellis Hub', { url: args.url }, meta)

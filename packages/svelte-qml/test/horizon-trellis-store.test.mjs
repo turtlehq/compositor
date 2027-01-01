@@ -15,6 +15,10 @@ import {
   saveTrellisConfig,
   clearTrellisConfig
 } from '../../../apps/compositor/src/model/trellis-store.js'
+import {
+  createTrellisStreamManager,
+  createWebSocketStreamTransport
+} from '../../../apps/compositor/src/model/trellis-stream.js'
 import { applySettingsObject } from '../../../apps/compositor/src/settings/settings-json.js'
 import { createStageCommandBus } from '../../../apps/compositor/src/commands/stage-commands.js'
 import { handle, tools } from '../devtools/mcp.mjs'
@@ -34,7 +38,9 @@ function memStorage() {
 function startMockHub() {
   const entities = new Map()
   const seenHeaders = []
+  const sseClients = new Set()
   let formatMode = 'flat' // 'flat' | 'data' | 'attributes' | 'facts'
+  let eventsSupported = true
 
   const formatEntity = (ent) => {
     if (formatMode === 'data') return { data: { id: ent.id, type: ent.type, ...ent.attrs } }
@@ -48,11 +54,29 @@ function startMockHub() {
 
   const server = http.createServer((req, res) => {
     seenHeaders.push({ method: req.method, url: req.url, headers: { ...req.headers } })
+    const urlObj = new URL(req.url, 'http://127.0.0.1')
+
+    if (urlObj.pathname === '/events' && req.method === 'GET') {
+      if (!eventsSupported) {
+        res.writeHead(404, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: 'Events stream not enabled' }))
+        return
+      }
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-cache',
+        connection: 'keep-alive'
+      })
+      res.write(': connected\n\n')
+      sseClients.add(res)
+      req.on('close', () => sseClients.delete(res))
+      return
+    }
+
     const chunks = []
     req.on('data', (c) => chunks.push(c))
     req.on('end', () => {
       const bodyText = Buffer.concat(chunks).toString('utf8')
-      const urlObj = new URL(req.url, 'http://127.0.0.1')
       const sendJson = (status, payload) => {
         res.writeHead(status, { 'content-type': 'application/json' })
         res.end(JSON.stringify(payload))
@@ -109,8 +133,23 @@ function startMockHub() {
         url: `http://127.0.0.1:${addr.port}`,
         entities,
         seenHeaders,
+        sseClients,
         setFormatMode: (m) => { formatMode = m },
-        close: () => new Promise((r) => server.close(r))
+        setEventsSupported: (v) => { eventsSupported = Boolean(v) },
+        broadcast: (eventName, payload) => {
+          const msg = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`
+          for (const client of sseClients) client.write(msg)
+        },
+        dropStreams: () => {
+          for (const client of sseClients) client.end()
+          sseClients.clear()
+        },
+        close: () =>
+          new Promise((r) => {
+            for (const client of sseClients) client.end()
+            sseClients.clear()
+            server.close(r)
+          })
       })
     })
   })
@@ -436,4 +475,186 @@ test('StageCommands wires problems.* and trellis.* commands plus MCP trellisSync
   } finally {
     await hub.close()
   }
+})
+
+async function waitFor(pred, timeoutMs = 1500) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (pred()) return
+    await new Promise((r) => setTimeout(r, 15))
+  }
+  assert.fail('Timed out waiting for condition')
+}
+
+test('SSE stream delivers remote updates live, suppresses self-echoes, and falls back on 404', async () => {
+  const hub = await startMockHub()
+  try {
+    const storage = memStorage()
+    const problems = createProblemsStore()
+    const localStore = createLocalStageStore({ storage })
+    let settings = {
+      workspaceName: 'Workspace 1',
+      workspaceIcon: 'layers',
+      material: 'glass',
+      rim: 'hairline',
+      motionTier: 'full',
+      collapseInactiveTabs: true,
+      tabH: 24,
+      shortcutOverrides: {}
+    }
+    let pullCount = 0
+
+    const store = createTrellisStageStore({
+      localStore,
+      storage,
+      request: async (reqOpts) => {
+        if (reqOpts.method === 'GET' && String(reqOpts.url).includes('horizon%3Asettings%3Adefault')) {
+          pullCount += 1
+        }
+        return webHttpRequest(reqOpts)
+      },
+      problems,
+      clientId: 'horizon-self-1',
+      streamDebounceMs: 10,
+      fallbackPollMs: 60000,
+      validateSettings: (raw) => applySettingsObject(raw, settings, { iconChoices: ICONS, strict: true }),
+      validateFormula: (path, expr) =>
+        String(expr).includes('unknown')
+          ? { ok: false, errors: [{ path, expression: expr, error: 'unknown fn' }] }
+          : { ok: true, path, expression: expr },
+      validateSnapshot: (c) => validateStageSnapshot(c, { computeLayoutRects, metrics: METRICS }),
+      onRemoteSettings: (next) => { settings = { ...settings, ...next } }
+    })
+
+    assert.equal(store.connect({ url: hub.url, stream: 'sse' }, { persist: false }).ok, true)
+    await waitFor(() => store.getStatus().transport === 'stream')
+    assert.equal(store.getStatus().streamMode, 'sse')
+
+    // Self-echo and unrelated entity events must NOT trigger pulls
+    const pullsBefore = pullCount
+    hub.broadcast('entity', { entityId: 'horizon:settings:default', clientId: 'horizon-self-1' })
+    hub.broadcast('entity', { entityId: 'music:track:42', clientId: 'agent:other' })
+    await new Promise((r) => setTimeout(r, 60))
+    assert.equal(pullCount, pullsBefore, 'self-echo and unrelated entity ignored')
+
+    // Remote agent updates settings + corrupt formula -> SSE triggers validated pull
+    hub.entities.set('horizon:settings:default', {
+      id: 'horizon:settings:default',
+      type: 'HorizonSettings',
+      attrs: { settings: { material: 'solid', tabH: 30 }, clientId: 'agent:remote' }
+    })
+    hub.entities.set('horizon:formula-sheet:default', {
+      id: 'horizon:formula-sheet:default',
+      type: 'HorizonFormulaSheet',
+      attrs: { overrides: { 'curves.snappy': '$unknown($t)' }, clientId: 'agent:remote' }
+    })
+    hub.broadcast('entity', { entityId: 'horizon:settings:default', clientId: 'agent:remote' })
+    await waitFor(() => settings.material === 'solid' && problems.count() > 0)
+    assert.equal(settings.tabH, 30)
+    assert.ok(problems.list().some((p) => p.entityId === 'horizon:formula-sheet:default'))
+
+    store.disconnect()
+    assert.equal(store.getStatus().transport, 'offline')
+
+    // 404 on /events cleanly transitions to polling without error problems
+    problems.clearAll()
+    hub.setEventsSupported(false)
+    assert.equal(store.connect({ url: hub.url, stream: 'sse' }, { persist: false }).ok, true)
+    await waitFor(() => store.getStatus().transport === 'polling')
+    assert.equal(problems.count(), 0)
+    store.disconnect()
+  } finally {
+    await hub.close()
+  }
+})
+
+test('createTrellisStreamManager uses exponential backoff and resets attempt on reconnect', () => {
+  const scheduled = []
+  let handlers = null
+  const states = []
+
+  const mgr = createTrellisStreamManager({
+    mode: 'sse',
+    url: 'http://127.0.0.1:4321/events',
+    initialBackoffMs: 1000,
+    maxBackoffMs: 4000,
+    setTimeoutFn: (fn, ms) => {
+      const id = scheduled.length + 1
+      scheduled.push({ id, fn, ms, cleared: false })
+      return id
+    },
+    clearTimeoutFn: (id) => {
+      const item = scheduled.find((s) => s.id === id)
+      if (item) item.cleared = true
+    },
+    transportFactory: () => ({
+      start(h) {
+        handlers = h
+        return { stop() {} }
+      }
+    }),
+    onStateChange: (s) => states.push(s)
+  })
+
+  mgr.start()
+  handlers.onClose('drop 1')
+  assert.equal(scheduled[0].ms, 1000)
+  scheduled[0].fn()
+  handlers.onClose('drop 2')
+  assert.equal(scheduled[1].ms, 2000)
+  scheduled[1].fn()
+  handlers.onClose('drop 3')
+  assert.equal(scheduled[2].ms, 4000)
+  scheduled[2].fn()
+  handlers.onClose('drop 4')
+  assert.equal(scheduled[3].ms, 4000, 'capped at maxBackoffMs')
+
+  scheduled[3].fn()
+  handlers.onOpen()
+  assert.equal(mgr.getState().transport, 'stream')
+  assert.equal(mgr.getState().attempt, 0, 'attempt reset after healthy open')
+  mgr.stop()
+  assert.equal(mgr.getState().transport, 'offline')
+})
+
+test('createWebSocketStreamTransport joins graph:live, forwards messages, and closes cleanly', () => {
+  const sent = []
+  const received = []
+  let closed = false
+  let instance = null
+
+  class FakeWebSocket {
+    constructor(url) {
+      this.url = url
+      instance = this
+    }
+    send(data) { sent.push(JSON.parse(data)) }
+    close() { closed = true }
+  }
+
+  const transport = createWebSocketStreamTransport({
+    url: 'http://127.0.0.1:4321',
+    peerId: 'horizon-test',
+    WebSocketImpl: FakeWebSocket
+  })
+
+  let opened = false
+  const handle = transport.start({
+    onOpen: () => { opened = true },
+    onEvent: (ev) => received.push(ev),
+    onClose: () => {},
+    onUnsupported: () => assert.fail('should be supported')
+  })
+
+  assert.equal(instance.url, 'ws://127.0.0.1:4321/rt')
+  instance.onopen()
+  assert.equal(opened, true)
+  assert.deepEqual(sent[0], { type: 'join', room: 'graph:live', peerId: 'horizon-test' })
+
+  instance.onmessage({ data: JSON.stringify({ type: 'entity', entityId: 'horizon:settings:default' }) })
+  assert.equal(received.length, 1)
+  assert.equal(received[0].data.entityId, 'horizon:settings:default')
+
+  handle.stop()
+  assert.equal(closed, true)
 })
