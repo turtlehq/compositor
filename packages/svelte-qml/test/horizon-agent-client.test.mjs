@@ -3,10 +3,13 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import { computeLayoutRects } from '@turtle.tech/compositor'
 import {
+  AGENT_LOG_STORAGE_KEY,
   AGENT_STORAGE_KEY,
   clearAgentUrl,
   createAgentTransport,
   createOllamaTransport,
+  OLLAMA_INTERRUPTED_NOTICE,
+  OLLAMA_MAX_RESULT_CHARS,
   OLLAMA_MAX_STEPS,
   OLLAMA_STEP_LIMIT_NOTICE,
   resolveAgentConfig,
@@ -794,6 +797,153 @@ test('createOllamaTransport returns dryRun validation failures to the model with
   assert.ok(/Unknown preset/.test(toolMsg.content))
 })
 
+test('createOllamaTransport persists turns and restores them after reload', async () => {
+  const storage = memStorage()
+  const bodies = []
+  const requestFn = async ({ url, body }) => {
+    if (url.endsWith('/api/tags')) return { ok: true, status: 200, json: { models: [{ name: 'gemma4:e2b' }] } }
+    bodies.push(JSON.parse(body))
+    return { ok: true, status: 200, json: { message: { role: 'assistant', content: `reply ${bodies.length}` } } }
+  }
+  const first = []
+  const t1 = createOllamaTransport({ stageBus: null, storage, requestFn })
+  await t1.start((ev) => first.push(ev))
+  await t1.send('first question')
+  await waitFor(() => first.some((e) => e.message && e.message.parts.some((p) => p.text === 'reply 1')))
+  const rawLog = storage.getItem(AGENT_LOG_STORAGE_KEY)
+  assert.ok(rawLog && rawLog.includes('first question'), 'log persists to storage')
+
+  const second = []
+  const t2 = createOllamaTransport({ stageBus: null, storage, requestFn })
+  await t2.start((ev) => second.push(ev))
+  const snap = second.find((e) => e.type === 'snapshot')
+  assert.ok(snap)
+  assert.deepEqual(
+    snap.messages.map((m) => [m.role, m.parts.map((p) => p.text).join('')]),
+    [['user', 'first question'], ['assistant', 'reply 1']]
+  )
+  await t2.send('second question')
+  const restored = bodies.at(-1).messages
+  assert.ok(restored.some((m) => m.role === 'user' && m.content === 'first question'))
+  assert.ok(restored.some((m) => m.role === 'assistant' && m.content === 'reply 1'))
+})
+
+test('createOllamaTransport marks an open turn interrupted on reload and closes dangling tool calls', async () => {
+  const storage = memStorage()
+  const stageBus = {
+    getRevision: () => 1,
+    getSnapshot: () => ({ activeDesk: 0, desks: [], deskNames: ['Workspace 1'], stageRevision: 1 }),
+    runCommand: (cmd, args, opts = {}) => {
+      if (opts.dryRun) return { ok: true, data: { dryRun: true, preset: args.preset, paneCount: 1, tabCount: 1 } }
+      throw new Error('must not execute during interrupted turn')
+    }
+  }
+  const requestFn = async ({ url }) => {
+    if (url.endsWith('/api/tags')) return { ok: true, status: 200, json: { models: [{ name: 'gemma4:e2b' }] } }
+    return {
+      ok: true,
+      status: 200,
+      json: {
+        message: {
+          role: 'assistant',
+          content: '',
+          tool_calls: [{ function: { name: 'desk_apply_recipe', arguments: { preset: 'coding' } } }]
+        }
+      }
+    }
+  }
+  const events1 = []
+  const t1 = createOllamaTransport({ stageBus, storage, requestFn })
+  await t1.start((ev) => events1.push(ev))
+  await t1.send('Switch layout')
+  assert.ok(events1.some((e) => e.type === 'status' && e.status === 'awaiting-input'))
+  t1.stop()
+
+  const events2 = []
+  const bodies = []
+  const requestFn2 = async ({ url, body }) => {
+    if (url.endsWith('/api/tags')) return { ok: true, status: 200, json: { models: [{ name: 'gemma4:e2b' }] } }
+    bodies.push(JSON.parse(body))
+    return { ok: true, status: 200, json: { message: { role: 'assistant', content: 'Back online.' } } }
+  }
+  const t2 = createOllamaTransport({ stageBus, storage, requestFn: requestFn2 })
+  await t2.start((ev) => events2.push(ev))
+  const snap = events2.find((e) => e.type === 'snapshot')
+  const flatParts = snap.messages.reduce((all, m) => all.concat(m.parts || []), [])
+  assert.ok(flatParts.some((p) => p.type === 'text' && p.text === OLLAMA_INTERRUPTED_NOTICE))
+  assert.ok(flatParts.some((p) => p.type === 'questionnaire' && p.status === 'denied'), 'pending approval is closed')
+  assert.ok(flatParts.some((p) => p.type === 'tool-result' && /interrupted/i.test(p.result)))
+  await t2.send('Continue')
+  const toolMsgs = bodies.at(-1).messages.filter((m) => m.role === 'tool')
+  assert.equal(toolMsgs.length, 1, 'dangling tool_call gets a matching tool reply')
+  assert.ok(/interrupted/i.test(toolMsgs[0].content))
+
+  const raw = JSON.parse(storage.getItem(AGENT_LOG_STORAGE_KEY))
+  assert.ok(raw.entries.some((e) => e.kind === 'turn-end' && e.reason === 'interrupted'))
+
+  const events3 = []
+  const t3 = createOllamaTransport({ stageBus, storage, requestFn: requestFn2 })
+  await t3.start((ev) => events3.push(ev))
+  t3.create()
+  assert.equal(storage.getItem(AGENT_LOG_STORAGE_KEY), null, 'new chat clears durable log')
+})
+
+test('createOllamaTransport bounds snapshot results and trims old tool output from outbound history', async () => {
+  const viewTitles = {}
+  for (let i = 0; i < 80; i++) viewTitles[`v-${i}`] = `View ${i} ${'x'.repeat(120)}`
+  const stageBus = {
+    getRevision: () => 1,
+    getSnapshot: () => ({
+      activeDesk: 0,
+      desks: [{ root: { tabs: [] } }],
+      deskNames: ['Workspace 1'],
+      stageRevision: 1,
+      viewTitles,
+      viewUris: {}
+    }),
+    runCommand: () => ({ ok: true, data: {} })
+  }
+  const bodies = []
+  let calls = 0
+  const requestFn = async ({ url, body }) => {
+    if (url.endsWith('/api/tags')) return { ok: true, status: 200, json: { models: [{ name: 'gemma4:e2b' }] } }
+    calls += 1
+    bodies.push(JSON.parse(body))
+    if (calls === 1) {
+      return {
+        ok: true,
+        status: 200,
+        json: {
+          message: {
+            role: 'assistant',
+            content: '',
+            tool_calls: [{ function: { name: 'stage_snapshot', arguments: {} } }]
+          }
+        }
+      }
+    }
+    return { ok: true, status: 200, json: { message: { role: 'assistant', content: 'Noted.' } } }
+  }
+  const events = []
+  const t = createOllamaTransport({ stageBus, requestFn })
+  await t.start((ev) => events.push(ev))
+  await t.send('Describe stage')
+  const toolResult = events
+    .filter((e) => e.message)
+    .flatMap((e) => e.message.parts || [])
+    .find((p) => p.type === 'tool-result')
+  assert.ok(toolResult)
+  assert.ok(toolResult.result.length <= OLLAMA_MAX_RESULT_CHARS, `bounded: ${toolResult.result.length}`)
+  assert.ok(toolResult.result.includes('viewTitlesOmitted'))
+  const payload = JSON.parse(toolResult.result)
+  assert.ok(payload.viewTitlesOmitted >= 40)
+
+  await t.send('Next')
+  await t.send('And again')
+  const latest = bodies.at(-1).messages
+  const toolMsg = latest.find((m) => m.role === 'tool')
+  assert.ok(/Earlier tool output omitted/.test(toolMsg.content), 'old large tool output is dropped from outbound history')
+})
 async function waitFor(predicate, timeoutMs = 2000) {
   const start = Date.now()
   while (Date.now() - start < timeoutMs) {

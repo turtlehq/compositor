@@ -522,6 +522,13 @@ const OLLAMA_TOOL_COMMANDS = {
 export const OLLAMA_MAX_STEPS = 6
 export const OLLAMA_STEP_LIMIT_NOTICE =
   `Stopped after ${OLLAMA_MAX_STEPS} tool steps so the turn stays bounded. Ask me to continue if you want more.`
+export const AGENT_LOG_STORAGE_KEY = 'horizon-agent-log:v1'
+export const OLLAMA_MAX_RESULT_CHARS = 6000
+export const OLLAMA_INTERRUPTED_NOTICE =
+  'The previous turn was interrupted when Horizon reloaded. Check the stage before continuing.'
+const OLLAMA_MAX_SNAPSHOT_ENTRIES = 40
+const OLLAMA_MAX_OLD_TOOL_CHARS = 400
+const OLLAMA_MAX_LOG_ENTRIES = 120
 
 function ollamaResultText(result) {
   if (typeof result === 'string') return result
@@ -530,6 +537,33 @@ function ollamaResultText(result) {
   } catch {
     return String(result)
   }
+}
+
+function clipResultText(name, raw) {
+  const text = typeof raw === 'string' ? raw : ollamaResultText(raw)
+  if (text.length <= OLLAMA_MAX_RESULT_CHARS) return text
+  const suffix = `\n[Truncated: full ${name} result was ${text.length} characters. Ask for a narrower query or call the tool again if you need more.]`
+  const room = Math.max(0, OLLAMA_MAX_RESULT_CHARS - suffix.length)
+  return text.slice(0, room) + suffix
+}
+
+const OLLAMA_MAX_VIEW_VALUE_CHARS = 80
+
+function clipViewMap(map, maxEntries = OLLAMA_MAX_SNAPSHOT_ENTRIES) {
+  const src = map && typeof map === 'object' ? map : {}
+  const keys = Object.keys(src)
+  const limit = Math.min(keys.length, Math.max(0, maxEntries))
+  const out = {}
+  for (let i = 0; i < limit; i++) {
+    const key = keys[i]
+    const val = src[key]
+    if (typeof val === 'string' && val.length > OLLAMA_MAX_VIEW_VALUE_CHARS) {
+      out[key] = val.slice(0, OLLAMA_MAX_VIEW_VALUE_CHARS) + '...'
+    } else {
+      out[key] = val
+    }
+  }
+  return { value: out, omitted: keys.length - limit }
 }
 
 function readStageRevision(stageBus) {
@@ -596,17 +630,25 @@ function executeOllamaTool(name, args, stageBus, opts = {}) {
     const desks = Array.isArray(snap.desks) ? snap.desks : []
     const active = snap.activeDesk ?? snap.activeDeskIndex ?? 0
     const deskName = (snap.deskNames && snap.deskNames[active]) || `Workspace ${active + 1}`
-    return {
-      ok: true,
-      result: JSON.stringify({
+    let limit = OLLAMA_MAX_SNAPSHOT_ENTRIES
+    let payload = null
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const titles = clipViewMap(snap.viewTitles, limit)
+      const uris = clipViewMap(snap.viewUris, limit)
+      payload = {
         workspaceCount: desks.length,
         activeDesk: active,
         activeName: deskName,
         stageRevision: snap.stageRevision ?? 0,
-        viewTitles: snap.viewTitles || {},
-        viewUris: snap.viewUris || {}
-      })
+        viewTitles: titles.value,
+        viewUris: uris.value
+      }
+      if (titles.omitted > 0) payload.viewTitlesOmitted = titles.omitted
+      if (uris.omitted > 0) payload.viewUrisOmitted = uris.omitted
+      if (JSON.stringify(payload).length <= OLLAMA_MAX_RESULT_CHARS) break
+      limit = Math.max(2, Math.floor(limit / 2))
     }
+    return { ok: true, result: JSON.stringify(payload) }
   }
   const cmd = OLLAMA_TOOL_COMMANDS[name]
   if (!cmd) return { ok: false, result: `Unknown tool "${name}"` }
@@ -631,10 +673,22 @@ export function createOllamaTransport({
   url = DEFAULT_OLLAMA_URL,
   model = DEFAULT_OLLAMA_MODEL,
   stageBus = null,
+  storage = undefined,
   requestFn = httpRequest,
   silentProbe = false
 } = {}) {
   const baseUrl = normalizeAgentUrl(url) || DEFAULT_OLLAMA_URL
+  const localStore = storage ? null : new Map()
+  const fallbackStore = localStore
+    ? {
+        getItem: (k) => (localStore.has(k) ? localStore.get(k) : null),
+        setItem: (k, v) => { localStore.set(k, String(v)) },
+        removeItem: (k) => { localStore.delete(k) }
+      }
+    : storage
+  const storeGet = getStoreGet(fallbackStore)
+  const storeSet = getStoreSet(fallbackStore)
+  const storeRemove = getStoreRemove(fallbackStore)
   let activeModel = typeof model === 'string' && model.trim() ? model.trim() : DEFAULT_OLLAMA_MODEL
   let emit = () => {}
   let stopped = false
@@ -643,6 +697,9 @@ export function createOllamaTransport({
   let history = [{ role: 'system', content: OLLAMA_SYSTEM_PROMPT }]
   let pendingApproval = null
   let activeTurn = null
+  let logEntries = []
+  let logSeq = 0
+  let logEpoch = 0
 
   function emitUiMessage(msg) {
     let idx = -1
@@ -654,9 +711,283 @@ export function createOllamaTransport({
     emit({ type: 'message', message: msg })
   }
 
+  function loadLogEntries() {
+    try {
+      const raw = storeGet(AGENT_LOG_STORAGE_KEY)
+      if (!raw || typeof raw !== 'string') return []
+      const parsed = JSON.parse(raw)
+      const list = parsed && Array.isArray(parsed.entries) ? parsed.entries : Array.isArray(parsed) ? parsed : []
+      const out = []
+      for (let i = 0; i < list.length; i++) {
+        const entry = list[i]
+        if (entry && typeof entry === 'object' && typeof entry.kind === 'string') out.push(entry)
+      }
+      return out
+    } catch {
+      return []
+    }
+  }
+
+  function saveLogEntries() {
+    try {
+      storeSet(AGENT_LOG_STORAGE_KEY, JSON.stringify({ version: 1, entries: logEntries }))
+    } catch {
+      /* storage full or unavailable: the live turn keeps running */
+    }
+  }
+
+  function pushLogEntry(kind, payload) {
+    const entry = { seq: ++logSeq, ts: Date.now(), kind, ...payload }
+    logEntries.push(entry)
+    if (logEntries.length > OLLAMA_MAX_LOG_ENTRIES) {
+      logEntries.splice(0, logEntries.length - OLLAMA_MAX_LOG_ENTRIES)
+    }
+    saveLogEntries()
+    return entry
+  }
+
+  function appendTurnLog(turn, kind, payload) {
+    if (!turn || turn.epoch !== logEpoch) return null
+    return pushLogEntry(kind, payload)
+  }
+
+  function restoreState() {
+    const entries = loadLogEntries()
+    logEntries = []
+    logSeq = 0
+    uiMessages = []
+    history = [{ role: 'system', content: OLLAMA_SYSTEM_PROMPT }]
+    msgSeq = 0
+    if (entries.length === 0) return { messages: [], interrupted: false }
+
+    const byId = {}
+    const qParts = []
+    let openAssistant = null
+    let openTurnId = null
+    let maxSeq = 0
+
+    function bumpSeq(value) {
+      if (typeof value !== 'string') return
+      const match = /-(\d+)$/.exec(value)
+      if (!match) return
+      const n = parseInt(match[1], 10)
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n
+    }
+
+    function ensureMessage(id, role) {
+      if (byId[id]) return byId[id]
+      const msg = { id, role, parts: [] }
+      byId[id] = msg
+      uiMessages.push(msg)
+      bumpSeq(id)
+      return msg
+    }
+
+    function finalizeOpenAssistant(reason) {
+      if (!openAssistant) return
+      for (let i = 0; i < openAssistant.calls.length; i++) {
+        const call = openAssistant.calls[i]
+        if (call.answered) continue
+        call.answered = true
+        if (openAssistant.msg) {
+          openAssistant.msg.parts.push({
+            type: 'tool-result',
+            id: call.callId,
+            result: reason,
+            error: reason
+          })
+        }
+        history.push({ role: 'tool', name: call.name, content: reason })
+      }
+      openAssistant = null
+    }
+
+    function closePendingCards() {
+      for (let i = 0; i < qParts.length; i++) {
+        if (qParts[i].status === 'pending') qParts[i].status = 'denied'
+      }
+    }
+
+    function addNotice(turnId, text) {
+      const id = `ollama-interrupted-${turnId}`
+      if (!byId[id]) {
+        const msg = { id, role: 'assistant', parts: [{ type: 'text', text }] }
+        byId[id] = msg
+        uiMessages.push(msg)
+      }
+      history.push({ role: 'assistant', content: text })
+    }
+
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]
+      if (Number.isInteger(entry.seq) && entry.seq > logSeq) logSeq = entry.seq
+      bumpSeq(entry.qId)
+      bumpSeq(entry.callId)
+      bumpSeq(entry.msgId)
+      bumpSeq(entry.turnId)
+      if (entry.kind === 'turn-start') {
+        finalizeOpenAssistant('Turn ended before this tool returned.')
+        openTurnId = entry.turnId
+        history.push({ role: 'user', content: entry.text })
+        const msg = ensureMessage(entry.userMsgId, 'user')
+        msg.parts.push({ type: 'text', text: entry.text })
+      } else if (entry.kind === 'assistant') {
+        finalizeOpenAssistant('Turn ended before this tool returned.')
+        const msg = ensureMessage(entry.msgId, 'assistant')
+        const content = typeof entry.content === 'string' ? entry.content : ''
+        if (content.trim()) msg.parts.push({ type: 'text', text: content })
+        const calls = Array.isArray(entry.calls) ? entry.calls : []
+        const openCalls = []
+        const toolCalls = []
+        for (let j = 0; j < calls.length; j++) {
+          const call = calls[j]
+          bumpSeq(call.callId)
+          const args = call.args && typeof call.args === 'object' ? call.args : {}
+          msg.parts.push({ type: 'tool-call', id: call.callId, toolName: call.name, args })
+          openCalls.push({ callId: call.callId, name: call.name, answered: false })
+          toolCalls.push({ type: 'function', function: { name: call.name, arguments: args } })
+        }
+        history.push({
+          role: 'assistant',
+          content,
+          ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {})
+        })
+        openAssistant = openCalls.length > 0 ? { calls: openCalls, msg } : null
+      } else if (entry.kind === 'approval-pending') {
+        const msg = byId[entry.msgId]
+        if (!msg) continue
+        const qPart = {
+          type: 'questionnaire',
+          id: entry.qId,
+          status: 'pending',
+          items: [
+            {
+              name: 'decision',
+              prompt: entry.prompt || `Run ${String(entry.name || 'tool').replace(/_/g, ' ')}?`,
+              description: entry.description || '',
+              choices: [
+                { label: 'Approve', value: 'approve' },
+                { label: 'Deny', value: 'deny' },
+                { label: 'Allow all this turn', value: 'allow-all' }
+              ]
+            }
+          ]
+        }
+        msg.parts.push(qPart)
+        qParts.push(qPart)
+      } else if (entry.kind === 'approval-decision') {
+        for (let j = qParts.length - 1; j >= 0; j--) {
+          if (qParts[j].id === entry.qId) {
+            qParts[j].status = entry.status === 'approved' ? 'approved' : 'denied'
+            break
+          }
+        }
+      } else if (entry.kind === 'tool') {
+        const msg = byId[entry.msgId]
+        const result = typeof entry.result === 'string' ? entry.result : ollamaResultText(entry.result)
+        if (msg) {
+          msg.parts.push({
+            type: 'tool-result',
+            id: entry.callId,
+            result,
+            ...(entry.ok === false ? { error: result } : {})
+          })
+        }
+        if (openAssistant) {
+          for (let j = 0; j < openAssistant.calls.length; j++) {
+            if (openAssistant.calls[j].callId === entry.callId) {
+              openAssistant.calls[j].answered = true
+              break
+            }
+          }
+        }
+        history.push({ role: 'tool', name: entry.name, content: result })
+      } else if (entry.kind === 'note') {
+        const msg = byId[entry.msgId]
+        if (msg) msg.parts.push({ type: 'text', text: entry.text })
+      } else if (entry.kind === 'turn-end') {
+        finalizeOpenAssistant(
+          entry.reason === 'interrupted'
+            ? 'Turn interrupted before running.'
+            : 'Turn ended before this tool returned.'
+        )
+        if (entry.reason === 'interrupted') {
+          addNotice(entry.turnId, OLLAMA_INTERRUPTED_NOTICE)
+        } else if (entry.reason === 'error' && entry.error) {
+          const id = `ollama-err-${entry.turnId}`
+          if (!byId[id]) {
+            const msg = { id, role: 'assistant', parts: [{ type: 'text', text: `Error: ${entry.error}` }] }
+            byId[id] = msg
+            uiMessages.push(msg)
+          }
+        }
+        closePendingCards()
+        openTurnId = null
+      }
+    }
+
+    let interrupted = false
+    logEntries = entries.slice()
+    if (openTurnId) {
+      finalizeOpenAssistant('Turn interrupted before running.')
+      closePendingCards()
+      addNotice(openTurnId, OLLAMA_INTERRUPTED_NOTICE)
+      pushLogEntry('turn-end', { turnId: openTurnId, reason: 'interrupted' })
+      interrupted = true
+    }
+    msgSeq = maxSeq
+    return { messages: uiMessages.slice(), interrupted }
+  }
+
+  function outboundHistory() {
+    // Trim tool output from completed earlier turns before sending it to the
+    // model. Short replies (confirmations, cancellations, errors) stay so the
+    // model still knows what just happened; large payloads become a pointer.
+    // Stored and displayed messages are never shrunk.
+    let lastUser = -1
+    for (let i = history.length - 1; i >= 0; i--) {
+      if (history[i].role === 'user') {
+        lastUser = i
+        break
+      }
+    }
+    const out = []
+    for (let i = 0; i < history.length; i++) {
+      const msg = history[i]
+      if (msg.role === 'tool' && i < lastUser) {
+        const content = typeof msg.content === 'string' ? msg.content : ''
+        if (content.length > OLLAMA_MAX_OLD_TOOL_CHARS) {
+          out.push({
+            role: 'tool',
+            name: msg.name,
+            content: `[Earlier tool output omitted: ${content.length} chars. Re-run the tool if you need it.]`
+          })
+          continue
+        }
+      }
+      out.push(msg)
+    }
+    return out
+  }
+
+  function finishTurn(turn, reason, extra) {
+    if (!turn || turn.finished) return
+    turn.finished = true
+    const finalReason = turn.explicitCancel ? 'cancelled' : reason
+    appendTurnLog(turn, 'turn-end', { turnId: turn.id, reason: finalReason, ...(extra || {}) })
+  }
+
   function newTurn() {
     const controller = typeof AbortController === 'function' ? new AbortController() : null
-    return { cancelled: false, controller, allowAll: false }
+    return {
+      id: `ollama-turn-${++msgSeq}`,
+      epoch: logEpoch,
+      cancelled: false,
+      explicitCancel: false,
+      controller,
+      allowAll: false,
+      finished: false
+    }
   }
 
   function cancelTurn(turn) {
@@ -719,7 +1050,10 @@ export function createOllamaTransport({
   }
 
   async function runTurn(turn) {
-    if (turnCancelled(turn)) return
+    if (turnCancelled(turn)) {
+      finishTurn(turn, turn.explicitCancel ? 'cancelled' : 'interrupted')
+      return
+    }
     emit({ type: 'status', status: 'streaming', error: null })
 
     for (let step = 0; step < OLLAMA_MAX_STEPS; step++) {
@@ -727,38 +1061,45 @@ export function createOllamaTransport({
       try {
         res = await requestChat(turn, {
           model: activeModel,
-          messages: history,
+          messages: outboundHistory(),
           tools: OLLAMA_TOOLS,
           stream: false
         })
       } catch (error) {
         if (turnCancelled(turn)) {
+          finishTurn(turn, turn.explicitCancel ? 'cancelled' : 'interrupted')
           if (!stopped) emit({ type: 'status', status: 'ready', error: null })
           activeTurn = null
           return
         }
+        const message = error && error.message ? String(error.message) : String(error)
+        finishTurn(turn, 'error', { error: message })
         emit({
           type: 'status',
           status: 'error',
-          error: error && error.message ? String(error.message) : String(error)
+          error: message
         })
         activeTurn = null
         return
       }
       if (stopped) {
+        finishTurn(turn, 'interrupted')
         activeTurn = null
         return
       }
       if (turn.cancelled) {
-        emit({ type: 'status', status: 'ready', error: null })
+        finishTurn(turn, turn.explicitCancel ? 'cancelled' : 'interrupted')
+        if (!stopped) emit({ type: 'status', status: 'ready', error: null })
         activeTurn = null
         return
       }
       if (!res || !res.ok || !res.json || !res.json.message) {
+        const message = (res && res.error) || `Ollama request failed (HTTP ${res ? res.status : 0})`
+        finishTurn(turn, 'error', { error: message })
         emit({
           type: 'status',
           status: 'error',
-          error: (res && res.error) || `Ollama request failed (HTTP ${res ? res.status : 0})`
+          error: message
         })
         activeTurn = null
         return
@@ -779,7 +1120,9 @@ export function createOllamaTransport({
 
       if (toolCalls.length === 0) {
         if (parts.length === 0) parts.push({ type: 'text', text: '(No response)' })
+        appendTurnLog(turn, 'assistant', { turnId: turn.id, msgId, content, calls: [] })
         emitUiMessage({ id: msgId, role: 'assistant', parts })
+        finishTurn(turn, 'complete')
         emit({ type: 'status', status: 'ready', error: null })
         activeTurn = null
         return
@@ -798,6 +1141,12 @@ export function createOllamaTransport({
         parts = [...parts, { type: 'tool-call', id: callId, toolName: name, args }]
         calls.push({ name, args, callId })
       }
+      appendTurnLog(turn, 'assistant', {
+        turnId: turn.id,
+        msgId,
+        content,
+        calls: calls.map((call) => ({ callId: call.callId, name: call.name, args: call.args }))
+      })
       emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
 
       let cancelledDuringBatch = false
@@ -838,9 +1187,19 @@ export function createOllamaTransport({
             }
             parts = [...parts, qPart]
             emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
+            appendTurnLog(turn, 'approval-pending', {
+              turnId: turn.id,
+              msgId,
+              qId,
+              callId: call.callId,
+              name: call.name,
+              prompt: qPart.items[0].prompt,
+              description: qPart.items[0].description
+            })
             emit({ type: 'status', status: 'awaiting-input', error: null })
             const decision = await waitForDecision(turn, qId)
             if (stopped) {
+              finishTurn(turn, 'interrupted')
               activeTurn = null
               return
             }
@@ -848,6 +1207,11 @@ export function createOllamaTransport({
             if (allowTurn) turn.allowAll = true
             const approved = (decision === 'approve' || allowTurn) && !turnCancelled(turn)
             parts = parts.map((p) => (p.id === qId ? { ...p, status: approved ? 'approved' : 'denied' } : p))
+            appendTurnLog(turn, 'approval-decision', {
+              turnId: turn.id,
+              qId,
+              status: approved ? 'approved' : 'denied'
+            })
             if (approved) {
               outcome = executeOllamaTool(call.name, call.args, stageBus, { expectedRevision: preview.revision })
             } else if (turnCancelled(turn) || decision === 'cancel') {
@@ -867,21 +1231,30 @@ export function createOllamaTransport({
         if (!outcome || typeof outcome !== 'object') {
           outcome = { ok: false, result: 'Tool returned no result' }
         }
-        const text = ollamaResultText(outcome.result)
+        const text = clipResultText(call.name, outcome.result)
         parts = [
           ...parts,
           {
             type: 'tool-result',
             id: call.callId,
-            result: outcome.result,
-            ...(outcome.ok ? {} : { error: outcome.result })
+            result: text,
+            ...(outcome.ok ? {} : { error: text })
           }
         ]
         history.push({ role: 'tool', name: call.name, content: text })
+        appendTurnLog(turn, 'tool', {
+          turnId: turn.id,
+          msgId,
+          callId: call.callId,
+          name: call.name,
+          ok: Boolean(outcome.ok),
+          result: text
+        })
       }
 
       emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
       if (cancelledDuringBatch || turnCancelled(turn)) {
+        finishTurn(turn, turn.explicitCancel ? 'cancelled' : 'interrupted')
         if (!stopped) emit({ type: 'status', status: 'ready', error: null })
         activeTurn = null
         return
@@ -889,12 +1262,15 @@ export function createOllamaTransport({
       if (step === OLLAMA_MAX_STEPS - 1) {
         parts = [...parts, { type: 'text', text: OLLAMA_STEP_LIMIT_NOTICE }]
         emitUiMessage({ id: msgId, role: 'assistant', parts: [...parts] })
+        appendTurnLog(turn, 'note', { turnId: turn.id, msgId, text: OLLAMA_STEP_LIMIT_NOTICE })
+        finishTurn(turn, 'step-limit')
         emit({ type: 'status', status: 'ready', error: null })
         activeTurn = null
         return
       }
       emit({ type: 'status', status: 'streaming', error: null })
     }
+    finishTurn(turn, 'complete')
     activeTurn = null
   }
 
@@ -917,15 +1293,17 @@ export function createOllamaTransport({
       if (names.length > 0 && names.indexOf(activeModel) === -1) {
         activeModel = names[0]
       }
-      emit({ type: 'snapshot', messages: [], status: 'ready', error: null })
+      const restored = restoreState()
+      emit({ type: 'snapshot', messages: restored.messages, status: 'ready', error: null })
     },
     async send(text) {
       if (stopped) return false
+      const turn = newTurn()
       const uId = `ollama-u-${++msgSeq}`
       const uMsg = { id: uId, role: 'user', parts: [{ type: 'text', text }] }
       emitUiMessage(uMsg)
       history.push({ role: 'user', content: text })
-      const turn = newTurn()
+      appendTurnLog(turn, 'turn-start', { turnId: turn.id, userMsgId: uId, text })
       activeTurn = turn
       const finished = runTurn(turn)
       finished.catch(() => {})
@@ -943,7 +1321,10 @@ export function createOllamaTransport({
     },
     cancel() {
       const turn = activeTurn
-      if (turn) cancelTurn(turn)
+      if (turn) {
+        turn.explicitCancel = true
+        cancelTurn(turn)
+      }
       settlePending('cancel')
       if (!stopped) emit({ type: 'status', status: 'ready', error: null })
     },
@@ -952,8 +1333,16 @@ export function createOllamaTransport({
       if (turn) cancelTurn(turn)
       settlePending('cancel')
       activeTurn = null
+      logEpoch += 1
+      logEntries = []
+      logSeq = 0
       uiMessages = []
       history = [{ role: 'system', content: OLLAMA_SYSTEM_PROMPT }]
+      try {
+        storeRemove(AGENT_LOG_STORAGE_KEY)
+      } catch {
+        /* ignore storage removal failures */
+      }
       emit({ type: 'snapshot', messages: [], status: 'ready', error: null })
     },
     stop() {
@@ -972,6 +1361,12 @@ export function createAgentSession(opts = {}) {
   const fetchFn = opts.fetchFn || null
   const requestFn = opts.requestFn || httpRequest
   const storage = opts.storage
+  const platformStorage = {
+    getItem: getStorageItem,
+    setItem: setStorageItem,
+    removeItem: removeStorageItem
+  }
+  const durableStorage = storage || platformStorage
   const autoConnect = opts.autoConnect !== false
   const readEventsImpl = opts.readEventsImpl || readEvents
 
@@ -1092,6 +1487,7 @@ export function createAgentSession(opts = {}) {
         url: nextUrl,
         model,
         stageBus,
+        storage: durableStorage,
         requestFn,
         silentProbe: Boolean(cfg.silentProbe)
       })
