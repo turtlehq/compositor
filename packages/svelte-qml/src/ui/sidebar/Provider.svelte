@@ -7,7 +7,10 @@
     open = $bindable(true),
     onOpenChange = undefined,
     // In pixels.
-    width = 256,
+    width = $bindable(256),
+    minWidth = 180,
+    maxWidth = 560,
+    onWidthChange = undefined,
     iconWidth = 48,
     mobileWidth = 288,
     mobileBelow = 768,
@@ -27,6 +30,20 @@
     },
     get width() {
       return width
+    },
+    setWidth(next) {
+      const n = Number(next)
+      if (!Number.isFinite(n)) return
+      const clamped = Math.round(Math.max(minWidth, Math.min(maxWidth, n)))
+      if (width === clamped) return
+      width = clamped
+      onWidthChange?.(clamped)
+    },
+    get minWidth() {
+      return minWidth
+    },
+    get maxWidth() {
+      return maxWidth
     },
     get iconWidth() {
       return iconWidth

@@ -8,3 +8,4 @@ export { default as Separator } from './Separator.svelte';
 export { default as Shortcut } from './Shortcut.svelte';
 export { default as Label } from './Label.svelte';
 export { default as GroupHeading } from './GroupHeading.svelte';
+export { default as PopupMenu } from './PopupMenu.svelte';

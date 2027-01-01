@@ -28,6 +28,7 @@ export class SidebarState {
 	}
 
 	setOpen = (open) => this.props.setOpen(open);
+	setWidth = (next) => this.props.setWidth?.(next);
 	setOpenMobile = (open) => {
 		this.openMobile = open;
 	};

@@ -3,6 +3,7 @@
   import { bindRefAttach } from '../../bits/bind-ref.js'
   import { cn } from '../cn.js'
   import { resizableContext } from './context.js'
+  import Grip from './Grip.svelte'
 
   let { ref = $bindable(null), withHandle = false, step = 5, class: className = '', ...rest } = $props()
 
@@ -91,7 +92,7 @@
       <icon name="grip-vertical" class="size-2.5 text-muted-foreground" />
     </box>
   {:else}
-    <box class={[isHoriz ? 'w-0.5 h-5' : 'h-0.5 w-5', 'rounded-full bg-transparent group-hover:bg-muted-foreground/60 group-data-[dragging]:bg-primary']} />
+    <Grip direction={group.direction} active={dragging} accentClass="via-primary" />
   {/if}
 </box>
 

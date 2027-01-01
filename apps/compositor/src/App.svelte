@@ -59,6 +59,15 @@
   import { createWorkspaceStripController } from './controllers/workspace-strip-controller.svelte.js'
   import GlassPlate from './components/GlassPlate.svelte'
   import Input from '@turtle/svelte-qml/ui/Input.svelte'
+  import Grip from '@turtle/svelte-qml/ui/resizable/Grip.svelte'
+  import PopupMenu from '@turtle/svelte-qml/ui/menu/PopupMenu.svelte'
+  import SidebarHeader from '@turtle/svelte-qml/ui/sidebar/Header.svelte'
+  import SidebarContent from '@turtle/svelte-qml/ui/sidebar/Content.svelte'
+  import SidebarGroup from '@turtle/svelte-qml/ui/sidebar/Group.svelte'
+  import SidebarGroupLabel from '@turtle/svelte-qml/ui/sidebar/GroupLabel.svelte'
+  import SidebarMenu from '@turtle/svelte-qml/ui/sidebar/Menu.svelte'
+  import SidebarMenuItem from '@turtle/svelte-qml/ui/sidebar/MenuItem.svelte'
+  import SidebarSeparator from '@turtle/svelte-qml/ui/sidebar/Separator.svelte'
   import { onMotionChange, prefersReducedMotion } from '@turtle/svelte-qml/theme/motion.js'
   import { tick as hapticTick } from '@turtle/svelte-qml/haptics.js'
   import { shortcutKey } from './model/key-chords.js'
@@ -2973,7 +2982,7 @@
         <box width={leftPanelW} class="relative flex flex-col h-full overflow-hidden">
           {#if activeLens === 'workbench'}
           <!-- Search is the top of the pane: no Navigator header above it; matches tab-row inset and height. -->
-          <box class="flex flex-row items-center px-[6px] h-9 shrink-0">
+          <SidebarHeader class="flex flex-row items-center gap-0 px-[6px] py-0 h-9 shrink-0">
             <box class="relative flex flex-row flex-1 min-w-0">
               <icon objectName="nav-search-icon" name="search" class="absolute left-2 top-[6px] w-3 h-3 text-[var(--hl-muted)] pointer-events-none" />
               <Input
@@ -2982,20 +2991,21 @@
                 placeholder="Search navigator..."
                 class={`h-6 w-full text-xs rounded pl-7 pr-2 text-[var(--hl-fg)] placeholder-[var(--hl-muted)] ${isGlass ? `bg-[${HL_GLASS.layer3muted}] border-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-layer3muted)] border-[var(--hl-frame)]/35'}`} />
             </box>
-          </box>
-          <scroll class="flex flex-col flex-1 min-h-0 px-[6px] pb-2 scrollbar-none">
+          </SidebarHeader>
+          <SidebarContent class="gap-0 px-[6px] pb-2 scrollbar-none">
             {#if pinnedNavRows.length > 0}
-            <box objectName="nav-pinned-section" class="flex flex-col">
-              <box class="flex flex-row items-center justify-between px-1 h-5 shrink-0">
+            <SidebarGroup objectName="nav-pinned-section" class="p-0">
+              <SidebarGroupLabel class="justify-between px-1 h-5 rounded-none">
                 <box class="flex flex-row items-center gap-1.5 min-w-0">
                   <icon objectName="nav-pinned-icon" name="pin" class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
                   <text class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Pinned</text>
                 </box>
                 <text class="text-[10px] text-[var(--hl-muted)]">{`${pinnedNavRows.length}`}</text>
-              </box>
+              </SidebarGroupLabel>
+              <SidebarMenu class="gap-0">
               {#each pinnedNavRows as row (row.viewId)}
                 {const navActive = $derived(navSelectedId === row.viewId)}
-                <box class="w-full shrink-0 px-1 py-0.5">
+                <SidebarMenuItem class="px-1 py-0.5">
                 <box
                   objectName={`nav-row-${row.viewId}`}
                   class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
@@ -3025,10 +3035,11 @@
                     <icon name="more-horizontal" class="w-3 h-3 text-[var(--hl-muted)]" />
                   </button>
                 </box>
-                </box>
+                </SidebarMenuItem>
               {/each}
-            </box>
-            <box class={`h-px mx-1 my-1 shrink-0 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
+              </SidebarMenu>
+            </SidebarGroup>
+            <SidebarSeparator class={`mx-1 my-1 shrink-0 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
             {/if}
             {#each navRows as node (node.id)}
               {#if node.kind === 'pane'}
@@ -3045,7 +3056,7 @@
                 </box>
               {:else}
                 {const navActive = $derived(navSelectedId === node.viewId)}
-                <box class={`w-full shrink-0 px-1 py-0.5 ${navSectionBg(node)}`}>
+                <SidebarMenuItem class={`px-1 py-0.5 ${navSectionBg(node)}`}>
                   <box
                     objectName={`nav-row-${node.viewId}`}
                     class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]` : `border-transparent ${sideHoverLook}`}`}>
@@ -3092,17 +3103,19 @@
                     <icon name="more-horizontal" class="w-3 h-3 text-[var(--hl-muted)]" />
                   </button>
                 </box>
-                </box>
+                </SidebarMenuItem>
               {/if}
             {/each}
-          </scroll>
+          </SidebarContent>
           {:else if activeLens === 'agent'}
           <box objectName="agent-history" class="relative flex flex-col flex-1 min-h-0">
-            <box class="flex flex-row items-center justify-between h-9 px-3 shrink-0">
+            <SidebarHeader class="flex flex-row items-center justify-between h-9 px-3 py-0 gap-0 shrink-0">
               <text objectName="agent-history-title" class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">History</text>
-            </box>
-            <scroll class="flex flex-col flex-1 min-h-0 gap-0.5 px-2 pb-2 scrollbar-none">
+            </SidebarHeader>
+            <SidebarContent class="gap-0.5 px-2 pb-2 scrollbar-none">
+              <SidebarMenu class="gap-0.5">
               {#each AGENT_CONVERSATIONS as title, i (title)}
+                <SidebarMenuItem>
                 <button
                   objectName={`agent-history-item-${i + 1}`}
                   aria-label={`Conversation: ${title}`}
@@ -3110,8 +3123,10 @@
                   <icon name={AGENT_LENS.icon} class="w-3 h-3 shrink-0 text-[var(--hl-muted)]" />
                   <text class={`text-[11px] truncate ${i === 0 ? 'text-[var(--hl-fg)] font-medium' : 'text-[var(--hl-muted)]'}`}>{title}</text>
                 </button>
+                </SidebarMenuItem>
               {/each}
-            </scroll>
+              </SidebarMenu>
+            </SidebarContent>
           </box>
           {:else}
           <box
@@ -3135,10 +3150,7 @@
         onpointermove={onSidebarResizeMove}
         onpointerup={onSidebarResizeUp}
         onpointercancel={onSidebarResizeUp}>
-        <box
-          width={2}
-          height={Math.max(24, (leftRect.h > 0 ? leftRect.h : rootSize.height) - 16)}
-          class={`rounded-full pointer-events-none bg-gradient-to-b from-transparent via-[var(--hl-accent)] to-transparent transition-opacity duration-100 ${sidebarResize?.side === 'left' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+        <Grip direction="horizontal" span={leftRect.h > 0 ? leftRect.h : rootSize.height} active={sidebarResize?.side === 'left'} />
       </box>
       </box>
     {/if}
@@ -3376,15 +3388,17 @@
         <box class={`absolute pointer-events-none rounded-[10px] border border-[${HL_GLASS.borderLayer1}]`} x={0} y={0} width={rightRect.w} height={rightRect.h} />
       {/if}
       <box width={rightSidebarW} class="relative flex flex-col h-full overflow-hidden">
-        <box class="flex flex-row items-center justify-between gap-2 px-3 h-9 shrink-0">
+        <SidebarHeader class="flex flex-row items-center justify-between gap-2 px-3 py-0 h-9 shrink-0">
           <text objectName="sidebar-right-title" class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Turtle</text>
           <text class="text-[10px] text-[var(--hl-muted)]">Agent</text>
-        </box>
-        <box objectName="agent-panel" class="relative flex flex-col flex-1 min-h-0 min-w-0 items-center justify-center gap-2 px-4 text-center">
-          <icon name={AGENT_LENS.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
-          <text objectName="agent-panel-label" class="text-sm font-medium text-[var(--hl-fg)]">Turtle agent</text>
-          <text class="text-xs text-[var(--hl-muted)]">Ask anything about your workspace.</text>
-        </box>
+        </SidebarHeader>
+        <SidebarContent class="items-center justify-center gap-2 px-4 text-center overflow-hidden">
+          <box objectName="agent-panel" class="relative flex flex-col flex-1 min-h-0 min-w-0 items-center justify-center gap-2 text-center">
+            <icon name={AGENT_LENS.icon} class="w-5 h-5 text-[var(--hl-accent)]" />
+            <text objectName="agent-panel-label" class="text-sm font-medium text-[var(--hl-fg)]">Turtle agent</text>
+            <text class="text-xs text-[var(--hl-muted)]">Ask anything about your workspace.</text>
+          </box>
+        </SidebarContent>
       </box>
     </box>
     <box
@@ -3398,10 +3412,7 @@
       onpointermove={onSidebarResizeMove}
       onpointerup={onSidebarResizeUp}
       onpointercancel={onSidebarResizeUp}>
-      <box
-        width={2}
-        height={Math.max(24, (rightRect.h > 0 ? rightRect.h : rootSize.height) - 16)}
-        class={`rounded-full pointer-events-none bg-gradient-to-b from-transparent via-[var(--hl-accent)] to-transparent transition-opacity duration-100 ${sidebarResize?.side === 'right' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+      <Grip direction="horizontal" span={rightRect.h > 0 ? rightRect.h : rootSize.height} active={sidebarResize?.side === 'right'} />
     </box>
     </box>
   {/if}
@@ -3418,63 +3429,25 @@
   {/if}
 
   {#if contextMenu}
-    <portal>
-      <box
-        objectName="context-menu-catcher"
-        class="absolute inset-0"
-        onpointerdown={() => closeContextMenu()}
-        oncontextmenu={(ev) => {
-          ev.preventDefault?.()
-          closeContextMenu()
-        }} />
-      <box
-        objectName="context-menu"
-        x={contextMenu.x}
-        y={contextMenu.y}
-        width={contextMenu.width}
-        height={contextMenu.height}
-        class={`absolute z-20 flex flex-col p-1 rounded-lg overflow-hidden ${isGlass ? 'bg-transparent' : 'border border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}>
-        {#if isGlass}
-          <GlassPlate
-            x={contextMenu.x}
-            y={contextMenu.y}
-            width={contextMenu.width}
-            height={contextMenu.height}
-            rootWidth={rootSize.width}
-            rootHeight={rootSize.height}
-            radius="rounded-lg"
-            tint="bg-[var(--hl-popover)]/82"
-            src={wallpaperSrc}
-            name="context-menu-blur" />
-        {/if}
-        {#if contextMenu.title}
-          <text objectName="context-menu-title" class="px-2 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">{contextMenu.title}</text>
-        {/if}
-        {#each contextMenu.items as item, idx (item.id || `sep-${idx}`)}
-          {#if item.separator}
-            <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
-          {:else}
-            <button
-              objectName={`context-item-${item.id}`}
-              disabled={item.disabled}
-              class={`group flex flex-row items-center justify-between gap-2 w-full h-7 px-2 rounded-[5px] shrink-0 ${item.disabled ? 'opacity-40' : isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-              onclick={() => runContextMenuItem(item)}>
-              <box class="flex flex-row items-center gap-2 flex-1 min-w-0">
-                {#if item.icon}
-                  <icon name={item.icon} class={`w-3 h-3 shrink-0 ${item.danger ? 'text-[var(--hl-tone-danger)]' : item.icon === 'check' ? 'text-[var(--hl-accent)]' : 'text-[var(--hl-muted)]'}`} />
-                {/if}
-                <text class={`flex-1 min-w-0 text-xs whitespace-nowrap ${item.danger ? 'text-[var(--hl-tone-danger)]' : 'text-[var(--hl-fg)]'}`}>{item.label}</text>
-              </box>
-              {#if item.hint}
-                <text class="shrink-0 text-[10px] font-mono text-[var(--hl-muted)]">{item.hint}</text>
-              {:else if item.icon === 'check'}
-                <box class="w-3 h-3 shrink-0" />
-              {/if}
-            </button>
-          {/if}
-        {/each}
-      </box>
-    </portal>
+    <PopupMenu
+      portal={true}
+      catcher={true}
+      catcherObjectName="context-menu-catcher"
+      objectName="context-menu"
+      blurName="context-menu-blur"
+      zClass="z-20"
+      x={contextMenu.x}
+      y={contextMenu.y}
+      width={contextMenu.width}
+      height={contextMenu.height}
+      title={contextMenu.title}
+      items={contextMenu.items.map((it) => (it.separator ? it : { ...it, objectName: `context-item-${it.id}` }))}
+      glass={isGlass}
+      borderClass={isGlass ? `border-[${HL_GLASS.borderHover}]` : 'border-[var(--hl-frame)]/65'}
+      hoverClass={isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}
+      separatorClass={isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}
+      onClose={closeContextMenu}
+      onSelect={runContextMenuItem} />
   {/if}
 
   {#if pendingPaneClose}

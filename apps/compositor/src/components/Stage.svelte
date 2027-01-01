@@ -13,6 +13,8 @@
     setPointerCapture,
   } from '#platform'
   import { PRESS_ICON_MOTION } from '@turtle/svelte-qml/bits/mount-motion.js'
+  import Grip from '@turtle/svelte-qml/ui/resizable/Grip.svelte'
+  import PopupMenu from '@turtle/svelte-qml/ui/menu/PopupMenu.svelte'
   import { onMotionChange, prefersReducedMotion } from '@turtle/svelte-qml/theme/motion.js'
   import { tick as hapticTick } from '@turtle/svelte-qml/haptics.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from '../motion/scroll-motion.js'
@@ -3307,10 +3309,7 @@
       onpointercancel={resizer.onResizerUp}
       ondblclick={() => resizer.onResizerDoubleClick(rz)}
       onkeydown={(ev) => resizer.onResizerKeyDown(ev, rz)}>
-      <box
-        width={isHoriz ? 2 : Math.max(24, rz.w - 16)}
-        height={isHoriz ? Math.max(24, rz.h - 16) : 2}
-        class={`rounded-full pointer-events-none ${isHoriz ? 'bg-gradient-to-b' : 'bg-gradient-to-r'} from-transparent via-[var(--hl-accent)] to-transparent ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+      <Grip direction={rz.direction} span={isHoriz ? rz.h : rz.w} active={isActive} />
       {#if hoverDwell && hoverDwell.kind === 'pane' && hoverDwell.resizerId === rz.id}
         <button
           objectName={`pane-gap-add-${rz.id}`}
@@ -3360,111 +3359,116 @@
     {const canH = $derived(mp ? canSplitRect(mp, 'right', { gap, outerPadding, minPaneW, minPaneH }) : false)}
     {const canV = $derived(mp ? canSplitRect(mp, 'bottom', { gap, outerPadding, minPaneW, minPaneH }) : false)}
     {const paneFullscreen = $derived(paneFullscreenActive(config))}
-    <box
+    {const canUngroup = $derived(canH || canV)}
+    {const paneMenuItems = $derived.by(() => {
+      const list = [
+        {
+          objectName: 'pane-menu-split-right',
+          label: 'Split H',
+          hint: canH ? 'right' : 'min',
+          hintDanger: !canH,
+          onSelect: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'right') }
+        },
+        {
+          objectName: 'pane-menu-split-down',
+          label: 'Split V',
+          hint: canV ? 'down' : 'min',
+          hintDanger: !canV,
+          onSelect: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'down') }
+        }
+      ]
+      if (onUngroupTabs && mp && mp.config.tabs.length > 1) {
+        list.push({
+          objectName: 'pane-menu-ungroup',
+          label: 'Ungroup Tabs',
+          muted: !canUngroup,
+          hint: canUngroup ? `${mp.config.tabs.length} tabs` : 'min',
+          hintDanger: !canUngroup,
+          onSelect: () => { const pid = mp.id; menuPaneId = null; onUngroupTabs(pid) }
+        })
+      }
+      if (onUngroupTabs && mp && mp.config.tabs.length === 1) {
+        list.push({
+          objectName: 'pane-menu-toggle-group',
+          label: isPaneGrouped(mp.config) ? 'Ungroup Pane' : 'Group Pane',
+          hint: '⌘G',
+          onSelect: () => { const pid = mp.id; menuPaneId = null; onUngroupTabs(pid) }
+        })
+      }
+      list.push({
+        objectName: 'pane-menu-fullscreen',
+        label: paneFullscreen ? 'Exit pane fullscreen' : 'Pane fullscreen',
+        hint: paneFullscreen ? 'Esc' : '⌥⇧F',
+        onSelect: () => { const vid = menuActiveId; menuPaneId = null; togglePaneFullscreenForView(vid) }
+      })
+      list.push({ separator: true })
+      if (mp) {
+        list.push(
+          {
+            objectName: 'pane-menu-move-left',
+            label: 'Move Group Left',
+            hint: 'alt+shift+←',
+            onSelect: () => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, -1) }
+          },
+          {
+            objectName: 'pane-menu-move-right',
+            label: 'Move Group Right',
+            hint: 'alt+shift+→',
+            onSelect: () => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, 1) }
+          },
+          {
+            objectName: 'pane-menu-new-tab',
+            label: 'New Tab',
+            hint: '+',
+            onSelect: () => { const pc = mp.config; menuPaneId = null; handleAddTabClick(pc) }
+          }
+        )
+        if (!isPinOverlay && onPinActiveTab) {
+          list.push({
+            objectName: 'pane-menu-pin',
+            label: 'Pin Active Tab',
+            hint: '⌥⇧P',
+            onSelect: () => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; onPinActiveTab(pid, vid) }
+          })
+        }
+        if (isPinOverlay && onUnpinActive) {
+          list.push({
+            objectName: 'pane-menu-unpin',
+            label: 'Unpin Active Tab',
+            onSelect: () => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; onUnpinActive(pid, vid) }
+          })
+        }
+      }
+      if (onNewGroupTab) {
+        list.push({
+          objectName: 'pane-menu-new-group',
+          label: 'New Group Tab',
+          hint: 'nested',
+          onSelect: () => handleNewGroupTabClick(mp)
+        })
+      }
+      list.push(
+        { separator: true },
+        {
+          objectName: 'pane-menu-close',
+          label: 'Close Pane',
+          danger: true,
+          onSelect: () => handleClosePaneClick(mp)
+        }
+      )
+      return list
+    })}
+    <PopupMenu
+      portal={false}
       objectName="pane-menu"
       x={menu.x}
       y={menu.y}
       width={menu.width}
-      class={`absolute z-[9000] flex flex-col p-1 rounded-lg border overflow-hidden ${isGlass ? `border-[${HL_GLASS.borderHover}] bg-[var(--hl-popover)]/82` : 'border-[var(--hl-frame)]/65 bg-[var(--hl-popover)]'}`}>
-      <!-- H / V split actions moved here from the view cards. -->
-      <button
-        objectName="pane-menu-split-right"
-        class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-        onclick={() => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'right') }}>
-        <text class="text-xs whitespace-nowrap text-[var(--hl-fg)]">Split H</text>
-        <text class={`text-[10px] font-mono shrink-0 whitespace-nowrap ${canH ? 'text-[var(--hl-muted)]' : 'text-[var(--hl-tone-danger)]'}`}>{canH ? 'right' : 'min'}</text>
-      </button>
-      <button
-        objectName="pane-menu-split-down"
-        class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-        onclick={() => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'down') }}>
-        <text class="text-xs whitespace-nowrap text-[var(--hl-fg)]">Split V</text>
-        <text class={`text-[10px] font-mono shrink-0 whitespace-nowrap ${canV ? 'text-[var(--hl-muted)]' : 'text-[var(--hl-tone-danger)]'}`}>{canV ? 'down' : 'min'}</text>
-      </button>
-      {#if onUngroupTabs && mp && mp.config.tabs.length > 1}
-        {const canUngroup = $derived(canH || canV)}
-        <button
-          objectName="pane-menu-ungroup"
-          class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-          onclick={() => { const pid = mp.id; menuPaneId = null; onUngroupTabs(pid) }}>
-          <text class={`text-xs whitespace-nowrap ${canUngroup ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`}>Ungroup Tabs</text>
-          <text class={`text-[10px] font-mono shrink-0 whitespace-nowrap ${canUngroup ? 'text-[var(--hl-muted)]' : 'text-[var(--hl-tone-danger)]'}`}>{canUngroup ? `${mp.config.tabs.length} tabs` : 'min'}</text>
-        </button>
-      {/if}
-      {#if onUngroupTabs && mp && mp.config.tabs.length === 1}
-        <button
-          objectName="pane-menu-toggle-group"
-          class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-          onclick={() => { const pid = mp.id; menuPaneId = null; onUngroupTabs(pid) }}>
-          <text class="text-xs whitespace-nowrap text-[var(--hl-fg)]">{isPaneGrouped(mp.config) ? 'Ungroup Pane' : 'Group Pane'}</text>
-          <text class="text-[10px] font-mono shrink-0 whitespace-nowrap text-[var(--hl-muted)]">⌘G</text>
-        </button>
-      {/if}
-      <button
-        objectName="pane-menu-fullscreen"
-        class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-        onclick={() => { const vid = menuActiveId; menuPaneId = null; togglePaneFullscreenForView(vid) }}>
-        <text class="text-xs whitespace-nowrap text-[var(--hl-fg)]">{paneFullscreen ? 'Exit pane fullscreen' : 'Pane fullscreen'}</text>
-        <text class="text-[10px] font-mono shrink-0 whitespace-nowrap text-[var(--hl-muted)]">{paneFullscreen ? 'Esc' : '⌥⇧F'}</text>
-      </button>
-      <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
-      {#if mp}
-        <button
-          objectName="pane-menu-move-left"
-          class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-          onclick={() => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, -1) }}>
-          <text class="text-xs whitespace-nowrap text-[var(--hl-fg)]">Move Group Left</text>
-          <text class="text-[10px] font-mono shrink-0 whitespace-nowrap text-[var(--hl-muted)]">alt+shift+←</text>
-        </button>
-        <button
-          objectName="pane-menu-move-right"
-          class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-          onclick={() => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, 1) }}>
-          <text class="text-xs whitespace-nowrap text-[var(--hl-fg)]">Move Group Right</text>
-          <text class="text-[10px] font-mono shrink-0 whitespace-nowrap text-[var(--hl-muted)]">alt+shift+→</text>
-        </button>
-        <button
-          objectName="pane-menu-new-tab"
-          class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-          onclick={() => { const pc = mp.config; menuPaneId = null; handleAddTabClick(pc) }}>
-          <text class="text-xs whitespace-nowrap text-[var(--hl-fg)]">New Tab</text>
-          <text class="text-[10px] font-mono shrink-0 whitespace-nowrap text-[var(--hl-muted)]">+</text>
-        </button>
-        {#if !isPinOverlay && onPinActiveTab}
-          <button
-            objectName="pane-menu-pin"
-            class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-            onclick={() => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; onPinActiveTab(pid, vid) }}>
-            <text class="text-xs whitespace-nowrap text-[var(--hl-fg)]">Pin Active Tab</text>
-            <text class="text-[10px] font-mono shrink-0 whitespace-nowrap text-[var(--hl-muted)]">⌥⇧P</text>
-          </button>
-        {/if}
-        {#if isPinOverlay && onUnpinActive}
-          <button
-            objectName="pane-menu-unpin"
-            class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-            onclick={() => { const pid = mp.id; const vid = menuActiveId; menuPaneId = null; onUnpinActive(pid, vid) }}>
-            <text class="text-xs whitespace-nowrap text-[var(--hl-fg)]">Unpin Active Tab</text>
-          </button>
-        {/if}
-      {/if}
-      {#if onNewGroupTab}
-        <button
-          objectName="pane-menu-new-group"
-          class={`flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
-          onclick={() => handleNewGroupTabClick(mp)}>
-          <text class="text-xs whitespace-nowrap text-[var(--hl-fg)]">New Group Tab</text>
-          <text class="text-[10px] font-mono shrink-0 whitespace-nowrap text-[var(--hl-muted)]">nested</text>
-        </button>
-      {/if}
-      <box class={`h-px my-1 mx-0.5 ${isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'}`} />
-      <button
-        objectName="pane-menu-close"
-        class="flex flex-row items-center justify-between gap-2 w-full px-2 py-1.5 rounded-[5px] hover:bg-[var(--hl-tone-danger)]/18"
-        onclick={() => handleClosePaneClick(mp)}>
-        <text class="text-xs whitespace-nowrap text-[var(--hl-tone-danger)]">Close Pane</text>
-      </button>
-    </box>
+      items={paneMenuItems}
+      glass={isGlass}
+      borderClass={isGlass ? `border-[${HL_GLASS.borderHover}]` : 'border-[var(--hl-frame)]/65'}
+      hoverClass={isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}
+      separatorClass={isGlass ? `bg-[${HL_GLASS.borderSubtle}]` : 'bg-[var(--hl-frame)]/35'} />
   {/if}
 
   <!-- Layer 4: Closing tab exit clones (stage-level overlay survives pane removal), drop ghost, floating drag chip -->
