@@ -16,10 +16,24 @@ Prove the agent loop in one focused day: an agent reads a formula sheet, patches
 
 ## Hard done-definition
 
-- Pure tests for registry, validation/last-good, reset, and persistence pass (`test/horizon-formula-sheet.test.mjs`).
-- Existing curve/motion helper tests pass unchanged in behavior.
-- QML stage test proves live devtools edit, invalid fallback, and reset (`test/horizon-stage.test.mjs`).
-- Web e2e proves live edit, invalid fallback, reset, and persistence (`pnpm test:e2e:horizon`).
-- MCP tools `sheet`, `setFormula`, `resetFormulas` are callable with schemas and clear error text.
+- [ ] `sheet`, `setFormula`, `resetFormulas` are exposed over MCP with structured validation errors and last-good fallback.
+- [ ] One formula curve registry serves `curveByName`, group/workspace/pin/scroll motion, and formula-motion curves with existing curve names preserved.
+- [ ] Pure tests cover curve registry, sheet compile/validate/last-good, reset, and persistence (`test:cd packages/svelte-qml && node --test test/horizon-formula-sheet.test.mjs`).
+- [ ] Existing curve/motion helper behavior preserved (`test:cd packages/svelte-qml && node --test test/horizon-group-motion.test.mjs test/horizon-motion.test.mjs test/horizon-scroll-motion.test.mjs test/horizon-pin-morph.test.mjs`).
+- [ ] QML devtools test proves live curve/tree edit without reload and reset (`test:just horizon-check --stage test_formulaSheetLiveEditInvalidFallbackAndReset`).
+- [ ] Web e2e proves live edit, reset, and persistence (`test:cd packages/svelte-qml && pnpm test:e2e:horizon -g "formula"`).
+
+## Acceptance criteria
+
+```
+test:cd packages/svelte-qml && node --test test/horizon-formula-sheet.test.mjs
+test:cd packages/svelte-qml && node --test test/horizon-group-motion.test.mjs test/horizon-motion.test.mjs test/horizon-scroll-motion.test.mjs test/horizon-pin-morph.test.mjs
+test:just horizon-check --stage test_formulaSheetLiveEditInvalidFallbackAndReset
+test:cd packages/svelte-qml && pnpm test:e2e:horizon -g "formula"
+```
+
+The two manual criteria (MCP tools and shared curve registry) were marked passed from unit evidence on 2026-12-30 and stay prose-only in the graph.
+
+Command scope was revised on 2027-01-01: paths now point at `packages/svelte-qml`, and the QML and web gates run the targeted formula tests instead of full suites that include unrelated baseline and dirty-tree failures.
 
 Do not start geometry or the full animation-tree sweep in this spike; stop at the done-definition and hand off to TRL-23 and later phases.

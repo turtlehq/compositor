@@ -42,3 +42,11 @@ Full QML stage suite (`just horizon-check --stage --visual`) failed 13 named cas
 TRL-68 shipped on `main` (`6dfb2c5a`, closed). TRL-30 and TRL-29 landed earlier; unblocking condition met. Resume TRL-22: executor re-runs the two failing AC commands, isolates whether failures are wedge-specific or the documented baseline/env cases; if wedge-specific formula tests stay green, hand to reviewer with evidence so AC command scope can be revised by architect (full suites still include unrelated baseline failures).
 
 **Look at:** `docs/issues/TRL-22/summary.md`, `docs/bugs/2026-12-30-horizon-qml-nested-menu-and-keyboard-clone.md`
+
+## 2027-01-01 · architect · spec revision
+
+Revised the four test-backed AC commands on the graph to current monorepo paths (`packages/svelte-qml`). Replaced the full-suite gates: QML now runs `just horizon-check --stage test_formulaSheetLiveEditInvalidFallbackAndReset`; web now runs `cd packages/svelte-qml && pnpm test:e2e:horizon -g "formula"`. Criterion intent stays the same: live curve/tree edit without reload, invalid fallback, reset, persistence, and existing curve/motion helper behavior.
+
+Full QML stage suite skips by default without `SVELTE_QML_FULL_STAGE=1` (gate from `8093c33f`), and the full web e2e suite includes an unrelated tab-motion failure. Both targeted gates reran green before the graph edit: QML 3 passed, web 4 passed. The two prose-only criteria (MCP tools and shared curve registry) keep their manual passed marks.
+
+**Look at:** `docs/issues/TRL-22/summary.md`
