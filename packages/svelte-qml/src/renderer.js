@@ -540,6 +540,11 @@ export default createRenderer({
 		return element.attributes[name] ?? null;
 	},
 	setAttribute(element, name, value) {
+		// Svelte's custom-renderer class path always writes the whole attribute,
+		// even when the string is unchanged. Reapplying those classes is wasted
+		// parsing, QML writes, and layout invalidation every frame.
+		if (name === 'class' && element.attributes.class === value) return;
+		const previous = element.attributes[name];
 		element.attributes[name] = value;
 		if (name === 'class') {
 			applyClasses(element, assign);
@@ -666,6 +671,7 @@ export default createRenderer({
 			return;
 		}
 		const prop = element.name === 'image' && name === 'src' ? 'source' : name;
+		if (previous === value) return;
 		if (value === 'parent' && !element.item.parent) return;
 		assign(element, prop, value);
 		scheduleLayout(element);

@@ -176,8 +176,8 @@ export function registerPaneMenuContributions(registry) {
         list.push({
           objectName: 'pane-menu-toggle-group',
           label: ctx.isGrouped ? 'Ungroup Pane' : 'Group Pane',
-          hint: '⌘G',
-          onSelect: () => ctx.ungroup?.()
+          hint: ctx.isGrouped ? '⌘⇧G' : '⌘G',
+          onSelect: () => (ctx.isGrouped ? ctx.ungroup?.() : ctx.group?.())
         })
       }
       list.push({

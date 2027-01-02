@@ -1179,6 +1179,21 @@ Item {
             tryVerify(() => find("pin-chassis") === null, 3000, "Cmd+/ closes the pin dialog")
         }
 
+        function test_tabCycleCrossesPanesAndWorkspaces() {
+            click("tab-v-notes")
+            wait(200)
+            // Super+. walks off p-main onto the next pane.
+            keyUntil(Qt.Key_Period, Qt.MetaModifier, () => find("view-v-top") !== null && find("view-v-top").visible)
+            tryVerify(() => find("view-v-top") !== null && find("view-v-top").visible, 3000, "Cmd+. cycles from Notes onto the next pane")
+            click("tab-v-bot")
+            wait(200)
+            keyUntil(Qt.Key_Period, Qt.MetaModifier, () => find("tab-d2-scratch") !== null)
+            tryVerify(() => find("tab-d2-scratch") !== null, 3000, "Cmd+. at the last pane switches to the next workspace")
+            tryVerify(() => find("workspace-outgoing") === null, 2000, "workspace wrap settles")
+            click("ws-btn-1")
+            tryVerify(() => find("tab-v-main") !== null, 2000, "return to workspace 1")
+        }
+
         function test_groupedTabsCreateNestedLayoutAndClose() {
             click("pane-menu-p-main")
             tryVerify(() => find("pane-menu-new-group") !== null, 800, "pane menu offers New Group Tab")
@@ -1414,13 +1429,16 @@ Item {
             click("tab-v-top")
             tryVerify(() => find("tabbar-p-top") !== null, 800, "one-tab p-top starts grouped with a tab bar")
             keyClick(Qt.Key_G, Qt.MetaModifier)
-            tryVerify(() => find("tabbar-p-top") === null, 1000, "Super+G ungroups p-top and hides the tab bar")
+            wait(200)
+            verify(find("tabbar-p-top") !== null, "Super+G keeps a grouped pane grouped")
+            keyClick(Qt.Key_G, Qt.MetaModifier | Qt.ShiftModifier)
+            tryVerify(() => find("tabbar-p-top") === null, 1000, "Super+Shift+G ungroups p-top and hides the tab bar")
             verify(find("pane-well-p-top") !== null, "ungrouped pane keeps its content well")
             keyClick(Qt.Key_G, Qt.MetaModifier)
             tryVerify(() => find("tabbar-p-top") !== null, 1000, "Super+G regroups p-top and restores the tab bar")
             click("tab-v-main")
-            keyClick(Qt.Key_G, Qt.MetaModifier)
-            tryVerify(() => find("pane-count").text === "4 panes", 1500, "Super+G on a multi-tab pane dissolves into sibling panes")
+            keyClick(Qt.Key_G, Qt.MetaModifier | Qt.ShiftModifier)
+            tryVerify(() => find("pane-count").text === "4 panes", 1500, "Super+Shift+G on a multi-tab pane dissolves into sibling panes")
             verify(find("tabbar-p-main") !== null, "dissolved panes start grouped")
         }
 
@@ -2167,11 +2185,12 @@ Item {
             clickStatus("btn-pin-toggle")
             closeSettings()
             tryVerify(() => find("pin-chassis") !== null, 1000)
-            verify(find("pin-chassis-blur") !== null, "pin dialog has a frosted plate")
+            verify(find("pin-chassis-blur") === null, "pin dialog does not use a frosted plate")
+            verify(find("pin-chassis").color.a > 0.99, "pin dialog plate is opaque")
             click("btn-settings")
             tryVerify(() => find("settings-dialog") !== null, 1000)
-            compare(find("settings-dialog").color.toString(), "#00000000", "settings dialog plate is translucent")
-            verify(find("settings-blur") !== null, "settings dialog has a frosted plate")
+            verify(find("settings-dialog").color.a > 0.99, "settings dialog plate is opaque")
+            verify(find("settings-blur") === null, "settings dialog does not use a frosted plate")
         }
 
         function test_borderInsetKeepsAllPaneEdgesVisible() {

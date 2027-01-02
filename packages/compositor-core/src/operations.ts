@@ -12,7 +12,7 @@ import {
 	type SplitConfig,
 	type TabGroupConfig
 } from './types.ts';
-import { leavePaneGroup, togglePaneGrouping } from './grouping.ts';
+import { groupPaneGrouping, leavePaneGroup, ungroupPaneGrouping } from './grouping.ts';
 import {
 	buildNodeParentMap,
 	cloneConfig,
@@ -983,7 +983,8 @@ export interface LayoutHandle {
 	selectAdjacentTab(delta: -1 | 1): void;
 	moveActiveTab(delta: -1 | 1): void;
 	appendActivePane(): void;
-	toggleActivePaneGroup(): void;
+	groupActivePaneGroup(): void;
+	ungroupActivePaneGroup(): void;
 	leaveActivePaneGroup(): void;
 	getActivePaneTabId(): Id | null;
 	focusActiveTab(): void;
@@ -1127,10 +1128,21 @@ export function createLayoutHandle(deps: LayoutHandleDeps): LayoutHandle {
 			deps.setConfig(next);
 			deps.focusView?.(newViewId);
 		},
-		toggleActivePaneGroup() {
+		groupActivePaneGroup() {
 			const target = groupingTarget();
 			if (!target) return;
-			const next = togglePaneGrouping(target.layout, target.paneId, {
+			const next = groupPaneGrouping(target.layout, target.paneId, {
+				paneWidth: target.size.width,
+				paneHeight: target.size.height
+			});
+			if (!next) return;
+			if (target.groupId && deps.setGroupLayout) deps.setGroupLayout(target.groupId, next);
+			else deps.setConfig(next);
+		},
+		ungroupActivePaneGroup() {
+			const target = groupingTarget();
+			if (!target) return;
+			const next = ungroupPaneGrouping(target.layout, target.paneId, {
 				paneWidth: target.size.width,
 				paneHeight: target.size.height
 			});

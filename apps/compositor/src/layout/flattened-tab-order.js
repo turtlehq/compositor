@@ -3,8 +3,10 @@ import {
   cloneConfig,
   computeLayoutRects,
   ensureTabGroupIds,
-  findPaneById
+  findPaneById,
+  removeViewFromLayout
 } from '@turtle.tech/compositor'
+import { insertTabsIntoConfig, locateView } from './layout-ops.js'
 
 const DEFAULT_VIEWPORT = { width: 1024, height: 680 }
 
@@ -161,4 +163,74 @@ export function moveTabInFlattenedOrder(config, groupLayouts, ctx, delta) {
     groupLayouts: nextGroups,
     focus: { scope: to.scope, groupId: to.groupId, paneId: to.paneId, tabId }
   }
+}
+
+/**
+ * Next flattened slot, or null when `delta` walks off either end.
+ * @returns {FlatTabSlot|null}
+ */
+export function nextFlattenedSlot(config, groupLayouts, ctx, delta) {
+  const slots = buildFlattenedTabSlots(config, groupLayouts || {})
+  const fromIdx = findFlattenedSlotIndex(ctx, slots, groupLayouts || {})
+  if (fromIdx < 0) return null
+  const toIdx = fromIdx + delta
+  if (toIdx < 0 || toIdx >= slots.length) return null
+  return slots[toIdx]
+}
+
+/** @returns {FlatTabSlot|null} */
+export function flattenedEdgeSlot(config, groupLayouts, edge) {
+  const slots = buildFlattenedTabSlots(config, groupLayouts || {})
+  if (!slots.length) return null
+  return edge === 'last' ? slots[slots.length - 1] : slots[0]
+}
+
+function cloneGroups(groupLayouts) {
+  const next = {}
+  const src = groupLayouts || {}
+  for (const k of Object.keys(src)) next[k] = cloneConfig(src[k])
+  return next
+}
+
+/**
+ * Move `viewId` off `src` (including nested group innards) onto the first or
+ * last pane of `dest`. Used when Alt+,/. walks past the workspace edge.
+ * @returns {{ src: *, dest: *, groups: Record<string, *> }|null}
+ */
+export function transferViewToLayoutEdge(src, dest, groupLayouts, viewId, edge) {
+  if (!viewId) return null
+  const groups = cloneGroups(groupLayouts)
+  const loc = locateView(viewId, src, groups)
+  if (!loc) return null
+
+  let nextSrc = src?.root ? cloneConfig(src) : { root: null }
+  if (loc.groupId) {
+    const gcfg = groups[loc.groupId]
+    if (!gcfg?.root) return null
+    const removed = removeViewFromLayout(gcfg, viewId)
+    if (!removed.root) {
+      delete groups[loc.groupId]
+      nextSrc = nextSrc.root ? removeViewFromLayout(nextSrc, loc.groupId) : nextSrc
+    } else {
+      groups[loc.groupId] = removed
+    }
+  } else if (nextSrc.root) {
+    nextSrc = removeViewFromLayout(nextSrc, viewId)
+  } else {
+    return null
+  }
+
+  let nextDest = dest?.root ? cloneConfig(dest) : { root: { tabs: [viewId], activeTabIndex: 0 } }
+  if (dest?.root) {
+    const panes = orderedPanesFromRoot(nextDest.root)
+    if (!panes.length) nextDest = { root: { tabs: [viewId], activeTabIndex: 0 } }
+    else {
+      const pane = edge === 'last' ? panes[panes.length - 1] : panes[0]
+      const insertAt = edge === 'last' ? pane.config.tabs.length : 0
+      if (!insertTabsIntoConfig(nextDest, pane.id, 'tabbar', null, insertAt, [viewId], viewId)) return null
+    }
+  }
+  if (nextSrc.root) ensureTabGroupIds(nextSrc.root)
+  if (nextDest.root) ensureTabGroupIds(nextDest.root)
+  return { src: nextSrc, dest: nextDest, groups }
 }

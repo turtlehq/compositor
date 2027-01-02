@@ -146,8 +146,47 @@ export function dissolvePaneGroup(
 }
 
 /**
- * Super+G / pane.toggleGroup.
- * One-tab grouped pane ungroups. Ungrouped pane regroups. Multi-tab pane dissolves.
+ * Super+G / pane.toggleGroup. Group only: an ungrouped one-tab pane becomes
+ * grouped and shows the bar. Grouped panes are a no-op.
+ */
+export function groupPaneGrouping(
+	config: LayoutConfig,
+	paneId: Id,
+	_opts?: DissolvePaneOptions
+): LayoutConfig | null {
+	if (!config.root) return null;
+	const pane = findPaneById(config.root, paneId);
+	if (!pane || isPaneGrouped(pane)) return null;
+	const next = cloneConfig(config);
+	const target = findPaneById(next.root, paneId);
+	if (!target) return null;
+	markGrouped(target);
+	return next;
+}
+
+/**
+ * Super+Shift+G / pane.ungroupPane. One-tab grouped pane ungroups. Multi-tab
+ * grouped pane dissolves into sibling panes. Ungrouped panes are a no-op.
+ */
+export function ungroupPaneGrouping(
+	config: LayoutConfig,
+	paneId: Id,
+	opts: DissolvePaneOptions
+): LayoutConfig | null {
+	if (!config.root) return null;
+	const pane = findPaneById(config.root, paneId);
+	if (!pane || !isPaneGrouped(pane)) return null;
+	if (pane.tabs.length > 1) return dissolvePaneGroup(config, paneId, opts);
+	const next = cloneConfig(config);
+	const target = findPaneById(next.root, paneId);
+	if (!target || target.tabs.length !== 1) return null;
+	markUngrouped(target);
+	return next;
+}
+
+/**
+ * Legacy combined toggle, kept for callers that still want group/ungroup in one
+ * verb. The stage chords use `groupPaneGrouping` and `ungroupPaneGrouping`.
  */
 export function togglePaneGrouping(
 	config: LayoutConfig,
@@ -157,19 +196,9 @@ export function togglePaneGrouping(
 	if (!config.root) return null;
 	const pane = findPaneById(config.root, paneId);
 	if (!pane) return null;
-	if (!isPaneGrouped(pane)) {
-		const next = cloneConfig(config);
-		const target = findPaneById(next.root, paneId);
-		if (!target) return null;
-		markGrouped(target);
-		return next;
-	}
+	if (!isPaneGrouped(pane)) return groupPaneGrouping(config, paneId, opts);
 	if (pane.tabs.length > 1) return dissolvePaneGroup(config, paneId, opts);
-	const next = cloneConfig(config);
-	const target = findPaneById(next.root, paneId);
-	if (!target || target.tabs.length !== 1) return null;
-	markUngrouped(target);
-	return next;
+	return ungroupPaneGrouping(config, paneId, opts);
 }
 
 export interface LeavePaneOptions extends DissolvePaneOptions {}

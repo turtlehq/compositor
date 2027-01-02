@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {
 	animatedTabbarMetrics,
 	animatedToolbarHeight,
+	contentOptsForPane,
 	isPaneSidebarOpen,
 	nextSidebarPresence,
 	nextTabbarPresence,
 	nextToolbarPresence,
+	paneChromeMetrics,
 	stepSidebarPresenceMap,
 	stepTabbarPresenceMap,
 	stepToolbarPresenceMap,
@@ -106,6 +108,22 @@ test('tabbar presence follows ADR-0020 grouped state and supports animated/snap 
 	});
 	assert.equal(snapHide.animating, false);
 	assert.equal(snapHide.next.has('p1'), false);
+});
+
+test('paneChromeMetrics zeroes pane chrome for ungrouped panes only', () => {
+	const metrics = { panePadding: 6, borderWidth: 1, headerGap: 6, gap: 6, tabBarHeight: 24 };
+	assert.deepEqual(paneChromeMetrics(paneGrouped, metrics), metrics);
+	assert.deepEqual(paneChromeMetrics(paneUngrouped, metrics), {
+		panePadding: 0,
+		borderWidth: 0,
+		headerGap: 0,
+		gap: 0,
+		tabBarHeight: 24
+	});
+	const opts = contentOptsForPane(paneUngrouped, metrics, new Map(), new Map(), {}, 28, {}, 24);
+	assert.equal(opts.panePadding, 0);
+	assert.equal(opts.borderWidth, 0);
+	assert.equal(opts.headerGap, 0);
 });
 
 test('sidebar toggle and presence respect keyPrefix scoping and drop on close completion', () => {

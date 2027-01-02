@@ -175,8 +175,18 @@ export const STAGE_COMMAND_DESCRIPTORS = [
   },
   {
     id: 'pane.toggleGroup',
-    title: 'Toggle pane grouping',
-    summary: 'Toggle grouped tab-bar mode for the focused pane.',
+    title: 'Group pane',
+    summary: 'Group the focused pane and show its tab bar.',
+    args: {},
+    mutating: true,
+    dryRun: true,
+    capabilities: ['stage:write'],
+    confirm: 'free'
+  },
+  {
+    id: 'pane.ungroupPane',
+    title: 'Ungroup pane',
+    summary: 'Ungroup a one-tab pane or dissolve a multi-tab pane into sibling panes.',
     args: {},
     mutating: true,
     dryRun: true,
@@ -226,7 +236,7 @@ export const STAGE_COMMAND_DESCRIPTORS = [
   {
     id: 'tab.switch',
     title: 'Switch tab',
-    summary: 'Switch active tab in the focused pane by relative delta.',
+    summary: 'Cycle the active tab across panes; wrap onto the next workspace at the end.',
     args: {
       delta: { type: 'number', required: true }
     },
@@ -238,7 +248,7 @@ export const STAGE_COMMAND_DESCRIPTORS = [
   {
     id: 'tab.move',
     title: 'Move tab',
-    summary: 'Reorder the active tab in the focused pane by relative delta.',
+    summary: 'Move the active tab across panes; wrap onto the next workspace at the end.',
     args: {
       delta: { type: 'number', required: true }
     },
@@ -601,6 +611,7 @@ export const PALETTE_COMMAND_IDS = new Set([
   'pane.close',
   'pane.toggleFullscreen',
   'pane.toggleGroup',
+  'pane.ungroupPane',
   'pane.leaveGroup',
   'tab.new',
   'tab.close',
@@ -695,6 +706,7 @@ const REVERSIBLE_COMMANDS = {
   'pane.close': true,
   'pane.toggleFullscreen': true,
   'pane.toggleGroup': true,
+  'pane.ungroupPane': true,
   'pane.leaveGroup': true,
   'tab.new': true,
   'tab.close': true,
@@ -1154,8 +1166,13 @@ export function createStageCommandBus(host) {
         }
         case 'pane.toggleGroup': {
           if (dryRun) return okResult({ dryRun: true, action: 'pane.toggleGroup' }, meta)
-          host.togglePaneGroup?.()
-          return commitOk({ toggled: true })
+          host.groupPaneGroup?.()
+          return commitOk({ grouped: true })
+        }
+        case 'pane.ungroupPane': {
+          if (dryRun) return okResult({ dryRun: true, action: 'pane.ungroupPane' }, meta)
+          host.ungroupPaneGroup?.()
+          return commitOk({ ungrouped: true })
         }
         case 'pane.leaveGroup': {
           if (dryRun) return okResult({ dryRun: true, action: 'pane.leaveGroup' }, meta)

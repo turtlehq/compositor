@@ -18,10 +18,11 @@
   import PopupMenu from '@turtle/svelte-qml/ui/menu/PopupMenu.svelte'
   import { menuRegistry } from '../contributions/index.js'
   import { createPaneActions } from '../controllers/stage-actions.js'
-  import { moveTabInFlattenedOrder } from '../layout/flattened-tab-order.js'
+  import { flattenedEdgeSlot, moveTabInFlattenedOrder, nextFlattenedSlot } from '../layout/flattened-tab-order.js'
   import { onMotionChange, prefersReducedMotion } from '@turtle/svelte-qml/theme/motion.js'
   import { tick as hapticTick } from '@turtle/svelte-qml/haptics.js'
   import { createForceDragController } from '../controllers/force-drag-controller.js'
+  import { activateFlattenedSlot as activateFlattenedSlotIn } from '../controllers/flattened-focus.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from '../motion/scroll-motion.js'
   import { curveByName, shouldSnapLayout } from '../motion/group-motion.js'
   import { easeTab, formulaSheetRevision, subscribeFormulaSheet } from '../motion/formula-sheet.js'
@@ -152,9 +153,12 @@
     onGroupSplitView,
     onCrossBoundaryDrop,
     onUngroupTabs,
+    onGroupPane,
     onStageReady,
     onBeforeReload,
     onFocusView,
+    onWorkspaceCycle,
+    onMoveTabAcrossWorkspace,
     onContentRects,
     onOccluderRects,
     plainViews = false,
@@ -1212,7 +1216,8 @@
   }
 
   function paneMaxTabViewportW(pane) {
-    const barW = Math.max(0, pane.w - (HORIZON_METRICS.borderWidth + HORIZON_METRICS.panePadding) * 2)
+    const inset = isPaneGrouped(pane.config) ? HORIZON_METRICS.borderWidth + HORIZON_METRICS.panePadding : 0
+    const barW = Math.max(0, pane.w - inset * 2)
     const minimal = pane.w < 250
     const compact = pane.w < 360
     // Reserve right-side action buttons (menu, pin, fullscreen, close) + add(+) + gaps.
@@ -1584,12 +1589,20 @@
     return false
   }
 
+  const activateFlattenedSlot = (slot) => activateFlattenedSlotIn(slot, {
+    nestedLeafViews: () => nestedLeafViews, nestedGroupHosts: () => nestedGroupHosts, viewOwnership: () => viewOwnership,
+    groupLayouts: () => groupLayouts, cloneConfig, findPaneById, activateTab, focusNestedLeaf,
+    onGroupConfigChange, onFocusView, setFocusedPaneId: (id) => { focusedPaneId = id },
+  })
+  const activateFlattenedEdge = (edge) => activateFlattenedSlot(flattenedEdgeSlot(config, groupLayouts, edge))
+
   function switchFocusedTab(delta) {
     const ctx = tabFocusContext()
-    if (!ctx) return
-    const len = ctx.paneConfig.tabs.length
-    if (len < 2) return
-    applyContextTabIndex(ctx, ctx.paneConfig.activeTabIndex + delta, 'keyboard')
+    if (!ctx || !config?.root) return
+    const next = nextFlattenedSlot(config, groupLayouts, ctx, delta)
+    if (next) { activateFlattenedSlot(next); return }
+    if (onWorkspaceCycle) onWorkspaceCycle(delta)
+    else activateFlattenedEdge(delta > 0 ? 'first' : 'last')
   }
 
   function orderedPanesForContext(ctx) {
@@ -1705,7 +1718,8 @@
       return
     }
     if (applyFlattenedTabMove(ctx, delta)) return
-    moveTabAcrossAdjacentPane(ctx, delta)
+    if (moveTabAcrossAdjacentPane(ctx, delta)) return
+    onMoveTabAcrossWorkspace?.(delta)
   }
 
   function applyFlattenedTabMove(ctx, delta) {
@@ -1871,6 +1885,7 @@
       },
       switchFocusedTab,
       moveFocusedTab,
+      activateFlattenedEdge,
       activatePaneDirection,
       closeFocusedTab,
       togglePaneFullscreen: toggleFocusedPaneFullscreen,
@@ -3099,6 +3114,10 @@
     {const rightSidebarOpen = $derived(chrome.isSidebarOpen(pane, 'right'))}
     {const faceBg = $derived(isGlass ? HL_GLASS.layer2 : HL.layer2)}
     {const singlePane = $derived(solved.paneList.length <= 1)}
+    {const flush = $derived(!isPaneGrouped(pane.config))}
+    {const pInset = $derived(flush ? 0 : panePadding)}
+    {const pBorder = $derived(flush ? 0 : borderWidth)}
+    {const pHeaderGap = $derived(flush ? 0 : headerGap)}
     {const faceBorder = $derived(isShaking
       ? 'border-[var(--hl-tone-danger)]'
       : singlePane
@@ -3119,7 +3138,7 @@
       : paneFocused
         ? HL_GLASS.solidRimTopFocused
         : HL_GLASS.solidRimTop)}
-    {const wellClass = $derived(`absolute ${wellSurfaceClass(paneFocused)}`)}
+    {const wellClass = $derived(flush ? 'absolute' : `absolute ${wellSurfaceClass(paneFocused)}`)}
     {const barHover = $derived(isGlass
       ? `hover:bg-[${HL_GLASS.layer3hover}]`
       : 'hover:bg-[var(--hl-layer3hover)]')}
@@ -3132,7 +3151,7 @@
       objectName={`pane-${pane.id}`}
       role="group"
       aria-label="Pane"
-      class={`absolute rounded-[var(--hl-radius-2)] overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config ? 'opacity-55' : 'opacity-100'}`}
+      class={`absolute ${flush ? '' : 'rounded-[var(--hl-radius-2)]'} overflow-hidden transition-opacity duration-150 ease-out ${isPaneEntering ? 'opacity-0' : dragState?.isGroupDrag && dragState.active && dragState.sourceGroup === pane.config ? 'opacity-55' : 'opacity-100'}`}
       x={px}
       y={py}
       width={pw}
@@ -3141,19 +3160,21 @@
       onpointerdown={() => { disarmDwell(); focusedPaneId = pane.id; menuPaneId = null; setFocusBand(null, pane.id, 'body') }}
       oncontextmenu={(ev) => emitContextMenu(ev, { region: 'pane', paneId: pane.id, tabId: activeTabId })}>
       <box
-        class={`absolute rounded-[var(--hl-radius-2)] border bg-[${faceBg}] overflow-hidden ${faceBorder}`}
+        class={flush
+          ? 'absolute overflow-hidden'
+          : `absolute rounded-[var(--hl-radius-2)] border bg-[${faceBg}] overflow-hidden ${faceBorder}`}
         x={0}
         y={0}
-        width={Math.max(0, pane.w - 1)}
-        height={Math.max(0, pane.h - 1)}>
+        width={Math.max(0, flush ? pane.w : pane.w - 1)}
+        height={Math.max(0, flush ? pane.h : pane.h - 1)}>
         <!-- L3 content well backdrop (hidden when a Group tab is active: the nested stage fills the well) -->
         {#if !activeIsGroup}
           <box
             objectName={`pane-well-${pane.id}`}
             role="region"
             aria-label="View content"
-            x={well.x - pane.x - borderWidth}
-            y={well.y - pane.y - borderWidth}
+            x={well.x - pane.x - pBorder}
+            y={well.y - pane.y - pBorder}
             width={well.w}
             height={well.h}
             class={`${wellClass} opacity-100`}
@@ -3165,8 +3186,8 @@
             side="left"
             sidebar={sideRects.left}
             progress={sideRects.left.progress ?? 1}
-            x={sideRects.leftRect.x - pane.x - borderWidth}
-            y={sideRects.leftRect.y - pane.y - borderWidth}
+            x={sideRects.leftRect.x - pane.x - pBorder}
+            y={sideRects.leftRect.y - pane.y - pBorder}
             width={sideRects.leftRect.w}
             height={sideRects.leftRect.h}
             {material}
@@ -3178,14 +3199,14 @@
             side="right"
             sidebar={sideRects.right}
             progress={sideRects.right.progress ?? 1}
-            x={sideRects.rightRect.x - pane.x - borderWidth}
-            y={sideRects.rightRect.y - pane.y - borderWidth}
+            x={sideRects.rightRect.x - pane.x - pBorder}
+            y={sideRects.rightRect.y - pane.y - pBorder}
             width={sideRects.rightRect.w}
             height={sideRects.rightRect.h}
             {material}
             onAction={(actionId) => onSidebarAction?.(activeTabId, 'right', actionId)} />
         {/if}
-        {#if isLitRim && !singlePane}
+        {#if isLitRim && !singlePane && !flush}
           <box
             objectName={`pane-rim-${pane.id}`}
             class={`absolute top-0 left-2 right-2 h-px pointer-events-none bg-[${rimTopColor}]`}></box>
@@ -3197,9 +3218,9 @@
           role="toolbar"
           aria-label="Tab bar"
           tabindex={-1}
-          x={panePadding}
-          y={panePadding}
-          width={Math.max(0, pane.w - (borderWidth + panePadding) * 2)}
+          x={pInset}
+          y={pInset}
+          width={Math.max(0, pane.w - (pBorder + pInset) * 2)}
           height={tabH}
           class="absolute flex flex-row items-center gap-1 min-w-0"
           onpointerenter={() => setFocusBand(null, pane.id, 'chrome')}
@@ -3402,9 +3423,9 @@
             rightOpen={rightSidebarOpen}
             height={toolbarH}
             progress={toolbarProgress}
-            x={panePadding}
-            y={panePadding + tabH + headerGap * tabP}
-            width={Math.max(0, pane.w - (borderWidth + panePadding) * 2)}
+            x={pInset}
+            y={pInset + tabH + pHeaderGap * tabP}
+            width={Math.max(0, pane.w - (pBorder + pInset) * 2)}
             {material}
             {resolveEntities}
             {onOpenEntity}
@@ -3624,12 +3645,14 @@
       paneFullscreen,
       isPinOverlay,
       hasUngroupTabs: Boolean(onUngroupTabs),
+      hasGroupPane: Boolean(onGroupPane),
       hasPinActiveTab: Boolean(onPinActiveTab),
       hasUnpinActive: Boolean(onUnpinActive),
       hasNewGroupTab: Boolean(onNewGroupTab),
       splitRight: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'right') },
       splitDown: () => { const vid = menuActiveId; menuPaneId = null; handleSplitFromView(vid, 'down') },
       ungroup: () => { const pid = mp.id; menuPaneId = null; onUngroupTabs(pid) },
+      group: () => { const pid = mp.id; menuPaneId = null; onGroupPane?.(pid) },
       toggleFullscreen: () => { const vid = menuActiveId; menuPaneId = null; togglePaneFullscreenForView(vid) },
       moveLeft: () => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, -1) },
       moveRight: () => { const pid = mp.id; menuPaneId = null; movePaneGroup(pid, 1) },

@@ -318,6 +318,13 @@ entity floated over the workspace or canvas.
   width stays in place (preserving the 1 px offsets) and the shake danger
   border still wins; splitting restores the normal outline and rim. Nested
   `GroupContent` face borders are not affected.
+- **Ungrouped pane flush chrome:** when `!isPaneGrouped(pane.config)`, pane
+  chrome metrics zero `panePadding`, `borderWidth`, `headerGap`, and sidebar
+  `gap` through `paneChromeMetrics`, so `contentRectForPane` reports the full
+  pane rect. Stage, GroupContent, and WorkspaceSnapshot drop the pane card's
+  radius, border, and background, the well backdrop renders with no border or
+  fill, and the tab bar stays hidden. View toolbars and sidebars, when present,
+  sit flush at the pane edge.
 - **Per-tab favicons:** `<Stage>`/`GroupContent` accept
   `viewFavicons = { [viewId]: dataUrl }`. When present, the tab renders
   `<image objectName="tab-favicon-<tabId>" src={favicon}>` (nested group:

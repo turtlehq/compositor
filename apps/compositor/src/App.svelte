@@ -28,8 +28,9 @@
     ensureTabGroupIds,
     findFirstTabGroup,
     findTabGroupForViewId,
+    groupPaneGrouping,
     leavePaneGroup,
-    togglePaneGrouping,
+    ungroupPaneGrouping,
     removeViewFromLayout,
     resolveEffectiveMotion,
     splitNewPaneInLayout
@@ -59,7 +60,6 @@
   import { createPinController } from './controllers/pin-controller.svelte.js'
   import { createRailMotionController } from './controllers/rail-motion-controller.svelte.js'
   import { createWorkspaceStripController } from './controllers/workspace-strip-controller.svelte.js'
-  import GlassPlate from './components/GlassPlate.svelte'
   import PrimarySidebar from './components/PrimarySidebar.svelte'
   import CompanionSidebar from './components/CompanionSidebar.svelte'
   import Input from '@turtle/svelte-qml/ui/Input.svelte'
@@ -128,6 +128,7 @@
     flattenNavRows
   } from './layout/nav-tree.js'
   import { createClosedTabStack } from './layout/closed-tab-stack.js'
+  import { transferViewToLayoutEdge } from './layout/flattened-tab-order.js'
   import { handleShellWindowKeyDown } from './controllers/shell-window-chords.js'
 
   let { clock = null } = $props()
@@ -501,7 +502,6 @@
   let workbenchMainW = $state(0)
   let rootSize = $state({ width: 1440, height: 900 })
   let wsRect = $state({ x: 6, y: 40, w: 1428, h: 830 })
-  let pinGlassRoot = $state({ x: 0, y: 0 })
   let leftRect = $state({ x: 6, y: 40, w: 220, h: 830 })
   let rightRect = $state({ x: 1214, y: 40, w: 240, h: 830 })
 
@@ -834,7 +834,7 @@
     switchDesk,
     renameWorkspace: (name, idx) => { const i = idx === undefined ? activeDesk : idx; if (i === activeDesk) setWorkspaceName(name); else if (i >= 0 && i < deskNames.length) { const n = [...deskNames]; n[i] = name; deskNames = n } },
     setWorkspaceIcon: (icon, idx) => { const i = idx === undefined ? activeDesk : idx; if (i === activeDesk) chooseDeskIcon(icon); else if (i >= 0 && i < deskIcons.length) { const n = [...deskIcons]; n[i] = icon; deskIcons = n } },
-    resetWorkspace: reset, splitPane: () => splitRoot(), togglePaneGroup: handleTogglePaneGroup, leavePaneGroup: handleLeavePaneGroup,
+    resetWorkspace: reset, splitPane: () => splitRoot(), groupPaneGroup: handleGroupPaneGroup, ungroupPaneGroup: handleUngroupPaneGroup, leavePaneGroup: handleLeavePaneGroup,
     reopenClosedTab, unpinFocusedPinTab, pinFocusedWorkspaceTab, togglePinOpen: () => pin.togglePinOpen(),
     toggleSidebar, toggleBothSidebars, stepLens, selectLens, openSettings,
     setCommandPaletteOpen: (v) => { commandPaletteOpen = v },
@@ -856,22 +856,6 @@
       offWheel?.()
       if (rootNode === node) rootNode = null
     }
-  }
-
-  function attachPinChassis(node) {
-    const measure = () => {
-      const r = getRect(node)
-      if (
-        r.width > 0 &&
-        r.height > 0 &&
-        (Math.abs(pinGlassRoot.x - r.x) > 0.5 || Math.abs(pinGlassRoot.y - r.y) > 0.5)
-      ) {
-        pinGlassRoot = { x: r.x, y: r.y }
-      }
-    }
-    queueMicrotask(measure)
-    const off = onMoved(node, measure)
-    return () => off?.()
   }
 
   function attachWorkspace(node) {
@@ -1433,6 +1417,26 @@
     requestAnimationFrame(() => stageApi?.activateFlattenedEdge?.(land))
   }
 
+  function moveTabAcrossWorkspace(delta) {
+    const ctx = stageApi?.getTabFocusContext?.()
+    const viewId = ctx?.paneConfig?.tabs?.[ctx.paneConfig.activeTabIndex]
+    const count = desks.length
+    if (!viewId || count < 2) return
+    const target = ((activeDesk + (delta > 0 ? 1 : -1)) % count + count) % count
+    const edge = delta > 0 ? 'first' : 'last'
+    const nextDesks = desks.slice()
+    nextDesks[activeDesk] = config
+    const result = transferViewToLayoutEdge(config, nextDesks[target], groupLayouts, viewId, edge)
+    if (!result) return
+    nextDesks[activeDesk] = result.src?.root ? result.src : { root: null }
+    nextDesks[target] = result.dest
+    desks = nextDesks
+    groupLayouts = result.groups
+    config = nextDesks[activeDesk]
+    switchDesk(target, 'keyboard')
+    requestAnimationFrame(() => stageApi?.activateView?.(viewId))
+  }
+
   function addWorkspace() {
     const index = desks.length
     const cfg = makeDeskConfig(index)
@@ -1924,7 +1928,8 @@
         switchDesk,
         stepLens,
         handleLeavePaneGroup,
-        handleTogglePaneGroup,
+        handleGroupPaneGroup,
+        handleUngroupPaneGroup,
         togglePinOpen: () => pin.togglePinOpen(),
         setSettingsOpen: (v) => { settingsOpen = v },
         toggleShellUiZoom: () => { shellUiZoom = shellUiZoom >= 1.25 ? 1 : 1.25 },
@@ -2414,33 +2419,62 @@
     }
   }
 
-  function handleUngroupTabs(paneId, groupId = null) {
+  function groupingContextFor(paneId, groupId) {
     const api = pin.pinOpen && pinStageApi ? pinStageApi : stageApi
     const layout = groupId
       ? groupingLayoutFor(groupId, false)
       : pin.pinOpen && pinStageApi && findPaneById(pinConfig?.root, paneId)
         ? pinConfig
         : config
-    if (!layout?.root) return
-    const pane = findPaneById(layout.root, paneId)
-    const next = togglePaneGrouping(layout, paneId, groupingOpts(paneId, api))
-    if (!next) {
-      if (pane && pane.tabs.length > 1) api?.triggerShake?.(paneId)
-      return
-    }
-    api?.captureBefore?.('pointer')
+    return { api, layout }
+  }
+
+  function applyGroupingResult(layout, groupId, next, api, cause = 'pointer') {
+    api?.captureBefore?.(cause)
     if (groupId) applyGroupingLayout(groupId, false, next)
     else if (layout === pinConfig) applyGroupingLayout(null, true, next)
     else applyGroupingLayout(null, false, next)
   }
 
-  function handleTogglePaneGroup() {
+  function handleGroupPane(paneId, groupId = null) {
+    const { api, layout } = groupingContextFor(paneId, groupId)
+    if (!layout?.root) return
+    const next = groupPaneGrouping(layout, paneId, groupingOpts(paneId, api))
+    if (!next) return
+    applyGroupingResult(layout, groupId, next, api)
+  }
+
+  function handleUngroupTabs(paneId, groupId = null) {
+    const { api, layout } = groupingContextFor(paneId, groupId)
+    if (!layout?.root) return
+    const pane = findPaneById(layout.root, paneId)
+    const next = ungroupPaneGrouping(layout, paneId, groupingOpts(paneId, api))
+    if (!next) {
+      if (pane && pane.tabs.length > 1) api?.triggerShake?.(paneId)
+      return
+    }
+    applyGroupingResult(layout, groupId, next, api)
+  }
+
+  function focusedGroupingTarget() {
     const api = pin.pinOpen && pinStageApi ? pinStageApi : stageApi
     const target = api?.getFocusedGroupingPane?.() ?? {
       paneId: api?.getFocusedPaneId?.(),
       groupId: null,
     }
-    if (!target?.paneId) return
+    if (!target?.paneId) return null
+    return target
+  }
+
+  function handleGroupPaneGroup() {
+    const target = focusedGroupingTarget()
+    if (!target) return
+    handleGroupPane(target.paneId, target.groupId ?? null)
+  }
+
+  function handleUngroupPaneGroup() {
+    const target = focusedGroupingTarget()
+    if (!target) return
     handleUngroupTabs(target.paneId, target.groupId ?? null)
   }
 
@@ -2736,6 +2770,7 @@
     handlePinAddTab,
     handlePinClosePane,
     handleGroupPinView,
+    handleGroupPane,
     handlePinActiveTab,
     contextAddTab,
     handleNewGroupTab,
@@ -3221,6 +3256,8 @@
           onStageReady={(api) => { stageApi = api }}
           onBeforeReload={flushStagePersistence}
           onFocusView={(vid) => { navSelectedId = vid }}
+          onWorkspaceCycle={cycleWorkspaceFromChord}
+          onMoveTabAcrossWorkspace={moveTabAcrossWorkspace}
           onContextMenu={handleStageContextMenu}
           onSplitPane={handleSplitPane}
           onInsertPaneAtGutter={handleInsertPaneAtGutter}
@@ -3238,7 +3275,8 @@
           onGroupPinView={handleGroupPinView}
           onGroupSplitView={handleGroupSplitView}
           onCrossBoundaryDrop={handleCrossBoundaryDrop}
-          onUngroupTabs={(paneId) => handleUngroupTabs(paneId)} />
+          onUngroupTabs={(paneId) => handleUngroupTabs(paneId)}
+          onGroupPane={(paneId) => handleGroupPane(paneId)} />
       </box>
     </box>
 
@@ -3264,27 +3302,13 @@
       onpointerdown={() => { if (pin.pinOpen && pin.pinMode === 'modal') pin.togglePinOpen() }} />
     {#if pin.pinOpen}
       <box
-        {@attach attachPinChassis}
         objectName="pin-chassis"
         x={pin.pinRect.x}
         y={pin.pinRect.y + pin.pinOffsetY}
         width={pin.pinRect.w}
         height={pin.pinRect.h}
         style:opacity={pin.pinOpacity}
-        class={`absolute z-30 flex flex-col rounded-[var(--hl-radius-2)] overflow-hidden ${pin.pinMode === 'modal' ? 'shadow-xl' : ''} ${pin.pinTransferActive || pin.pinExiting ? 'pointer-events-none' : ''} ${isGlass ? 'bg-transparent' : ''}`}>
-        {#if isGlass}
-          <GlassPlate
-            x={pinGlassRoot.x}
-            y={pinGlassRoot.y}
-            width={pin.pinRect.w}
-            height={pin.pinRect.h}
-            rootWidth={rootSize.width}
-            rootHeight={rootSize.height}
-            radius="rounded-[var(--hl-radius-2)]"
-            tint={`bg-[${HL_GLASS.layer1}]/${Math.round(58 + pin.pinTintMix * 12)}`}
-            src={wallpaperSrc}
-            name="pin-chassis-blur" />
-        {/if}
+        class={`absolute z-30 flex flex-col rounded-[var(--hl-radius-2)] overflow-hidden border border-[var(--hl-frame)]/45 bg-[var(--hl-popover)] ${pin.pinMode === 'modal' ? 'shadow-xl' : ''} ${pin.pinTransferActive || pin.pinExiting ? 'pointer-events-none' : ''}`}>
         <Stage
           bind:config={pinConfig}
           motion={motionTier}
@@ -3318,6 +3342,7 @@
           onInsertPaneAtGutter={handlePinInsertPaneAtGutter}
           onAddTab={handlePinAddTab}
           onUngroupTabs={(paneId) => handleUngroupTabs(paneId)}
+          onGroupPane={(paneId) => handleGroupPane(paneId)}
           onCloseTab={handlePinCloseTab}
           onClosePane={applyPinClosePane}
           onRequestClosePane={requestClosePane}
@@ -3494,7 +3519,6 @@
       onSetWorkspaceName={setWorkspaceName}
       onChooseIcon={chooseDeskIcon}
       onExtraChange={handleExtraChange}
-      wallpaperSrc={wallpaperSrc}
       onTogglePin={pin.togglePinOpen}
       onSplitRoot={splitRoot}
       onMoveMain={moveMainPane}

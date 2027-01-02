@@ -77,10 +77,10 @@ const DISPLAY_KEY = {
 }
 
 export const DEFAULT_SHORTCUTS = [
-  { id: 'tab.prev', label: 'Switch tabs (prev)', command: 'tab.switch', args: { delta: -1 }, chords: ['Mod+,'] },
-  { id: 'tab.next', label: 'Switch tabs (next)', command: 'tab.switch', args: { delta: 1 }, chords: ['Mod+.'] },
-  { id: 'tab.movePrev', label: 'Reorder tab (left)', command: 'tab.move', args: { delta: -1 }, chords: ['Alt+,'] },
-  { id: 'tab.moveNext', label: 'Reorder tab (right)', command: 'tab.move', args: { delta: 1 }, chords: ['Alt+.'] },
+  { id: 'tab.prev', label: 'Cycle tabs (prev)', command: 'tab.switch', args: { delta: -1 }, chords: ['Mod+,'] },
+  { id: 'tab.next', label: 'Cycle tabs (next)', command: 'tab.switch', args: { delta: 1 }, chords: ['Mod+.'] },
+  { id: 'tab.movePrev', label: 'Move tab (left)', command: 'tab.move', args: { delta: -1 }, chords: ['Alt+,'] },
+  { id: 'tab.moveNext', label: 'Move tab (right)', command: 'tab.move', args: { delta: 1 }, chords: ['Alt+.'] },
   { id: 'tab.new', label: 'New tab (right)', command: 'tab.new', args: {}, chords: ['Mod+T'] },
   { id: 'tab.reopenClosed', label: 'Reopen closed tab', command: 'tab.reopenClosed', args: {}, chords: ['Mod+Shift+T', 'Alt+Shift+X'] },
   { id: 'commandPalette.toggle', label: 'Command palette', command: 'commandPalette.toggle', args: {}, chords: ['Mod+Space'] },
@@ -95,7 +95,8 @@ export const DEFAULT_SHORTCUTS = [
   { id: 'pane.focusRight', label: 'Activate pane (right)', command: 'pane.focusDirection', args: { direction: 'right' }, chords: ['Mod+ArrowRight'] },
   { id: 'pane.focusUp', label: 'Activate pane (up)', command: 'pane.focusDirection', args: { direction: 'up' }, chords: ['Mod+ArrowUp'] },
   { id: 'pane.focusDown', label: 'Activate pane (down)', command: 'pane.focusDirection', args: { direction: 'down' }, chords: ['Mod+ArrowDown'] },
-  { id: 'pane.toggleGroup', label: 'Group / ungroup pane', command: 'pane.toggleGroup', args: {}, chords: ['Mod+G'] },
+  { id: 'pane.toggleGroup', label: 'Group pane', command: 'pane.toggleGroup', args: {}, chords: ['Mod+G'] },
+  { id: 'pane.ungroupPane', label: 'Ungroup pane', command: 'pane.ungroupPane', args: {}, chords: ['Mod+Shift+G'] },
   { id: 'pane.leaveGroup', label: 'Leave pane group', command: 'pane.leaveGroup', args: {}, chords: ['Mod+Alt+G'] },
   { id: 'workspace.prev', label: 'Switch workspace (prev)', command: 'workspace.switch', args: { delta: -1 }, chords: ['Mod+Alt+ArrowLeft'] },
   { id: 'workspace.next', label: 'Switch workspace (next)', command: 'workspace.switch', args: { delta: 1 }, chords: ['Mod+Alt+ArrowRight'] },

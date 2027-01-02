@@ -49,9 +49,10 @@ Grouping is a stage command, on the same path as split, move, and chrome toggles
 
 | Command | Chord | Behavior |
 | --- | --- | --- |
-| `pane.toggleGroup` | Super+G (`mod+g`) | One-tab grouped pane becomes ungrouped and hides the bar. Ungrouped pane becomes grouped and shows the bar. Multi-tab grouped pane dissolves into sibling panes. |
+| `pane.toggleGroup` | Super+G (`mod+g`) | Groups an ungrouped one-tab pane and shows the bar. Grouped panes are a no-op. |
+| `pane.ungroupPane` | Super+Shift+G (`mod+shift+g`) | One-tab grouped pane becomes ungrouped and drops its pane chrome (zero padding/gap, no border, no background). Multi-tab grouped pane dissolves into sibling panes. |
 | `pane.leaveGroup` | Super+Alt+G | Pulls the active tab out as a sibling pane. The source stays grouped if two or more tabs remain. |
-| `pane.ungroupTabs` | Pane menu **Ungroup Tabs** | Same dissolve as Super+G on a multi-tab pane. |
+| `pane.ungroupTabs` | Pane menu **Ungroup Tabs** | Same dissolve as Super+Shift+G on a multi-tab pane. |
 
 After a dissolve, each resulting pane follows the default and starts grouped, with one tab and a tab bar. The person can then ungroup a one-tab pane if they want the bar gone.
 
@@ -99,3 +100,9 @@ Horizon Qt and web share the state and the commands. Legacy `HorizonLayout` / Sv
 ### 2026-12-30: implementation
 
 `TabGroupConfig.grouped`, Super+G / Super+Alt+G, ungrouped tab-bar chrome, and the grouped-versus-ungrouped drop fork landed in the shared core, Horizon Qt/web Stage, and the legacy HorizonLayout host. Legacy layout handles assign pane ids before toggle or leave, because the SvelteKit demo config stores groups without ids. Status stays Proposed until ratification.
+
+### 2027-01-01: chord split and flush ungrouped chrome
+
+Group and ungroup are separate verbs. `pane.toggleGroup` / Super+G now only groups (`groupPaneGrouping`); `pane.ungroupPane` / Super+Shift+G ungroups (`ungroupPaneGrouping`), ungrouping a one-tab pane or dissolving a multi-tab pane. `LayoutHandle` exposes `groupActivePaneGroup` and `ungroupActivePaneGroup`. Pane context menus label the action by state: Group Pane invokes the group verb; Ungroup Pane / Ungroup Tabs invoke the ungroup verb.
+
+An ungrouped one-tab pane is flush: its chrome metrics zero `panePadding`, `borderWidth`, `headerGap`, and sidebar `gap`, the pane card drops radius, border, and background, and the content well fills the pane rect. This applies on both Qt and web through the shared `paneChromeMetrics` helper and Stage / GroupContent / WorkspaceSnapshot rendering. Status stays Proposed.

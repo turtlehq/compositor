@@ -89,7 +89,8 @@ Automated checks live in `src/lib/design-taste.smoke.ts` (run via `bun run test:
   Why: *inferred:* eliminates repeating icon clutter and visual ambiguity across every split pane header.
   <!-- 2026-12-26: "lets collapse the three buttons on the right into a single ellipsis button with a context menu on click." -->
 
-- **Grouped panes show a tab bar even with one tab. Ungrouped panes hide the tab bar and reclaim that height. Super+G toggles grouping; adding a second tab regroups the pane.**
+- **Grouped panes show a tab bar even with one tab. Ungrouped panes hide the tab bar and reclaim that height. Super+G groups; Super+Shift+G ungroups; adding a second tab regroups the pane.**
   Why: Horizon keeps grouped chrome as the default, and ungrouped is an explicit pane state (ADR-0020).
   <!-- 2026-12-30: "i think we should include it here, but with grouped as the default." -->
+  <!-- 2027-01-01: "keep Super+G as the group chord for each child and move ungrouping to Super+Shift+G" + flush ungrouped pane (no padding, gap, border, background). -->
 

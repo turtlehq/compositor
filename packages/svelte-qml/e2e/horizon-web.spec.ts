@@ -972,6 +972,25 @@ test('focus band — outer tab bar hover keeps Super+. on workspace tabs on the 
 	expect(errors).toEqual([]);
 });
 
+test('tab cycle — Super+. walks panes and wraps to the next workspace on the web target', async ({
+	page
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+
+	await at(page, 'tab-v-notes').click();
+	await page.keyboard.press('Meta+Period');
+	await expect(at(page, 'view-v-top')).toBeVisible({ timeout: 2000 });
+	await at(page, 'tab-v-bot').click();
+	await page.keyboard.press('Meta+Period');
+	await expect(at(page, 'tab-d2-scratch')).toBeVisible({ timeout: 2500 });
+	await expect(at(page, 'workspace-outgoing')).toHaveCount(0, { timeout: 2500 });
+	await page.keyboard.press('Meta+Comma');
+	await expect(at(page, 'tab-v-bot')).toBeVisible({ timeout: 2500 });
+
+	expect(errors).toEqual([]);
+});
+
 test('reopen tab — Alt+Shift+X restores the last closed workspace tab on the web target', async ({
 	page
 }) => {
@@ -1008,7 +1027,7 @@ test('command palette — Super+Space opens the shell command overlay on the web
 	expect(errors).toEqual([]);
 });
 
-test('Super+G toggles pane grouping and hides the ungrouped tab bar', async ({ page }) => {
+test('Super+G groups and Super+Shift+G ungroups a pane', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	page.on('console', (message) => {
@@ -1018,13 +1037,15 @@ test('Super+G toggles pane grouping and hides the ungrouped tab bar', async ({ p
 	await expect(at(page, 'tabbar-p-top')).toBeVisible();
 	await at(page, 'tab-v-top').click();
 	await page.keyboard.press('Meta+g');
+	await expect(at(page, 'tabbar-p-top')).toBeVisible();
+	await page.keyboard.press('Meta+Shift+g');
 	await expect(at(page, 'tabbar-p-top')).toHaveCount(0);
 	await expect(at(page, 'pane-well-p-top')).toBeVisible();
 	await page.keyboard.press('Meta+g');
 	await expect(at(page, 'tabbar-p-top')).toBeVisible();
 
 	await at(page, 'tab-v-main').click();
-	await page.keyboard.press('Meta+g');
+	await page.keyboard.press('Meta+Shift+g');
 	await expect(at(page, 'pane-count')).toHaveText('4 panes');
 	await expect(at(page, 'tabbar-p-main')).toBeVisible();
 
@@ -1169,7 +1190,13 @@ test('glass dialog plates keep an unclipped blur and tint and stay centered on t
 	expect(Math.round(settingsBox.height)).toBe(680);
 	expect(Math.round(settingsBox.x)).toBe(240);
 	expect(Math.round(settingsBox.y)).toBe(110);
-	await expectPlate('settings-blur', settingsBox);
+	await expect(at(page, 'settings-blur')).toHaveCount(0);
+	const settingsAlpha = await at(page, 'settings-dialog').evaluate((el) => {
+		const bg = getComputedStyle(el).backgroundColor;
+		const match = /rgba?\([^)]*(?:,\s*([0-9.]+))?\)/.exec(bg);
+		return match?.[1] === undefined ? 1 : Number(match[1]);
+	});
+	expect(settingsAlpha).toBeGreaterThan(0.99);
 	await at(page, 'settings-close').click();
 	await expect(at(page, 'settings-dialog')).toHaveCount(0);
 

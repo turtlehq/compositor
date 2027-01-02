@@ -44,6 +44,11 @@ export function animatedTabbarHeight(pane, tabbarPresence, tabBarHeight) {
   return animatedTabbarMetrics(pane, tabbarPresence, tabBarHeight).height
 }
 
+export function paneChromeMetrics(pane, metrics) {
+  if (isPaneGrouped(pane?.config)) return metrics
+  return { ...metrics, panePadding: 0, borderWidth: 0, headerGap: 0, gap: 0 }
+}
+
 export function contentOptsForPane(
   pane,
   metrics,
@@ -54,11 +59,12 @@ export function contentOptsForPane(
   viewSidebars,
   tabBarHeight
 ) {
+  const m = paneChromeMetrics(pane, metrics)
   return {
-    panePadding: metrics.panePadding,
-    borderWidth: metrics.borderWidth,
+    panePadding: m.panePadding,
+    borderWidth: m.borderWidth,
     tabBarHeight: animatedTabbarHeight(pane, tabbarPresence, tabBarHeight),
-    headerGap: metrics.headerGap,
+    headerGap: m.headerGap,
     toolbarHeight: animatedToolbarHeight(pane, toolbarPresence, viewToolbars, toolbarHeight, viewSidebars),
     toolbarSide: 'top'
   }
@@ -118,12 +124,13 @@ export function sidebarRectsForPane(
   viewSidebars,
   tabBarHeight
 ) {
+  const m = paneChromeMetrics(pane, metrics)
   const base = contentRectForPane(
     pane,
-    contentOptsForPane(pane, metrics, toolbarPresence, tabbarPresence, viewToolbars, toolbarHeight, viewSidebars, tabBarHeight)
+    contentOptsForPane(pane, m, toolbarPresence, tabbarPresence, viewToolbars, toolbarHeight, viewSidebars, tabBarHeight)
   )
   const specs = openSidebarSpecsForPane(pane, sidebarPresence, openMap, keyPrefix, viewToolbars, viewSidebars)
-  const layout = sidebarLayout(base, specs, metrics.gap)
+  const layout = sidebarLayout(base, specs, m.gap)
   return { ...layout, left: specs.left, right: specs.right }
 }
 

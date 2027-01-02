@@ -11,6 +11,10 @@ export function holder() {
 }
 
 export function setHolder(item) {
+	if (item !== parking) {
+		clearAllTimers();
+		frameClock = null;
+	}
 	parking = item;
 }
 
@@ -69,17 +73,41 @@ export function queueMicrotask(fn) {
 
 let nextId = 1;
 const timers = new Map();
+// Idle QML Timers kept for reuse. Qt.createQmlObject compiles a new object from
+// source each call, so one per setTimeout/setInterval tick is a per-frame tax.
+const timerPool = [];
+
+function acquireTimer() {
+	return timerPool.pop() || Qt.createQmlObject('import QtQuick\nTimer {}', holder(), 'svelte-qml:timer');
+}
+
+function releaseTimer(id, entry) {
+	timers.delete(id);
+	const t = entry.t;
+	if (entry.handler) {
+		try {
+			t.triggered.disconnect(entry.handler);
+		} catch {}
+	}
+	try {
+		t.stop();
+	} catch {}
+	timerPool.push(t);
+}
 
 function timer(fn, ms, repeat, args) {
 	const id = nextId++;
-	const t = Qt.createQmlObject('import QtQuick\nTimer {}', holder(), 'svelte-qml:timer');
+	const t = acquireTimer();
+	const entry = { t, handler: null };
+	const handler = () => {
+		if (!repeat) releaseTimer(id, entry);
+		fn(...args);
+	};
+	entry.handler = handler;
 	t.interval = Math.max(0, ms | 0);
 	t.repeat = repeat;
-	t.triggered.connect(() => {
-		if (!repeat) clear(id);
-		fn(...args);
-	});
-	timers.set(id, t);
+	t.triggered.connect(handler);
+	timers.set(id, entry);
 	t.start();
 	return id;
 }
@@ -87,17 +115,24 @@ function timer(fn, ms, repeat, args) {
 function clear(id) {
 	const vc = getVirtualClock();
 	if (vc && typeof vc.clearTimer === 'function') vc.clearTimer(id);
-	const t = timers.get(id);
-	if (!t) return;
-	timers.delete(id);
-	t.stop();
-	t.destroy();
+	const entry = timers.get(id);
+	if (!entry) return;
+	releaseTimer(id, entry);
 }
 
 export function clearAllTimers() {
 	const vc = getVirtualClock();
 	if (vc && typeof vc.clearAll === 'function') vc.clearAll();
 	for (const id of [...timers.keys()]) clear(id);
+	// Teardown destroys every child of the parking item, including pooled timers.
+	// Free them here and drop the clock so the next start builds fresh QML objects.
+	for (const t of timerPool.splice(0)) {
+		try {
+			t.destroy();
+		} catch {}
+	}
+	clearAllFrames();
+	frameClock = null;
 }
 
 export function setTimeout(fn, ms = 0, ...args) {
@@ -125,15 +160,83 @@ export function cancelAllRequests() {
 	for (const cancel of [...openRequests]) cancel();
 }
 
+// One FrameAnimation ticks on the render loop, which Qt throttles to the display
+// refresh rate (120 Hz ProMotion included), so rAF runs once per presented frame
+// instead of on a free-running 16 ms Timer that misses vsync and caps at 60 Hz.
+let frameClock = null;
+let frameClockRunning = false;
+let frameCallbacks = new Map();
+
+function ensureFrameClock() {
+	if (frameClock) return frameClock;
+	const fa = Qt.createQmlObject('import QtQuick\nFrameAnimation {}', holder(), 'svelte-qml:frame-clock');
+	fa.triggered.connect(dispatchFrame);
+	frameClock = fa;
+	return fa;
+}
+
+function startFrameClock() {
+	if (frameClockRunning) return;
+	const fa = ensureFrameClock();
+	frameClockRunning = true;
+	fa.start();
+}
+
+function stopFrameClock() {
+	if (!frameClock || !frameClockRunning) return;
+	frameClockRunning = false;
+	frameClock.stop();
+}
+
+function dispatchFrame() {
+	if (frameCallbacks.size === 0) {
+		stopFrameClock();
+		return;
+	}
+	const snapshot = [...frameCallbacks.entries()];
+	const now = Date.now();
+	for (let i = 0; i < snapshot.length; i++) {
+		const id = snapshot[i][0];
+		const fn = snapshot[i][1];
+		// A callback earlier in this frame may have cancelled this one.
+		if (!frameCallbacks.has(id)) continue;
+		frameCallbacks.delete(id);
+		try {
+			fn(now);
+		} catch (error) {
+			const msg = `svelte-qml: ${error?.stack ? `${error}\n${error.stack}` : error}`;
+			console.error(msg);
+			recordRuntimeError(msg);
+		}
+	}
+	if (frameCallbacks.size === 0) stopFrameClock();
+}
+
+function clearAllFrames() {
+	frameCallbacks = new Map();
+	stopFrameClock();
+}
+
 export function requestAnimationFrame(fn) {
 	const vc = getVirtualClock();
 	if (vc && typeof vc.requestAnimationFrame === 'function') {
 		return vc.requestAnimationFrame(fn);
 	}
-	return timer(() => fn(Date.now()), 16, false, []);
+	const id = nextId++;
+	frameCallbacks.set(id, fn);
+	startFrameClock();
+	return id;
 }
 
-export { clear as cancelAnimationFrame };
+export function cancelAnimationFrame(id) {
+	const vc = getVirtualClock();
+	if (vc && typeof vc.cancelAnimationFrame === 'function') {
+		vc.cancelAnimationFrame(id);
+		return;
+	}
+	if (!frameCallbacks.delete(id)) return;
+	if (frameCallbacks.size === 0) stopFrameClock();
+}
 
 /** A font whose letters are all as wide. Only Linux and Android know the name `monospace`. */
 export function monoFamily() {

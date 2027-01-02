@@ -2613,6 +2613,34 @@ function withSize(base, element) {
 	return resolveNumericVarToken(base, element, themeKeys);
 }
 
+// Only these class outputs can change a box's measured size or flow position.
+// Colors, borders' paint, transforms, opacity and effects are render-only, so
+// reapplying an animated class (translate, fade) need not re-run layout.
+const LAYOUT_SIGNATURE_KEYS = [
+	'font.pixelSize',
+	'font.family',
+	'font.weight',
+	'font.italic',
+	'font.letterSpacing',
+	'font.capitalization',
+	'font.features',
+	'wrapMode',
+	'lineHeight',
+	'elide',
+	'maximumLineCount',
+	'textFormat',
+	'anchors.fill',
+	'anchors.centerIn',
+	'anchors.margins',
+	'anchors.horizontalCenter',
+	'anchors.verticalCenter'
+];
+
+function layoutSignature(elementName, layout, next, extra) {
+	const metrics = LAYOUT_SIGNATURE_KEYS.map((key) => next[key] ?? null);
+	return JSON.stringify([elementName, layout, metrics, extra.textLine ?? null, extra.leadingPx ?? null]);
+}
+
 export function applyClasses(element, assign) {
 	if (!qmlAlive(element.item)) return;
 	const raw = flattenClass(element.attributes.class);
@@ -2785,7 +2813,11 @@ export function applyClasses(element, assign) {
 	applyExtras(element, extra, next, canAnimate ? trans : null);
 	element.twMounted = true;
 	if (!inherits(element) && setContent(element, next, extra)) updateContent(element, assign);
-	scheduleLayout(element);
+	const signature = layoutSignature(element.name, layout, next, extra);
+	if (element.twLayoutSignature !== signature) {
+		element.twLayoutSignature = signature;
+		scheduleLayout(element);
+	}
 }
 
 /** A `data-` attribute changed: it can matter to what is inside a `group` too. */

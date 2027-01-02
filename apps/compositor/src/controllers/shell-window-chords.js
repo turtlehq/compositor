@@ -37,7 +37,10 @@ function fallbackDispatch(entry, api) {
       tabApi?.activatePaneDirection?.(args.direction)
       return true
     case 'pane.toggleGroup':
-      api.handleTogglePaneGroup?.()
+      api.handleGroupPaneGroup?.()
+      return true
+    case 'pane.ungroupPane':
+      api.handleUngroupPaneGroup?.()
       return true
     case 'pane.leaveGroup':
       api.handleLeavePaneGroup?.()

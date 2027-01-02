@@ -262,11 +262,16 @@ export function createContextMenuController(deps) {
       return
     }
     const activeTabId = pane.tabs[pane.activeTabIndex]
-    const groupActionLabel = isPaneGrouped(pane)
+    const paneGrouped = isPaneGrouped(pane)
+    const groupActionLabel = paneGrouped
       ? pane.tabs.length > 1
         ? 'Ungroup Tabs'
         : 'Ungroup Pane'
       : 'Group Pane'
+    const runGroupAction = () => {
+      if (paneGrouped) deps.handleUngroupTabs(info.paneId, info.groupId ?? null)
+      else deps.handleGroupPane(info.paneId, info.groupId ?? null)
+    }
     if (info.region === 'tab' && info.tabId) {
       openContributedMenu('pane.tab', pt, {
         tabId: info.tabId,
@@ -282,7 +287,7 @@ export function createContextMenuController(deps) {
         closeOtherTabs: () => contextCloseOtherTabs(info.groupId, info.tabId, pane),
         newTab: () => deps.contextAddTab(info.groupId, pane),
         newGroup: () => deps.handleNewGroupTab(info.paneId, info.groupId, null),
-        toggleGroup: () => deps.handleUngroupTabs(info.paneId, info.groupId ?? null)
+        toggleGroup: runGroupAction
       })
       return
     }
@@ -292,7 +297,7 @@ export function createContextMenuController(deps) {
       groupActionLabel,
       fullscreenItem: paneFullscreenMenuItem(info, cfg, activeTabId),
       newTab: () => deps.contextAddTab(info.groupId, pane),
-      toggleGroup: () => deps.handleUngroupTabs(info.paneId, info.groupId ?? null),
+      toggleGroup: runGroupAction,
       newGroup: () => deps.handleNewGroupTab(info.paneId, info.groupId, null),
       pinActive: () => {
         if (info.groupId) deps.handleGroupPinView(info.groupId, info.paneId, activeTabId)

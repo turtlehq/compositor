@@ -8,7 +8,6 @@
   import Input from '@turtle/svelte-qml/ui/Input.svelte'
   import Switch from '@turtle/svelte-qml/ui/Switch.svelte'
   import Textarea from '@turtle/svelte-qml/ui/Textarea.svelte'
-  import GlassPlate from './GlassPlate.svelte'
   import { applySettingsJson, EXTRA_SYNC_KEYS, snapshotSettings } from '../settings/settings-json.js'
   import { resolveKeymap } from '../model/keymap.js'
   import { SETTINGS_BRAND } from '../settings/settings-schema.js'
@@ -100,7 +99,6 @@
     motionTier = $bindable('full'),
     collapseInactiveTabs = $bindable(true),
     collapseAllTabs = $bindable(false),
-    wallpaperSrc = '',
     wsName = '',
     wsIcon = 'layers',
     wsIconChoices = [],
@@ -217,9 +215,6 @@
   const slideCurveLabel = $derived(labelOf(SLIDE_CURVE_OPTIONS, extra.slideCurve))
   const railPositionLabel = $derived(labelOf(RAIL_POSITION_OPTIONS, extra.railPosition))
   const activeMeta = $derived(SECTIONS.find((section) => section.id === activeSection) ?? SECTIONS[0])
-  // The dialog is centered by the overlay; the frosted plate needs its root-relative origin.
-  const dialogX = $derived(Math.max(0, ((bounds?.width || 1440) - dialogWidth) / 2))
-  const dialogY = $derived(Math.max(0, ((bounds?.height || 900) - dialogHeight) / 2))
 
   function labelOf(options, value) {
     return options.find((option) => option.value === value)?.label ?? ''
@@ -367,25 +362,14 @@
   <Dialog.Portal>
     <Dialog.Overlay
       objectName="settings-catcher"
-      class="flex w-full h-full items-center justify-center bg-background/60 backdrop-blur-[4px]"
+      class="flex w-full h-full items-center justify-center bg-background/60"
       onclick={() => (open = false)}>
       <Dialog.Content
         objectName="settings-dialog"
         width={dialogWidth}
         height={dialogHeight}
         onclick={(ev) => ev?.stopPropagation?.()}
-        class="relative flex flex-col overflow-hidden rounded-[16px] border border-transparent bg-transparent text-foreground shadow-2xl outline-none">
-        <GlassPlate
-          x={dialogX}
-          y={dialogY}
-          width={dialogWidth}
-          height={dialogHeight}
-          rootWidth={bounds?.width || 1440}
-          rootHeight={bounds?.height || 900}
-          radius="rounded-[16px]"
-          tint="bg-popover/76"
-          src={wallpaperSrc}
-          name="settings-blur" />
+        class="relative flex flex-col overflow-hidden rounded-[16px] border border-border bg-popover text-foreground shadow-2xl outline-none">
         <Dialog.Title objectName="settings-title" class="absolute w-px h-px opacity-0 overflow-hidden pointer-events-none">
           <text>Settings</text>
         </Dialog.Title>
@@ -395,7 +379,7 @@
           {#if !narrowDialog || !mobileShowDetail}
           <box
             width={narrowDialog ? undefined : sidebarWidth}
-            class={`flex flex-col ${narrowDialog ? 'flex-1 min-w-0' : 'shrink-0 border-r border-border/60 rounded-l-[16px]'} min-h-0 bg-background/40 ${narrow ? 'p-2' : 'p-3'}`}>
+            class={`flex flex-col ${narrowDialog ? 'flex-1 min-w-0' : 'shrink-0 border-r border-border/60 rounded-l-[16px]'} min-h-0 bg-background ${narrow ? 'p-2' : 'p-3'}`}>
             <scroll class="flex flex-col flex-1 min-h-0 gap-0.5 scrollbar-none">
               {#each SECTION_GROUPS as group, gi (group)}
                 <text class={`px-2 text-[12px] leading-[18px] text-muted-foreground ${gi === 0 ? 'mt-1 mb-1' : 'mt-3.5 mb-1'}`}>{group}</text>

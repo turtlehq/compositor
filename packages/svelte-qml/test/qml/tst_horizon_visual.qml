@@ -55,16 +55,12 @@ Item {
         }
 
         function test_visualSurfaces() {
-            // Settings glass plate: core `backdrop-blur-*` attaches a rounded MultiEffect backdrop child.
+            // Settings dialog is an opaque popover plate.
             click(find("btn-settings"))
-            const settingsBlur = find("settings-blur")
-            verify(settingsBlur !== null, "settings glass plate blur exists")
-            verify(settingsBlur.radius > 0, "settings glass plate carries rounded radius for core backdrop mask")
-            let hasBackdrop = false
-            for (let i = 0; i < settingsBlur.children.length; i++) {
-                if (settingsBlur.children[i].z === -1 && settingsBlur.children[i].srcItem) hasBackdrop = true
-            }
-            verify(hasBackdrop, "settings glass plate has live core backdrop-blur child")
+            const settingsDialog = find("settings-dialog")
+            verify(settingsDialog !== null, "settings dialog opens")
+            verify(find("settings-blur") === null, "settings dialog has no frosted plate")
+            verify(settingsDialog.color.a > 0.99, "settings dialog plate is opaque")
             shot("settings")
 
             click(find("settings-close"))

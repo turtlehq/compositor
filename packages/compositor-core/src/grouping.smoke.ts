@@ -6,10 +6,11 @@ import {
 	computeDropHover,
 	computeLayoutRects,
 	createLayoutHandle,
+	groupPaneGrouping,
 	isPaneGrouped,
 	leavePaneGroup,
 	parseLayoutConfig,
-	togglePaneGrouping,
+	ungroupPaneGrouping,
 	validateConfig,
 	type LayoutConfig,
 	type TabGroupConfig
@@ -41,15 +42,18 @@ assert.throws(() =>
 );
 
 const oneTab: LayoutConfig = { root: { id: 'p-a', tabs: ['a'], activeTabIndex: 0 } };
-const hidden = togglePaneGrouping(oneTab, 'p-a', { paneWidth: 400, paneHeight: 300 });
+assert.equal(groupPaneGrouping(oneTab, 'p-a'), null);
+const hidden = ungroupPaneGrouping(oneTab, 'p-a', { paneWidth: 400, paneHeight: 300 });
 assert.ok(hidden);
 assert.equal((hidden!.root as TabGroupConfig).grouped, false);
-const shown = togglePaneGrouping(hidden!, 'p-a', { paneWidth: 400, paneHeight: 300 });
+assert.equal(ungroupPaneGrouping(hidden!, 'p-a', { paneWidth: 400, paneHeight: 300 }), null);
+const shown = groupPaneGrouping(hidden!, 'p-a');
 assert.ok(shown);
 assert.equal(isPaneGrouped(shown!.root as TabGroupConfig), true);
+assert.equal(groupPaneGrouping(shown!, 'p-a'), null);
 
 const multi: LayoutConfig = { root: { id: 'p-main', tabs: ['a', 'b'], activeTabIndex: 0 } };
-const dissolved = togglePaneGrouping(multi, 'p-main', { paneWidth: 800, paneHeight: 400 });
+const dissolved = ungroupPaneGrouping(multi, 'p-main', { paneWidth: 800, paneHeight: 400 });
 assert.ok(dissolved);
 assert.equal((dissolved!.root as { views: unknown[] }).views.length, 2);
 assert.equal(isPaneGrouped((dissolved!.root as { views: TabGroupConfig[] }).views[0]), true);
@@ -162,8 +166,10 @@ const handle = createLayoutHandle({
 	getActiveTabId: () => 'term',
 	closeTab: () => {}
 });
-handle.toggleActivePaneGroup();
+handle.ungroupActivePaneGroup();
 assert.equal((handleConfig.root as TabGroupConfig).grouped, false);
 assert.equal(typeof (handleConfig.root as TabGroupConfig).id, 'string');
+handle.groupActivePaneGroup();
+assert.equal(isPaneGrouped(handleConfig.root as TabGroupConfig), true);
 
 console.log('grouping.smoke: ok');

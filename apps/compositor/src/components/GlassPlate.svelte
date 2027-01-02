@@ -1,5 +1,5 @@
 <script>
-  // Frosted glass plate for floating overlays (menus, pin chassis, settings, confirm).
+  // Frosted glass plate for remaining floating overlays (confirm dialog).
   // Matches workspace/sidebar glass: wallpaper aligned to L0 root, blurred in-place,
   // then alpha tint + hairline rim (backdrop-blur alone is unreliable on Qt overlays).
   import { HL_GLASS, WALLPAPER_SRC } from '../theme/palette.js'
@@ -27,7 +27,7 @@
     y={-y}
     width={rootWidth}
     height={rootHeight}
-    class="absolute object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
+    class="absolute max-w-none object-cover pointer-events-none blur-2xl saturate-150 contrast-106" />
 </box>
 <box
   class={`absolute pointer-events-none ${radius} ${tint}`}

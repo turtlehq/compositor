@@ -4,6 +4,10 @@ One file per fixed bug, so agents can learn from each other's mistakes. **Skim t
 
 | Date       | Bug                                                                     | Lesson                                                           |
 | ---------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 2027-01-01 | [Qt requestAnimationFrame missed vsync and capped at 60 Hz](2027-01-01-qt-raf-timer-clock.md) | Drive rAF from one `FrameAnimation` on Qt and pool QML `Timer` objects instead of compiling one per call |
+| 2027-01-01 | [Qt interactions reran class parsing and layout on every frame](2027-01-01-qt-class-layout-per-frame.md) | Ignore no-op class and attribute writes; schedule layout from class parsing only when measured box geometry can change |
+| 2027-01-01 | [Pin and settings dialogs stayed see-through](2027-01-01-pin-settings-opaque-dialogs.md) | Overlay blur that fails on Qt should fall back to an opaque token plate, not another translucent stack |
+| 2027-01-01 | [Super+,/. stayed inside the focused pane](2027-01-01-super-comma-pane-cycle.md) | Super cycle and Alt move share the flattened tab order, including wrap onto the next workspace |
 | 2027-01-01 | [Ollama tool batches lost tool replies and cancel did not stop the loop](2027-01-01-ollama-tool-batch-history-and-cancel.md) | Every exit path needs one tool message per tool call; cancel must abort the request and gate mutation |
 | 2027-01-01 | [Ollama approvals ran on stale stage state and showed raw arguments](2027-01-01-ollama-approval-stale-revision-and-raw-preview.md) | Preview gated tools with `dryRun`, pass the preview revision as `expectedRevision`, and scope allow-all to the turn |
 | 2027-01-01 | [Navigator forced nested group panes into top-level shape](2027-01-01-navigator-nested-pane-indent-labels.md) | Number panes across the whole tree and apply `node.depth` to pane headers as well as view rows |

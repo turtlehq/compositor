@@ -6,6 +6,7 @@
     cloneConfig,
     computeLayoutRects,
     ensureTabGroupIds,
+    isPaneGrouped,
     removeViewFromLayout,
     resolveEffectiveMotion,
     splitNewPaneInLayout,
@@ -639,7 +640,8 @@
   }
 
   function nestedMaxTabViewportW(pane) {
-    const barW = Math.max(0, pane.w - (HORIZON_METRICS.borderWidth + HORIZON_METRICS.panePadding) * 2)
+    const inset = isPaneGrouped(pane.config) ? HORIZON_METRICS.borderWidth + HORIZON_METRICS.panePadding : 0
+    const barW = Math.max(0, pane.w - inset * 2)
     const minimal = pane.w < 250
     const compact = pane.w < 360
     const reserved = (minimal ? 62 : compact ? 92 : 148) + (minimal ? 0 : chrome.tabbarHeight(pane) + HORIZON_METRICS.tabGap)
@@ -1245,6 +1247,10 @@
     {const minimalHeader = $derived(pane.w < 250)}
     {const collapseActiveTab = $derived(compactHeader && collapseInactiveTabs)}
     {const paneFocused = $derived(effectiveFocusedPaneId === pane.id)}
+    {const flush = $derived(!isPaneGrouped(pane.config))}
+    {const pInset = $derived(flush ? 0 : HORIZON_METRICS.panePadding)}
+    {const pBorder = $derived(flush ? 0 : HORIZON_METRICS.borderWidth)}
+    {const pHeaderGap = $derived(flush ? 0 : HORIZON_METRICS.headerGap)}
     {const well = $derived(chrome.contentRect(pane))}
     {const activeTabId = $derived(pane.config.tabs[pane.config.activeTabIndex])}
     {const paneFs = $derived(paneFullscreenActive(config))}
@@ -1290,7 +1296,9 @@
       : paneFocused
         ? HL_GLASS.solidRimTopFocused
         : HL_GLASS.solidRimTop)}
-    {const wellClass = $derived(`absolute rounded border ${wellBorder} ${paneFocused ? `bg-[${nestedLayer3}]` : `bg-[${nestedLayer3Dim}]`} opacity-100`)}
+    {const wellClass = $derived(flush
+      ? 'absolute'
+      : `absolute rounded border ${wellBorder} ${paneFocused ? `bg-[${nestedLayer3}]` : `bg-[${nestedLayer3Dim}]`} opacity-100`)}
     <box
       objectName={`group-pane-${pane.id}`}
       role="group"
@@ -1299,7 +1307,7 @@
       y={pane.y}
       width={pane.w}
       height={pane.h}
-      class="absolute rounded-[10px] overflow-hidden"
+      class={`absolute ${flush ? '' : 'rounded-[10px]'} overflow-hidden`}
       onpointerenter={() => focusPane(pane.id)}
       onpointerdown={() => {
         focusPane(pane.id)
@@ -1311,7 +1319,9 @@
         emitGroupContextMenu(ev, { region: 'pane', paneId: pane.id, tabId: activeTab })
       }}>
       <box
-        class={`absolute rounded-[10px] border bg-[${nestedLayer2}] overflow-hidden ${faceBorder}`}
+        class={flush
+          ? 'absolute overflow-hidden'
+          : `absolute rounded-[10px] border bg-[${nestedLayer2}] overflow-hidden ${faceBorder}`}
         x={0}
         y={0}
         width={Math.max(0, pane.w)}
@@ -1321,8 +1331,8 @@
             objectName={`group-pane-well-${pane.id}`}
             role="region"
             aria-label="View content"
-            x={well.x - pane.x - HORIZON_METRICS.borderWidth}
-            y={well.y - pane.y - HORIZON_METRICS.borderWidth}
+            x={well.x - pane.x - pBorder}
+            y={well.y - pane.y - pBorder}
             width={well.w}
             height={well.h}
             class={wellClass}
@@ -1334,8 +1344,8 @@
             side="left"
             sidebar={sideRects.left}
             progress={sideRects.left.progress ?? 1}
-            x={sideRects.leftRect.x - pane.x - HORIZON_METRICS.borderWidth}
-            y={sideRects.leftRect.y - pane.y - HORIZON_METRICS.borderWidth}
+            x={sideRects.leftRect.x - pane.x - pBorder}
+            y={sideRects.leftRect.y - pane.y - pBorder}
             width={sideRects.leftRect.w}
             height={sideRects.leftRect.h}
             {material}
@@ -1347,14 +1357,14 @@
             side="right"
             sidebar={sideRects.right}
             progress={sideRects.right.progress ?? 1}
-            x={sideRects.rightRect.x - pane.x - HORIZON_METRICS.borderWidth}
-            y={sideRects.rightRect.y - pane.y - HORIZON_METRICS.borderWidth}
+            x={sideRects.rightRect.x - pane.x - pBorder}
+            y={sideRects.rightRect.y - pane.y - pBorder}
             width={sideRects.rightRect.w}
             height={sideRects.rightRect.h}
             {material}
             onAction={(actionId) => { if (activeTabId) onSidebarAction?.(activeTabId, 'right', actionId) }} />
         {/if}
-        {#if isLitRim}
+        {#if isLitRim && !flush}
           <box class={`absolute top-0 left-2 right-2 h-px pointer-events-none bg-[${rimTopColor}]`}></box>
         {/if}
         {#if tabH > 0.5}
@@ -1363,9 +1373,9 @@
           role="toolbar"
           aria-label="Nested tab bar"
           tabindex={-1}
-          x={HORIZON_METRICS.panePadding}
-          y={HORIZON_METRICS.panePadding}
-          width={Math.max(0, pane.w - 14)}
+          x={pInset}
+          y={pInset}
+          width={Math.max(0, pane.w - (pBorder + pInset) * 2)}
           height={tabH}
           class="absolute flex flex-row items-center gap-1 min-w-0"
           onpointerenter={() => onFocusBandChange?.(groupId, pane.id, 'chrome')}
@@ -1530,9 +1540,9 @@
             rightOpen={rightSidebarOpen}
             height={toolbarH}
             progress={toolbarProgress}
-            x={HORIZON_METRICS.panePadding}
-            y={HORIZON_METRICS.panePadding + tabH + HORIZON_METRICS.headerGap * tabP}
-            width={Math.max(0, pane.w - (HORIZON_METRICS.borderWidth + HORIZON_METRICS.panePadding) * 2)}
+            x={pInset}
+            y={pInset + tabH + pHeaderGap * tabP}
+            width={Math.max(0, pane.w - (pBorder + pInset) * 2)}
             {material}
             onAction={(actionId) => { if (activeTabId) onToolbarAction?.(activeTabId, actionId) }}
             onNavigate={(url) => { if (activeTabId) onToolbarNavigate?.(activeTabId, url) }}

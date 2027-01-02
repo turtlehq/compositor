@@ -30,6 +30,7 @@ const ALIASES = {
 	glass: 'examples/Glass.svelte',
 	sidebar: 'examples/Sidebar.svelte',
 	agent: 'examples/agent/App.svelte',
+	trace: 'examples/trace/App.svelte',
 	horizon: '../../apps/compositor/src/App.svelte',
 	compositor: '../../apps/compositor/src/App.svelte',
 };
@@ -46,6 +47,7 @@ const NOTES = {
 	glass: 'Liquid Glass panels',
 	sidebar: 'Chat sidebar',
 	agent: 'Pocket agent chat (`just agent`)',
+	trace: 'Subagent trace (`just trace`)',
 	horizon: 'Horizon stage (`just horizon`)',
 };
 
@@ -67,7 +69,7 @@ async function catalog() {
 		rows.push({ id, app, note: note || app });
 	};
 
-	for (const id of ['app', 'counter', 'flex', 'stopwatch', 'tasks', 'effects', 'primitives', 'bits', 'glass', 'sidebar', 'agent', 'horizon']) {
+	for (const id of ['app', 'counter', 'flex', 'stopwatch', 'tasks', 'effects', 'primitives', 'bits', 'glass', 'sidebar', 'agent', 'trace', 'horizon']) {
 		add(id, ALIASES[id], NOTES[id]);
 	}
 
@@ -160,19 +162,16 @@ async function runOwned(children, window) {
 	return code;
 }
 
+const SPECIAL = new Set(['agent', 'trace', 'horizon']);
+
 async function openSpecial(id, web, rest) {
-	if (web) {
-		const recipe = id === 'agent' ? ['agent-web'] : ['horizon-web'];
-		const child = spawn('just', recipe, { cwd: project, stdio: 'inherit' });
-		return waitForExit(child);
-	}
-	const recipe = id === 'agent' ? ['agent', ...rest] : ['horizon', ...rest];
+	const recipe = web ? [`${id}-web`] : [id, ...rest];
 	const child = spawn('just', recipe, { cwd: project, stdio: 'inherit' });
 	return waitForExit(child);
 }
 
 async function openExample(entry, { web, noGlass, noHaptic, rest }) {
-	if (entry.id === 'agent' || entry.id === 'horizon') {
+	if (SPECIAL.has(entry.id)) {
 		return openSpecial(entry.id, web, rest);
 	}
 
