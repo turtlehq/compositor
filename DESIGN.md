@@ -19,9 +19,10 @@ Automated checks live in `src/lib/design-taste.smoke.ts` (run via `bun run test:
   <!-- 2026-12-27: "yes, but i wanna approach this batch as a flag we can toggle off if needed." (re: aligning with NOTES.md Inset Hierarchy) -->
   <!-- 2026-12-27: "seems like the color rule is inverse. it should be back:darker front:lighter" -->
 
-- **All secondary mini-card controls in a chrome strip (inactive tabs, `+`, overflow counters, ellipsis menu trigger) always share `--hl-border-subtle` / `--hl-layer-3-muted` at rest and `--hl-border-hover` / `--hl-layer-3-hover` on hover.**
-  Why: *inferred:* uniform border weight prevents counters and utility buttons from competing visually with the active tab.
+- **Chrome surfaces are borderless: rail buttons, navigator rows, status chips, workspace tabs, and pane or group tabs carry no visible border at rest, hover, or active. State reads through fill (`--hl-tab-active-bg`, `--hl-layer-3-muted`, `--hl-layer-3-hover`) and text weight. Drag still shows its dashed accent border, and pane focus, resize, and keyboard focus rings stay.**
+  Why: borders inside chrome strips compete with content card edges, and the fill ladder already separates rest, hover, and active.
   <!-- 2026-12-26: "lets make sure the counter uses the same borders as everything else." -->
+  <!-- 2027-01-01: "borderless chrome" pass: dropped borders across rail, navigator, status chips, workspace tabs, and window/pane tabs (ADR-0008 addendum). -->
 
 - **Nested group panes (`.group-pane`) remove the redundant outer gap and parent content border around child panes, while keeping each child pane's own `L2` card border.**
   Strip the parent `.horizon-layout-tabgroup__content` border/background and nested `.horizon-layout` root padding so the child pane(s) sit flush inside the parent `Group` `L2` card with zero extra perimeter gap; both unsplit and split child panes retain their own `L2` card border (`--hl-border-layer-2`, `--hl-frame` when focused), padding, and radius (`var(--hl-pad)` between split siblings).

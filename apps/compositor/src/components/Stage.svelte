@@ -3121,8 +3121,8 @@
         : HL_GLASS.solidRimTop)}
     {const wellClass = $derived(`absolute ${wellSurfaceClass(paneFocused)}`)}
     {const barHover = $derived(isGlass
-      ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-      : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65')}
+      ? `hover:bg-[${HL_GLASS.layer3hover}]`
+      : 'hover:bg-[var(--hl-layer3hover)]')}
     {const ov = $derived(overflowByPane.get(pane.id))}
     {const scrollX = $derived(ov ? ov.scrollX : 0)}
     {const compactHeader = $derived(pane.w < 360)}
@@ -3241,14 +3241,14 @@
                 {const isEntering = $derived(Boolean(enterEntry))}
                 {const enterEased = $derived(enterEntry ? (enterEntry.eased ?? 0) : 1)}
                 {const tabRest = $derived(isGlass
-                  ? `bg-transparent border-[${HL_GLASS.borderSubtle}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-                  : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65')}
+                  ? `bg-transparent border-transparent hover:bg-[${HL_GLASS.layer3hover}]`
+                  : 'bg-transparent border-transparent hover:bg-[var(--hl-layer3hover)]')}
                 {const isGroupTab = $derived(Boolean(groupLayouts[tabId]))}
                 {const favicon = $derived(resolveViewFavicon(viewFavicons, tabId))}
                 {const fadePct = $derived(isEntering ? Math.round((0.35 + 0.65 * enterEased) * 100) : isDraggingThis ? Math.round(TAB_PILL_DRAG_OPACITY * 100) : 100)}
                 {const activeBorder = $derived(isGlass
-                  ? (pill ? `bg-transparent border-[${HL_GLASS.borderHover}]` : `bg-[${HL_GLASS.tabActiveBg}] border-[${HL_GLASS.borderHover}]`)
-                  : (pill ? 'bg-transparent border-[var(--hl-frame)]/65' : 'bg-[var(--hl-tab-active-bg)] border-[var(--hl-frame)]/65'))}
+                  ? (pill ? 'bg-transparent border-transparent' : `bg-[${HL_GLASS.tabActiveBg}] border-transparent`)
+                  : (pill ? 'bg-transparent border-transparent' : 'bg-[var(--hl-tab-active-bg)] border-transparent'))}
                 <box
                   {@attach attachTabEl(pane.id, tabId)}
                   objectName={`tab-${tabId}`}
@@ -3349,7 +3349,7 @@
             objectName={`pane-menu-${pane.id}`}
             aria-label="Pane menu"
             aria-expanded={menuPaneId === pane.id}
-            class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${menuPaneId === pane.id ? `bg-[${isGlass ? HL_GLASS.layer3hover : HL.layer3hover}] ${isGlass ? `border-[${HL_GLASS.borderHover}]` : `border-[${HL.frame}]/65`}` : `border-transparent ${barHover}`}`}
+            class={`flex items-center justify-center ${tabWClass} ${tabHClass} rounded border shrink-0 ${menuPaneId === pane.id ? `bg-[${isGlass ? HL_GLASS.layer3hover : HL.layer3hover}] border-transparent` : `border-transparent ${barHover}`}`}
             onclick={() => togglePaneMenu(pane.id)}>
             <icon name="more-horizontal" class={`w-3 h-3 ${menuPaneId === pane.id ? 'text-[var(--hl-fg)]' : 'text-[var(--hl-muted)]'}`} />
           </button>

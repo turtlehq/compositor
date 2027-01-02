@@ -95,6 +95,32 @@ test('navigator nests group panes with unique pane labels and depth', () => {
 	assert.equal(rows.find((row) => row.viewId === 'inner-a')?.depth, 3);
 });
 
+test('single-tab panes and single-tab nested groups remain group rows in the navigator', () => {
+	const config = {
+		root: { id: 'p-one', tabs: ['g-one'], activeTabIndex: 0 }
+	};
+	const groupLayouts = {
+		'g-one': { root: { id: 'gp-one', tabs: ['inner-one'], activeTabIndex: 0 } }
+	};
+	const titles = { ...INITIAL_TITLES, 'g-one': 'Group', 'inner-one': 'Solo note' };
+	const tree = buildNavTree(config, groupLayouts, titles, INITIAL_ICONS);
+	const rows = flattenNavRows(tree, { selectedId: 'inner-one' });
+
+	const paneRows = rows.filter((row) => row.kind === 'pane');
+	assert.equal(paneRows.length, 2);
+	assert.equal(paneRows[0].depth, 0);
+	assert.equal(paneRows[0].tabs, 1);
+	assert.equal(paneRows[1].depth, 2);
+	assert.equal(paneRows[1].tabs, 1);
+
+	const groupRow = rows.find((row) => row.kind === 'group' && row.viewId === 'g-one');
+	assert.ok(groupRow);
+	assert.equal(groupRow.depth, 1);
+	assert.equal(groupRow.children.length, 1);
+	assert.equal(groupRow.children[0].kind, 'pane');
+	assert.equal(rows.find((row) => row.viewId === 'inner-one')?.kind, 'view');
+});
+
 test('pinned nav helpers unique-collect and filter by title', () => {
 	const pinConfig = { root: { id: 'p-pin', tabs: ['v-main', 'v-notes'], activeTabIndex: 0 } };
 	assert.deepEqual(collectPinnedViewIds(pinConfig), ['v-main', 'v-notes']);

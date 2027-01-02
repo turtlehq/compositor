@@ -305,13 +305,13 @@
   const nestedTabActive = $derived(isGlass ? HL_NESTED.glass.tabActiveBg : HL_NESTED.solid.tabActiveBg)
   const barHover = $derived(
     isGlass
-      ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-      : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'
+      ? `hover:bg-[${HL_GLASS.layer3hover}]`
+      : 'hover:bg-[var(--hl-layer3hover)]'
   )
   const menuOpenLook = $derived(
     isGlass
-      ? `bg-[${HL_GLASS.layer3hover}] border-[${HL_GLASS.borderHover}]`
-      : 'bg-[var(--hl-layer3hover)] border-[var(--hl-frame)]/65'
+      ? `bg-[${HL_GLASS.layer3hover}] border-transparent`
+      : 'bg-[var(--hl-layer3hover)] border-transparent'
   )
 
   const effectiveRoot = $derived(effectivePaneRoot(config, groupLayouts))
@@ -1402,8 +1402,8 @@
                   {const title = $derived(resolveViewTitle(viewTitles, tabId))}
                   {const longTitle = $derived(title.length > 16)}
                   {const tabRest = $derived(isGlass
-                    ? `bg-transparent border-[${HL_GLASS.borderSubtle}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-                    : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65')}
+                    ? `bg-transparent border-transparent hover:bg-[${HL_GLASS.layer3hover}]`
+                    : 'bg-transparent border-transparent hover:bg-[var(--hl-layer3hover)]')}
                   {const favicon = $derived(resolveViewFavicon(viewFavicons, tabId))}
                   {const isDraggingThis = $derived(isNestedTabDragging(tabId))}
                   {const enterEntry = $derived(nestedEntering.get(pane.id + ':' + tabId))}
@@ -1411,8 +1411,8 @@
                   {const enterEased = $derived(enterEntry ? (enterEntry.eased ?? 0) : 1)}
                   {const fadePct = $derived(isEntering ? Math.round((0.35 + 0.65 * enterEased) * 100) : isDraggingThis ? Math.round(TAB_PILL_DRAG_OPACITY * 100) : 100)}
                   {const activeBorder = $derived(isGlass
-                    ? (activePill ? `bg-transparent border-[${HL_GLASS.borderHover}]` : `bg-[${nestedTabActive}] border-[${HL_GLASS.borderHover}]`)
-                    : (activePill ? 'bg-transparent border-[var(--hl-frame)]/65' : 'bg-[var(--hl-tab-active-bg)] border-[var(--hl-frame)]/65'))}
+                    ? (activePill ? 'bg-transparent border-transparent' : `bg-[${nestedTabActive}] border-transparent`)
+                    : (activePill ? 'bg-transparent border-transparent' : 'bg-[var(--hl-tab-active-bg)] border-transparent'))}
                   <box
                     {@attach attachTab(pane.id, tabId)}
                     objectName={`group-tab-${tabId}`}

@@ -3127,6 +3127,15 @@ Item {
             verify(Math.abs(agentTopRightPt.x - (agentLeftPt.x + find("sidebar-left").width) - 6) < 1.5,
                    "agent sidebar keeps the same 6px gutter beside the shared sidebar")
 
+            verify(find("agent-fullscreen") !== null && find("agent-fullscreen").visible,
+                   "agent sidebar header shows the fullscreen toggle")
+            click("agent-fullscreen")
+            tryVerify(() => find("workspace-deck").visible && find("pane-p-main").visible, 1200,
+                      "agent fullscreen toggle returns to the workbench")
+            click("rail-agent")
+            tryVerify(() => find("agent-panel-label") !== null && !find("workspace-deck").visible, 1200,
+                      "agent fullscreen toggle can re-enter the agent lens")
+
             click("rail-inbox")
             tryVerify(() => find("lens-main-label") !== null && find("lens-main-label").text === "Inbox",
                       1000, "agent lens returns to the previous lens")

@@ -105,7 +105,7 @@
         y={navAnim.pill.y}
         width={navAnim.pill.w}
         height={navAnim.pill.h}
-        class={`absolute z-0 pointer-events-none rounded border border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]`} />
+        class={`absolute z-0 pointer-events-none rounded bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]`} />
     {/if}
     {#if pinnedNavRows.length > 0}
     <SidebarGroup objectName="nav-pinned-section" class="relative z-1 p-0">
@@ -123,7 +123,7 @@
         <box
           {@attach navAnim.attachRow(row.viewId)}
           objectName={`nav-row-${row.viewId}`}
-          class={`group relative z-1 flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? (navAnim.pill ? 'border-transparent bg-transparent' : `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]`) : `border-transparent ${sideHoverLook}`} ${flipClass(row.viewId)}`}>
+          class={`group relative z-1 flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? (navAnim.pill ? 'border-transparent bg-transparent' : `border-transparent bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]`) : `border-transparent ${sideHoverLook}`} ${flipClass(row.viewId)}`}>
           <button
             objectName={`nav-pin-view-${row.viewId}`}
             aria-label={row.label}
@@ -176,7 +176,7 @@
           <box
             {@attach navAnim.attachRow(node.viewId)}
             objectName={`nav-row-${node.viewId}`}
-            class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? (navAnim.pill ? 'border-transparent bg-transparent' : `border-[${isGlass ? HL_GLASS.borderHover : 'var(--hl-frame)'}] bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]`) : `border-transparent ${sideHoverLook}`} ${flipClass(node.viewId)}`}>
+            class={`group flex flex-row items-center w-full h-7 shrink-0 rounded border ${navActive ? (navAnim.pill ? 'border-transparent bg-transparent' : `border-transparent bg-[${isGlass ? HL_GLASS.tabActiveBg : HL.tabActiveBg}]`) : `border-transparent ${sideHoverLook}`} ${flipClass(node.viewId)}`}>
           <button
             objectName={node.kind === 'group' ? `nav-group-${node.viewId}` : `nav-view-${node.viewId}`}
             aria-label={node.label}

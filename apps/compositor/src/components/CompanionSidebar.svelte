@@ -18,7 +18,12 @@
   import Thought from '../../../../packages/svelte-qml/examples/agent/Thought.svelte'
   import Tools from '../../../../packages/svelte-qml/examples/agent/Tools.svelte'
 
-  let { width, stageBus = null } = $props()
+  let {
+    width,
+    stageBus = null,
+    stageLens = 'workbench',
+    onExpand = () => {}
+  } = $props()
 
   const session = createAgentSession({ stageBus: untrack(() => stageBus) })
   $effect(() => () => session.dispose())
@@ -157,11 +162,19 @@
       <text objectName="sidebar-right-title" class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Turtle</text>
       <box
         objectName="agent-status-pill"
-        class="flex flex-row items-center h-4 px-1.5 rounded border border-[var(--hl-border-subtle)] bg-[var(--hl-layer3muted)]">
+        class="flex flex-row items-center h-4 px-1.5 rounded bg-[var(--hl-layer3muted)]">
         <text class="text-[9px] font-mono text-[var(--hl-muted)]">{statusLabel}</text>
       </box>
     </box>
     <box class="flex flex-row items-center gap-1 shrink-0">
+      <Button
+        variant="ghost"
+        objectName="agent-fullscreen"
+        aria-label={stageLens === 'agent' ? 'Return to workbench' : 'Expand agent lens'}
+        class="h-6 w-6 px-0 rounded"
+        onclick={onExpand}>
+        <icon name={stageLens === 'agent' ? 'minimize' : 'maximize'} class="w-3 h-3 text-[var(--hl-muted)]" />
+      </Button>
       <Button
         variant="ghost"
         objectName="agent-connect-toggle"

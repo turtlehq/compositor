@@ -69,6 +69,7 @@
   import { createContextMenuController } from './controllers/context-menu-controller.js'
   import { onMotionChange, prefersReducedMotion } from '@turtle/svelte-qml/theme/motion.js'
   import { tick as hapticTick } from '@turtle/svelte-qml/haptics.js'
+  import { onDeepPress } from '@turtle/svelte-qml/force-touch.js'
   import { insertPaneAtGutter } from './layout/insert-affordance.js'
   import { loadExtraSettings, saveExtraSettings } from './settings/settings-extra.js'
   import {
@@ -355,6 +356,7 @@
     }
   }
   let railDrag = $state(null)
+  let railForceArmed = false
   let skipNextRailClick = false
   let navCollapsed = $state(new Set())
   let navSelectedId = $state('v-main')
@@ -403,6 +405,7 @@
   let lensAnimRaf = 0
   let lensWheelAccum = 0
   let lensWheelAt = 0
+  let lensWheelAxis = 'y'
   let lensWheelTimer = 0
 
   // Persistent pinned overlay (modal ↔ dock) with its own full layout stage.
@@ -574,8 +577,8 @@
   const hasPanes = $derived(Boolean(config?.root))
   const statusBtnClass = $derived(
     isGlass
-      ? `group flex flex-row items-center gap-[5px] h-7 px-[7px] rounded border border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}] shrink-0`
-      : 'group flex flex-row items-center gap-[5px] h-7 px-[7px] rounded border border-[var(--hl-frame)]/35 bg-[var(--hl-layer3muted)] hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65 shrink-0'
+      ? `group flex flex-row items-center gap-[5px] h-7 px-[7px] rounded bg-[${HL_GLASS.layer3muted}] hover:bg-[${HL_GLASS.layer3hover}] shrink-0`
+      : 'group flex flex-row items-center gap-[5px] h-7 px-[7px] rounded bg-[var(--hl-layer3muted)] hover:bg-[var(--hl-layer3hover)] shrink-0'
   )
   const cornerBtnClass = $derived(
     isGlass
@@ -588,12 +591,8 @@
       ? `flex items-center justify-center ${mobileShell ? 'w-8 h-8' : 'w-6 h-6'} rounded bg-transparent hover:bg-[${HL_GLASS.layer3hover}] shrink-0`
       : `flex items-center justify-center ${mobileShell ? 'w-8 h-8' : 'w-6 h-6'} rounded bg-transparent hover:bg-[var(--hl-layer3hover)] shrink-0`
   )
-  // Status stats borrow the workspace-tab mini-card shape: transparent bg, subtle border.
-  const statChipClass = $derived(
-    isGlass
-      ? `flex flex-row items-center gap-1 h-6 px-2 rounded border border-[${HL_GLASS.borderSubtle}] bg-transparent shrink-0`
-      : 'flex flex-row items-center gap-1 h-6 px-2 rounded border border-[var(--hl-frame)]/35 bg-transparent shrink-0'
-  )
+  // Status stats share the workspace-tab mini-card shape without a border.
+  const statChipClass = 'flex flex-row items-center gap-1 h-6 px-2 rounded bg-transparent shrink-0'
   const shellCardLook = $derived(
     isGlass
       ? `border-[${HL_GLASS.borderLayer1}] bg-[${HL_GLASS.layer2}] backdrop-blur-2xl backdrop-saturate-150`
@@ -606,8 +605,8 @@
   )
   const activeChromePillLook = $derived(
     isGlass
-      ? `border-[${HL_GLASS.borderHover}] bg-[${HL_GLASS.tabActiveBg}]`
-      : 'border-[var(--hl-frame)]/65 bg-[var(--hl-tab-active-bg)]'
+      ? `border-transparent bg-[${HL_GLASS.tabActiveBg}]`
+      : 'border-transparent bg-[var(--hl-tab-active-bg)]'
   )
   const sidebarLook = $derived(
     isGlass
@@ -1223,6 +1222,15 @@
     }
   }
 
+  $effect(() => {
+    const off = onDeepPress(() => {
+      if (!railDrag || railDrag.active || railForceArmed) return
+      railForceArmed = true
+      hapticTick('force')
+    })
+    return () => off()
+  })
+
   function onRailPointerDown(ev, lens, idx) {
     if (ev?.button !== undefined && ev.button !== 0) return
     const pt = pointOf(ev)
@@ -1234,6 +1242,7 @@
       startIdx: idx,
       active: false
     }
+    railForceArmed = false
     skipNextRailClick = false
     setPointerCapture(ev.currentTarget, ev.pointerId)
   }
@@ -1246,6 +1255,7 @@
     if (!railDrag.active && Math.abs(delta) < 6) return
     if (!railDrag.active) {
       railDrag = { ...railDrag, active: true }
+      railForceArmed = false
       skipNextRailClick = true
     }
     const targetIdx = Math.max(0, Math.min(railLenses.length - 1, railDrag.startIdx + Math.round(delta / 36)))
@@ -1257,12 +1267,19 @@
 
   function onRailPointerUp() {
     if (!railDrag) return
-    const { node, pointerId } = railDrag
+    const { id, node, pointerId, active } = railDrag
+    const forceExpand = railForceArmed && !active
+    railForceArmed = false
     railDrag = null
     if (node) releasePointerCapture(node, pointerId)
+    if (!forceExpand) return
+    skipNextRailClick = true
+    lastRailClick = { id: null, at: 0 }
+    expandSidebarLens(id)
   }
 
   function onRailPointerCancel() {
+    railForceArmed = false
     onRailPointerUp()
     skipNextRailClick = false
   }
@@ -1302,13 +1319,18 @@
   function onLensWheel(ev) {
     const cmdMod = ev.metaKey || ev.ctrlKey
     if (!cmdMod || ev.altKey) return
+    const dx = ev.deltaX || 0
     const dy = ev.deltaY || 0
-    if (Math.abs(dy) < 0.5) return
+    const horizontal = Math.abs(dx) > Math.abs(dy)
+    const delta = horizontal ? dx : dy
+    if (Math.abs(delta) < 0.5) return
     ev.preventDefault?.()
+    const axis = horizontal ? 'x' : 'y'
     const now = nowMs()
-    if (now - lensWheelAt > 180) lensWheelAccum = 0
+    if (now - lensWheelAt > 180 || axis !== lensWheelAxis) lensWheelAccum = 0
     lensWheelAt = now
-    lensWheelAccum += dy
+    lensWheelAxis = axis
+    lensWheelAccum += delta
     if (lensWheelTimer) {
       clockClearTimeout(lensWheelTimer)
       lensWheelTimer = 0
@@ -1321,7 +1343,8 @@
       const dir = lensWheelAccum > 0 ? 1 : -1
       lensWheelAccum = 0
       lensWheelSwitchAt = now
-      stepLens(dir)
+      if (horizontal) cycleWorkspaceFromChord(dir)
+      else stepLens(dir)
     }
   }
 
@@ -1395,6 +1418,19 @@
     activeDesk = index
     config = desks[index]
     ws.beginDeskSwitch({ oldIndex, nextIndex: index, oldConfig })
+  }
+
+  function cycleWorkspaceFromChord(delta) {
+    const count = desks.length
+    if (count < 1) return
+    const land = delta > 0 ? 'first' : 'last'
+    if (count === 1) {
+      stageApi?.activateFlattenedEdge?.(land)
+      return
+    }
+    const next = ((activeDesk + (delta > 0 ? 1 : -1)) % count + count) % count
+    switchDesk(next, 'keyboard')
+    requestAnimationFrame(() => stageApi?.activateFlattenedEdge?.(land))
   }
 
   function addWorkspace() {
@@ -2774,11 +2810,9 @@
         {const wsSlot = $derived(ws.getTab(di))}
         {const wsFadePct = $derived(wsSlot ? Math.round((wsSlot.opacity ?? 1) * 100) : 100)}
         {const wsRest = $derived(isGlass
-          ? `bg-transparent border-[${HL_GLASS.borderSubtle}] hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]`
-          : 'bg-transparent border-[var(--hl-frame)]/35 hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65')}
-        {const wsActiveBorder = $derived(isGlass
-          ? (ws.wsPillRect ? `bg-transparent border-[${HL_GLASS.borderHover}]` : activeChromePillLook)
-          : (ws.wsPillRect ? 'bg-transparent border-[var(--hl-frame)]/65' : activeChromePillLook))}
+          ? `bg-transparent border-transparent hover:bg-[${HL_GLASS.layer3hover}]`
+          : 'bg-transparent border-transparent hover:bg-[var(--hl-layer3hover)]')}
+        {const wsActiveBorder = $derived(ws.wsPillRect ? 'bg-transparent border-transparent' : activeChromePillLook)}
         <button
           {@attach ws.attachButton(di)}
           objectName={`ws-btn-${di + 1}`}
@@ -2823,7 +2857,7 @@
         aria-label="New workspace"
         x={ws.stripWidth != null ? ws.stripWidth + 4 : undefined}
         y={ws.stripWidth != null ? 0 : undefined}
-        class={`group ${ws.stripWidth != null ? 'absolute' : 'relative'} z-1 flex items-center justify-center ${mobileShell ? 'h-8 w-8' : 'h-6 w-6'} shrink-0 rounded border border-transparent bg-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}] hover:border-[${HL_GLASS.borderHover}]` : 'hover:bg-[var(--hl-layer3hover)] hover:border-[var(--hl-frame)]/65'}`}
+        class={`group ${ws.stripWidth != null ? 'absolute' : 'relative'} z-1 flex items-center justify-center ${mobileShell ? 'h-8 w-8' : 'h-6 w-6'} shrink-0 rounded border border-transparent bg-transparent ${isGlass ? `hover:bg-[${HL_GLASS.layer3hover}]` : 'hover:bg-[var(--hl-layer3hover)]'}`}
         onclick={(ev) => { ev.stopPropagation?.(); addWorkspace() }}>
         <icon name="plus" class="w-3 h-3 text-[var(--hl-muted)] group-hover:text-[var(--hl-fg)]" />
       </button>
@@ -2926,12 +2960,10 @@
           {const isDragging = $derived(Boolean(railDrag?.active && railDrag.id === lens.id))}
           {const rSlot = $derived(rail.getItem(lens.id))}
           {const rFadePct = $derived(isDragging ? 70 : Math.round(rail.getOpacity(lens.id) * 100))}
-          {const activeRailBorder = $derived(isGlass
-            ? (rail.activePill ? `bg-transparent border-[${HL_GLASS.borderHover}]` : activeChromePillLook)
-            : (rail.activePill ? 'bg-transparent border-[var(--hl-frame)]/65' : activeChromePillLook))}
+          {const activeRailBorder = $derived(rail.activePill ? 'bg-transparent border-transparent' : activeChromePillLook)}
           {const peekRailBorder = $derived(isGlass
-            ? (rail.peekPill ? `bg-transparent border-[${HL_GLASS.borderSubtle}]` : `border-[${HL_GLASS.borderSubtle}] bg-[${HL_GLASS.layer3muted}]`)
-            : (rail.peekPill ? 'bg-transparent border-[var(--hl-frame)]/45' : 'border-[var(--hl-frame)]/45 bg-[var(--hl-layer3muted)]'))}
+            ? (rail.peekPill ? 'bg-transparent border-transparent' : `border-transparent bg-[${HL_GLASS.layer3muted}]`)
+            : (rail.peekPill ? 'bg-transparent border-transparent' : 'border-transparent bg-[var(--hl-layer3muted)]'))}
           <button
             objectName={`rail-${lens.id}`}
             aria-label={`${lens.label} lens`}
@@ -3028,7 +3060,11 @@
         {navRowMenu}
         {pinNavView} />
     {:else}
-      <CompanionSidebar width={w} {stageBus} />
+      <CompanionSidebar
+        width={w}
+        {stageBus}
+        stageLens={activeLens}
+        onExpand={() => expandSidebarLens('agent')} />
     {/if}
   {/snippet}
 

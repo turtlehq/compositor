@@ -215,6 +215,20 @@ test('tab bars share workspace sizing and toolbar fields are borderless on the w
 	});
 	expect(border).toEqual(['0px', '0px', '0px', '0px']);
 
+	const visibleBorder = (name: string) =>
+		at(page, name).evaluate((el) => {
+			const s = getComputedStyle(el);
+			const widths = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].map(parseFloat);
+			const colors = [s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor];
+			return widths.some((width, i) => width > 0 && colors[i] !== 'rgba(0, 0, 0, 0)');
+		});
+	for (const name of ['stat-fps', 'ws-btn-1', 'tab-v-main', 'rail-workbench']) {
+		expect(await visibleBorder(name)).toBe(false);
+	}
+	await at(page, 'btn-sidebar-left').click();
+	await expect(at(page, 'nav-row-v-main')).toBeVisible();
+	expect(await visibleBorder('nav-row-v-main')).toBe(false);
+
 	const luma = (css: string) => {
 		const m = css.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
 		if (!m) return 0;
@@ -1412,6 +1426,26 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	});
 	await expect(at(page, 'workspace-deck')).toBeVisible();
 
+	// Horizontal Super + two-finger wheel cycles workspaces through the same gesture path.
+	await page.waitForTimeout(250);
+	await at(page, 'horizon-root').dispatchEvent('wheel', {
+		deltaX: 100,
+		metaKey: true,
+		bubbles: true,
+		cancelable: true
+	});
+	await expect(at(page, 'tab-d2-scratch')).toBeVisible();
+	await expect(at(page, 'workspace-outgoing')).toHaveCount(0, { timeout: 2000 });
+	await page.waitForTimeout(250);
+	await at(page, 'horizon-root').dispatchEvent('wheel', {
+		deltaX: -100,
+		metaKey: true,
+		bubbles: true,
+		cancelable: true
+	});
+	await expect(at(page, 'tab-v-main')).toBeVisible();
+	await expect(at(page, 'workspace-outgoing')).toHaveCount(0, { timeout: 2000 });
+
 	await at(page, 'rail-agent').click();
 	await expect(at(page, 'rail-agent')).toHaveAttribute('aria-current', 'page');
 	await expect(at(page, 'sidebar-right')).toBeVisible();
@@ -1478,6 +1512,18 @@ test('shell rail frames the workbench, persists the agent sidebar, and creates c
 	await expect(at(page, 'lens-main-label')).toHaveText('Inbox');
 	await expect(at(page, 'sidebar-right')).toBeVisible();
 	await expect(at(page, 'sidebar-right-title')).toHaveText('Turtle');
+	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeLessThan(400);
+
+	await expect(at(page, 'agent-fullscreen')).toBeVisible();
+	await at(page, 'agent-fullscreen').click();
+	await expect(at(page, 'rail-agent')).toHaveAttribute('aria-current', 'page');
+	await expect(at(page, 'workspace-deck')).toBeHidden();
+	await expect
+		.poll(async () => widthOf(page, 'sidebar-right'))
+		.toBeGreaterThan(700);
+	await at(page, 'agent-fullscreen').click();
+	await expect(at(page, 'rail-workbench')).toHaveAttribute('aria-current', 'page');
+	await expect(at(page, 'workspace-deck')).toBeVisible();
 	await expect.poll(() => widthOf(page, 'sidebar-right')).toBeLessThan(400);
 
 	expect(errors).toEqual([]);

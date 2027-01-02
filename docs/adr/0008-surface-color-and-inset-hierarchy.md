@@ -95,3 +95,7 @@ Horizon Stage view toolbars no longer reuse `--hl-tab-active-bg`. They paint `--
 ### 2026-12-30: Light scheme uses a light solid bed
 
 The default solid wallpaper (`black`) follows the active scheme. Dark keeps `solid-black.png`. Light uses `solid-light.png`, the Turtle light `L0` `#ebebeb`, so white-alpha glass sits on a light bed and gutters stay on the ladder. Photo wallpapers stay as chosen. The system-theme light ladder also climbs in luminance (`L0` toward black, front layers toward white) instead of mixing higher layers toward the dark foreground. Light glass panes composite near white on that bed, so the light glass toolbar uses the opaque solid toolbar fill (`#f0f0f0`) rather than a lower white-alpha, which would disappear into the well.
+
+### 2027-01-01: Borderless chrome controls
+
+The L3-muted mini-card row in §1 describes fill and state, not a required outline. Rail buttons, navigator rows, status chips, workspace tabs, and pane or group tabs drop visible borders at rest, hover, and active. Active and hover state read through `--hl-tab-active-bg`, `--hl-layer-3-muted`, and `--hl-layer-3-hover`. Drag keeps its dashed accent border; pane focus, resize handles, and keyboard focus rings keep their borders. Standalone content cards (L1, L2, L3 wells) keep their borders.
