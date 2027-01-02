@@ -80,7 +80,13 @@ also accepts `--shot PATH` and `--bench`.
 Desk switches, tab switches, and the pin toggle tick the trackpad through
 `src/haptics.js` and the native `SvelteQml.Haptic` plugin (`native/haptic`,
 built by `just haptic`). On Linux that runs `turtle-haptic` (needs the udev
-rule); elsewhere and in the browser it is a no-op. `--no-haptic` disables it.
+rule); on macOS it calls `NSHapticFeedbackManager` (`native/haptic/haptic.mm`).
+A Force Touch deep click within 32 px of pointer down picks up the pane under
+the pointer for a drag, mirroring Linux `hypr-force-drag`: `src/force-touch.js`
+(`createForceDrag`) feeds the plugin's `ForceTouch` QML item, whose Cocoa hook
+(`native/haptic/forcetouch.mm`) overrides `pressureChangeWithEvent:` on the
+window view. Elsewhere, in the browser, and with `--no-haptic` there is no
+bridge, so force drag and ticks do nothing.
 
 ## Qt and web targets
 

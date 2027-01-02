@@ -8,6 +8,11 @@
 #include <unistd.h>
 #endif
 
+#ifdef Q_OS_MACOS
+// haptic.mm
+bool macHapticPulse(const QString &waveform);
+#endif
+
 namespace {
 const QStringList kTrackpadNames = {
 	QStringLiteral("Apple MTP multi-touch"),
@@ -35,8 +40,12 @@ bool Haptic::detectTrackpad() {
 		// which a detached pulse cannot do.
 		return QFile::exists(dev) && ::access(QFile::encodeName(dev).constData(), W_OK) == 0;
 	}
+#elif defined(Q_OS_MACOS)
+	// NSHapticFeedbackManager is public AppKit: it ticks on a Force Touch
+	// trackpad and is a no-op on hardware without one. There is no public probe.
+	return true;
 #else
-	// turtle-haptic is Linux-only; the Mac has no hid_magicmouse FF_HAPTIC path.
+	// turtle-haptic is Linux-only; other hosts have no bridge.
 #endif
 	return false;
 }
@@ -54,6 +63,9 @@ bool Haptic::pulse(const QString &waveform, int intensity) {
 		QStringLiteral("deep"),
 	};
 	if (!waves.contains(waveform)) return false;
+#ifdef Q_OS_MACOS
+	return macHapticPulse(waveform);
+#else
 	if (m_program.isEmpty()) return false;
 	const int clamped = qBound(1, intensity, 100);
 	return QProcess::startDetached(m_program, {
@@ -63,4 +75,5 @@ bool Haptic::pulse(const QString &waveform, int intensity) {
 		QStringLiteral("-i"),
 		QString::number(clamped),
 	});
+#endif
 }

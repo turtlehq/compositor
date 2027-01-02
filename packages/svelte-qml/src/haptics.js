@@ -1,9 +1,9 @@
 // Trackpad ticks for Horizon controls. The native SvelteQml.Haptic plugin
-// (native/haptic) runs `turtle-haptic` on Linux; elsewhere, in the browser, or
-// with `--no-haptic` / `?no-haptic`, tick() does nothing.
-//
-// Each pulse starts a Python CLI (~70 ms to launch), so ticks closer than
-// HAPTIC_MIN_GAP are dropped: a fast turn or drag clicks on some steps, not all.
+// (native/haptic) runs `turtle-haptic` on Linux and NSHapticFeedbackManager on
+// macOS; elsewhere, in the browser, or with `--no-haptic` / `?no-haptic`,
+// tick() does nothing. On Linux each pulse starts a Python CLI (~70 ms to
+// launch), so ticks closer than HAPTIC_MIN_GAP are dropped: a fast turn or drag
+// clicks on some steps, not all.
 import { noHapticOnQml } from './no-haptic.js';
 
 export const HAPTIC_MIN_GAP = 55;
@@ -12,7 +12,9 @@ export const HAPTIC_KINDS = {
 	detent: { wave: 'press', intensity: 30 },
 	home: { wave: 'press', intensity: 70 },
 	stop: { wave: 'deep', intensity: 80 },
-	toggle: { wave: 'press', intensity: 60 }
+	toggle: { wave: 'press', intensity: 60 },
+	// Force Touch deep click: picking up a window with a deep press and drag.
+	force: { wave: 'deep', intensity: 100 }
 };
 
 export function hapticFor(kind) {
@@ -50,7 +52,7 @@ export function createHaptics({ pulse = null, now = () => Date.now(), minGap = H
 
 const haptics = createHaptics();
 
-/** One tick: kind is "detent" | "home" | "stop" | "toggle". */
+/** One tick: kind is "detent" | "home" | "stop" | "toggle" | "force". */
 export function tick(kind = 'detent') {
 	return haptics.tick(kind);
 }

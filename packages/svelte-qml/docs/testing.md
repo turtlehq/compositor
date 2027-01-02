@@ -33,7 +33,7 @@ pnpm test:e2e:horizon --grep "workspace plus"  # one Playwright case
 
 **Horizon changes require both targets.** Qt and the browser build the same `examples/horizon/App.svelte`, so verify the QML gate **and** the browser target rather than claiming done from one alone. `just test-horizon-web` runs the Horizon Playwright spec; use the live web preview (`just run` / `just horizon-web`) for visual checks. Add a web regression case whenever you add or change Horizon interaction; a QML-only test is not enough. If a change touches the legacy SvelteKit host (`src/routes`), mirror and verify it there separately.
 
-`just test-haptic` builds and tests the native `SvelteQml.Haptic` module on any host. Real ticks run on Linux through `turtle-haptic` with the udev rule; elsewhere they are a no-op.
+`just test-haptic` builds and tests the native `SvelteQml.Haptic` module on any host. Real ticks run on Linux through `turtle-haptic` with the udev rule and on macOS through `NSHapticFeedbackManager`; elsewhere and in the browser they are a no-op. `test/force-touch.test.mjs` covers the force-drag state machine and `--no-haptic` gating. To feel it on a Force Touch Mac, run `just run`, deep click and drag a pane, then repeat with `--no-haptic` to confirm it is off.
 
 `just selftest` on the VM is the same Counter + Bits hop as `local-selftest`, synced via `just sync`.
 

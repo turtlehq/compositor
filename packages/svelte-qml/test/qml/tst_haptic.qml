@@ -14,6 +14,7 @@ Item {
 
         Haptic { id: h; program: "/usr/bin/true" }
         Haptic { id: def }
+        ForceTouch { id: ft }
 
         function test_defaults_and_availability() {
             compare(def.program, "turtle-haptic")
@@ -31,7 +32,12 @@ Item {
 
         function test_missing_program_fails() {
             h.program = "/nonexistent/turtle-haptic"
-            compare(h.pulse("deep", 100), false)
+            if (Qt.platform.os === "osx") {
+                // macOS ticks through NSHapticFeedbackManager; `program` is the Linux CLI path.
+                compare(h.pulse("deep", 100), true)
+            } else {
+                compare(h.pulse("deep", 100), false)
+            }
             h.program = "/usr/bin/true"
         }
 
@@ -39,6 +45,34 @@ Item {
             const other = Qt.createQmlObject('import SvelteQml.Haptic\nHaptic {}', root, 'test-haptic')
             verify(other !== null)
             compare(other.pulse("bogus", 100), false)
+            other.destroy()
+        }
+
+        SignalSpy { id: deepSpy; target: ft; signalName: "deepPress" }
+        SignalSpy { id: releaseSpy; target: ft; signalName: "deepRelease" }
+
+        function test_forcetouch_reports_pressure_and_deep_stage() {
+            compare(typeof ft.available, "boolean")
+            compare(ft.pressure, 0)
+            compare(ft.stage, 0)
+            ft.injectForTest(0.4, 1)
+            compare(ft.stage, 1)
+            verify(ft.pressure > 0.39 && ft.pressure < 0.41)
+            compare(deepSpy.count, 0)
+            ft.injectForTest(1.0, 2)
+            compare(ft.stage, 2)
+            compare(deepSpy.count, 1)
+            ft.injectForTest(1.0, 2)
+            compare(deepSpy.count, 1)
+            ft.injectForTest(0, 0)
+            compare(ft.stage, 0)
+            compare(releaseSpy.count, 1)
+        }
+
+        function test_forcetouch_creates_from_qml() {
+            const other = Qt.createQmlObject('import SvelteQml.Haptic\nForceTouch {}', root, 'test-forcetouch')
+            verify(other !== null)
+            compare(other.stage, 0)
             other.destroy()
         }
     }

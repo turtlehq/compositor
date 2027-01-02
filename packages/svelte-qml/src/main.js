@@ -8,6 +8,7 @@ import { clearEventState, dispatchEvent, setEventStage } from './events.js';
 import { followFocus } from './keys.js';
 import { watchGlass } from './glass.js';
 import { watchHaptics } from './haptics.js';
+import { watchForceTouch } from './force-touch.js';
 import { resetA11yBridge } from './a11y.js';
 import { watchSafeArea } from './safe-area.js';
 import { watchTitlebar } from './titlebar.js';
@@ -68,19 +69,20 @@ export function start(stage, parking, props) {
 	stageCatcher.stagePointerExited.connect(() => refreshAllHovers(root));
 	const stopGlass = watchGlass(stage, () => refreshAllHovers(root));
 	const stopHaptics = watchHaptics(stage);
+	const stopForceTouch = watchForceTouch(stage);
 	const stopKeys = followFocus(root, stage);
 
 	const stopSelection = watchSelection(root, stage);
 
 	const app = mount(App, { target: root, renderer, props: props ?? {} });
 	registerRoot(root);
-	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopGlass, stopHaptics, stopSafeArea, stopTitlebar, stopTheme, stopSelection };
+	active = { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopGlass, stopHaptics, stopForceTouch, stopSafeArea, stopTitlebar, stopTheme, stopSelection };
 	return app;
 }
 
 export function stop() {
 	if (!active) return;
-	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopGlass, stopHaptics, stopSafeArea, stopTitlebar, stopTheme, stopSelection } = active;
+	const { app, root, stage, parking, overlayItem, stageCatcher, stopKeys, stopGlass, stopHaptics, stopForceTouch, stopSafeArea, stopTitlebar, stopTheme, stopSelection } = active;
 	active = null;
 	stopKeys();
 	clearOverlay();
@@ -92,6 +94,7 @@ export function stop() {
 	unmount(app);
 	stopGlass();
 	stopHaptics();
+	stopForceTouch();
 	stopSafeArea();
 	stopTitlebar();
 	stopTheme();

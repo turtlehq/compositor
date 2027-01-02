@@ -21,6 +21,7 @@
   import { moveTabInFlattenedOrder } from '../layout/flattened-tab-order.js'
   import { onMotionChange, prefersReducedMotion } from '@turtle/svelte-qml/theme/motion.js'
   import { tick as hapticTick } from '@turtle/svelte-qml/haptics.js'
+  import { createForceDragController } from '../controllers/force-drag-controller.js'
   import { classifyWheel, retargetDestination, sampleWheelScroll, wheelDurationMs, wheelShouldHandle } from '../motion/scroll-motion.js'
   import { curveByName, shouldSnapLayout } from '../motion/group-motion.js'
   import { easeTab, formulaSheetRevision, subscribeFormulaSheet } from '../motion/formula-sheet.js'
@@ -2651,11 +2652,19 @@
       releasePointerCapture(activeDragCapture.node, activeDragCapture.pointerId)
       activeDragCapture = null
     }
+    forceDragCtl.cancel()
     if (isPinOverlay) onPinDragCancel?.()
     dragState = null
     groupGhost = null
     updateGhostTarget(null)
   }
+
+  const forceDragCtl = createForceDragController({
+    node: () => stageNode, panes: () => solved.paneList, clip: resolvePaneClipBox,
+    busy: () => resizer.isAnyActive, drag: () => dragState, setDrag: (v) => { dragState = v },
+    disarm: disarmDwell, move: onTabPointerMove, up: onTabPointerUp,
+  })
+  $effect(() => () => forceDragCtl.dispose())
 
   function onGroupGripPointerDown(ev, pane) {
     if (pane.config.locked || !stageNode) return
@@ -3032,7 +3041,10 @@
   role="application"
   aria-label="Horizon workspace"
   class="relative flex-1 min-h-0 min-w-0 w-full bg-transparent overflow-hidden"
-  onpointerdown={() => disarmDwell()}
+  onpointerdown={(ev) => forceDragCtl.pointerDown(ev)}
+  onpointermove={(ev) => forceDragCtl.pointerMove(ev)}
+  onpointerup={() => forceDragCtl.pointerUp()}
+  onpointercancel={() => forceDragCtl.pointerUp()}
   oncontextmenu={(ev) => emitContextMenu(ev, { region: 'workspace' })}>
   <!-- Layer 0: Retiring pane fade-out ghosts (chrome-only, behind live panes) -->
   {#each retiringGhosts as g (g.key)}
