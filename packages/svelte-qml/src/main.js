@@ -1,6 +1,7 @@
 import { mount, unmount } from 'svelte';
 import renderer from './renderer.js';
 import { setHolder, clearAllTimers, cancelAllRequests } from './qt.js';
+import { isQmlTestRunner, resetMemoryStorage } from './platform.js';
 import { registerRoot, unregisterRoot } from './layout.js';
 import { refreshAllHovers } from './tw.js';
 import { setOverlay, clearOverlay } from './overlay.js';
@@ -107,4 +108,5 @@ export function stop() {
 		for (const child of children) child.destroy();
 	}
 	if (overlayItem) overlayItem.destroy();
+	if (isQmlTestRunner()) resetMemoryStorage();
 }

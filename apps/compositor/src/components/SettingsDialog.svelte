@@ -373,6 +373,12 @@
         <Dialog.Title objectName="settings-title" class="absolute w-px h-px opacity-0 overflow-hidden pointer-events-none">
           <text>Settings</text>
         </Dialog.Title>
+        <Dialog.Close
+          objectName="settings-close"
+          aria-label="Close settings"
+          class="absolute top-3 right-3 z-20 flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-muted-foreground hover:text-foreground hover:bg-accent transition-colors duration-120">
+          <icon name="x" class="w-3.5 h-3.5" />
+        </Dialog.Close>
 
         <box class="flex flex-row flex-1 min-h-0 min-w-0 w-full overflow-hidden rounded-[16px]">
           <!-- Sidebar: section groups + Edit as JSON -->
@@ -421,13 +427,6 @@
                 <text class="text-[12px] font-medium">Sections</text>
               </button>
             {/if}
-            <Dialog.Close
-              objectName="settings-close"
-              aria-label="Close settings"
-              class="absolute top-3 right-3 z-10 flex items-center justify-center w-7 h-7 rounded-md bg-transparent text-muted-foreground hover:text-foreground hover:bg-accent transition-colors duration-120">
-              <icon name="x" class="w-3.5 h-3.5" />
-            </Dialog.Close>
-
             {#if viewMode === 'ui'}
               <scroll objectName="settings-scroll" class={`flex flex-col flex-1 min-h-0 mt-[44px] ${narrow ? 'px-4 pb-4' : 'px-8 pb-8'} scrollbar-none`}>
                 <box class="flex flex-col shrink-0 mb-4">

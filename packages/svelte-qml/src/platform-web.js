@@ -296,6 +296,16 @@ export function getLaunchArgs() {
 
 const memStorage = new Map();
 
+/** The browser has no qmltestrunner storage fallback. */
+export function isQmlTestRunner() {
+	return false;
+}
+
+/** Clear the in-process storage fallback. */
+export function resetMemoryStorage() {
+	memStorage.clear();
+}
+
 function webStore() {
 	try {
 		return typeof globalThis !== 'undefined' && globalThis.localStorage ? globalThis.localStorage : null;

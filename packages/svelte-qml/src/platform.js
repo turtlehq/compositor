@@ -434,11 +434,25 @@ const memStorage = new Map();
 const REMOVED = '__TURTLE_REMOVED__';
 let qtSettingsObj;
 
+/** True under qmltestrunner, where storage falls back to the in-process map. */
+export function isQmlTestRunner() {
+	return getLaunchArgs().some((a) => String(a).includes('qmltestrunner'));
+}
+
+/**
+ * Clear the in-process storage fallback. QML tests mount App once per TestCase
+ * function in the same JS engine; without this, one test's saved snapshot seeds
+ * the next mount.
+ */
+export function resetMemoryStorage() {
+	memStorage.clear();
+}
+
 function qtSettings() {
 	if (qtSettingsObj !== undefined) return qtSettingsObj;
 	if (!isNativePlatform()) return (qtSettingsObj = null);
 	const args = getLaunchArgs();
-	if (args.some((a) => String(a).includes('qmltestrunner') || a === '--no-persist')) {
+	if (isQmlTestRunner() || args.includes('--no-persist')) {
 		return (qtSettingsObj = null);
 	}
 	try {

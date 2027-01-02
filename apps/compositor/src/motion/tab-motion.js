@@ -136,6 +136,32 @@ export function tabEnterFrame(elapsedMs, durationMs, curve = snappy) {
   }
 }
 
+/** Classes for a tab row during its enter transition or once settled. */
+export function tabEnterClass(isEntering, eased, hoverMs) {
+  if (!isEntering) return `scale-100 transition duration-${hoverMs} ease-out`
+  const scale = TAB_ENTER_SCALE + (1 - TAB_ENTER_SCALE) * eased
+  const tx = -TAB_ENTER_OFFSET_PX + TAB_ENTER_OFFSET_PX * eased
+  return `translate-x-[${tx.toFixed(2)}px] zoom-[${scale.toFixed(3)}]`
+}
+
+/** Start a content crossfade between two tabs in a pane (Stage and nested groups). */
+export function startTabContentSlide(track, pane, fromIdx, toIdx, tabMotion) {
+  if (!pane) return
+  const fromViewId = pane.config.tabs[fromIdx]
+  const toViewId = pane.config.tabs[toIdx]
+  if (!fromViewId || !toViewId || fromViewId === toViewId) return
+  track.start({
+    paneId: pane.id,
+    fromViewId,
+    toViewId,
+    offsetPx: TAB_CONTENT_CROSSFADE_OFFSET_PX,
+    dir: Math.sign(toIdx - fromIdx) || 1,
+    durationMs: tabMotion.durationMs,
+    curveName: tabMotion.curveName,
+    snap: tabMotion.snap
+  })
+}
+
 export function tabFlipFrame(dx, elapsedMs, durationMs, curve = snappy) {
   const { eased, done, raw } = sampleTabProgress(elapsedMs, durationMs, curve)
   return { raw, eased, done, dx: dx * (1 - eased) }

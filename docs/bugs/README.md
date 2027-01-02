@@ -4,6 +4,7 @@ One file per fixed bug, so agents can learn from each other's mistakes. **Skim t
 
 | Date       | Bug                                                                     | Lesson                                                           |
 | ---------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 2027-01-01 | [Horizon QML stage suite red after SEased motion and borderless chrome](2027-01-01-horizon-stage-suite-red-motion-and-chrome.md) | Settle SEased motion with `tryVerify`; keep one motion contract per surface; restore inline values when conditional pointer-events classes leave |
 | 2027-01-01 | [Qt requestAnimationFrame missed vsync and capped at 60 Hz](2027-01-01-qt-raf-timer-clock.md) | Drive rAF from one `FrameAnimation` on Qt and pool QML `Timer` objects instead of compiling one per call |
 | 2027-01-01 | [Qt interactions reran class parsing and layout on every frame](2027-01-01-qt-class-layout-per-frame.md) | Ignore no-op class and attribute writes; schedule layout from class parsing only when measured box geometry can change |
 | 2027-01-01 | [Pin and settings dialogs stayed see-through](2027-01-01-pin-settings-opaque-dialogs.md) | Overlay blur that fails on Qt should fall back to an opaque token plate, not another translucent stack |

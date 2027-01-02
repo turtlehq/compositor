@@ -23,7 +23,8 @@
     resolveTabMotion,
     createTabSlideTrack,
     appendTabContentSlideViews,
-    TAB_CONTENT_CROSSFADE_OFFSET_PX,
+    startTabContentSlide,
+    tabEnterClass,
     tabCloseFrame,
     tabEnterFrame,
     TAB_CLOSE_CLEANUP_GRACE_MS,
@@ -759,7 +760,7 @@
     haptic: (kind) => hapticTick(kind),
     beforeActivate: (pane, idx, cause, capture) => {
       capture(cause === 'keyboard' ? 'pointer' : cause)
-      startNestedTabSlide(pane, pane.config.activeTabIndex, idx)
+      startTabContentSlide(tabSlideTrack, pane, pane.config.activeTabIndex, idx, tabMotion)
       pendingReveal.add(pane.id)
     },
     commitActiveTab: (pane, idx) => {
@@ -816,7 +817,7 @@
         if (fromIdx === -1) continue
         const existing = tabSlides.get(pane.id)
         if (existing && existing.fromViewId === prevActive && existing.toViewId === nextActive) continue
-        startNestedTabSlide(pane, fromIdx, pane.config.activeTabIndex)
+        startTabContentSlide(tabSlideTrack, pane, fromIdx, pane.config.activeTabIndex, tabMotion)
       }
     }
     const baselineAfter = snapshotNestedState('pointer')
@@ -1004,9 +1005,6 @@
     onNestedSlides(groupId, out)
   }
 
-  // Nested tab content switches immediately without crossfade/nudge.
-  function startNestedTabSlide() {}
-
   function refreshNestedOverflow(revealIds) {
     if (!config?.root || !rootNode) return
     let next = nestedOverflow
@@ -1178,7 +1176,7 @@
     p.tabs.push(newId)
     p.activeTabIndex = p.tabs.length - 1
     if (p.tabs.length > 1 && p.grouped === false) delete p.grouped
-    startNestedTabSlide({ ...pane, config: p }, fromIdx, p.activeTabIndex)
+    startTabContentSlide(tabSlideTrack, { ...pane, config: p }, fromIdx, p.activeTabIndex, tabMotion)
     onGroupConfigChange?.(groupId, next)
   }
 
@@ -1419,6 +1417,7 @@
                   {const enterEntry = $derived(nestedEntering.get(pane.id + ':' + tabId))}
                   {const isEntering = $derived(Boolean(enterEntry))}
                   {const enterEased = $derived(enterEntry ? (enterEntry.eased ?? 0) : 1)}
+                  {const enterTransform = $derived(tabEnterClass(isEntering, enterEased, effectiveHoverMs))}
                   {const fadePct = $derived(isEntering ? Math.round((0.35 + 0.65 * enterEased) * 100) : isDraggingThis ? Math.round(TAB_PILL_DRAG_OPACITY * 100) : 100)}
                   {const activeBorder = $derived(isGlass
                     ? (activePill ? 'bg-transparent border-transparent' : `bg-[${nestedTabActive}] border-transparent`)
@@ -1433,7 +1432,7 @@
                     y={tRect ? 0 : undefined}
                     width={tRect ? tRect.w : undefined}
                     height={tRect ? tabH : undefined}
-                    class={`group ${tRect ? 'absolute' : 'relative'} z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden pl-[5px] pr-2 gap-[6px] ${isActive ? activeBorder : tabRest} ${isDraggingThis ? 'border-dashed border-[var(--hl-accent)]' : ''} scale-100 opacity-${fadePct}`}
+                    class={`group ${tRect ? 'absolute' : 'relative'} z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden pl-[5px] pr-2 gap-[6px] ${isActive ? activeBorder : tabRest} ${isDraggingThis ? 'border-dashed border-[var(--hl-accent)]' : ''} ${enterTransform} opacity-${fadePct}`}
                     onpointerdown={(ev) => handleTabPointerDown(ev, pane, idx, tabId)}
                     onkeydown={(ev) => onNestedTabKeyDown(ev, pane, idx, tabId)}
                     onpointermove={onTabDragMove}
@@ -1576,6 +1575,7 @@
         height={r.h}
         class={`absolute rounded overflow-hidden ${entry.isActive || inContentTransition ? '' : 'hidden'} ${slideRole?.outgoing ? 'z-10' : ''}`}>
         <box
+          objectName={`group-slide-${entry.viewId}`}
           class={`absolute opacity-${contentOpacityPct} ${slideRole?.dx ? `translate-x-[${slideRole.dx}px]` : ''}`}
           x={0}
           y={0}

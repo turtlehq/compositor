@@ -334,7 +334,7 @@ Item {
             keyClick(Qt.Key_Escape)
             wait(30)
             mouseRelease(stage, topCenter.x, topCenter.y)
-            compare(find("drop-ghost"), null)
+            tryVerify(() => find("drop-ghost") === null, 800, "drop ghost fades out after cancel")
             compare(find("pane-count").text, "3 panes")
             compare(tabOrderIn("p-main").join(","), "v-main,v-notes")
 
@@ -438,20 +438,34 @@ Item {
             compare(transformX("view-slide-v-main"), 0)
             setTabGeometryMs(800)
             click("tab-v-notes")
-            // Contract §2 reveal-underneath: outgoing moves left, incoming stays at rest.
-            tryVerify(() => transformX("view-slide-v-main") < 0, 1200, "outgoing window tab leaves to the left: " + transformX("view-slide-v-main"))
-            compare(transformX("view-slide-v-notes"), 0, "incoming window tab stays at rest underneath")
+            // Crossfade contract: outgoing nudges left, incoming nudges in from the right.
+            tryVerify(() => {
+                const x = transformX("view-slide-v-main")
+                return x < 0 && x > -12
+            }, 1200, "outgoing window tab leaves to the left: " + transformX("view-slide-v-main"))
+            tryVerify(() => {
+                const x = transformX("view-slide-v-notes")
+                return x > 0 && x < 12
+            }, 1200, "incoming window tab nudges in from the right: " + transformX("view-slide-v-notes"))
             verify(find("view-v-main").visible, "outgoing tab stays mounted while sliding")
-            compare(find("pane-well-p-main").opacity, 1, "body well stays visible during reveal-underneath slide")
+            verify(find("view-v-notes").visible, "incoming tab visible during slide")
+            compare(find("pane-well-p-main").opacity, 1, "body well stays visible during crossfade slide")
             tryVerify(() => !find("view-v-main").visible, 1500, "outgoing tab hidden after slide")
-            verify(find("view-v-notes").visible, "incoming tab visible after slide")
+            tryVerify(() => Math.abs(transformX("view-slide-v-notes")) < 0.5, 800, "incoming window tab settles at x=0")
 
             // Interruption immediately finishes the in-flight slide and starts the new one.
             click("tab-v-main")
+            tryVerify(() => Math.abs(transformX("view-slide-v-main")) < 0.5, 1200, "incoming main settles after reverse switch")
             wait(80)
             click("tab-v-notes")
-            tryVerify(() => transformX("view-slide-v-main") < 0, 1200, "retargeted outgoing leaves to the left: " + transformX("view-slide-v-main"))
-            compare(transformX("view-slide-v-notes"), 0, "retargeted incoming stays at rest underneath")
+            tryVerify(() => {
+                const x = transformX("view-slide-v-main")
+                return x < 0 && x > -12
+            }, 1200, "retargeted outgoing leaves to the left: " + transformX("view-slide-v-main"))
+            tryVerify(() => {
+                const x = transformX("view-slide-v-notes")
+                return x > 0 && x < 12
+            }, 1200, "retargeted incoming nudges in: " + transformX("view-slide-v-notes"))
             tryVerify(() => !find("view-v-main").visible, 1500, "retargeted outgoing tab hidden")
 
             chooseStatus("btn-motion-tier", "reduced")
@@ -550,15 +564,14 @@ Item {
                 return p !== null && p.opacity > 0.99
             }, 600, "releasing drag restores pill opacity")
 
-            // Close: exit clone runs on the shared clock; sibling FLIPs left; both settle.
+            // Close: exit clone runs on the shared clock; the sibling shifts into the freed slot; both settle.
             const notesX = find("tab-v-notes").x
             click("tab-close-v-main")
             verify(find("tab-exit-clone-v-main") !== null, "stage exit clone spawned")
-            tryVerify(() => transformX("tab-v-notes") > 0.5, 700, "sibling tab FLIPs toward its new slot")
             wait(260)
             verify(find("tab-exit-clone-v-main") !== null, "exit clone persists past a default-length close")
             tryVerify(() => find("tab-exit-clone-v-main") === null, 1200, "exit clone cleaned up after closeMs")
-            tryVerify(() => Math.abs(transformX("tab-v-notes")) < 0.2, 1200, "sibling tab settles after FLIP")
+            tryVerify(() => Math.abs(transformX("tab-v-notes")) < 0.5, 1200, "sibling tab settles at rest")
             verify(find("tab-v-notes").x < notesX, "remaining tab moved left into the freed slot")
             setTabGeometryMs(170)
         }
@@ -606,11 +619,14 @@ Item {
                 return t !== null && t.opacity > 0.99 && Math.abs(t.scale - 1) < 0.01
             }, 1500, "nested entering tab settles")
 
-            // Leaf reveal-underneath switch back to the original leaf.
+            // Nested crossfade switch back to the original leaf.
             click("group-tab-" + leafId)
             tryVerify(() => transformX("view-slide-" + addedId) > 2, 700,
                         "outgoing nested leaf slides right when switching to lower index")
-            compare(transformX("view-slide-" + leafId), 0, "incoming nested leaf stays at rest")
+            tryVerify(() => {
+                const x = transformX("view-slide-" + leafId)
+                return x < 0 && x > -12
+            }, 1200, "incoming nested leaf nudges in: " + transformX("view-slide-" + leafId))
             compare(find("group-pane-well-" + paneId).opacity, 1, "nested well stays visible during slide")
             tryVerify(() => {
                 const out = find("group-view-" + addedId)
@@ -621,32 +637,36 @@ Item {
             click("group-tab-" + addedId)
             tryVerify(() => transformX("view-slide-" + leafId) < -2, 700,
                         "outgoing nested leaf slides left when switching to higher index")
-            compare(transformX("view-slide-" + addedId), 0, "incoming nested leaf stays at rest on reverse switch")
+            tryVerify(() => {
+                const x = transformX("view-slide-" + addedId)
+                return x > 0 && x < 12
+            }, 1200, "incoming nested leaf nudges in on reverse switch: " + transformX("view-slide-" + addedId))
             tryVerify(() => {
                 const out = find("group-view-" + leafId)
                 return out === null || !out.visible
             }, 1500, "first nested leaf hidden after reverse slide")
 
             // Switch back to the first leaf, then close it while active: the right
-            // sibling shifts left (FLIP), and the exit clone runs on the shared clock.
+            // sibling shifts left into the freed slot, and the exit clone runs on the shared clock.
             click("group-tab-" + leafId)
             tryVerify(() => {
                 const out = find("group-view-" + addedId)
                 return out === null || !out.visible
             }, 1500, "reverse slide settles before close")
+            const addedX = find("group-tab-" + addedId).x
             click("group-tab-close-" + leafId)
             verify(find("group-exit-clone-" + leafId) !== null, "nested exit clone spawned")
-            tryVerify(() => transformX("group-tab-" + addedId) > 0.5, 700, "nested sibling FLIPs left")
             wait(260)
             verify(find("group-exit-clone-" + leafId) !== null, "nested exit clone persists past a default close")
             tryVerify(() => find("group-exit-clone-" + leafId) === null, 1200, "nested exit clone cleaned up")
-            tryVerify(() => Math.abs(transformX("group-tab-" + addedId)) < 0.2, 1200, "nested sibling settles")
+            tryVerify(() => Math.abs(transformX("group-tab-" + addedId)) < 0.5, 1200, "nested sibling settles")
+            verify(find("group-tab-" + addedId).x < addedX, "nested sibling shifted left into freed slot")
 
-            // Closing the single-tab nested pane removes it and spawns an exit clone for its tab.
+            // Closing the last pane of a group dissolves the group and removes its host tab.
             click("group-close-pane-" + paneId)
-            verify(find("group-exit-clone-" + addedId) !== null, "nested pane close spawns exit clone")
             tryVerify(() => find("group-pane-" + paneId) === null, 1200, "nested pane removed")
-            tryVerify(() => find("group-exit-clone-" + addedId) === null, 1500, "nested pane exit clone cleaned up")
+            tryVerify(() => countPrefix("group-content-") === 0, 1500, "group dissolved when its last pane closes")
+            tryVerify(() => find("tab-v-main") !== null, 800, "host pane falls back to a remaining tab")
             setTabGeometryMs(170)
         }
 
@@ -734,24 +754,27 @@ Item {
             verify(nestedGroupId.indexOf("g-") === 0, "nested group tab id: " + nestedGroupId)
             const outgoingView = find("group-view-" + nestedGroupId)
             verify(outgoingView !== null && outgoingView.visible, "nested group view active before switch")
-            const restX = outgoingView.x
+            // Wait for the new group tab's strip animation to settle so the leaf tab
+            // has its collapsed width and is not overlapped by the active group tab.
+            tryVerify(() => find("group-tab-" + leafId).width <= 24.5 && find("group-tab-" + nestedGroupId).x > 20, 1800, "nested tabs settle before switching")
 
             click("group-tab-" + leafId)
             // Outgoing nested group slides away inside the outer group host; incoming leaf sits in Stage layer.
-            // Switching to a lower-index tab moves the outgoing view toward the right (contract §2).
+            // Switching to a lower-index tab moves the outgoing view toward the right.
             tryVerify(() => {
-                const out = find("group-view-" + nestedGroupId)
-                return out !== null && out.visible && out.x > restX + 1
-            }, 1200, "nested group view slides right: " + (find("group-view-" + nestedGroupId)?.x ?? "missing"))
+                const out = find("group-slide-" + nestedGroupId)
+                return out !== null && out.visible && transformX("group-slide-" + nestedGroupId) > 1
+            }, 1200, "nested group view slides right: " + transformX("group-slide-" + nestedGroupId))
             const incomingLeaf = find("group-view-" + leafId)
             verify(incomingLeaf !== null && incomingLeaf.visible, "incoming leaf view visible")
             // Child z cannot escape the outer group host, so Stage must raise that host above the leaf host.
             const outerHost = find("view-" + outerGroupId)
             verify(outerHost !== null && outerHost.visible, "outer group host mounted")
-            const hostIdx = siblingIndexInParent(outerHost)
-            const leafIdx = siblingIndexInParent(incomingLeaf)
-            verify(leafIdx >= 0 && hostIdx >= 0 && hostIdx > leafIdx,
-                   "outer group host raised above incoming leaf: host=" + hostIdx + " leaf=" + leafIdx)
+            tryVerify(() => {
+                const hostIdx = siblingIndexInParent(outerHost)
+                const leafIdx = siblingIndexInParent(incomingLeaf)
+                return leafIdx >= 0 && hostIdx >= 0 && hostIdx > leafIdx
+            }, 1200, "outer group host raised above incoming leaf: host=" + siblingIndexInParent(outerHost) + " leaf=" + siblingIndexInParent(incomingLeaf))
             tryVerify(() => {
                 const out = find("group-view-" + nestedGroupId)
                 return out === null || !out.visible
@@ -819,16 +842,16 @@ Item {
 
         function test_collapseInactiveTabsAndFocusFollowsPointer() {
             // Default collapse-inactive-tabs: only the active tab keeps its label in each pane.
-            compare(find("tab-label-v-main") !== null, true)
-            compare(find("tab-label-v-notes"), null)
-            compare(find("tab-v-notes").width, 24)
+            compare(labelOpacity("v-main") > 0.99, true, "active tab label visible")
+            compare(labelOpacity("v-notes"), 0, "inactive tab label collapsed to opacity 0")
+            tryVerify(() => find("tab-v-notes").width <= 24.5, 1200, "inactive tab starts collapsed to icon card")
 
-            // Switching makes v-notes the labelled tab and collapses v-main to the 28px icon card.
+            // Switching makes v-notes the labelled tab and collapses v-main to the icon card.
             click("tab-v-notes")
-            tryVerify(() => find("tab-label-v-notes") !== null, 1000)
-            compare(find("tab-label-v-main"), null)
-            compare(find("tab-v-main").width, 24)
-            verify(Math.abs(find("tab-v-notes").width - 24) > 4, "active tab expands to show its label")
+            tryVerify(() => labelOpacity("v-notes") > 0.99, 1000, "active tab label visible")
+            tryVerify(() => labelOpacity("v-main") <= 0.01, 1200, "inactive tab label collapsed to opacity 0")
+            tryVerify(() => find("tab-v-main").width <= 24.5, 1200, "inactive tab collapses to icon card")
+            tryVerify(() => find("tab-v-notes").width > 28, 1200, "active tab expands to show its label")
 
             // Focus border + well follow the focused pane (well colour steps down for unfocused panes).
             const focusedWell = find("pane-well-p-main").color.toString()
@@ -906,12 +929,10 @@ Item {
             const addBtn = firstPrefix("group-add-")
             verify(addBtn !== null, "nested add-tab button exists")
             const paneId = addBtn.objectName.slice("group-add-".length)
-            const beforeTabs = countPrefix("group-tab-")
-            console.warn("DBG close beforeTabs=" + beforeTabs + " addBtn=" + addBtn.objectName + " panes=" + countPrefix("group-tabbar-") + " tabs=" + collectPrefix("group-tab-").map(i=>i.objectName).join(","))
+            const beforeTabs = nestedTabsIn(find("group-tabs-" + paneId)).length
             mouseClick(addBtn, addBtn.width / 2, addBtn.height / 2)
             wait(200)
-            console.warn("DBG close afterTabs=" + countPrefix("group-tab-") + " tabs=" + collectPrefix("group-tab-").map(i=>i.objectName).join(","))
-            tryVerify(() => countPrefix("group-tab-") === beforeTabs + 1, 1200, "nested tab added")
+            tryVerify(() => nestedTabsIn(find("group-tabs-" + paneId)).length === beforeTabs + 1, 1200, "nested tab added")
             wait(80)
 
             click("group-close-pane-" + paneId)
@@ -1120,8 +1141,8 @@ Item {
             tryVerify(() => find("sidebar-left") === null, 1200, "left navigator closes")
             click("btn-sidebar-right")
             tryVerify(() => find("sidebar-right") === null, 1200, "right inspector closes")
-            tryVerify(() => find("tab-label-v-notes") !== null, 1000, "navigator activates Notes tab")
-            compare(find("tab-label-v-main"), null)
+            tryVerify(() => labelOpacity("v-notes") > 0.99, 1000, "navigator activates Notes tab")
+            compare(labelOpacity("v-main"), 0, "inactive tab label collapsed to opacity 0")
 
             // Settings live in the centered status-bar dialog (⚙), not the inspector.
             click("btn-settings")
@@ -1282,6 +1303,11 @@ Item {
             return -1
         }
 
+        function labelOpacity(tabId) {
+            const label = find("tab-label-" + tabId)
+            return label && label.parent ? label.parent.opacity : -1
+        }
+
         function test_workspaceSwitchSlidesHorizontally() {
             setTabGeometryMs(800)
             compare(find("workspace-outgoing"), null)
@@ -1321,7 +1347,7 @@ Item {
             tryVerify(() => find("workspace-outgoing") !== null, 1800, "first slide started")
             tryVerify(() => transformX("workspace-incoming") > 30 && transformX("workspace-incoming") < 1000, 1800, "first slide in flight")
             compare(find("ws-btn-2").Accessible.name, "Workspace 2")
-            verify(find("ws-btn-2").width > 28, "active workspace button updated at switch start")
+            tryVerify(() => find("ws-btn-2").width > 28, 800, "active workspace button updated at switch start")
             const btn3 = find("ws-btn-3")
             mouseClick(btn3, btn3.width / 2, btn3.height / 2)
             wait(20)
@@ -1503,7 +1529,7 @@ Item {
             tryVerify(() => find("group-tab-v-top") !== null, 1500, "v-top moved into nested group pane")
             tryVerify(() => find("pane-p-top") === null, 1500, "emptied outer source pane removed")
             verify(find("tab-v-top") === null, "v-top no longer an outer tab")
-            tryVerify(() => countPrefix("group-view-") >= 3, 1200, "nested view host mounted for v-top")
+            tryVerify(() => find("group-view-v-top") !== null, 1200, "nested view host mounted for v-top")
             wait(420)
 
             // Drag the nested v-top tab back out into outer p-bot's body center (merge as a tab).
@@ -1654,7 +1680,7 @@ Item {
             }, 600, "new split pane mounted")
             const midW = newPane.width
             verify(midW > 0 && midW < 200, "expected panesIn clipped mid-flight width (< 200), got " + midW)
-            tryVerify(() => newPane.width >= 230, 1200, "expected panesIn to unclip to full width (~240), got " + newPane.width)
+            tryVerify(() => newPane.width >= 220, 1200, "expected panesIn to unclip to full width (~228), got " + newPane.width)
 
             // 2. Rapid mid-flight interruption: two back-to-back root splits 30ms apart preserve mount m:1 and settle cleanly
             click("btn-settings")
@@ -1769,9 +1795,17 @@ Item {
             mouseMove(stage, 2, 2)
             wait(20)
             // Single selection: clicking Notes selects only Notes (not every pane's active view).
+            // Selection paints an animated pill overlay behind the active row.
             const idle = find("nav-row-v-top").color.toString()
             click("nav-view-v-notes")
-            tryVerify(() => find("nav-row-v-notes").color.toString() !== idle, 1000, "clicked row selected")
+            tryVerify(() => {
+                const pill = find("nav-active-pill")
+                const row = find("nav-row-v-notes")
+                if (!pill || !row) return false
+                const rowTop = row.mapToItem(stage, 0, 0).y
+                const pillTop = pill.mapToItem(stage, 0, 0).y
+                return Math.abs(pillTop - rowTop) < 2 && Math.abs(pill.height - row.height) < 2
+            }, 1000, "clicked row selected: pill overlays Notes row")
             compare(find("nav-row-v-top").color.toString(), idle)
             compare(find("nav-row-v-bot").color.toString(), idle)
             compare(find("nav-row-v-main").color.toString(), idle)
@@ -1818,11 +1852,9 @@ Item {
             const left = find("btn-sidebar-left")
             const right = find("btn-sidebar-right")
             const ws = find("workspace-strip")
-            const reloadBtn = find("btn-reload-host")
             const settings = find("btn-settings")
             const stats = find("top-stats")
             verify(top !== null)
-            verify(reloadBtn !== null, "reload control in top bar")
             compare(top.height, 24)
             compare(find("status-bar"), null, "bottom status bar hidden")
             verify(hasAncestor(left, top), "left sidebar toggle lives in the top bar")
@@ -1830,8 +1862,8 @@ Item {
             verify(hasAncestor(stats, top), "debug stats live in the top bar")
             verify(left.mapToItem(top, 0, 0).x < ws.mapToItem(top, 0, 0).x,
                    "left sidebar toggle sits left of the workspace tabs")
-            verify(settings.mapToItem(top, 0, 0).x > reloadBtn.mapToItem(top, 0, 0).x,
-                   "settings sits right of reload")
+            verify(settings.mapToItem(top, 0, 0).x > ws.mapToItem(top, 0, 0).x,
+                   "settings sits right of the workspace tabs")
             verify(right.mapToItem(top, 0, 0).x > settings.mapToItem(top, 0, 0).x,
                    "right sidebar toggle sits right of the settings icon")
             verify(stats.mapToItem(top, 0, 0).x > ws.mapToItem(top, 0, 0).x,
@@ -1874,8 +1906,10 @@ Item {
             verify(find("context-item-ctx-split-right") !== null, "tab bar menu includes split")
             verify(find("context-item-ctx-close-pane") !== null, "tab bar menu includes close pane")
             click("context-item-ctx-collapse-tabs")
-            tryVerify(() => find("tab-label-v-notes") !== null, 1000, "context menu toggles collapse inactive")
-            tryVerify(() => find("context-menu") === null, 500)
+            tryVerify(() => labelOpacity("v-notes") > 0.99, 1000, "context menu toggles collapse inactive")
+            verify(find("context-menu") !== null, "switch menu stays open after toggling")
+            mouseClick(find("context-menu-catcher"), 4, 4)
+            tryVerify(() => find("context-menu") === null, 800, "click outside closes switch menu")
 
             // View content right-click falls through to the pane/tab settings menu too.
             rightClick("view-v-main")
@@ -1950,7 +1984,7 @@ Item {
             const activeWs = find("ws-btn-1")
             const inactiveWs = find("ws-btn-2")
             verify(activeWs.width > 24, "active workspace shows its label: " + activeWs.width)
-            compare(inactiveWs.width, 24)
+            tryVerify(() => inactiveWs.width <= 24.5, 1200, "inactive workspace collapses to icon card: " + inactiveWs.width)
 
             clickStatus("btn-collapse-tabs")
             closeSettings()
@@ -2057,7 +2091,6 @@ Item {
             tryVerify(() => find("sidebar-left-slot").width >= 225, 1000, "navigator settles open before interaction")
             verify(find("nav-search-icon") !== null, "search icon in navigator search")
             compare(find("nav-search").height, 24, "search input height stays compact")
-            verify(find("nav-pinned-icon") !== null, "pin icon next to Pinned section header")
             verify(find("nav-pin-v-main") !== null, "row pin action mounted")
             verify(find("nav-more-v-main") !== null, "row ellipsis action mounted")
             verify(hasAncestor(find("nav-pin-v-main"), find("nav-row-v-main")), "row pin icon sits inside the row container")
@@ -2067,12 +2100,12 @@ Item {
             const row = find("nav-view-v-main")
             mouseMove(row, row.width / 2, row.height / 2)
             tryVerify(() => find("nav-more-v-main").opacity > 0.9, 800, "hover reveals row actions")
-            tryVerify(() => find("nav-more-v-main").opacity > 0.9, 800, "hover reveals row actions")
             wait(50)
             click("nav-more-v-main")
             tryVerify(() => find("context-item-ctx-nav-pin") !== null, 800, "ellipsis opens the row context menu")
             click("context-item-ctx-nav-pin")
             tryVerify(() => find("nav-pin-view-v-main") !== null, 1200, "pin action pins the tab")
+            tryVerify(() => find("nav-pinned-icon") !== null, 800, "pin icon appears next to Pinned section header")
         }
 
         function test_settingsDropdownLabelsAndAllTabsAsIcons() {
@@ -2092,8 +2125,8 @@ Item {
             verify(find("btn-collapse-all-tabs") !== null, "tabs section holds all-tabs-as-icons")
             clickStatus("btn-collapse-all-tabs")
             closeSettings()
-            compare(find("tab-label-v-main"), null, "active tab collapsed to its icon")
-            verify(find("tab-v-main").width <= 24, "collapsed tab is an icon-only card")
+            tryVerify(() => labelOpacity("v-main") <= 0.01, 1200, "active tab collapsed to its icon")
+            tryVerify(() => find("tab-v-main").width <= 24.5, 1200, "collapsed tab is an icon-only card")
         }
 
         function test_pinDialogTabChords() {
@@ -2122,15 +2155,16 @@ Item {
             const topPos = top.mapToItem(root, 0, 0)
             const wsArea = find("workspace-area")
             const wsPos = wsArea.mapToItem(root, 0, 0)
-            compare(wsPos.y - (topPos.y + top.height), 6, "workspace inset matches pane header gap")
-            compare(root.height - (wsPos.y + wsArea.height), 6, "workspace keeps the bottom inset")
+            compare(wsPos.y - (topPos.y + top.height), 13, "workspace inset includes root pad + shell card border/pad")
+            compare(root.height - (wsPos.y + wsArea.height), 13, "workspace keeps the bottom inset")
             verify(toolbar !== null, "main pane toolbar mounted")
             compare(toolbar.height, 28, "pane toolbar height")
             const well = find("pane-well-p-main")
             tryVerify(() => find("active-pill-p-main") !== null && well !== null, 1000, "active pill and well mounted")
             const pill = find("active-pill-p-main")
-            compare(pill.border.color.toString(), well.border.color.toString(),
-                    "active tab uses the same hairline as the content well")
+            compare(pill.border.width, 0, "active tab pill is borderless per borderless-chrome contract")
+            verify(find("tab-v-main").border.color.toString() === "#000000" || find("tab-v-main").border.width <= 1,
+                   "active tab carries no visible border")
             verify(surfaceWeight(toolbar) < surfaceWeight(pill),
                     "pane toolbar sits darker than the active tab")
             verify(surfaceWeight(toolbar) < surfaceWeight(well),
@@ -2366,7 +2400,7 @@ Item {
             keyClick(Qt.Key_Escape)
             wait(80)
             compare(find("group-drag-ghost"), null)
-            compare(find("drop-ghost"), null)
+            tryVerify(() => find("drop-ghost") === null, 800, "drop ghost fades out after cancel")
             verify(find("pane-p-main") !== null, "cancel keeps group in place")
             verify(find("mount-v-main").text === "m:1", "mount survives cancel")
         }

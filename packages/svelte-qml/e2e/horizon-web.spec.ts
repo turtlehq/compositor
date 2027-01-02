@@ -223,7 +223,9 @@ test('tab bars share workspace sizing and toolbar fields are borderless on the w
 			return widths.some((width, i) => width > 0 && colors[i] !== 'rgba(0, 0, 0, 0)');
 		});
 	for (const name of ['stat-fps', 'ws-btn-1', 'tab-v-main', 'rail-workbench']) {
-		expect(await visibleBorder(name)).toBe(false);
+		// Tailwind's CDN applies utility classes after mount, so a borderless
+		// element may briefly transition from the preflight default hairline.
+		await expect.poll(() => visibleBorder(name), { message: `${name} has no visible border` }).toBe(false);
 	}
 	await at(page, 'btn-sidebar-left').click();
 	await expect(at(page, 'nav-row-v-main')).toBeVisible();
@@ -246,7 +248,7 @@ test('tab bars share workspace sizing and toolbar fields are borderless on the w
 	expect(errors).toEqual([]);
 });
 
-test('window tab motion follows the reveal-underneath contract on the web target', async ({
+test('window tab motion follows the crossfade contract on the web target', async ({
 	page
 }) => {
 	const errors: string[] = [];
@@ -309,23 +311,59 @@ test('window tab motion follows the reveal-underneath contract on the web target
 	await at(page, 'tab-v-notes').click();
 	// The active tab pill glides between tabs; it must hit an in-between x.
 	await expect.poll(() => pillMidFlight('tab-v-main', 'tab-v-notes')).toBe(true);
-	// Contract §2 reveal-underneath: only the outgoing host slides, incoming stays at rest.
-	await expect.poll(() => slideX('view-slide-v-main')).toBeLessThan(-20);
-	expect(await slideX('view-slide-v-notes')).toBeCloseTo(0, 1);
+	// Crossfade: outgoing nudges left and fades out while incoming nudges in from
+	// the right and fades in; both hosts stay mounted through the transition.
+	await expect
+		.poll(() => slideX('view-slide-v-main'))
+		.toBeGreaterThan(-12);
+	await expect
+		.poll(() => slideX('view-slide-v-main'))
+		.toBeLessThan(0);
+	await expect
+		.poll(() => slideX('view-slide-v-notes'))
+		.toBeGreaterThan(0);
+	await expect
+		.poll(() => slideX('view-slide-v-notes'))
+		.toBeLessThan(12);
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const outgoing = document.querySelector('[data-name="view-slide-v-main"]');
+				const incoming = document.querySelector('[data-name="view-slide-v-notes"]');
+				if (!outgoing || !incoming) return false;
+				const o = Number(getComputedStyle(outgoing).opacity);
+				const i = Number(getComputedStyle(incoming).opacity);
+				return o < 1 && i > 0.05 && i < 1;
+			})
+		)
+		.toBe(true);
 	await expect.poll(() => at(page, 'pane-well-p-main').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+	await expect(at(page, 'view-v-main')).toBeVisible();
+	await expect(at(page, 'view-v-notes')).toBeVisible();
 	await expect(at(page, 'view-v-main')).toBeHidden({ timeout: 2000 });
 	await expect(at(page, 'view-v-notes')).toBeVisible();
+	await expect.poll(() => slideX('view-slide-v-notes')).toBeCloseTo(0, 1);
 
-	// Rapid switch: each click starts a fresh reveal-underneath slide in the new direction.
+	// Rapid switch: each click starts a fresh crossfade in the new direction.
 	await at(page, 'tab-v-main').click();
-	await expect.poll(() => slideX('view-slide-v-notes')).toBeGreaterThan(20);
+	await expect
+		.poll(() => slideX('view-slide-v-notes'))
+		.toBeGreaterThan(0);
+	await expect
+		.poll(() => slideX('view-slide-v-notes'))
+		.toBeLessThan(12);
 	await at(page, 'tab-v-notes').click();
-	await expect.poll(() => slideX('view-slide-v-main')).toBeLessThan(-20);
-	expect(await slideX('view-slide-v-notes')).toBeCloseTo(0, 1);
+	await expect
+		.poll(() => slideX('view-slide-v-main'))
+		.toBeGreaterThan(-12);
+	await expect
+		.poll(() => slideX('view-slide-v-main'))
+		.toBeLessThan(0);
+	await expect.poll(() => slideX('view-slide-v-notes')).toBeCloseTo(0, 1);
 	await expect(at(page, 'view-v-main')).toBeHidden({ timeout: 2000 });
 	await expect(at(page, 'view-v-notes')).toBeVisible();
 
-	// New tab creation: leaving tab slides out, new host stays at rest.
+	// New tab creation: leaving tab nudges out, new host fades in, well stays visible.
 	await at(page, 'tab-add-p-main').click();
 	await expect(at(page, 'tabs-p-main').locator('[data-name^="tab-v-"]')).toHaveCount(3);
 	const addedId = await at(page, 'tabs-p-main')
@@ -333,21 +371,26 @@ test('window tab motion follows the reveal-underneath contract on the web target
 		.last()
 		.getAttribute('data-name')
 		.then((name) => (name ?? '').slice(4));
-	await expect.poll(() => slideX('view-slide-v-notes')).toBeLessThan(-20);
-	expect(await slideX(`view-slide-${addedId}`)).toBeCloseTo(0, 1);
+	await expect.poll(() => slideX('view-slide-v-notes')).toBeLessThan(0);
 	await expect(at(page, `view-${addedId}`)).toBeVisible();
+	await expect.poll(() => at(page, 'pane-well-p-main').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 	await expect(at(page, 'view-v-notes')).toBeHidden({ timeout: 2000 });
+	await expect.poll(() => slideX(`view-slide-${addedId}`)).toBeCloseTo(0, 1);
 
 	// Switch to v-main, then close it: exit clone spawns for the shared close
 	// duration (0.8 * tabGeometryMs), remaining tabs FLIP left, clone cleans up.
 	await at(page, 'tab-v-main').click();
-	await expect.poll(() => slideX(`view-slide-${addedId}`)).toBeGreaterThan(20);
+	await expect
+		.poll(() => slideX(`view-slide-${addedId}`))
+		.toBeGreaterThan(0);
 	await expect(at(page, `view-${addedId}`)).toBeHidden({ timeout: 2000 });
+	const notesXBeforeClose = (await at(page, 'tab-v-notes').boundingBox())?.x ?? 0;
 	await at(page, 'tab-close-v-main').click();
 	await expect(at(page, 'tab-exit-clone-v-main')).toBeVisible();
-	await expect.poll(() => tabShiftX('tab-v-notes')).toBeGreaterThan(0.5);
 	await expect(at(page, 'tab-exit-clone-v-main')).toHaveCount(0, { timeout: 1600 });
 	await expect(at(page, 'tab-v-main')).toHaveCount(0);
+	await expect.poll(() => tabShiftX('tab-v-notes')).toBeCloseTo(0, 1);
+	expect((await at(page, 'tab-v-notes').boundingBox())?.x ?? 0).toBeLessThan(notesXBeforeClose - 0.5);
 
 	// Reduced: tab-local slide still runs but clamps to 80ms; exit clones are skipped.
 	await setMotion('reduced');

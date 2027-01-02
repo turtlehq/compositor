@@ -30,7 +30,8 @@
     resolveTabMotion,
     createTabSlideTrack,
     appendTabContentSlideViews,
-    TAB_CONTENT_CROSSFADE_OFFSET_PX,
+    startTabContentSlide,
+    tabEnterClass,
     tabEnterFrame,
     tabCloseFrame,
     retireFrame,
@@ -1444,7 +1445,7 @@
           break
         }
       }
-      startTabSlide(pane, paneConfig.activeTabIndex, idx)
+      startTabContentSlide(tabSlideTrack, pane, paneConfig.activeTabIndex, idx, tabMotion)
       // Keyboard tab switching is tab-local: use the same animated tab path as pointer.
       capture(cause === 'keyboard' ? 'pointer' : cause)
     },
@@ -1932,7 +1933,7 @@
       animateNewTab: (paneId, fromIdx, toIdx) => {
         for (let i = 0; i < solved.paneList.length; i++) {
           if (solved.paneList[i].id === paneId) {
-            startTabSlide(solved.paneList[i], fromIdx, toIdx)
+            startTabContentSlide(tabSlideTrack, solved.paneList[i], fromIdx, toIdx, tabMotion)
             return
           }
         }
@@ -2235,7 +2236,7 @@
   }
 
   function spawnTabExitClones(before, nextAllTabs, cause) {
-    if (structuralSnap || tabMotion.snap) return
+    if (cause !== 'pointer' || structuralSnap || tabMotion.snap) return
     const durationMs = tabMotion.closeMs
     if (durationMs <= 0) return
     const now = nowMs()
@@ -2415,7 +2416,7 @@
       return ids
     })
     const before = untrack(() => pendingBefore)
-    const nextPillTrackSig = _sig
+    const nextPillTrackSig = `${_sig}|${collapseInactiveTabs ? 1 : 0}:${collapseAllTabs ? 1 : 0}`
     if (before) {
       const syncGen = ++pillLayoutSyncGen
       untrack(() => {
@@ -2514,9 +2515,6 @@
     if (res.ratio < benchMinR) benchMinR = res.ratio
     if (res.ratio > benchMaxR) benchMaxR = res.ratio
   }
-
-  // Tab content switches immediately without crossfade/nudge.
-  function startTabSlide() {}
 
   // ── Tabs: activation, add, close, split & keyboard ──
 
@@ -3261,6 +3259,7 @@
                 {const enterEntry = $derived(enteringTabs.get(tabId))}
                 {const isEntering = $derived(Boolean(enterEntry))}
                 {const enterEased = $derived(enterEntry ? (enterEntry.eased ?? 0) : 1)}
+                {const enterTransform = $derived(tabEnterClass(isEntering, enterEased, effectiveHoverMs))}
                 {const tabRest = $derived(isGlass
                   ? `bg-transparent border-transparent hover:bg-[${HL_GLASS.layer3hover}]`
                   : 'bg-transparent border-transparent hover:bg-[var(--hl-layer3hover)]')}
@@ -3280,7 +3279,7 @@
                   y={tRect ? 0 : undefined}
                   width={tRect ? tRect.w : undefined}
                   height={tRect ? tabH : undefined}
-                  class={`group ${tRect ? 'absolute' : 'relative'} z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden pl-[5px] pr-2 gap-[6px] ${isActive ? activeBorder : tabRest} ${isDraggingThis ? 'border-dashed border-[var(--hl-accent)]' : ''} scale-100 opacity-${fadePct}`}
+                  class={`group ${tRect ? 'absolute' : 'relative'} z-1 flex flex-row items-center ${tabHClass} shrink-0 rounded border cursor-grab overflow-hidden pl-[5px] pr-2 gap-[6px] ${isActive ? activeBorder : tabRest} ${isDraggingThis ? 'border-dashed border-[var(--hl-accent)]' : ''} ${enterTransform} opacity-${fadePct}`}
                   onpointerdown={(ev) => onTabPointerDown(ev, pane, tabId)}
                   onpointermove={onTabPointerMove}
                   onpointerup={onTabPointerUp}
@@ -3458,8 +3457,8 @@
       ? Boolean(nested.visible || isSlideOutgoing || isSlideIncoming)
       : Boolean(owner && (owner.isActive || isSlideOutgoing || isSlideIncoming)))}
     {const wrapperClass = $derived(isNestedLeaf
-      ? `absolute overflow-hidden rounded ${viewVisible ? '' : 'hidden'}`
-      : `absolute overflow-hidden transition-opacity duration-150 ease-out ${isGroupView ? 'rounded-[var(--hl-radius-2)]' : 'rounded-[var(--hl-radius-well)]'} ${isViewPaneEntering ? 'opacity-0' : 'opacity-100'}${viewVisible ? '' : ' hidden'}`)}
+      ? `absolute overflow-hidden rounded ${viewVisible ? '' : 'hidden'} ${isSlideOutgoing ? 'pointer-events-none' : ''}`
+      : `absolute overflow-hidden transition-opacity duration-150 ease-out ${isGroupView ? 'rounded-[var(--hl-radius-2)]' : 'rounded-[var(--hl-radius-well)]'} ${isViewPaneEntering ? 'opacity-0' : 'opacity-100'}${viewVisible ? '' : ' hidden'} ${isSlideOutgoing ? 'pointer-events-none' : ''}`)}
     <box
       objectName={isNestedLeaf ? `group-view-${viewId}` : `view-${viewId}`}
       x={(vClip ? vClip.x : rect.x) + shakeDx}

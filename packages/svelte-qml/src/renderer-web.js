@@ -130,8 +130,9 @@ function attach(parent, node) {
 		return;
 	}
 	if (node.type === 'element') {
-		if (parent.type === 'element' && parent.isPortal && !node.item.style.pointerEvents) {
-			node.item.style.pointerEvents = 'auto';
+		if (parent.type === 'element' && parent.isPortal) {
+			node.item._sqPortalPointer = true;
+			if (!node.item.style.pointerEvents) node.item.style.pointerEvents = 'auto';
 		}
 		place(host, node.item, nextDom(parent, node, host));
 	}
@@ -274,9 +275,19 @@ const webRenderer = createRenderer({
 			if (el.namespaceURI === SVG_NS) el.setAttribute('class', cls);
 			else el.className = cls;
 			// Portal children default to pointer-events:auto in attach(); honor Tailwind
-			// pointer-events-* so toast viewport shells stay click-through.
-			if (/\bpointer-events-none\b/.test(cls)) el.style.pointerEvents = 'none';
-			else if (/\bpointer-events-auto\b/.test(cls)) el.style.pointerEvents = 'auto';
+			// pointer-events-* so toast viewport shells stay click-through. Restore the
+			// base value when the class goes away (e.g. an inactive tab becomes active
+			// again, re-enabling its close button).
+			if (/\bpointer-events-none\b/.test(cls)) {
+				el.style.pointerEvents = 'none';
+				el._sqPointerFromClass = true;
+			} else if (/\bpointer-events-auto\b/.test(cls)) {
+				el.style.pointerEvents = 'auto';
+				el._sqPointerFromClass = true;
+			} else if (el._sqPointerFromClass) {
+				el._sqPointerFromClass = false;
+				el.style.pointerEvents = el._sqPortalPointer ? 'auto' : '';
+			}
 			return;
 		}
 		if (name === 'runs' && element.name === 'text') {
