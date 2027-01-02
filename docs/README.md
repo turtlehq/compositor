@@ -8,6 +8,7 @@ Scaffolding for this repository. **Active work** lives in Trellis-VCS (`trellis 
 | `docs/issues/` | Long-form issue journals (`trellis issue doc TRL-N`) |
 | `docs/bugs/` | Bug reports: cause, fix, lesson (one per fixed bug) |
 | `docs/plans/` | Captured IDE plans (`trellis plan capture`) |
+| `docs/spikes/` | Dated spike findings that unblock a phase (index in `docs/spikes/README.md`) |
 | `docs/devlog/` | Shipped narrative and milestones |
 | `docs/artifacts/` | Design deliverables (`*_design.md`, mocks) |
 | `rug/` | Scratch scripts and captures (gitignored) |

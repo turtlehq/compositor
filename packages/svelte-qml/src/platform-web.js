@@ -1,5 +1,6 @@
 // Cross-platform runtime contract — Web DOM implementation (Phase 1B §3.2).
 // Layer 2 libraries import `#platform` and never branch on QML vs Web.
+import { createRuntimeApi } from './runtime-api.js';
 
 function appOrigin() {
 	const app = document.getElementById('app');
@@ -425,4 +426,107 @@ export async function httpRequest(opts = {}) {
 		if (timer !== null) clearTimeout(timer);
 		if (detachAbort) detachAbort();
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Local runtime seam (TRL-482): the browser companion tier has no embedded
+// runtime, OS keychain, native notifications or process supervision. Every
+// capability reports absent so callers share one contract with Qt.
+
+const webRuntime = createRuntimeApi(null, { absentPlatform: 'web' });
+
+export function getRuntimeCapabilities() {
+	return webRuntime.getCapabilities();
+}
+
+export function getRuntimePaths(overrides = {}) {
+	return webRuntime.resolvePaths(overrides);
+}
+
+export function ensureRuntimeDir(path, mode = 448) {
+	return webRuntime.ensureDir(path, mode);
+}
+
+export function runtimeFileExists(path) {
+	return webRuntime.fileExists(path);
+}
+
+export function readRuntimeFile(path) {
+	return webRuntime.readFile(path);
+}
+
+export function writeRuntimeFile(path, data, mode = 384) {
+	return webRuntime.writeFile(path, data, mode);
+}
+
+export function removeRuntimeFile(path) {
+	return webRuntime.removeFile(path);
+}
+
+export function getRuntimeFileMode(path) {
+	return webRuntime.fileMode(path);
+}
+
+export function getKeychainBackend() {
+	return webRuntime.keychainBackend();
+}
+
+export function keychainRead(service, name) {
+	return webRuntime.keychainRead(service, name);
+}
+
+export function keychainWrite(service, name, value) {
+	return webRuntime.keychainWrite(service, name, value);
+}
+
+export function keychainRemove(service, name) {
+	return webRuntime.keychainRemove(service, name);
+}
+
+export function notificationsAvailable() {
+	return webRuntime.notificationsAvailable();
+}
+
+export function notify(title, body, options = {}) {
+	return webRuntime.notify(title, body, options);
+}
+
+export function generateToken(bytes = 32) {
+	return webRuntime.generateToken(bytes);
+}
+
+export function getRuntimeEnv(name) {
+	return webRuntime.env(name);
+}
+
+export function spawnService(name, config) {
+	return webRuntime.spawnService(name, config);
+}
+
+export function stopService(name) {
+	return webRuntime.stopService(name);
+}
+
+export function restartService(name) {
+	return webRuntime.restartService(name);
+}
+
+export function getServiceState(name) {
+	return webRuntime.serviceState(name);
+}
+
+export function listServices() {
+	return webRuntime.services();
+}
+
+export function getServiceLogs(name) {
+	return webRuntime.serviceLogs(name);
+}
+
+export function stopAllServices() {
+	webRuntime.stopAllServices();
+}
+
+export function subscribeRuntimeServices(handlers = {}) {
+	return webRuntime.subscribe(handlers);
 }

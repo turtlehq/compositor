@@ -103,6 +103,14 @@
     wsIcon = 'layers',
     wsIconChoices = [],
     pinLabel = 'Pinned',
+    runtimeStatus = {
+      available: false,
+      title: 'TurtleOS runtime',
+      description: 'Embedded runtime unavailable in this build.',
+      buttonLabel: 'Desktop only',
+      buttonEnabled: false
+    },
+    onReopenOnboarding = () => {},
     onExtraChange = () => {},
     onContributedChange = () => {},
     onRenameWorkspace = () => {},
@@ -516,7 +524,7 @@
                         <text>Icon</text>
                       </button>
                     {/snippet}
-                    {@render settingRow('Workspace icon', 'Pick the icon shown in the status bar and navigator.', true, wsIconCtrl)}
+                    {@render settingRow('Workspace icon', 'Pick the icon shown in the status bar and navigator.', false, wsIconCtrl)}
 
                     {#if wsIconPickerOpen}
                       <box
@@ -534,6 +542,17 @@
                         {/each}
                       </box>
                     {/if}
+
+                    {#snippet runtimeCtrl()}
+                      <button
+                        objectName={runtimeStatus.buttonEnabled ? 'btn-runtime-onboarding' : 'btn-runtime-unavailable'}
+                        disabled={!runtimeStatus.buttonEnabled}
+                        class="flex items-center justify-center h-8 px-3 rounded-md border border-border bg-secondary text-foreground hover:bg-accent hover:border-border transition-colors duration-150 text-[12px] font-medium shrink-0 disabled:opacity-50"
+                        onclick={() => { if (runtimeStatus.buttonEnabled) onReopenOnboarding() }}>
+                        <text objectName="runtime-status-label">{runtimeStatus.buttonLabel || 'Desktop only'}</text>
+                      </button>
+                    {/snippet}
+                    {@render settingRow(runtimeStatus.title || 'TurtleOS runtime', runtimeStatus.description || '', true, runtimeCtrl)}
                   {:else if activeSection === 'layout'}
                     {@render settingAction('Pinned overlay', 'Keep a tab pinned above the workspace while switching layouts.', pinLabel, 'btn-pin-toggle', () => onTogglePin())}
                     {@render settingAction('Split root', 'Split the focused workspace root along its main axis.', 'Split root', 'btn-split-root', () => onSplitRoot())}

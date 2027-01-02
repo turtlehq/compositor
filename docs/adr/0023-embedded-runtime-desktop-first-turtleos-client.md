@@ -116,13 +116,14 @@ Phases are tracked under epic TRL-481 as TRL-482–TRL-489, in order: runtime se
 - [x] ADR indexed in `docs/adr/README.md`
 - [x] Phase issues TRL-482–TRL-489 filed under epic TRL-481
 - [x] Issue docs added under `docs/issues/TRL-481/`–`docs/issues/TRL-489/`
-- [ ] Windows Qt packaging spike (inside Phase 0 / TRL-482)
-- [ ] Confirm runtime distribution shape and Iroh OS/arch matrix (Phase 0)
-- [ ] Define per-OS paths for `~/library/briefs`, notes, and repo roots (Phase 0; ADR 0039 is POSIX/Omarchy-centric)
+- [x] Phase 0 spikes recorded: [Windows Qt packaging](../spikes/2027-01-02-windows-qt-packaging.md), [macOS/Windows keychain access](../spikes/2027-01-02-keychain-macos-windows.md), [Iroh OS/arch matrix](../spikes/2027-01-02-iroh-os-arch-matrix.md)
+- [ ] Confirm runtime distribution shape (Phase 0 matrix recorded; bundle layout/packaging in TRL-488)
+- [x] Define per-OS paths for `~/library/briefs`, notes, and repo roots (`packages/svelte-qml/native/runtime/paths.cpp`; env overrides preserved, web absent)
 - [ ] Decide brief LLM default on a clean install (Phase 3; CLI vs Ollama vs BYO HTTP key)
 - [ ] Decide local-hub ↔ host-hub sync path before `trellis wire` lands (Phase 7; ADR 0033 still Proposed)
-- [ ] Confirm PWA is companion-only and document desktop-only feature diffs (Phase 6)
+- [ ] Confirm PWA is companion-only and document desktop-only feature diffs (Phase 6; Phase 0 runtime seam already reports desktop-only runtime capabilities on web)
 
 ## Addenda
 
 - **2027-01-02:** Scoped in `docs/plans/horizon-turtleos-client.md` from TurtleOS ADRs 0006/0017/0033/0057/0058/0059/0064/0065, `turtle-connect`/`turtle-brief`/`turtle-peer` source, and the `trentbrew.*` Quickshell plugin inventory. User selected embedded local runtime, desktop-first, and peers v1 scope (pair, presence, messaging, file send).
+- **2027-01-02 (TRL-482):** Phase 0 runtime seam implemented: `SvelteQml.Runtime` Qt plugin (`packages/svelte-qml/native/runtime/`) with portable paths, keychain (macOS Security.framework, Windows Credential Manager, Linux `secret-tool`, 0600 file fallback), notifications, token generation and QProcess service supervisor; `#platform` runtime exports on Qt and absent-on-web; app runtime bootstrap supervises the local hub on loopback with per-launch token + per-install admin key (keychain `turtle`/`trellis/admin-key`, `credentialRef` only in config), persists `client.json`, and replaces CLI setup with an in-app onboarding wizard. Phase 0 spikes recorded under `docs/spikes/`. QML test mounts skip runtime side effects.

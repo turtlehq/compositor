@@ -54,10 +54,45 @@ haptic:
 test-haptic: haptic
     QT_QPA_PLATFORM=offscreen qmltestrunner -input test/qml/tst_haptic.qml
 
+# Native runtime seam (SvelteQml.Runtime) behind `#platform`: portable paths,
+# keychain, notifications, tokens and service supervision. No-op without CMake/Ninja.
+runtime:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v cmake >/dev/null && command -v ninja >/dev/null || exit 0
+    if [ -f dist/runtime-native-build/CMakeCache.txt ] && ! grep -qF "{{justfile_directory()}}/native/runtime" dist/runtime-native-build/CMakeCache.txt; then
+        rm -rf dist/runtime-native-build
+    fi
+    [ -f dist/runtime-native-build/build.ninja ] || cmake -S native/runtime -B dist/runtime-native-build -G Ninja >/dev/null
+    cmake --build dist/runtime-native-build
+
+# The native Runtime type: paths, files, tokens, keychain fallback, notify and services.
+test-runtime: runtime
+    #!/usr/bin/env bash
+    set -euo pipefail
+    runner="$(command -v qmltestrunner || true)"
+    if [ -z "$runner" ] && [ -x /usr/lib/qt6/bin/qmltestrunner ]; then runner=/usr/lib/qt6/bin/qmltestrunner; fi
+    if [ -z "$runner" ]; then echo "qmltestrunner not found" >&2; exit 1; fi
+    dir="$PWD/dist/runtime-native-test"
+    rm -rf "$dir"
+    mkdir -p "$dir/run"
+    export TURTLE_RUNTIME_DIR="$dir/run"
+    export TURTLE_KEYCHAIN_BACKEND=file
+    export TURTLE_KEYCHAIN_FILE="$dir/keychain.json"
+    export TURTLE_NOTIFY_BACKEND=command
+    export TURTLE_NOTIFY_COMMAND="$dir/notify-stub.sh"
+    export TURTLE_NOTIFY_MARKER="$dir/run/notify-marker"
+    printf '#!/bin/sh\nprintf "%%s|%%s" "$1" "$2" > "$TURTLE_NOTIFY_MARKER"\n' > "$TURTLE_NOTIFY_COMMAND"
+    chmod +x "$TURTLE_NOTIFY_COMMAND"
+    if command -v python3 >/dev/null; then
+        python3 -c 'import socket,sys; s1=socket.socket(); s1.bind(("127.0.0.1",0)); p1=s1.getsockname()[1]; s2=socket.socket(); s2.bind(("127.0.0.1",0)); p2=s2.getsockname()[1]; s2.close(); s1.close(); open(sys.argv[1],"w").write(str(p1)+" "+str(p2))' "$dir/run/test-ports"
+    fi
+    QML_IMPORT_PATH="$PWD/dist/native${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" QT_QPA_PLATFORM=offscreen "$runner" -input test/qml/tst_runtime.qml
+
 # Open the window on this machine (macOS: `brew install qt`).
 # `--no-glass` or SVELTE_QML_NO_GLASS=1 draws plain panels, for parity with the browser.
 # `--no-haptic` turns off trackpad ticks; they are a no-op off Linux anyway.
-local *args: glass haptic build
+local *args: glass haptic runtime build
     #!/usr/bin/env bash
     set -uo pipefail
     extra=()
@@ -74,7 +109,7 @@ local *args: glass haptic build
     QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} main.qml "${extra[@]}"
 
 # Hot reload on this machine: live-swap on save, stop when the window closes.
-local-dev *args: glass haptic build
+local-dev *args: glass haptic runtime build
     #!/usr/bin/env bash
     set -uo pipefail
     extra=()
@@ -285,14 +320,14 @@ example *args: glass haptic
     node scripts/example.mjs {{args}}
 
 # Horizon flat-layout stage in Qt (panes + resizing, ADR-0012).
-horizon *args: haptic
+horizon *args: haptic runtime
     APP=../../apps/compositor/src/App.svelte OUT_DIR=dist/horizon node build.mjs
     QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} ../../apps/compositor/main.qml -- {{args}}
 
 # Live interactive Horizon session: 1440x900 Qt window with 150ms hot-reload, Cmd+Shift+C picker,
 # devtools RPC hub (127.0.0.1:4320) so agents can drive tests live on screen, + web preview (:4175).
 # Opens the web preview in the default browser unless --no-browser / SVELTE_QML_NO_BROWSER=1.
-horizon-dev *args: haptic
+horizon-dev *args: haptic runtime
     #!/usr/bin/env bash
     set -uo pipefail
     port="${PORT:-4175}"

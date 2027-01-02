@@ -5,6 +5,7 @@
     getActiveNode,
     getIntrinsicWidth,
     getLaunchArgs,
+    isQmlTestRunner,
     getRect,
     onMoved,
     onViewportResize,
@@ -53,6 +54,8 @@
   import { resolveKeymap } from './model/keymap.js'
   import Stage from './components/Stage.svelte'
   import SettingsDialog from './components/SettingsDialog.svelte'
+  import OnboardingWizard from './components/OnboardingWizard.svelte'
+  import { createAppRuntime, describeRuntimeStatus } from './runtime/app-runtime.js'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
   import WorkspaceSnapshot from './components/WorkspaceSnapshot.svelte'
   import { slideFrame, slidePlan } from './motion/workspace-motion.js'
@@ -760,6 +763,54 @@
     const offP = trellis.problems.subscribe((next) => { problemList = next })
     const offS = trellis.subscribeStatus((next) => { trellisStatus = next })
     return () => { offP(); offS() }
+  })
+
+  const appRuntime = createAppRuntime({
+    launchArgs: startupArgs,
+    qmlTestRunner: isQmlTestRunner(),
+    trellis
+  })
+  let runtimeSnapshot = $state(appRuntime.getSnapshot())
+  let runtimeAnswers = $state(appRuntime.getAnswers())
+  let onboardingOpen = $state(appRuntime.openOnboarding)
+  let onboardingSaving = $state(false)
+  let onboardingError = $state('')
+  const runtimeStatus = $derived(describeRuntimeStatus(runtimeSnapshot))
+  function openOnboardingWizard() {
+    runtimeAnswers = appRuntime.getAnswers()
+    onboardingError = ''
+    settingsOpen = false
+    onboardingOpen = true
+  }
+  function closeOnboardingWizard() {
+    onboardingError = ''
+    onboardingOpen = false
+  }
+  function completeOnboardingWizard(answers) {
+    onboardingSaving = true
+    onboardingError = ''
+    let result = null
+    try {
+      result = appRuntime.completeOnboarding(answers)
+    } catch (err) {
+      result = { ok: false, errors: [err && err.message ? String(err.message) : String(err)] }
+    }
+    onboardingSaving = false
+    runtimeSnapshot = appRuntime.getSnapshot()
+    runtimeAnswers = appRuntime.getAnswers()
+    if (result && result.ok) {
+      onboardingOpen = false
+    } else {
+      const first = result && result.errors && result.errors.length ? result.errors[0] : 'Could not finish onboarding'
+      onboardingError = String(first)
+    }
+  }
+  $effect(() => {
+    const off = appRuntime.subscribe((next) => { runtimeSnapshot = next })
+    return () => {
+      off()
+      appRuntime.stop()
+    }
   })
 
   const entityResolver = createHorizonEntityResolver({
@@ -3515,6 +3566,8 @@
       wsIcon={deskIcons[activeDesk]}
       wsIconChoices={WS_ICON_CHOICES}
       pinLabel={`Pinned${pinTabCount > 0 ? ` ${pinTabCount}` : ''}`}
+      {runtimeStatus}
+      onReopenOnboarding={openOnboardingWizard}
       onRenameWorkspace={() => beginRenameDesk(activeDesk)}
       onSetWorkspaceName={setWorkspaceName}
       onChooseIcon={chooseDeskIcon}
@@ -3525,6 +3578,18 @@
       onCloseNeighbor={closeNeighbor}
       onLoadSeven={loadSeven}
       onReset={reset} />
+  {/if}
+
+  {#if onboardingOpen}
+    <OnboardingWizard
+      bind:open={onboardingOpen}
+      bounds={rootSize}
+      initialAnswers={runtimeAnswers}
+      runtime={runtimeSnapshot}
+      saving={onboardingSaving}
+      error={onboardingError}
+      onComplete={completeOnboardingWizard}
+      onCancel={closeOnboardingWizard} />
   {/if}
 
 </box>

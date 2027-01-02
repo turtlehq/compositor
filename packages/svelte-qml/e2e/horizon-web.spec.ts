@@ -2531,6 +2531,19 @@ test('rail context menu mirrors sidebars on right and tab menu deep-links to Tab
 	expect(errors).toEqual([]);
 });
 
+test('web companion reports the runtime seam absent and never opens onboarding', async ({ page }) => {
+	// Onboarding is desktop-only; the web companion must render without it.
+	await expect(at(page, 'onboarding-dialog')).toHaveCount(0);
+	await at(page, 'btn-settings').click();
+	await expect(at(page, 'settings-dialog')).toBeVisible();
+	await expect(at(page, 'btn-runtime-unavailable')).toBeVisible();
+	await expect(at(page, 'btn-runtime-unavailable')).toBeDisabled();
+	await expect(at(page, 'runtime-status-label')).toHaveText('Desktop only');
+	await expect(at(page, 'btn-runtime-onboarding')).toHaveCount(0);
+	await at(page, 'settings-close').click();
+	await expect(at(page, 'settings-dialog')).toHaveCount(0);
+});
+
 test('mobile viewport forces bottom rail, mutually exclusive overlay drawers, and drill-down settings', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));

@@ -205,16 +205,18 @@ Pane kinds reuse `view-projection.js` + `entity-resolver.js`: add projections fo
 
 ## 6. Open questions
 
-1. **Runtime packaging:** bundle a compiled Bun executable per OS/arch, or a Bun binary + JS bundle? What is the Iroh support matrix (darwin-arm64/x64, windows-x64, linux-x64) and the resulting bundle size?
+**Phase 0 answers (TRL-482, 2027-01-02):** portable per-OS paths landed in `packages/svelte-qml/native/runtime/paths.cpp` (macOS `~/Library/Application Support/TurtleOS`, Windows `%LOCALAPPDATA%/TurtleOS`, Linux XDG/Trellis conventions, all existing env overrides kept, web absent). Keychain access uses the C++ Qt runtime bridge (`Security.framework` / Windows Credential Manager / Linux `secret-tool` / 0600 file fallback), not platform CLIs. Iroh matrix recorded in [the spike](../spikes/2027-01-02-iroh-os-arch-matrix.md): `@number0/iroh` 1.2.0 covers darwin-arm64, win32 x64/arm64, linux x64/arm64 gnu+musl, **no darwin-x64** until 2.0.0. Windows Qt packaging findings are in [the packaging spike](../spikes/2027-01-02-windows-qt-packaging.md). The runtime seam is documented in [the Horizon map](../../packages/svelte-qml/docs/horizon.md).
+
+1. **Runtime packaging:** bundle a compiled Bun executable per OS/arch, or a Bun binary + JS bundle? Iroh matrix is recorded (see Phase 0 answers); distribution shape and bundle size remain open for TRL-488.
 2. **PWA tier:** confirm remote/companion-only (desktop runtime or TurtleOS host) vs trying to make web self-sufficient (impossible without a server). Recommended: companion-only.
 3. **Brief LLM:** default to configured CLI (power users) vs local Ollama (already in CompanionSidebar) vs BYO HTTP key — and which is the out-of-box default for a clean install?
-4. **Paths on macOS/Windows:** ADR 0039's `~/library`/`~/desk` layout is POSIX/Omarchy; define `TurtleOSPaths` per OS (e.g. `~/Documents/TurtleOS/{briefs,notes}`) and keep existing env overrides.
+4. **Paths on macOS/Windows:** answered in Phase 0 (see above); per-OS `TurtleOSPaths` resolved with existing env overrides.
 5. **Local hub ↔ TurtleOS hub sync:** `trellis wire` (ADR 0033 P0–P3) is still Proposed. Before it lands, is the expected sync path git (config/code), hub backup/restore (ADR 0059), or "two independent hubs, share only via peers/messages"?
-6. **Secrets on Windows/macOS:** native helper vs spawning platform CLIs (`security`, `cmdkey`/DPAPI) — and what unlocks the hub admin key at login?
-7. **Runtime API shape:** keep the app on the existing hub REST + CLI control endpoints, or add a thin local runtime HTTP API (`/runtime/status`, `/connect/*`, `/brief/*`, `/peer/*`)? Recommended: thin local API in the runtime, UI never shells out.
-8. **Web parity boundaries:** which features are explicitly desktop-only (peers, filesystem, brief generation, connectors) and how they are hidden vs explained in the UI.
+6. **Secrets on Windows/macOS:** answered by the [keychain spike](../spikes/2027-01-02-keychain-macos-windows.md) — native C++ bridge in `SvelteQml.Runtime`, per-device credentials, file fallback when the OS keystore is unavailable; runtime provider secret access still needs the turtleos side of the contract in TRL-484/489.
+7. **Runtime API shape:** Phase 0 keeps the app on the existing hub REST + Qt service supervisor; the thin local runtime HTTP API (`/runtime/status`, `/connect/*`, `/brief/*`, `/peer/*`) stays runtime-owned in `turtleos` and should be defined in TRL-484–486. UI never shells out directly.
+8. **Web parity boundaries:** Phase 0 establishes runtime capabilities absent on web (`available:false`, Settings shows "Desktop only", onboarding does not open). Which later lenses/features are desktop-only and how they are hidden vs explained is finalized in TRL-488.
 9. **Hub growth:** ADR 0059's G14 already flags 1.1 GB hubs from 60 s Gmail/Calendar sync ops. What default windows/sync cadence does a fresh client use?
-10. **Notifications:** in-app only for v1, or native toasts on macOS/Windows from day one?
+10. **Notifications:** Phase 0 exposes native notifications (`SvelteQml.Runtime` + `#platform` `notify`/`notificationsAvailable`; Linux `notify-send`/`omarchy`, macOS `osascript`, Windows PowerShell toast); the product decision on when to use native vs in-app toasts remains open.
 11. **Distribution/updates:** auto-update channel and what happens to a running hub/sidecar during update.
 
 ## 7. Risks

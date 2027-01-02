@@ -17,6 +17,7 @@ import { getViewportSize, onLayoutFlush, onViewportResize, paddings } from './la
 import { getVirtualClock as _getVirtualClock, holder } from './qt.js';
 import { collectSubtreeText, elementById } from './a11y.js';
 import { opens } from './runs.js';
+import { createRuntimeApi, RUNTIME_DIR_MODE, RUNTIME_FILE_MODE } from './runtime-api.js';
 
 export { onViewportResize, onWindowKeyDown, onWindowPointerDown, setPointerCapture, releasePointerCapture };
 
@@ -685,4 +686,137 @@ export async function httpRequest(opts = {}) {
 		if (timer !== null) clearTimeout(timer);
 		if (detachAbort) detachAbort();
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Local runtime seam (TRL-482): native `SvelteQml.Runtime` on Qt, absent on web.
+// The bridge is created lazily on first use so headless/Node imports stay inert.
+
+let runtimeBridge;
+let runtimeApi = null;
+
+function runtimeObject() {
+	if (runtimeApi) return runtimeApi;
+	if (!isNativePlatform()) {
+		runtimeApi = createRuntimeApi(null);
+		return runtimeApi;
+	}
+	try {
+		if (runtimeBridge === undefined) {
+			runtimeBridge = Qt.createQmlObject(
+				'import SvelteQml.Runtime\nRuntime {}',
+				holder(),
+				'svelte-qml:runtime'
+			);
+		}
+	} catch {
+		runtimeBridge = null;
+	}
+	runtimeApi = createRuntimeApi(runtimeBridge || null, { absentPlatform: 'native' });
+	return runtimeApi;
+}
+
+/** What the local runtime seam can do on this target (native Qt vs absent web). */
+export function getRuntimeCapabilities() {
+	return runtimeObject().getCapabilities();
+}
+
+/** Per-OS portable paths, with optional env-name overrides (TODAY_*, TRELLIS_HUB_DIR, XDG_*, TURTLE_*). */
+export function getRuntimePaths(overrides = {}) {
+	return runtimeObject().resolvePaths(overrides);
+}
+
+/** Create a directory (default 0700) for runtime state/config. */
+export function ensureRuntimeDir(path, mode = RUNTIME_DIR_MODE) {
+	return runtimeObject().ensureDir(path, mode);
+}
+
+export function runtimeFileExists(path) {
+	return runtimeObject().fileExists(path);
+}
+
+export function readRuntimeFile(path) {
+	return runtimeObject().readFile(path);
+}
+
+/** Write a file atomically (default owner-only 0600). */
+export function writeRuntimeFile(path, data, mode = RUNTIME_FILE_MODE) {
+	return runtimeObject().writeFile(path, data, mode);
+}
+
+export function removeRuntimeFile(path) {
+	return runtimeObject().removeFile(path);
+}
+
+/** Octal permission string (e.g. "600") or "" when absent/non-Unix. */
+export function getRuntimeFileMode(path) {
+	return runtimeObject().fileMode(path);
+}
+
+/** Backend actually in use: libsecret | macos-keychain | windows-credential-manager | file, or none on web. */
+export function getKeychainBackend() {
+	return runtimeObject().keychainBackend();
+}
+
+export function keychainRead(service, name) {
+	return runtimeObject().keychainRead(service, name);
+}
+
+export function keychainWrite(service, name, value) {
+	return runtimeObject().keychainWrite(service, name, value);
+}
+
+export function keychainRemove(service, name) {
+	return runtimeObject().keychainRemove(service, name);
+}
+
+export function notificationsAvailable() {
+	return runtimeObject().notificationsAvailable();
+}
+
+export function notify(title, body, options = {}) {
+	return runtimeObject().notify(title, body, options);
+}
+
+/** Random URL-safe token (default 32 bytes = 43 chars). */
+export function generateToken(bytes = 32) {
+	return runtimeObject().generateToken(bytes);
+}
+
+/** Read an environment variable from the native runtime process ("" when unset/absent). */
+export function getRuntimeEnv(name) {
+	return runtimeObject().env(name);
+}
+
+export function spawnService(name, config) {
+	return runtimeObject().spawnService(name, config);
+}
+
+export function stopService(name) {
+	return runtimeObject().stopService(name);
+}
+
+export function restartService(name) {
+	return runtimeObject().restartService(name);
+}
+
+export function getServiceState(name) {
+	return runtimeObject().serviceState(name);
+}
+
+export function listServices() {
+	return runtimeObject().services();
+}
+
+export function getServiceLogs(name) {
+	return runtimeObject().serviceLogs(name);
+}
+
+export function stopAllServices() {
+	runtimeObject().stopAllServices();
+}
+
+/** Subscribe to service state/health/log signals; returns an unsubscribe function. */
+export function subscribeRuntimeServices(handlers = {}) {
+	return runtimeObject().subscribe(handlers);
 }
