@@ -10,7 +10,8 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `Badge` | `variant`: default, secondary, destructive, outline; `href` makes it a link button. `badgeVariants()` gives the classes alone |
 | `Input`, `Textarea` | `bind:value` |
 | `Label` | `for` focuses a field or clicks another element by `id` |
-| `Separator`, `Skeleton`, `Spinner` | `Spinner` uses `loader` with `animate-spin` and `role="status"` |
+| `Separator`, `Skeleton`, `Spinner` | `Spinner` wraps `TurtleLoader` with the default `Loading` label and `role="status"` |
+| `TurtleLoader` | The Turtle mark with a highlight travelling around its tiles. `duration` (ms, default 1400), `label` for `role="status"`; shows the static mark when reduced motion is requested |
 | `AspectRatio` | `ratio` (e.g. `16 / 9`) |
 | `Progress` | `value`, `min`, `max`; `null` for indeterminate |
 | `Toggle` | `bind:pressed`, `variant`: default, outline, `size`: default, sm, lg. `toggleVariants()` gives the classes alone |
@@ -56,7 +57,7 @@ Both run in Qt and in the browser and take their colors from the system's theme.
 | `Dialog` | `Root`, `Trigger`, `Content` (`showCloseButton`), `Header`, `Footer`, `Title`, `Description`, `Close`. `Content` brings the dark layer |
 | `AlertDialog` | The same, with `Cancel` and `Action`. `Action` doesn't close it: set `open` when what it does is done |
 | `Sheet` | A dialog that slides in: `side` is left, right, top or bottom |
-| `Trace` | `Root`, `Line` (`status`: running, error), `Icon`, `Title`, `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` |
+| `Trace` | `Root`, `Line` (`status`), `Icon`, `Title`, `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent`, plus subagent parts: `Status` (`status`, `label`, `showLabel`), `Meta` (`durationMs`, `steps`, `tokens`, `diffstat`, `detail`), `Output` (`text`, `stream`: stdout, stderr, `streaming`, `showCopy`), `Failure` (alias `Error`: `title`, `message`, `detail`, `code`), `Approval` (`status`: waiting, granted, declined; `preview`, `busy`, `onapprove`, `ondecline`), `Cancelled` (`reason`: cancel, timeout, step-budget), `Result` (`envelope` or `status`/meta fallbacks), `Tool` (`name`, `summary`, `status`, `input`, `output`, `open`), `Run` (`status`, meta, `collapsible`, `open`), and the data-driven `RunTree` (`events` + `initial` or a `node`, `open` for the root card, `showStatus` to show or hide status labels, `showPendingApproval` to hide the non-interactive pending approval child when the host renders its own approval card, folded with `foldTraceEvents` over `LaneRunEvent`). `createTraceStore(initial)` accumulates streamed events one `applyTraceEvent` call at a time and exposes `node`, `push`, `reset`, `subscribe`. `sessionRunNodes(messages, { status, error })` maps turtle-agent chat messages to aligned run nodes and `activeRunIndex(...)` marks the live run |
 | `CodeBlock` | `Root` (`size`: default, sm), `Header`, `Content` (`code`, `lang`, `wrap`, `error`, `showCopy`) |
 | `Message` | `Root` (`align`: start, end), `Content` |
 | `Bubble` | `Root` (`align`, `variant`: default, muted), `Content` |
@@ -83,7 +84,7 @@ component passes its `class` through it, so `<Button class="h-7">` is 28 px high
   last pane takes `flex-1`.
 - Sizes don't animate (see [motion.md](motion.md)): the sidebar's panel slides, and the
   page beside it takes its new width at once. `Accordion` and `Collapsible` open at once.
-- **Layer-2 AI primitives** (`Trace`, `CodeBlock`, `Message`, `Bubble`, `MessageScroller`) follow [shadcn AI Elements](https://www.shadcn-svelte.com/docs/ai-elements) shapes; Qt uses `scroll` + `#platform` scrolling (see `src/ui/message-scroller/`). Fixtures: `test/qml/AiKitApp.svelte`; integration: `examples/agent/` (TRL-41).
+- **Layer-2 AI primitives** (`Trace`, `CodeBlock`, `Message`, `Bubble`, `MessageScroller`) follow [shadcn AI Elements](https://www.shadcn-svelte.com/docs/ai-elements) shapes; Qt uses `scroll` + `#platform` scrolling (see `src/ui/message-scroller/`). Fixtures: `test/qml/AiKitApp.svelte`, `test/qml/TraceApp.svelte`, `test/qml/TraceLiveApp.svelte`; integration: `examples/agent/` (TRL-41) and `examples/trace/` (`just trace`, `just trace-web`). The trace demo streams recorded `LaneRunEvent`s from `examples/trace/server.js` over SSE and falls back to scripted playback when the server is down.
 - All 56 components in shadcn-svelte's `registry:ui` catalog are present. The 6 non-DOM ones
   are built in-tree with zero web-only dependencies: `Drawer` adds pointer-capture drag-to-dismiss
   over `Dialog`; `Carousel` slides without Embla; `DataTable` is a lightweight helper over

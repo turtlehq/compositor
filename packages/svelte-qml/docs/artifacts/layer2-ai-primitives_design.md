@@ -61,7 +61,69 @@ Port the **shadcn-svelte AI Elements base kit** into `packages/svelte-qml/src/ui
 | Reference implementation named (webcontainer-client) | Pass |
 | Conflicts with TRL-37 Prose/CodeBlock | None (tool code blocks ≠ document editor) |
 
+## Full subagent trace spike
+
+The spike extends the base `Trace` primitives into a subagent run view aligned
+with turtle-agent `LaneRunEvent` and `LaneRunEnvelope`:
+
+| Part | Inputs | Role |
+| --- | --- | --- |
+| `Trace.Status` | `status`, `label`, `showLabel` | One mark identity at every scale: colored icon, muted label |
+| `Trace.Meta` | `durationMs`, `steps`, `tokens`, `diffstat`, `detail` | Tabular timing, steps, token counts, diffstat |
+| `Trace.Output` | `text`, `stream` (`stdout`/`stderr`), `streaming`, `showCopy` | CodeBlock-backed run output; stderr gets the destructive border |
+| `Trace.Failure` (alias `Trace.Error`) | `title`, `message`, `detail`, `code` | Destructive-tinted failure callout with optional code detail |
+| `Trace.Approval` | `status` (`waiting`/`granted`/`declined`), `preview`, `onapprove`, `ondecline` | Approval gate with preview lines and Decline / Approve actions |
+| `Trace.Cancelled` | `reason` (`cancel`/`timeout`/`step-budget`) | Cancellation card with copy from `cancellationInfo` |
+| `Trace.Result` | `envelope` or fallback `status`/meta props | Goal, verify summary, changed files, outcome, error |
+| `Trace.Tool` | `name`, `summary`, `status`, `input`, `output`, `open` | Collapsible tool call using Output for input/result |
+| `Trace.Run` | `title`, `subtitle`, `status`, meta, `collapsible`, `open`, `showStatus` | Nested run card |
+| `Trace.RunTree` | `events` + `initial` or `node`, `open`, `showStatus`, `showPendingApproval`, `onapprove`, `ondecline` | Recursive run tree folded with `foldTraceEvents` or built from a live node |
+| `trace/session.js` | `sessionRunNodes(messages, { status, error })`, `activeRunIndex(...)` | Maps turtle-agent chat messages into run nodes and marks the live run |
+
+Rules:
+
+- Text stays `text-foreground` / `text-muted-foreground`; only status marks and
+  callout tint borders/surfaces use the brand status colors.
+- `foldTraceEvents` is pure and immutable, accepts every `LaneRunEvent` type
+  (approval, worker stream/step/exit, verify stream/result, cancel, finish),
+  and drops nothing unknown (`applyTraceEvent` returns the tree unchanged).
+- Cancellation takes precedence over stale worker error state when
+  `run-cancelled` arrives before `run-finished`.
+- Dual-target demo: `packages/svelte-qml/examples/trace/` (`just trace`,
+  `just trace-web`), Qt fixture `test/qml/TraceApp.svelte`, model tests
+  `test/trace-model.test.mjs`.
+
+### Live stream spike
+
+The live path replaces full-array refolds with one incremental store and keeps
+the transport neutral across Qt and the browser.
+
+| Piece | File | Role |
+| --- | --- | --- |
+| Incremental store | `src/ui/trace/model.js` (`createTraceStore`) | Calls `applyTraceEvent` once per incoming event; `node`, `push`, `reset`, `subscribe` |
+| Replay server | `examples/trace/server.js` | Serves recorded scenarios over SSE, CORS enabled; `POST /api/trace/runs`, `GET /api/trace/runs/:id/events`, approve/decline/cancel actions |
+| Stream client | `examples/trace/transport.js` | Shared Qt and web client built on `fetch` plus `readEvents` from `src/net/events.js` |
+| Demo controller | `examples/trace/playback.svelte.js` | Feeds streamed events into the store, drives actions, falls back to scripted playback if the server is down |
+| Server selection | `examples/trace/config.js` | Qt `--server URL`, browser `?server=URL`, otherwise local replay server on port 4178 |
+
+Findings:
+
+| Check | Qt | Web |
+| --- | --- | --- |
+| Same `LaneRunEvent` stream renders approval, worker chunks, verify, result metadata | Pass (`test/trace-live.test.mjs`) | Pass (Playwright against `:4177` with `:4178` replay) |
+| Approval POST from a live stream | Pass | Pass |
+| Decline, cancel, verify failure, timeout envelopes | Pass | Pass |
+| Scripted fallback when the server is unavailable | Pass (`test/trace-live.test.mjs`) | Pass |
+| No console errors or Qt binding errors | Pass | Pass |
+| No full refold per chunk | Pass (`createTraceStore` pushes one event at a time) | Pass |
+
+Qt HTTP streaming with `Accept: text/event-stream` uses the existing worker
+transport and does not block the UI thread, so both targets share the same
+client and controller. The transport-neutral `LaneRunEvent` boundary holds;
+recorded in ADR 0004 as Proposed.
+
 ## Deliverables
 
 - This file: `packages/svelte-qml/docs/artifacts/layer2-ai-primitives_design.md`
 - Mock: deferred; copy layout from webcontainer `chat-pane.svelte` during impl
+- Trace spike demo: `packages/svelte-qml/examples/trace/`

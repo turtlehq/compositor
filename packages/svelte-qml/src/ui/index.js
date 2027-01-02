@@ -16,6 +16,7 @@ export { default as Skeleton } from './Skeleton.svelte';
 export { default as Slider } from './Slider.svelte';
 export { default as Spinner } from './Spinner.svelte';
 export { default as Switch } from './Switch.svelte';
+export { default as TurtleLoader } from './TurtleLoader.svelte';
 export { default as Textarea } from './Textarea.svelte';
 export { default as Toggle } from './Toggle.svelte';
 export { Toaster, toast } from './sonner/index.js';

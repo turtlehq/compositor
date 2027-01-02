@@ -1,5 +1,6 @@
-// Whether the person asked the system for less movement. system.js keeps it up to
-// date in Qt, for `motion-safe:` and `motion-reduce:`. A browser does those itself.
+// Whether the person asked the system for less movement. system.js and
+// system-web.js keep it up to date, for `motion-safe:`, `motion-reduce:` and
+// components that run their own animation.
 let reduced = false;
 const listeners = new Set();
 

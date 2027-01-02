@@ -223,6 +223,27 @@ agent *args:
 agent-web:
     APP=examples/agent/App.svelte OUT_DIR=dist/agent PORT=4174 node build.mjs --web --watch --serve
 
+# Subagent trace demo: live LaneRunEvent replay plus scripted fallback.
+trace *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    port="${TRACE_PORT:-4178}"
+    APP=examples/trace/App.svelte OUT_DIR=dist/trace node build.mjs
+    node examples/trace/server.js --port "$port" &
+    server_pid=$!
+    trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT INT TERM
+    QT_LOGGING_RULES="qt.qml.usedbeforedeclared=false" QML_XHR_ALLOW_FILE_READ=1 {{qml}} examples/trace/main.qml -- --server "http://127.0.0.1:$port" {{args}}
+
+# The same trace in the browser, at /examples/trace/web.html
+trace-web:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    port="${TRACE_PORT:-4178}"
+    node examples/trace/server.js --port "$port" &
+    server_pid=$!
+    trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT INT TERM
+    APP=examples/trace/App.svelte OUT_DIR=dist/trace PORT=4177 node build.mjs --web --watch --serve
+
 # dashboard-01 dual-renderer demo: Qt window + browser on :4174 with web hot reload.
 # `--no-browser` (or SVELTE_QML_NO_BROWSER=1) skips the browser; PORT overrides 4174.
 dashboard-01 *args:

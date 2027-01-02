@@ -1,6 +1,6 @@
 <script>
   // In-shell turtle-agent sidebar pane (Qt + Web parity).
-  // Supports live HTTP + SSE streaming, kit transcript (MessageScroller / ReplyBody / Tools),
+  // Supports live HTTP + SSE streaming, kit transcript (MessageScroller / ReplyBody / Trace.RunTree),
   // inline approval cards, and offline StageCommands slash commands.
   import { untrack } from 'svelte'
   import SidebarHeader from '@turtle/svelte-qml/ui/sidebar/Header.svelte'
@@ -10,13 +10,15 @@
   import * as Message from '@turtle/svelte-qml/ui/message/index.js'
   import * as Bubble from '@turtle/svelte-qml/ui/bubble/index.js'
   import * as MessageScroller from '@turtle/svelte-qml/ui/message-scroller/index.js'
+  import RunTree from '@turtle/svelte-qml/ui/trace/RunTree.svelte'
+  import TurtleLoader from '@turtle/svelte-qml/ui/TurtleLoader.svelte'
+  import { activeRunIndex, sessionRunNodes } from '@turtle/svelte-qml/ui/trace/session.js'
   import { AGENT_LENS } from '../model/lenses.js'
   import { createAgentSession } from '../model/agent-client.svelte.js'
   import AgentApprovalCard from './AgentApprovalCard.svelte'
   import AgentPromptComposer from './agent/AgentPromptComposer.svelte'
   import ReplyBody from '../../../../packages/svelte-qml/examples/agent/ReplyBody.svelte'
   import Thought from '../../../../packages/svelte-qml/examples/agent/Thought.svelte'
-  import Tools from '../../../../packages/svelte-qml/examples/agent/Tools.svelte'
 
   let {
     width,
@@ -71,17 +73,13 @@
       : 'Try @Horizon, /desk coding, /help'
   )
 
-  const results = $derived.by(() => {
-    const found = {}
-    for (let i = 0; i < session.messages.length; i++) {
-      const parts = session.messages[i].parts || []
-      for (let j = 0; j < parts.length; j++) {
-        const p = parts[j]
-        if (p && p.type === 'tool-result') found[p.id] = p
-      }
-    }
-    return found
-  })
+  const runNodes = $derived.by(() =>
+    sessionRunNodes(session.messages, { status: session.status, error: session.error })
+  )
+
+  const activeRun = $derived.by(() =>
+    activeRunIndex(session.messages, { status: session.status })
+  )
 
   const lastUserIndex = $derived.by(() => {
     for (let i = session.messages.length - 1; i >= 0; i--) {
@@ -90,29 +88,13 @@
     return -1
   })
 
-  function brief(part) {
-    if (!part) return null
-    if (part.error) return String(part.error)
-    if (typeof part.result === 'string') return part.result.split('\n')[0].slice(0, 80)
-    return 'Done'
-  }
-
   function blocks(parts, running) {
     const out = []
     if (!Array.isArray(parts)) return out
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]
       if (!part) continue
-      if (part.type === 'tool-call') {
-        const call = {
-          id: part.id || `tc-${i}`,
-          toolName: String(part.toolName || 'tool').replace(/_/g, ' '),
-          result: brief(results[part.id]) ?? (running ? null : 'Stopped'),
-        }
-        const last = out.length > 0 ? out[out.length - 1] : null
-        if (last && last.type === 'tools') last.calls.push(call)
-        else out.push({ key: `tools-${i}`, type: 'tools', calls: [call] })
-      } else if ((part.type === 'text' || part.type === 'reasoning') && typeof part.text === 'string' && part.text.trim()) {
+      if ((part.type === 'text' || part.type === 'reasoning') && typeof part.text === 'string' && part.text.trim()) {
         out.push({
           key: `part-${i}`,
           type: part.type,
@@ -162,7 +144,10 @@
       <text objectName="sidebar-right-title" class="text-[10px] font-semibold uppercase tracking-wide text-[var(--hl-muted)]">Turtle</text>
       <box
         objectName="agent-status-pill"
-        class="flex flex-row items-center h-4 px-1.5 rounded bg-[var(--hl-layer3muted)]">
+        class="flex flex-row items-center gap-1 h-4 px-1.5 rounded bg-[var(--hl-layer3muted)]">
+        {#if session.busy || session.status === 'connecting'}
+          <TurtleLoader class="size-3 shrink-0" label={statusLabel} />
+        {/if}
         <text class="text-[9px] font-mono text-[var(--hl-muted)]">{statusLabel}</text>
       </box>
     </box>
@@ -284,9 +269,7 @@
                       <Message.Root align="start" objectName="assistant-message">
                         <Message.Content class="gap-2">
                           {#each blocks(message.parts, session.busy && mi > lastUserIndex) as block (block.key)}
-                            {#if block.type === 'tools'}
-                              <Tools calls={block.calls} />
-                            {:else if block.type === 'reasoning'}
+                            {#if block.type === 'reasoning'}
                               <Thought text={block.part.text} live={block.live && session.status === 'streaming'} />
                             {:else}
                               <ReplyBody
@@ -294,6 +277,14 @@
                                 class="text-[11px] leading-snug text-[var(--hl-fg)]" />
                             {/if}
                           {/each}
+                          {#if runNodes[mi]}
+                            <RunTree
+                              node={runNodes[mi]}
+                              open={mi === activeRun}
+                              showStatus={false}
+                              showPendingApproval={false}
+                              objectName={`agent-run-${message.id}`} />
+                          {/if}
                         </Message.Content>
                       </Message.Root>
                     {/if}

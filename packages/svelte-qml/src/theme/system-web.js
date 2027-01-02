@@ -1,5 +1,7 @@
-// Follows the browser's light or dark mode, and gives Tailwind the color names.
+// Follows the browser's light or dark mode and reduced-motion setting, and
+// gives Tailwind the color names.
 import { COLOR_NAMES, toVars } from './colors.js';
+import { setReducedMotion } from './motion.js';
 import { getTheme, onThemeChange, setSystemTheme } from './theme.js';
 
 /**
@@ -32,13 +34,18 @@ export function watchSystem() {
 		};
 	}
 	const dark = window.matchMedia('(prefers-color-scheme: dark)');
+	const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 	const read = () => setSystemTheme({ scheme: dark.matches ? 'dark' : 'light' });
+	const readMotion = () => setReducedMotion(motion.matches);
 	read();
+	readMotion();
 	show(getTheme());
 	const stop = onThemeChange(show);
 	dark.addEventListener('change', read);
+	motion.addEventListener('change', readMotion);
 	return () => {
 		stop();
 		dark.removeEventListener('change', read);
+		motion.removeEventListener('change', readMotion);
 	};
 }

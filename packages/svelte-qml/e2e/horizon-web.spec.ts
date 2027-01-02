@@ -2083,7 +2083,23 @@ test('in-shell agent pane runs local /desk slash commands and handles live SSE t
 		}
 		if (req.method() === 'GET' && url.pathname === '/api/chats/c1/events') {
 			const sse = [
-				`data: ${JSON.stringify({ type: 'snapshot', messages: [], status: 'ready', error: null })}`,
+				`data: ${JSON.stringify({
+					type: 'snapshot',
+					messages: [
+						{ id: 'u-0', role: 'user', parts: [{ type: 'text', text: 'Inspect the stage' }] },
+						{
+							id: 'a-0',
+							role: 'assistant',
+							parts: [
+								{ type: 'tool-call', id: 'tc-0', toolName: 'stage_snapshot', args: {} },
+								{ type: 'tool-result', id: 'tc-0', result: 'history done' }
+							]
+						},
+						{ id: 'u-1', role: 'user', parts: [{ type: 'text', text: 'Run the recipe' }] }
+					],
+					status: 'ready',
+					error: null
+				})}`,
 				`data: ${JSON.stringify({
 					type: 'message',
 					message: {
@@ -2152,9 +2168,23 @@ test('in-shell agent pane runs local /desk slash commands and handles live SSE t
 	await at(page, 'agent-pair-input').fill('PAIR-E2E');
 	await at(page, 'agent-connect-btn').click();
 
-	await expect(at(page, 'agent-tool-row')).toBeVisible();
-	await expect(at(page, 'agent-tools')).toContainText('stage snapshot');
+	await expect(at(page, 'agent-run-a-1')).toBeVisible();
+	await expect(at(page, 'agent-run-a-1')).toContainText('stage snapshot');
+	await expect(at(page, 'agent-run-a-1')).toContainText('Waiting for approval');
+	await expect(at(page, 'agent-run-a-1')).not.toContainText('Run stage_run_command?');
+	await expect(at(page, 'agent-run-a-1').locator('[data-collapsible-root]').first()).toHaveAttribute(
+		'data-state',
+		'open'
+	);
+	const history = at(page, 'agent-run-a-0');
+	await expect(history).toBeVisible();
+	await expect(history.locator('[data-collapsible-root]').first()).toHaveAttribute('data-state', 'closed');
+	await expect(history).not.toContainText('history done');
+	await history.locator('[data-slot="trace-collapsible-trigger"]').first().click();
+	await expect(history.locator('[data-collapsible-root]').first()).toHaveAttribute('data-state', 'open');
+	await expect(history).toContainText('history done');
 	await expect(at(page, 'agent-approval-card')).toBeVisible();
+	await expect(at(page, 'agent-approval-card')).toContainText('Run stage_run_command?');
 	await expect(at(page, 'agent-approve')).toBeVisible();
 	await at(page, 'agent-approve').click();
 	await expect.poll(() => answerBody).toEqual({ id: 'q-1', answers: { decision: 'approve' } });
