@@ -48,9 +48,9 @@
         class="flex flex-1 items-end justify-center gap-1 h-full"
         onpointerenter={() => hoverRow(row)}>
         {#each series as s, si (s.key)}
-          {@const val = Math.max(0, Number(row?.[s.key] ?? 0))}
-          {@const barH = Math.max(2, Math.round((val / maxVal) * (height - 8)))}
-          {@const color = s.color ?? chart?.colorOf(s.key, si) ?? '#2563eb'}
+          {const val = $derived(Math.max(0, Number(row?.[s.key] ?? 0)))}
+          {const barH = $derived(Math.max(2, Math.round((val / maxVal) * (height - 8))))}
+          {const color = $derived(s.color ?? chart?.colorOf(s.key, si) ?? '#2563eb')}
           <box
             class={`flex-1 max-w-8 rounded-t-sm bg-[${color}]`}
             height={barH} />

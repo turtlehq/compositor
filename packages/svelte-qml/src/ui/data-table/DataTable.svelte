@@ -66,7 +66,7 @@
             </Table.Head>
           {/if}
           {#each columns as col (col.id ?? col.accessorKey)}
-            {@const colId = col.id ?? col.accessorKey}
+            {const colId = $derived(col.id ?? col.accessorKey)}
             <Table.Head class={col.headerClass ?? ''}>
               {#if col.enableSorting !== false && col.sortable !== false}
                 <button

@@ -382,6 +382,9 @@ if (webMode) {
 		format: 'esm',
 		platform: 'browser',
 		target: 'es2022',
+		// Production web builds are shipped minified so the bundle budget tracks
+		// what browsers download. Watch builds stay readable for debugging.
+		minify: !watchMode,
 		conditions: ['svelte-custom-renderer', 'browser', ...(devtoolsMode ? ['svelte-qml-devtools-web'] : []), ...(testProbesMode ? ['svelte-qml-test-probes'] : []), 'production'],
 		plugins: [makeSveltePlugin(rendererWeb, platformWeb), ...(watchMode ? [webReload] : [])],
 		logLevel: quietMode ? 'error' : 'info'
