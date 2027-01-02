@@ -17,3 +17,4 @@ Link plans from the issue description: `**Plan:** docs/plans/TRL-N-plan.md`.
 | [flat-layout-mock-parity.md](flat-layout-mock-parity.md) | Flat layout mock parity |
 | [TRL-20-formula-runtime-tuning.md](TRL-20-formula-runtime-tuning.md) | Formula runtime tuning (TRL-20) |
 | [TRL-36-layer2-ui-prose-agent.md](TRL-36-layer2-ui-prose-agent.md) | Layer-2 UI: AI elements, Prose read/edit, settings widgets (TRL-36) |
+| [horizon-turtleos-client.md](horizon-turtleos-client.md) | Horizon as a TurtleOS client: embedded runtime, desktop-first, integrations, daily brief, peers, surface map (ADR-0023, TRL-481) |

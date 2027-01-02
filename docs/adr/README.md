@@ -24,6 +24,7 @@
 | [0020](./0020-pane-grouping-grammar.md) | Pane grouping grammar: grouped by default, ungrouped panes hide the tab bar | Proposed | [aid](../artifacts/adr-0020-pane-grouping-grammar_aid.html) |
 | [0021](./0021-sku-split-compositor-and-svelte-qml.md) | Split SKU: compositor host vs publishable `@turtle/svelte-qml` | Proposed | — |
 | [0022](./0022-decoupled-sidebar-lens-and-responsive-shell.md) | Decoupled sidebar lens and 3-tier responsive shell | Accepted | — |
+| [0023](./0023-embedded-runtime-desktop-first-turtleos-client.md) | Horizon as a TurtleOS client: embedded runtime and desktop-first | Accepted | — |
 
 Scaffold: `node ~/.cursor/scripts/adr-scaffold.mjs <slug> --title "…"`
 
